@@ -53,6 +53,25 @@ interface BankStatementTransactionDao {
 
     @Query("""
         SELECT * FROM bank_statement_transactions
+        WHERE bankLedgerId = :ledgerId
+          AND status = 'IMPORTED'
+        ORDER BY transactionDate DESC, sourceRowNumber ASC
+    """)
+    suspend fun getUnmatchedByBankLedger(
+        ledgerId: String
+    ): List<BankStatementTransactionEntity>
+
+    @Query("""
+        SELECT COUNT(*) FROM bank_statement_transactions
+        WHERE matchedJournalEntryId = :journalEntryId
+          AND status = 'MATCHED'
+    """)
+    suspend fun getMatchedEntryUsageCount(
+        journalEntryId: String
+    ): Int
+
+    @Query("""
+        SELECT * FROM bank_statement_transactions
         WHERE sourceFingerprint = :fingerprint
         ORDER BY createdAt DESC
     """)
