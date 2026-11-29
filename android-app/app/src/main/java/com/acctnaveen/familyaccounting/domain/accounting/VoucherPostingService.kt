@@ -18,21 +18,12 @@ class VoucherPostingService {
 
     private val validator = AccountingValidator()
 
-    /**
-     * Validates debit and credit lines.
-     */
     fun validateVoucher(
         lines: List<JournalLineEntity>
     ): Boolean {
         return validator.validate(lines)
     }
 
-    /**
-     * Saves voucher, journal entry and journal lines
-     * inside one atomic Room database transaction.
-     *
-     * Returns success only after all records are saved.
-     */
     suspend fun postVoucher(
         context: Context,
         voucher: VoucherEntity,
@@ -40,13 +31,16 @@ class VoucherPostingService {
         lines: List<JournalLineEntity>
     ): VoucherPostingResult {
 
-        // Validate voucher details.
         if (voucher.voucherId.isBlank()) {
             return rejected("Voucher ID is required.")
         }
 
         if (voucher.voucherNumber.isBlank()) {
             return rejected("Voucher number is required.")
+        }
+
+        if (voucher.voucherNumber != voucher.voucherNumber.trim()) {
+            return rejected("Voucher number cannot have leading or trailing spaces.")
         }
 
         if (voucher.voucherType.isBlank()) {
@@ -73,7 +67,6 @@ class VoucherPostingService {
             return rejected("All journal lines must belong to this journal entry.")
         }
 
-        // Validate double-entry accounting rules.
         if (!validator.validate(lines)) {
             return rejected(
                 "Invalid accounting entry. Debit and credit must be equal and non-zero."
@@ -85,10 +78,25 @@ class VoucherPostingService {
         )
 
         return try {
-
             database.withTransaction {
 
-                // Verify that every ledger exists and is active.
+                // Prevent duplicate voucher numbers.
+                val duplicateExists = database.voucherDao()
+                    .getAll()
+                    .any {
+                        it.voucherNumber.trim().equals(
+                            voucher.voucherNumber.trim(),
+                            ignoreCase = true
+                        )
+                    }
+
+                if (duplicateExists) {
+                    throw IllegalArgumentException(
+                        "Voucher number already exists. Please use a unique number."
+                    )
+                }
+
+                // Verify all selected ledgers exist and are active.
                 val availableLedgers = database.ledgerDao()
                     .getAll()
                     .filter { it.isActive }
@@ -106,13 +114,9 @@ class VoucherPostingService {
                     )
                 }
 
-                // Save parent record first.
+                // Save all accounting records atomically.
                 database.voucherDao().insert(voucher)
-
-                // Save journal entry.
                 database.journalEntryDao().insert(entry)
-
-                // Save all debit and credit lines.
                 database.journalLineDao().insertAll(lines)
             }
 
@@ -125,7 +129,6 @@ class VoucherPostingService {
             throw exception
 
         } catch (exception: Exception) {
-
             VoucherPostingResult(
                 success = false,
                 message = exception.message
