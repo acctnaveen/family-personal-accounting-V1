@@ -37,6 +37,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 import com.acctnaveen.familyaccounting.domain.accounting.VoucherPostingService
+import com.acctnaveen.familyaccounting.domain.accounting.ChartOfAccountsSeeder
 import com.acctnaveen.familyaccounting.domain.accounting.VoucherType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -137,11 +138,14 @@ private fun NewVoucherScreen() {
 
     LaunchedEffect(Unit) {
         try {
-            ledgers = DatabaseProvider
+            val ledgerDao = DatabaseProvider
                 .getDatabase(context.applicationContext)
                 .ledgerDao()
-                .getAll()
-                .filter { it.isActive }
+            ChartOfAccountsSeeder.ensureSeeded(ledgerDao)
+            val allLedgers = ledgerDao.getAll().filter { it.isActive }
+            val parentIds = allLedgers.mapNotNull { it.parentLedgerId }.toSet()
+            ledgers = allLedgers
+                .filter { it.ledgerId !in parentIds }
                 .sortedBy { it.ledgerName.lowercase() }
 
             if (ledgers.isEmpty()) {
