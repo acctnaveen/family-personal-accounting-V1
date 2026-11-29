@@ -40,25 +40,7 @@ object BackupJsonCodec {
         })
 
         root.put("vouchers", JSONArray().apply {
-            model.assets.forEach { asset ->
-            require(asset.assetName.isNotBlank()) {
-                "An asset has an empty name."
-            }
-            require(asset.assetCategory.isNotBlank()) {
-                "An asset has an empty category."
-            }
-            require(asset.purchaseCostPaise >= 0L && asset.currentValuePaise >= 0L) {
-                "An asset contains a negative value."
-            }
-            require(asset.purchaseDate > 0L) {
-                "An asset has an invalid purchase date."
-            }
-            require(asset.linkedLedgerId == null || asset.linkedLedgerId in ledgerIds) {
-                "An asset refers to a missing ledger."
-            }
-        }
-
-        model.vouchers.forEach { voucher ->
+            model.vouchers.forEach { voucher ->
                 put(JSONObject().apply {
                     put("voucherId", voucher.voucherId)
                     put("voucherNumber", voucher.voucherNumber)
@@ -426,6 +408,24 @@ object BackupJsonCodec {
                 account.ledgerId == null || account.ledgerId in ledgerIds
             ) {
                 "A bank account refers to a missing ledger."
+            }
+        }
+
+        model.assets.forEach { asset ->
+            require(asset.assetName.isNotBlank()) {
+                "An asset has an empty name."
+            }
+            require(asset.assetCategory.isNotBlank()) {
+                "An asset has an empty category."
+            }
+            require(asset.purchaseCostPaise >= 0L && asset.currentValuePaise >= 0L) {
+                "An asset contains a negative value."
+            }
+            require(asset.purchaseDate > 0L) {
+                "An asset has an invalid purchase date."
+            }
+            require(asset.linkedLedgerId == null || asset.linkedLedgerId in ledgerIds) {
+                "An asset refers to a missing ledger."
             }
         }
 
