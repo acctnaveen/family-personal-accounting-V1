@@ -15,12 +15,24 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        val preferences = getSharedPreferences("family_accounting_preferences", MODE_PRIVATE)
         setContent {
-            FamilyAccountingTheme {
+            var darkTheme by remember {
+                mutableStateOf(
+                    preferences.getBoolean("dark_theme", isSystemInDarkTheme())
+                )
+            }
+            FamilyAccountingTheme(darkTheme = darkTheme) {
                 Surface(
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    NavigationGraph()
+                    NavigationGraph(
+                        isDarkTheme = darkTheme,
+                        onThemeChanged = { enabled ->
+                            darkTheme = enabled
+                            preferences.edit().putBoolean("dark_theme", enabled).apply()
+                        }
+                    )
                 }
             }
         }
