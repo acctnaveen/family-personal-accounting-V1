@@ -7,6 +7,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 import com.acctnaveen.familyaccounting.data.local.dao.AssetDao
+import com.acctnaveen.familyaccounting.data.local.dao.BudgetDao
 import com.acctnaveen.familyaccounting.data.local.dao.BackupDao
 import com.acctnaveen.familyaccounting.data.local.dao.BankAccountDao
 import com.acctnaveen.familyaccounting.data.local.dao.BankStatementTransactionDao
@@ -17,6 +18,7 @@ import com.acctnaveen.familyaccounting.data.local.dao.LedgerDao
 import com.acctnaveen.familyaccounting.data.local.dao.VoucherDao
 
 import com.acctnaveen.familyaccounting.data.local.entity.AssetEntity
+import com.acctnaveen.familyaccounting.data.local.entity.BudgetEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
@@ -34,9 +36,10 @@ import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
         DraftTransactionEntity::class,
         BankStatementTransactionEntity::class,
         BankAccountEntity::class,
-        AssetEntity::class
+        AssetEntity::class,
+        BudgetEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -56,6 +59,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun bankAccountDao(): BankAccountDao
 
     abstract fun assetDao(): AssetDao
+
+    abstract fun budgetDao(): BudgetDao
 
     abstract fun backupDao(): BackupDao
 
@@ -214,6 +219,34 @@ abstract class AppDatabase : RoomDatabase() {
                 )
                 database.execSQL(
                     "CREATE INDEX IF NOT EXISTS `index_assets_linkedLedgerId` ON `assets` (`linkedLedgerId`)"
+                )
+            }
+        }
+
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `budgets` (
+                        `budgetId` TEXT NOT NULL,
+                        `budgetName` TEXT NOT NULL,
+                        `categoryLedgerId` TEXT NOT NULL,
+                        `periodStart` INTEGER NOT NULL,
+                        `periodEnd` INTEGER NOT NULL,
+                        `limitPaise` INTEGER NOT NULL,
+                        `alertPercent` INTEGER NOT NULL,
+                        `isActive` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`budgetId`)
+                    )
+                    """.trimIndent()
+                )
+                database.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_budgets_categoryLedgerId` ON `budgets` (`categoryLedgerId`)"
+                )
+                database.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_budgets_periodStart_periodEnd` ON `budgets` (`periodStart`, `periodEnd`)"
                 )
             }
         }
