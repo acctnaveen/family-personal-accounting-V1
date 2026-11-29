@@ -51,6 +51,9 @@ interface BankStatementTransactionDao {
         rowId: String
     ): BankStatementTransactionEntity?
 
+    @Query("SELECT * FROM bank_statement_transactions")
+    suspend fun getAllSnapshot(): List<BankStatementTransactionEntity>
+
     @Query("""
         SELECT * FROM bank_statement_transactions
         WHERE bankLedgerId = :ledgerId
