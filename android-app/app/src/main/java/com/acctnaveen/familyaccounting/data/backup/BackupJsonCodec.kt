@@ -1,6 +1,7 @@
 
 package com.acctnaveen.familyaccounting.data.backup
 
+import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
@@ -13,7 +14,7 @@ import org.json.JSONObject
 object BackupJsonCodec {
 
     private const val CURRENT_BACKUP_FORMAT_VERSION = 1
-    private const val CURRENT_DATABASE_VERSION = 3
+    private const val CURRENT_DATABASE_VERSION = 4
 
     fun toJson(model: BackupFileModel): String {
         validateModel(model)
@@ -38,7 +39,21 @@ object BackupJsonCodec {
         })
 
         root.put("vouchers", JSONArray().apply {
-            model.vouchers.forEach { voucher ->
+            model.bankAccounts.forEach { account ->
+            require(account.bankName.isNotBlank()) {
+                "A bank account has an empty bank name."
+            }
+            require(account.accountLast4.matches(Regex("\\d{4}"))) {
+                "A bank account must contain exactly four account digits."
+            }
+            require(
+                account.ledgerId == null || account.ledgerId in ledgerIds
+            ) {
+                "A bank account refers to a missing ledger."
+            }
+        }
+
+        model.vouchers.forEach { voucher ->
                 put(JSONObject().apply {
                     put("voucherId", voucher.voucherId)
                     put("voucherNumber", voucher.voucherNumber)
@@ -116,6 +131,24 @@ object BackupJsonCodec {
                     put("status", row.status)
                     putNullable("matchedJournalEntryId", row.matchedJournalEntryId)
                     put("createdAt", row.createdAt)
+                })
+            }
+        })
+
+        root.put("bankAccounts", JSONArray().apply {
+            model.bankAccounts.forEach { account ->
+                put(JSONObject().apply {
+                    put("accountId", account.accountId)
+                    put("bankName", account.bankName)
+                    put("accountLast4", account.accountLast4)
+                    putNullable("ledgerId", account.ledgerId)
+                    put("openingBalancePaise", account.openingBalancePaise ?: JSONObject.NULL)
+                    put("openingBalanceDate", account.openingBalanceDate ?: JSONObject.NULL)
+                    put("lastSmsBalancePaise", account.lastSmsBalancePaise ?: JSONObject.NULL)
+                    put("lastSmsBalanceDate", account.lastSmsBalanceDate ?: JSONObject.NULL)
+                    put("isActive", account.isActive)
+                    put("createdAt", account.createdAt)
+                    put("updatedAt", account.updatedAt)
                 })
             }
         })
@@ -204,8 +237,32 @@ object BackupJsonCodec {
                     )
                 }
             } else {
-                require(databaseVersion < CURRENT_DATABASE_VERSION) {
+                require(databaseVersion < 3) {
                     "The version 3 backup is missing its bank statement section."
+                }
+                emptyList()
+            }
+
+        val bankAccounts =
+            if (root.has("bankAccounts")) {
+                root.requiredArray("bankAccounts").toList { item ->
+                    BankAccountEntity(
+                        accountId = item.requiredString("accountId"),
+                        bankName = item.requiredString("bankName"),
+                        accountLast4 = item.requiredString("accountLast4"),
+                        ledgerId = item.nullableString("ledgerId"),
+                        openingBalancePaise = item.nullableLong("openingBalancePaise"),
+                        openingBalanceDate = item.nullableLong("openingBalanceDate"),
+                        lastSmsBalancePaise = item.nullableLong("lastSmsBalancePaise"),
+                        lastSmsBalanceDate = item.nullableLong("lastSmsBalanceDate"),
+                        isActive = item.getBoolean("isActive"),
+                        createdAt = item.getLong("createdAt"),
+                        updatedAt = item.getLong("updatedAt")
+                    )
+                }
+            } else {
+                require(databaseVersion < 4) {
+                    "The version 4 backup is missing its bank accounts section."
                 }
                 emptyList()
             }
@@ -255,7 +312,8 @@ object BackupJsonCodec {
             },
 
             draftTransactions = draftTransactions,
-            bankStatementTransactions = bankStatementTransactions
+            bankStatementTransactions = bankStatementTransactions,
+            bankAccounts = bankAccounts
         )
 
         validateModel(model)
@@ -284,6 +342,7 @@ object BackupJsonCodec {
             model.bankStatementTransactions.map { it.statementRowId },
             "bank statement transaction"
         )
+        requireUniqueIds(model.bankAccounts.map { it.accountId }, "bank account")
 
         val ledgerIds = model.ledgers.map { it.ledgerId }.toSet()
         val voucherIds = model.vouchers.map { it.voucherId }.toSet()
