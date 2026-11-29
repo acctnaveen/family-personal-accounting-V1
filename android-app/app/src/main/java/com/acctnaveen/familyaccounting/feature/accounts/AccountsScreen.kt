@@ -68,6 +68,10 @@ fun AccountsScreen() {
         CreateLedgerScreen()
         HorizontalDivider()
 
+        SectionHeading("Assets and investments")
+        AssetRegisterScreen()
+        HorizontalDivider()
+
         SectionHeading("Opening balances")
         OpeningBalanceScreen()
         HorizontalDivider()
