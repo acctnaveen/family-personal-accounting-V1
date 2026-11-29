@@ -38,7 +38,8 @@ class BackupRepository(context: Context) {
         val draftTransactionCount: Int,
         val bankStatementTransactionCount: Int = 0,
         val bankAccountCount: Int = 0,
-        val assetCount: Int = 0
+        val assetCount: Int = 0,
+        val budgetCount: Int = 0
     )
 
     data class BackupRestoreResult(
@@ -63,7 +64,7 @@ class BackupRepository(context: Context) {
 
                 BackupFileModel(
                     backupFormatVersion = 1,
-                    databaseVersion = 5,
+                    databaseVersion = 6,
                     exportedAt = System.currentTimeMillis(),
 
                     ledgers = backupDao.getLedgers(),
@@ -80,7 +81,8 @@ class BackupRepository(context: Context) {
                         backupDao.getBankStatementTransactions(),
 
                     bankAccounts = backupDao.getBankAccounts(),
-                    assets = backupDao.getAssets()
+                    assets = backupDao.getAssets(),
+                    budgets = backupDao.getBudgets()
                 )
             }
 
@@ -107,7 +109,8 @@ class BackupRepository(context: Context) {
                 bankStatementTransactionCount =
                     model.bankStatementTransactions.size,
                 bankAccountCount = model.bankAccounts.size,
-                assetCount = model.assets.size
+                assetCount = model.assets.size,
+                budgetCount = model.budgets.size
             )
         }
 
@@ -142,6 +145,7 @@ class BackupRepository(context: Context) {
                 backupDao.clearBankStatementTransactions()
                 backupDao.clearBankAccounts()
                 backupDao.clearAssets()
+                backupDao.clearBudgets()
                 backupDao.clearJournalLines()
                 backupDao.clearJournalEntries()
                 backupDao.clearVouchers()
@@ -159,6 +163,10 @@ class BackupRepository(context: Context) {
 
                 if (model.assets.isNotEmpty()) {
                     backupDao.insertAssets(model.assets)
+                }
+
+                if (model.budgets.isNotEmpty()) {
+                    backupDao.insertBudgets(model.budgets)
                 }
 
                 if (model.vouchers.isNotEmpty()) {
