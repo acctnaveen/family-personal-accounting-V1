@@ -8,6 +8,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 
 class SmsTransactionParserTest {
@@ -16,7 +17,7 @@ class SmsTransactionParserTest {
     fun parsesHdfcDebitSms() {
         val message =
             "Rs. 1,250.50 debited from A/c XX1234 on 15-04-2026 " +
-            "to AMAZON. UPI Ref No 123456789012."
+                "to AMAZON. UPI Ref No 123456789012."
 
         val result = SmsTransactionParser.parse(
             message = message,
@@ -38,7 +39,7 @@ class SmsTransactionParserTest {
     fun parsesSbiCreditSms() {
         val message =
             "Your A/c XX9876 is credited with INR 25,000.00 " +
-            "on 20-04-2026. Ref No 987654321."
+                "on 20-04-2026. Ref No 987654321."
 
         val result = SmsTransactionParser.parse(
             message = message,
@@ -56,7 +57,7 @@ class SmsTransactionParserTest {
     fun parsesUpiDebitAndParty() {
         val message =
             "INR 500.00 debited from your account " +
-            "to RAHUL@OKHDFC UPI Ref No 123456789012."
+                "to RAHUL@OKHDFC UPI Ref No 123456789012."
 
         val result = SmsTransactionParser.parse(
             message = message,
@@ -114,10 +115,9 @@ class SmsTransactionParserTest {
 
         assertNotNull(result)
 
-        val expected = LocalDate.of(2026, 6, 5)
-            .atStartOfDay(ZoneId.systemDefault())
-            .toInstant()
-            .toEpochMilli()
+        val expected = expectedDateTime(
+            2026, 6, 5, 0, 0, 0
+        )
 
         assertEquals(expected, result!!.transactionDate)
     }
@@ -133,6 +133,194 @@ class SmsTransactionParserTest {
 
         assertNotNull(result)
         assertEquals(receivedAt, result!!.transactionDate)
+    }
+
+    // Actual HDFC SMS samples supplied for testing.
+
+    @Test
+    fun parsesActualHdfcSmsForAmarjit() {
+        val message = """
+            Sent Rs.400.00
+            From HDFC Bank A/C *0468
+            To AMARJIT  AMARJIT
+            On 29/11/26
+            Ref 785773668795
+            Not You?
+            Call 18002586161/SMS BLOCK UPI to 7308080808
+        """.trimIndent()
+
+        val result = SmsTransactionParser.parse(
+            message = message,
+            senderAddress = "HDFCBK"
+        )
+
+        assertNotNull(result)
+        assertEquals(40000L, result!!.amountPaise)
+        assertEquals("DEBIT", result.direction)
+        assertEquals("0468", result.accountLast4)
+        assertEquals("785773668795", result.transactionReference)
+        assertEquals("HDFC Bank", result.bankName)
+        assertEquals("AMARJIT  AMARJIT", result.merchantOrParty)
+        assertEquals(
+            expectedDateTime(2026, 11, 29, 0, 0, 0),
+            result.transactionDate
+        )
+        assertEquals(message, result.originalMessage)
+    }
+
+    @Test
+    fun parsesActualHdfcSmsForShivKumarGupta() {
+        val message = """
+            Sent Rs.70.00
+            From HDFC Bank A/C *0468
+            To SHIV KUMAR GUPTA
+            On 29/11/26
+            Ref 716212097911
+            Not You?
+            Call 18002586161/SMS BLOCK UPI to 7308080808
+        """.trimIndent()
+
+        val result = SmsTransactionParser.parse(
+            message = message,
+            senderAddress = "HDFCBK"
+        )
+
+        assertNotNull(result)
+        assertEquals(7000L, result!!.amountPaise)
+        assertEquals("DEBIT", result.direction)
+        assertEquals("0468", result.accountLast4)
+        assertEquals("716212097911", result.transactionReference)
+        assertEquals("HDFC Bank", result.bankName)
+        assertEquals("SHIV KUMAR GUPTA", result.merchantOrParty)
+    }
+
+    // Actual PNB SMS samples supplied for testing.
+
+    @Test
+    fun parsesActualPnbDebitSmsForLalitaSharma() {
+        val message =
+            "A/c X2708 debited INR 14.00 Dt 29-11-26 16:14:41 " +
+                "to Lalita Sharma thru UPI:320262592957." +
+                "Bal INR 64.94 Not u?Fwd this SMS to 9264092640 to block UPI.-PNB"
+
+        val result = SmsTransactionParser.parse(
+            message = message,
+            senderAddress = "PNB"
+        )
+
+        assertNotNull(result)
+        assertEquals(1400L, result!!.amountPaise)
+        assertEquals("DEBIT", result.direction)
+        assertEquals("2708", result.accountLast4)
+        assertEquals("320262592957", result.transactionReference)
+        assertEquals("Lalita Sharma", result.merchantOrParty)
+        assertEquals("UPI", result.paymentRail)
+        assertEquals("Punjab National Bank", result.bankName)
+        assertEquals(
+            expectedDateTime(2026, 11, 29, 16, 14, 41),
+            result.transactionDate
+        )
+    }
+
+    @Test
+    fun parsesActualPnbDebitSmsForVijayPal() {
+        val message =
+            "A/c X2708 debited INR 15.00 Dt 29-11-26 14:09:26 " +
+                "to Vijay pal pan s thru UPI:320253884777." +
+                "Bal INR 78.94 Not u?Fwd this SMS to 9264092640 to block UPI.-PNB"
+
+        val result = SmsTransactionParser.parse(
+            message = message,
+            senderAddress = "PNB"
+        )
+
+        assertNotNull(result)
+        assertEquals(1500L, result!!.amountPaise)
+        assertEquals("DEBIT", result.direction)
+        assertEquals("2708", result.accountLast4)
+        assertEquals("320253884777", result.transactionReference)
+        assertEquals("Vijay pal pan s", result.merchantOrParty)
+        assertEquals("UPI", result.paymentRail)
+        assertEquals(
+            expectedDateTime(2026, 11, 29, 14, 9, 26),
+            result.transactionDate
+        )
+    }
+
+    @Test
+    fun parsesActualPnbDebitSmsForRadhaRaman() {
+        val message =
+            "A/c X2708 debited INR 15.00 Dt 25-11-26 06:52:07 " +
+                "to RADHA RAMAN SO thru UPI:319934425227." +
+                "Bal INR 438.94 Not u?Fwd this SMS to 9264092640 to block UPI.-PNB"
+
+        val result = SmsTransactionParser.parse(
+            message = message,
+            senderAddress = "PNB"
+        )
+
+        assertNotNull(result)
+        assertEquals(1500L, result!!.amountPaise)
+        assertEquals("DEBIT", result.direction)
+        assertEquals("2708", result.accountLast4)
+        assertEquals("319934425227", result.transactionReference)
+        assertEquals("RADHA RAMAN SO", result.merchantOrParty)
+        assertEquals("UPI", result.paymentRail)
+        assertEquals(
+            expectedDateTime(2026, 11, 25, 6, 52, 7),
+            result.transactionDate
+        )
+    }
+
+    @Test
+    fun pnbBalanceIsNotMistakenForTransactionAmount() {
+        val message =
+            "A/c X2708 debited INR 14.00 Dt 29-11-26 16:14:41 " +
+                "to Lalita Sharma thru UPI:320262592957.Bal INR 64.94"
+
+        val result = SmsTransactionParser.parse(
+            message = message,
+            senderAddress = "PNB"
+        )
+
+        assertNotNull(result)
+        assertEquals(1400L, result!!.amountPaise)
+        assertFalse(result.amountPaise == 6494L)
+    }
+
+    // Non-transaction SMS messages must never become candidates.
+
+    @Test
+    fun rejectsKreditBeePaymentDueReminder() {
+        val message =
+            "Dear customer, payment of Rs. 8223 is due by 2026-12-02 " +
+                "for your loan with KBNBFC. Pay on time to improve your " +
+                "credit score and avoid penalty charges mentioned here " +
+                "https://kreditbee.in?p=Q3UIKYVG&p1=4 Pay via KreditBee app, " +
+                "ignore if paid. https://krdt.be/KRZBEE/app"
+
+        assertNull(SmsTransactionParser.parse(message))
+    }
+
+    @Test
+    fun rejectsKreditBeeEmiReminder() {
+        val message =
+            "Dear customer, this is a friendly reminder of your " +
+                "KreditBee EMI of Rs. 8223 due on 2026-12-02. " +
+                "Your EMI will be automatically debited from your " +
+                "registered bank account. Please ensure sufficient funds."
+
+        assertNull(SmsTransactionParser.parse(message))
+    }
+
+    @Test
+    fun rejectsAirtelPromotionalAlert() {
+        val message =
+            "ALERT: Incoming service including OTPs will stop from " +
+                "tonight on your Airtel number. To continue services, " +
+                "please recharge NOW. https://u.airtel.in/FDP1"
+
+        assertNull(SmsTransactionParser.parse(message))
     }
 
     @Test
@@ -158,8 +346,7 @@ class SmsTransactionParserTest {
 
     @Test
     fun rejectsAmbiguousDebitAndCreditMessage() {
-        val message =
-            "Rs 500 debited and Rs 500 credited."
+        val message = "Rs 500 debited and Rs 500 credited."
 
         assertNull(SmsTransactionParser.parse(message))
     }
@@ -187,15 +374,13 @@ class SmsTransactionParserTest {
     @Test
     fun createsSameFingerprintForSameReferenceAndTransaction() {
         val first = SmsTransactionParser.parse(
-            message =
-                "Rs 500 debited. UPI Ref No 123456789012.",
+            message = "Rs 500 debited. UPI Ref No 123456789012.",
             senderAddress = "HDFCBK",
             receivedAtMillis = 1000L
         )
 
         val second = SmsTransactionParser.parse(
-            message =
-                "Rs 500 debited. UPI Ref No 123456789012.",
+            message = "Rs 500 debited. UPI Ref No 123456789012.",
             senderAddress = "HDFCBK",
             receivedAtMillis = 2000L
         )
@@ -235,7 +420,7 @@ class SmsTransactionParserTest {
         val result = SmsTransactionParser.parse(
             message =
                 "Rs 500 debited from A/c XX1234 to AMAZON " +
-                "UPI Ref No 123456789012.",
+                    "UPI Ref No 123456789012.",
             senderAddress = "HDFCBK"
         )
 
@@ -245,13 +430,27 @@ class SmsTransactionParserTest {
 
     @Test
     fun preservesOriginalSmsForReview() {
-        val message =
-            "Rs 250 debited from A/c XX1234 to SHOP."
+        val message = "Rs 250 debited from A/c XX1234 to SHOP."
 
         val result = SmsTransactionParser.parse(message)
 
         assertNotNull(result)
         assertEquals(message, result!!.originalMessage)
         assertFalse(result.originalMessage.isBlank())
+    }
+
+    private fun expectedDateTime(
+        year: Int,
+        month: Int,
+        day: Int,
+        hour: Int,
+        minute: Int,
+        second: Int
+    ): Long {
+        return LocalDate.of(year, month, day)
+            .atTime(LocalTime.of(hour, minute, second))
+            .atZone(ZoneId.systemDefault())
+            .toInstant()
+            .toEpochMilli()
     }
 }
