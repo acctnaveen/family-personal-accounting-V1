@@ -258,7 +258,7 @@ fun AssetRegisterScreen() {
                             assetId = editingId ?: UUID.randomUUID().toString(),
                             assetName = cleanName,
                             assetCategory = category,
-                            linkedLedgerId = linkedLedgerId.ifBlank { null },
+                            linkedLedgerId = linkedLedgerId.takeIf { it.isNotBlank() },
                             purchaseDate = date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli(),
                             purchaseCostPaise = costPaise,
                             currentValuePaise = valuePaise,
