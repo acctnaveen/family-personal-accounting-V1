@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -40,11 +38,14 @@ fun CreateLedgerScreen() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    val repository = remember(context) {
+    val database = remember(context) {
+        DatabaseProvider.getDatabase(context.applicationContext)
+    }
+
+    val repository = remember(database) {
         LedgerRepository(
-            DatabaseProvider.getDatabase(
-                context.applicationContext
-            ).ledgerDao()
+            database.ledgerDao(),
+            database.journalLineDao()
         )
     }
 
@@ -58,43 +59,38 @@ fun CreateLedgerScreen() {
 
     var ledgerName by remember { mutableStateOf("") }
     var ledgerCode by remember { mutableStateOf("") }
-    var selectedAccountType by remember {
-        mutableStateOf("ASSET")
-    }
+    var selectedAccountType by remember { mutableStateOf("ASSET") }
 
-    var dropdownExpanded by remember {
-        mutableStateOf(false)
-    }
+    var dropdownExpanded by remember { mutableStateOf(false) }
 
     var ledgers by remember {
         mutableStateOf<List<LedgerEntity>>(emptyList())
     }
 
-    var isSaving by remember {
-        mutableStateOf(false)
-    }
+    var editingLedgerId by remember { mutableStateOf<String?>(null) }
+    var editingUsageCount by remember { mutableStateOf(0) }
 
-    var message by remember {
-        mutableStateOf<String?>(null)
-    }
-
-    var isError by remember {
-        mutableStateOf(false)
-    }
-
-    var refreshKey by remember {
-        mutableStateOf(0)
-    }
+    var isSaving by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var isError by remember { mutableStateOf(false) }
+    var refreshKey by remember { mutableStateOf(0) }
 
     LaunchedEffect(refreshKey) {
         try {
             ledgers = repository.getAllLedgers()
                 .sortedBy { it.ledgerName.lowercase() }
         } catch (exception: Exception) {
-            message = exception.message
-                ?: "Unable to load ledgers."
+            message = exception.message ?: "Unable to load ledgers."
             isError = true
         }
+    }
+
+    fun resetForm() {
+        ledgerName = ""
+        ledgerCode = ""
+        selectedAccountType = "ASSET"
+        editingLedgerId = null
+        editingUsageCount = 0
     }
 
     Column(
@@ -105,7 +101,7 @@ fun CreateLedgerScreen() {
     ) {
 
         Text(
-            text = "Create Ledger",
+            text = if (editingLedgerId == null) "Create Ledger" else "Edit Ledger",
             style = MaterialTheme.typography.titleLarge
         )
 
@@ -139,12 +135,8 @@ fun CreateLedgerScreen() {
                 style = MaterialTheme.typography.labelLarge
             )
 
-            Spacer(modifier = Modifier.padding(2.dp))
-
             OutlinedButton(
-                onClick = {
-                    dropdownExpanded = true
-                },
+                onClick = { dropdownExpanded = true },
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(selectedAccountType)
@@ -152,9 +144,7 @@ fun CreateLedgerScreen() {
 
             DropdownMenu(
                 expanded = dropdownExpanded,
-                onDismissRequest = {
-                    dropdownExpanded = false
-                }
+                onDismissRequest = { dropdownExpanded = false }
             ) {
                 accountTypes.forEach { type ->
                     DropdownMenuItem(
@@ -166,13 +156,21 @@ fun CreateLedgerScreen() {
                     )
                 }
             }
+
+            if (editingLedgerId != null && editingUsageCount > 0) {
+                Text(
+                    text = "This ledger has $editingUsageCount journal entries. Its account type cannot be changed.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
         }
 
         Button(
             onClick = {
-
                 val name = ledgerName.trim()
                 val code = ledgerCode.trim()
+                val currentId = editingLedgerId
 
                 when {
                     name.isBlank() -> {
@@ -186,74 +184,86 @@ fun CreateLedgerScreen() {
                     }
 
                     else -> {
-
                         isSaving = true
                         message = null
 
                         scope.launch {
                             try {
+                                val existingLedgers = repository.getAllLedgers()
 
-                                val existingLedgers =
-                                    repository.getAllLedgers()
+                                val duplicateCode = existingLedgers.any {
+                                    it.ledgerId != currentId &&
+                                        it.ledgerCode.equals(code, ignoreCase = true)
+                                }
 
-                                val duplicateCode =
-                                    existingLedgers.any {
-                                        it.ledgerCode.equals(
-                                            code,
-                                            ignoreCase = true
-                                        )
-                                    }
-
-                                val duplicateName =
-                                    existingLedgers.any {
-                                        it.ledgerName.equals(
-                                            name,
-                                            ignoreCase = true
-                                        )
-                                    }
+                                val duplicateName = existingLedgers.any {
+                                    it.ledgerId != currentId &&
+                                        it.ledgerName.equals(name, ignoreCase = true)
+                                }
 
                                 when {
                                     duplicateCode -> {
-                                        message =
-                                            "This ledger code already exists."
+                                        message = "This ledger code already exists."
                                         isError = true
                                     }
 
                                     duplicateName -> {
-                                        message =
-                                            "This ledger name already exists."
+                                        message = "This ledger name already exists."
                                         isError = true
                                     }
 
-                                    else -> {
-
+                                    currentId == null -> {
                                         val ledger = LedgerEntity(
-                                            ledgerId = UUID.randomUUID()
-                                                .toString(),
+                                            ledgerId = UUID.randomUUID().toString(),
                                             ledgerCode = code,
                                             ledgerName = name,
-                                            accountType =
-                                                selectedAccountType,
+                                            accountType = selectedAccountType,
                                             parentLedgerId = null,
                                             isActive = true
                                         )
 
                                         repository.createLedger(ledger)
-
-                                        ledgerName = ""
-                                        ledgerCode = ""
-
-                                        message =
-                                            "Ledger created successfully."
+                                        resetForm()
+                                        message = "Ledger created successfully."
                                         isError = false
-
                                         refreshKey++
                                     }
-                                }
 
+                                    else -> {
+                                        val existing = repository.getLedgerById(currentId)
+
+                                        if (existing == null) {
+                                            message = "Ledger not found. Refresh and try again."
+                                            isError = true
+                                        } else {
+                                            val usageCount =
+                                                repository.getLedgerUsageCount(currentId)
+
+                                            if (
+                                                usageCount > 0 &&
+                                                selectedAccountType != existing.accountType
+                                            ) {
+                                                message = "Account type cannot be changed because this ledger has existing journal entries."
+                                                isError = true
+                                            } else {
+                                                repository.updateLedger(
+                                                    existing.copy(
+                                                        ledgerName = name,
+                                                        ledgerCode = code,
+                                                        accountType = selectedAccountType
+                                                    )
+                                                )
+
+                                                resetForm()
+                                                message = "Ledger updated successfully."
+                                                isError = false
+                                                refreshKey++
+                                            }
+                                        }
+                                    }
+                                }
                             } catch (exception: Exception) {
-                                message = exception.message
-                                    ?: "Unable to save ledger."
+                                message = exception.message ?: "Unable to save ledger."
                                 isError = true
                             } finally {
                                 isSaving = false
@@ -266,8 +276,25 @@ fun CreateLedgerScreen() {
             enabled = !isSaving
         ) {
             Text(
-                if (isSaving) "Saving..." else "Save Ledger"
+                when {
+                    isSaving -> "Saving..."
+                    editingLedgerId != null -> "Update Ledger"
+                    else -> "Save Ledger"
+                }
             )
+        }
+
+        if (editingLedgerId != null) {
+            OutlinedButton(
+                onClick = {
+                    resetForm()
+                    message = null
+                },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !isSaving
+            ) {
+                Text("Cancel Edit")
+            }
         }
 
         if (message != null) {
@@ -293,55 +320,101 @@ fun CreateLedgerScreen() {
             )
 
             OutlinedButton(
-                onClick = {
-                    refreshKey++
-                }
+                onClick = { refreshKey++ }
             ) {
                 Text("Refresh")
             }
         }
 
         if (ledgers.isEmpty()) {
-
-            Text(
-                text = "No ledgers created yet.",
-                style = MaterialTheme.typography.bodyMedium
-            )
-
+            Text("No ledgers created yet.")
         } else {
-
             ledgers.forEach { ledger ->
-
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors()
                 ) {
                     Column(
                         modifier = Modifier.padding(12.dp),
-                        verticalArrangement =
-                            Arrangement.spacedBy(4.dp)
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
                             text = ledger.ledgerName,
                             style = MaterialTheme.typography.titleMedium
                         )
 
-                        Text(
-                            text = "Code: ${ledger.ledgerCode}"
-                        )
+                        Text("Code: ${ledger.ledgerCode}")
+                        Text("Type: ${ledger.accountType}")
 
                         Text(
-                            text = "Type: ${ledger.accountType}"
-                        )
-
-                        Text(
-                            text = if (ledger.isActive) {
-                                "Active"
+                            text = if (ledger.isActive) "Active" else "Inactive",
+                            color = if (ledger.isActive) {
+                                MaterialTheme.colorScheme.primary
                             } else {
-                                "Inactive"
-                            },
-                            style = MaterialTheme.typography.bodySmall
+                                MaterialTheme.colorScheme.error
+                            }
                         )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    scope.launch {
+                                        try {
+                                            val usage =
+                                                repository.getLedgerUsageCount(ledger.ledgerId)
+
+                                            ledgerName = ledger.ledgerName
+                                            ledgerCode = ledger.ledgerCode
+                                            selectedAccountType = ledger.accountType
+                                            editingLedgerId = ledger.ledgerId
+                                            editingUsageCount = usage
+                                            message = null
+                                        } catch (exception: Exception) {
+                                            message = exception.message
+                                                ?: "Unable to open ledger."
+                                            isError = true
+                                        }
+                                    }
+                                },
+                                enabled = !isSaving
+                            ) {
+                                Text("Edit")
+                            }
+
+                            OutlinedButton(
+                                onClick = {
+                                    isSaving = true
+                                    scope.launch {
+                                        try {
+                                            repository.updateLedger(
+                                                ledger.copy(isActive = !ledger.isActive)
+                                            )
+                                            message = if (ledger.isActive) {
+                                                "Ledger deactivated. Existing entries are preserved."
+                                            } else {
+                                                "Ledger activated successfully."
+                                            }
+                                            isError = false
+                                            refreshKey++
+                                        } catch (exception: Exception) {
+                                            message = exception.message
+                                                ?: "Unable to update ledger status."
+                                            isError = true
+                                        } finally {
+                                            isSaving = false
+                                        }
+                                    }
+                                },
+                                enabled = !isSaving
+                            ) {
+                                Text(
+                                    if (ledger.isActive) "Deactivate" else "Activate"
+                                )
+                            }
+                        }
                     }
                 }
             }
