@@ -14,6 +14,7 @@ import com.acctnaveen.familyaccounting.data.local.dao.JournalLineDao
 import com.acctnaveen.familyaccounting.data.local.dao.LedgerDao
 import com.acctnaveen.familyaccounting.data.local.dao.VoucherDao
 
+import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
@@ -28,9 +29,10 @@ import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
         JournalEntryEntity::class,
         JournalLineEntity::class,
         DraftTransactionEntity::class,
-        BankStatementTransactionEntity::class
+        BankStatementTransactionEntity::class,
+        BankAccountEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -177,6 +179,41 @@ abstract class AppDatabase : RoomDatabase() {
                     CREATE INDEX IF NOT EXISTS
                     `index_bank_statement_transactions_status`
                     ON `bank_statement_transactions` (`status`)
+                    """.trimIndent()
+                )
+            }
+        }
+
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+
+            override fun migrate(
+                database: SupportSQLiteDatabase
+            ) {
+
+                database.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `bank_accounts` (
+                        `accountId` TEXT NOT NULL,
+                        `bankName` TEXT NOT NULL,
+                        `accountLast4` TEXT NOT NULL,
+                        `ledgerId` TEXT,
+                        `openingBalancePaise` INTEGER,
+                        `openingBalanceDate` INTEGER,
+                        `lastSmsBalancePaise` INTEGER,
+                        `lastSmsBalanceDate` INTEGER,
+                        `isActive` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`accountId`)
+                    )
+                    """.trimIndent()
+                )
+
+                database.execSQL(
+                    """
+                    CREATE UNIQUE INDEX IF NOT EXISTS
+                    `index_bank_accounts_bankName_accountLast4`
+                    ON `bank_accounts` (`bankName`, `accountLast4`)
                     """.trimIndent()
                 )
             }
