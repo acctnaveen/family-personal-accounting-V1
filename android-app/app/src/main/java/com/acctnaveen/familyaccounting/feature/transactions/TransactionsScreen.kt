@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -97,7 +96,8 @@ fun TransactionsScreen() {
                 .sortedBy { it.ledgerName.lowercase() }
 
             if (ledgers.isEmpty()) {
-                ledgerError = "No active ledgers found. Create accounts first in the Accounts section."
+                ledgerError =
+                    "No active ledgers found. Create accounts first in Accounts."
             }
         } catch (exception: Exception) {
             ledgerError = exception.message
@@ -137,9 +137,7 @@ fun TransactionsScreen() {
             style = MaterialTheme.typography.bodyMedium
         )
 
-        Card(
-            modifier = Modifier.fillMaxWidth()
-        ) {
+        Card(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -176,8 +174,7 @@ fun TransactionsScreen() {
                         voucherDate = it
                         resultMessage = ""
                     },
-                    label = { Text("Voucher Date") },
-                    placeholder = { Text("YYYY-MM-DD") },
+                    label = { Text("Voucher Date (YYYY-MM-DD)") },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
@@ -214,9 +211,7 @@ fun TransactionsScreen() {
 
         lines.forEachIndexed { index, line ->
 
-            Card(
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -265,7 +260,11 @@ fun TransactionsScreen() {
                             onValueChange = { value ->
                                 lines[index] = line.copy(
                                     debit = value,
-                                    credit = if (value.isNotBlank()) "" else line.credit
+                                    credit = if (value.isNotBlank()) {
+                                        ""
+                                    } else {
+                                        line.credit
+                                    }
                                 )
                                 resultMessage = ""
                             },
@@ -279,7 +278,11 @@ fun TransactionsScreen() {
                             onValueChange = { value ->
                                 lines[index] = line.copy(
                                     credit = value,
-                                    debit = if (value.isNotBlank()) "" else line.debit
+                                    debit = if (value.isNotBlank()) {
+                                        ""
+                                    } else {
+                                        line.debit
+                                    }
                                 )
                                 resultMessage = ""
                             },
@@ -302,9 +305,7 @@ fun TransactionsScreen() {
             Text("Add Another Entry")
         }
 
-        Card(
-            modifier = Modifier.fillMaxWidth()
-        ) {
+        Card(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -317,12 +318,16 @@ fun TransactionsScreen() {
 
                 SummaryRow(
                     label = "Total Debit",
-                    amount = debitTotal?.let { formatPaise(it) } ?: "Invalid amount"
+                    amount = debitTotal?.let {
+                        formatPaise(it)
+                    } ?: "Invalid amount"
                 )
 
                 SummaryRow(
                     label = "Total Credit",
-                    amount = creditTotal?.let { formatPaise(it) } ?: "Invalid amount"
+                    amount = creditTotal?.let {
+                        formatPaise(it)
+                    } ?: "Invalid amount"
                 )
 
                 val balanced = debitTotal != null &&
@@ -340,8 +345,7 @@ fun TransactionsScreen() {
                         MaterialTheme.colorScheme.primary
                     } else {
                         MaterialTheme.colorScheme.error
-                    },
-                    style = MaterialTheme.typography.bodyMedium
+                    }
                 )
             }
         }
@@ -353,8 +357,7 @@ fun TransactionsScreen() {
                     MaterialTheme.colorScheme.primary
                 } else {
                     MaterialTheme.colorScheme.error
-                },
-                style = MaterialTheme.typography.bodyMedium
+                }
             )
         }
 
@@ -369,7 +372,7 @@ fun TransactionsScreen() {
                     try {
                         if (ledgers.isEmpty()) {
                             throw IllegalArgumentException(
-                                "Create at least one active account before posting."
+                                "Create at least one active account first."
                             )
                         }
 
@@ -386,6 +389,7 @@ fun TransactionsScreen() {
                         }
 
                         val parsedDate = LocalDate.parse(voucherDate)
+
                         val dateMillis = parsedDate
                             .atStartOfDay(ZoneId.systemDefault())
                             .toInstant()
@@ -406,8 +410,10 @@ fun TransactionsScreen() {
                                 lineId = UUID.randomUUID().toString(),
                                 entryId = entryId,
                                 ledgerId = line.ledgerId,
-                                debitAmountPaise = parseAmountPaise(line.debit),
-                                creditAmountPaise = parseAmountPaise(line.credit)
+                                debitAmountPaise =
+                                    parseAmountPaise(line.debit),
+                                creditAmountPaise =
+                                    parseAmountPaise(line.credit)
                             )
                         }
 
@@ -455,15 +461,21 @@ fun TransactionsScreen() {
                 }
             },
             modifier = Modifier.fillMaxWidth(),
-            enabled = !isPosting && !loadingLedgers && ledgers.isNotEmpty()
+            enabled = !isPosting &&
+                !loadingLedgers &&
+                ledgers.isNotEmpty()
         ) {
             Text(
-                if (isPosting) "Posting Voucher..." else "Validate and Post Voucher"
+                if (isPosting) {
+                    "Posting Voucher..."
+                } else {
+                    "Validate and Post Voucher"
+                }
             )
         }
 
         Text(
-            text = "Posted vouchers are saved in the accounting database. Check the Reports section after posting.",
+            text = "Posted vouchers are saved in the accounting database. Check Reports after posting.",
             style = MaterialTheme.typography.bodySmall
         )
     }
