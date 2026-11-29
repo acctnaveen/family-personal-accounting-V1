@@ -122,6 +122,9 @@ fun SettingsScreen() {
             style = MaterialTheme.typography.headlineMedium
         )
 
+        // Automatic bank and UPI SMS import configuration.
+        SmsImportSettingsCard()
+
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.padding(16.dp),
