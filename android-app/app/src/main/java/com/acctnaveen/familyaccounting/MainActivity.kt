@@ -22,9 +22,10 @@ class MainActivity : ComponentActivity() {
 
         val preferences = getSharedPreferences("family_accounting_preferences", MODE_PRIVATE)
         setContent {
+            val systemDarkTheme = isSystemInDarkTheme()
             var darkTheme by remember {
                 mutableStateOf(
-                    preferences.getBoolean("dark_theme", isSystemInDarkTheme())
+                    preferences.getBoolean("dark_theme", systemDarkTheme)
                 )
             }
             FamilyAccountingTheme(darkTheme = darkTheme) {
