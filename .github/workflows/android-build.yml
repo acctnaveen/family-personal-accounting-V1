@@ -12,7 +12,7 @@ on:
 
 jobs:
   build:
-    name: Build Android App
+    name: Test and Build Android App
     runs-on: ubuntu-latest
 
     steps:
@@ -32,6 +32,9 @@ jobs:
 
       - name: Diagnose Android Manifest
         run: gradle -p android-app processDebugMainManifest --stacktrace --info
+
+      - name: Run Unit Tests
+        run: gradle -p android-app testDebugUnitTest
 
       - name: Build Debug APK
         run: gradle -p android-app assembleDebug
