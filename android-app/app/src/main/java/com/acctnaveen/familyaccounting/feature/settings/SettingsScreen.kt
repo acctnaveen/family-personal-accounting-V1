@@ -1,150 +1,274 @@
 
-package com.acctnaveen.familyaccounting.data.backup
+package com.acctnaveen.familyaccounting.feature.settings
 
-import android.content.Context
 import android.net.Uri
-import androidx.room.withTransaction
-import com.acctnaveen.familyaccounting.data.local.database.AppDatabase
-import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.io.IOException
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.acctnaveen.familyaccounting.data.backup.BackupRepository
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-/**
- * Handles exporting and restoring the complete accounting database.
- *
- * Files are accessed through Android's Storage Access Framework URIs.
- * No broad storage permission is required.
- */
-class BackupRepository(context: Context) {
+@Composable
+fun SettingsScreen() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val repository = remember(context) { BackupRepository(context) }
 
-    private val appContext = context.applicationContext
+    var isWorking by remember { mutableStateOf(false) }
+    var statusMessage by remember { mutableStateOf("") }
+    var selectedRestoreUri by remember { mutableStateOf<Uri?>(null) }
+    var showRestoreConfirmation by remember { mutableStateOf(false) }
 
-    private val database: AppDatabase =
-        DatabaseProvider.getDatabase(appContext)
+    val dateFormat = remember {
+        SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault())
+    }
 
-    private val backupDao
-        get() = database.backupDao()
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                isWorking = true
+                statusMessage = "Creating backup..."
+                try {
+                    val result = repository.exportToUri(uri)
+                    statusMessage = """
+                        Backup created successfully.
 
-    data class BackupExportResult(
-        val exportedAt: Long,
-        val ledgerCount: Int,
-        val voucherCount: Int,
-        val journalEntryCount: Int,
-        val journalLineCount: Int,
-        val draftTransactionCount: Int
-    )
+                        Ledgers: ${result.ledgerCount}
+                        Vouchers: ${result.voucherCount}
+                        Journal entries: ${result.journalEntryCount}
+                        Journal lines: ${result.journalLineCount}
+                        Draft transactions: ${result.draftTransactionCount}
+                    """.trimIndent()
+                } catch (exception: Exception) {
+                    statusMessage =
+                        "Backup failed: ${exception.message ?: "Unknown error"}"
+                } finally {
+                    isWorking = false
+                }
+            }
+        }
+    }
 
-    data class BackupRestoreResult(
-        val exportedAt: Long,
-        val ledgerCount: Int,
-        val voucherCount: Int,
-        val journalEntryCount: Int,
-        val journalLineCount: Int,
-        val draftTransactionCount: Int
-    )
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            selectedRestoreUri = uri
+            showRestoreConfirmation = true
+        }
+    }
 
-    /**
-     * Exports a consistent snapshot of all database tables
-     * to the URI selected by the user.
-     */
-    suspend fun exportToUri(uri: Uri): BackupExportResult =
-        withContext(Dispatchers.IO) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Text(
+            text = "Settings",
+            style = MaterialTheme.typography.headlineMedium
+        )
 
-            val model = database.withTransaction {
-                BackupFileModel(
-                    backupFormatVersion = 1,
-                    databaseVersion = 2,
-                    exportedAt = System.currentTimeMillis(),
-                    ledgers = backupDao.getLedgers(),
-                    vouchers = backupDao.getVouchers(),
-                    journalEntries = backupDao.getJournalEntries(),
-                    journalLines = backupDao.getJournalLines(),
-                    draftTransactions = backupDao.getDraftTransactions()
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "Data Backup & Restore",
+                    style = MaterialTheme.typography.titleLarge
+                )
+                Text(
+                    text = "Create a backup of your complete accounting database. " +
+                        "It includes ledgers, vouchers, journal entries and " +
+                        "transaction review records."
+                )
+                Button(
+                    onClick = {
+                        val fileName = "FamilyAccountingBackup_" +
+                            dateFormat.format(Date()) + ".json"
+                        exportLauncher.launch(fileName)
+                    },
+                    enabled = !isWorking,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Create Backup")
+                }
+                OutlinedButton(
+                    onClick = {
+                        importLauncher.launch(
+                            arrayOf(
+                                "application/json",
+                                "text/json",
+                                "text/plain",
+                                "*/*"
+                            )
+                        )
+                    },
+                    enabled = !isWorking,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Restore Backup")
+                }
+                if (isWorking) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        CircularProgressIndicator()
+                        Text("Please wait...")
+                    }
+                }
+                if (statusMessage.isNotBlank()) {
+                    Text(
+                        text = statusMessage,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+            }
+        }
+
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "Family & Personal Profile",
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Text("Profile and family settings will be developed in a later stage.")
+            }
+        }
+
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "Financial Settings",
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Text("Financial year: Configuration pending")
+                Text("Currency: INR (Indian Rupee)")
+            }
+        }
+
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "Security & Privacy",
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Text(
+                    "Backup files may contain personal financial information " +
+                        "and original transaction messages. Store them securely."
                 )
             }
-
-            val json = BackupJsonCodec.toJson(model)
-
-            val outputStream = appContext.contentResolver
-                .openOutputStream(uri, "wt")
-                ?: throw IOException("Unable to open the selected backup file.")
-
-            outputStream.use { stream ->
-                stream.write(json.toByteArray(Charsets.UTF_8))
-                stream.flush()
-            }
-
-            BackupExportResult(
-                exportedAt = model.exportedAt,
-                ledgerCount = model.ledgers.size,
-                voucherCount = model.vouchers.size,
-                journalEntryCount = model.journalEntries.size,
-                journalLineCount = model.journalLines.size,
-                draftTransactionCount = model.draftTransactions.size
-            )
         }
 
-    /**
-     * Reads and validates the selected backup before changing
-     * the existing database.
-     *
-     * All database replacement operations happen inside one
-     * Room transaction. If an insertion fails, Room rolls back
-     * the complete restore operation.
-     */
-    suspend fun restoreFromUri(uri: Uri): BackupRestoreResult =
-        withContext(Dispatchers.IO) {
+        Spacer(modifier = Modifier.height(8.dp))
+    }
 
-            val inputStream = appContext.contentResolver
-                .openInputStream(uri)
-                ?: throw IOException("Unable to open the selected backup file.")
+    if (showRestoreConfirmation) {
+        AlertDialog(
+            onDismissRequest = {
+                if (!isWorking) {
+                    showRestoreConfirmation = false
+                    selectedRestoreUri = null
+                }
+            },
+            title = { Text("Confirm database restore") },
+            text = {
+                Text(
+                    "Restoring this backup will replace all current accounting " +
+                        "records on this device, including ledgers, vouchers, " +
+                        "journal entries and draft transactions.\n\n" +
+                        "This action cannot be undone from the app. " +
+                        "Create a backup of your current data first if you " +
+                        "may need it later.\n\n" +
+                        "Do you want to continue?"
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !isWorking,
+                    onClick = {
+                        val uri = selectedRestoreUri
+                        if (uri != null) {
+                            showRestoreConfirmation = false
+                            scope.launch {
+                                isWorking = true
+                                statusMessage = "Validating and restoring backup..."
+                                try {
+                                    val result = repository.restoreFromUri(uri)
+                                    statusMessage = """
+                                        Backup restored successfully.
 
-            val json = inputStream.bufferedReader(Charsets.UTF_8).use {
-                it.readText()
+                                        Ledgers: ${result.ledgerCount}
+                                        Vouchers: ${result.voucherCount}
+                                        Journal entries: ${result.journalEntryCount}
+                                        Journal lines: ${result.journalLineCount}
+                                        Draft transactions: ${result.draftTransactionCount}
+                                    """.trimIndent()
+                                } catch (exception: Exception) {
+                                    statusMessage =
+                                        "Restore failed: ${exception.message ?: "Unknown error"}"
+                                } finally {
+                                    isWorking = false
+                                    selectedRestoreUri = null
+                                }
+                            }
+                        }
+                    }
+                ) {
+                    Text("Restore and Replace Data")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !isWorking,
+                    onClick = {
+                        showRestoreConfirmation = false
+                        selectedRestoreUri = null
+                    }
+                ) {
+                    Text("Cancel")
+                }
             }
-
-            // Parse and validate everything before deleting existing records.
-            val model = BackupJsonCodec.fromJson(json)
-
-            database.withTransaction {
-
-                // Remove existing records, starting with dependent records.
-                backupDao.clearJournalLines()
-                backupDao.clearJournalEntries()
-                backupDao.clearVouchers()
-                backupDao.clearDraftTransactions()
-                backupDao.clearLedgers()
-
-                // Restore parent records before dependent records.
-                if (model.ledgers.isNotEmpty()) {
-                    backupDao.insertLedgers(model.ledgers)
-                }
-
-                if (model.vouchers.isNotEmpty()) {
-                    backupDao.insertVouchers(model.vouchers)
-                }
-
-                if (model.journalEntries.isNotEmpty()) {
-                    backupDao.insertJournalEntries(model.journalEntries)
-                }
-
-                if (model.journalLines.isNotEmpty()) {
-                    backupDao.insertJournalLines(model.journalLines)
-                }
-
-                if (model.draftTransactions.isNotEmpty()) {
-                    backupDao.insertDraftTransactions(model.draftTransactions)
-                }
-            }
-
-            BackupRestoreResult(
-                exportedAt = model.exportedAt,
-                ledgerCount = model.ledgers.size,
-                voucherCount = model.vouchers.size,
-                journalEntryCount = model.journalEntries.size,
-                journalLineCount = model.journalLines.size,
-                draftTransactionCount = model.draftTransactions.size
-            )
-        }
+        )
+    }
 }
