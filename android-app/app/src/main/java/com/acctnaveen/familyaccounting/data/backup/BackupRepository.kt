@@ -36,7 +36,8 @@ class BackupRepository(context: Context) {
         val journalEntryCount: Int,
         val journalLineCount: Int,
         val draftTransactionCount: Int,
-        val bankStatementTransactionCount: Int = 0
+        val bankStatementTransactionCount: Int = 0,
+        val bankAccountCount: Int = 0
     )
 
     data class BackupRestoreResult(
@@ -46,7 +47,8 @@ class BackupRepository(context: Context) {
         val journalEntryCount: Int,
         val journalLineCount: Int,
         val draftTransactionCount: Int,
-        val bankStatementTransactionCount: Int = 0
+        val bankStatementTransactionCount: Int = 0,
+        val bankAccountCount: Int = 0
     )
 
     /**
@@ -59,7 +61,7 @@ class BackupRepository(context: Context) {
 
                 BackupFileModel(
                     backupFormatVersion = 1,
-                    databaseVersion = 3,
+                    databaseVersion = 4,
                     exportedAt = System.currentTimeMillis(),
 
                     ledgers = backupDao.getLedgers(),
@@ -73,7 +75,9 @@ class BackupRepository(context: Context) {
                     draftTransactions = backupDao.getDraftTransactions(),
 
                     bankStatementTransactions =
-                        backupDao.getBankStatementTransactions()
+                        backupDao.getBankStatementTransactions(),
+
+                    bankAccounts = backupDao.getBankAccounts()
                 )
             }
 
@@ -98,7 +102,8 @@ class BackupRepository(context: Context) {
                 journalLineCount = model.journalLines.size,
                 draftTransactionCount = model.draftTransactions.size,
                 bankStatementTransactionCount =
-                    model.bankStatementTransactions.size
+                    model.bankStatementTransactions.size,
+                bankAccountCount = model.bankAccounts.size
             )
         }
 
@@ -131,6 +136,7 @@ class BackupRepository(context: Context) {
 
                 // First remove records that depend on other records.
                 backupDao.clearBankStatementTransactions()
+                backupDao.clearBankAccounts()
                 backupDao.clearJournalLines()
                 backupDao.clearJournalEntries()
                 backupDao.clearVouchers()
@@ -140,6 +146,10 @@ class BackupRepository(context: Context) {
                 // Restore parent records first.
                 if (model.ledgers.isNotEmpty()) {
                     backupDao.insertLedgers(model.ledgers)
+                }
+
+                if (model.bankAccounts.isNotEmpty()) {
+                    backupDao.insertBankAccounts(model.bankAccounts)
                 }
 
                 if (model.vouchers.isNotEmpty()) {
@@ -178,7 +188,8 @@ class BackupRepository(context: Context) {
                 journalLineCount = model.journalLines.size,
                 draftTransactionCount = model.draftTransactions.size,
                 bankStatementTransactionCount =
-                    model.bankStatementTransactions.size
+                    model.bankStatementTransactions.size,
+                bankAccountCount = model.bankAccounts.size
             )
         }
 }
