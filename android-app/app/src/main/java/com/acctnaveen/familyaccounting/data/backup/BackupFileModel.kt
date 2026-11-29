@@ -1,6 +1,7 @@
 
 package com.acctnaveen.familyaccounting.data.backup
 
+import com.acctnaveen.familyaccounting.data.local.entity.AssetEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
@@ -22,7 +23,7 @@ data class BackupFileModel(
     val backupFormatVersion: Int = 1,
 
     // Room database version at the time of export.
-    val databaseVersion: Int = 4,
+    val databaseVersion: Int = 5,
 
     // Backup creation time in Unix milliseconds.
     val exportedAt: Long = System.currentTimeMillis(),
@@ -44,5 +45,8 @@ data class BackupFileModel(
         emptyList(),
 
     // Bank account metadata and SMS-reported balances.
-    val bankAccounts: List<BankAccountEntity> = emptyList()
+    val bankAccounts: List<BankAccountEntity> = emptyList(),
+
+    // Personal asset register records.
+    val assets: List<AssetEntity> = emptyList()
 )
