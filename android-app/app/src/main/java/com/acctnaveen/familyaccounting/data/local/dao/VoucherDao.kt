@@ -3,16 +3,16 @@ package com.acctnaveen.familyaccounting.data.local.dao
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
-import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
+import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 
 @Dao
-interface VoucherDao {
+interface JournalEntryDao {
 
     @Insert
     suspend fun insert(
-        voucher: VoucherEntity
+        entry: JournalEntryEntity
     )
 
-    @Query("SELECT * FROM vouchers")
-    suspend fun getAll(): List<VoucherEntity>
+    @Query("SELECT * FROM journal_entries")
+    suspend fun getAll(): List<JournalEntryEntity>
 }
