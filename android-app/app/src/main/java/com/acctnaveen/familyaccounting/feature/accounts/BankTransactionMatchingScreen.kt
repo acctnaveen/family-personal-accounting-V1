@@ -1,0 +1,196 @@
+package com.acctnaveen.familyaccounting.feature.accounts
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
+import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+import com.acctnaveen.familyaccounting.domain.accounting.BankTransactionMatchSuggestion
+import com.acctnaveen.familyaccounting.domain.accounting.BankTransactionMatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.math.BigDecimal
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+@Composable
+fun BankTransactionMatchingScreen(
+    bankLedgerId: String,
+    refreshKey: Int
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val database = remember(context) {
+        DatabaseProvider.getDatabase(context.applicationContext)
+    }
+    val matcher = remember { BankTransactionMatcher() }
+
+    var suggestions by remember { mutableStateOf<List<BankTransactionMatchSuggestion>>(emptyList()) }
+    var isLoading by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf(false) }
+    var localRefresh by remember { mutableStateOf(0) }
+
+    LaunchedEffect(bankLedgerId, refreshKey, localRefresh) {
+        if (bankLedgerId.isBlank()) {
+            suggestions = emptyList()
+            return@LaunchedEffect
+        }
+        isLoading = true
+        message = ""
+        try {
+            suggestions = withContext(Dispatchers.IO) {
+                val dao = database.bankStatementTransactionDao()
+                val allRows = dao.getAllSnapshot()
+                val unmatchedForLedger = allRows.filter {
+                    it.bankLedgerId == bankLedgerId && it.status == "IMPORTED"
+                }
+                matcher.suggestMatches(
+                    statementRows = allRows,
+                    vouchers = database.voucherDao().getAll(),
+                    entries = database.journalEntryDao().getAll(),
+                    lines = database.journalLineDao().getAll()
+                ).filter { suggestion ->
+                    suggestion.statementRow.bankLedgerId == bankLedgerId &&
+                        suggestion.statementRow.status == "IMPORTED"
+                }
+            }
+        } catch (exception: Exception) {
+            error = true
+            message = exception.message ?: "Unable to prepare match suggestions."
+        } finally {
+            isLoading = false
+        }
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text("Statement transaction matching", style = MaterialTheme.typography.titleLarge)
+        Text(
+            "Suggestions compare amount, debit/credit direction, date and description. Nothing is marked matched until you confirm it.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (bankLedgerId.isBlank()) {
+            Text("Select a bank ledger above to see imported transactions.")
+        } else if (isLoading) {
+            CircularProgressIndicator()
+        } else if (suggestions.isEmpty()) {
+            Text("No imported unmatched statement transactions for this bank ledger.")
+        } else {
+            suggestions.forEach { suggestion ->
+                val row = suggestion.statementRow
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Text(row.narration, style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "${row.direction} • ₹${formatMatchAmount(row.amountPaise)} • ${formatMatchDate(row.transactionDate)}"
+                        )
+                        if (suggestion.candidates.isEmpty()) {
+                            Text(
+                                "No safe automatic suggestion. Review this transaction manually.",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
+                            if (suggestion.isAmbiguous) {
+                                Text(
+                                    "Multiple entries have the same match score. Verify the details carefully.",
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+                            suggestion.candidates.take(3).forEach { candidate ->
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        "${candidate.voucherNumber} • ${formatMatchDate(candidate.postingDate)}",
+                                        style = MaterialTheme.typography.titleSmall
+                                    )
+                                    Text(candidate.narration)
+                                    Text(
+                                        "Amount ₹${formatMatchAmount(candidate.amountPaise)} • Score ${candidate.confidenceScore}% • Date gap ${candidate.dateDifferenceDays} day(s)",
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                    Button(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        onClick = {
+                                            scope.launch {
+                                                try {
+                                                    withContext(Dispatchers.IO) {
+                                                        val dao = database.bankStatementTransactionDao()
+                                                        val latestRow = dao.getById(row.statementRowId)
+                                                            ?: throw IllegalStateException("Statement row no longer exists.")
+                                                        require(latestRow.status == "IMPORTED") {
+                                                            "This statement row has already been processed."
+                                                        }
+                                                        require(dao.getMatchedEntryUsageCount(candidate.journalEntryId) == 0) {
+                                                            "This journal entry is already matched to another statement row."
+                                                        }
+                                                        dao.markMatched(row.statementRowId, candidate.journalEntryId)
+                                                    }
+                                                    error = false
+                                                    message = "Match confirmed for ${candidate.voucherNumber}."
+                                                    localRefresh++
+                                                } catch (exception: Exception) {
+                                                    error = true
+                                                    message = exception.message ?: "Unable to confirm match."
+                                                }
+                                            }
+                                        }
+                                    ) {
+                                        Text("Confirm this match")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (message.isNotBlank()) {
+            Text(
+                message,
+                color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+            )
+        }
+        if (bankLedgerId.isNotBlank()) {
+            OutlinedButton(
+                onClick = { localRefresh++ },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !isLoading
+            ) {
+                Text("Refresh match suggestions")
+            }
+        }
+    }
+}
+
+private fun formatMatchAmount(paise: Long): String =
+    BigDecimal.valueOf(paise, 2).toPlainString()
+
+private fun formatMatchDate(timestamp: Long): String =
+    Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault())
+        .toLocalDate().format(DateTimeFormatter.ofPattern("dd MMM yyyy"))
