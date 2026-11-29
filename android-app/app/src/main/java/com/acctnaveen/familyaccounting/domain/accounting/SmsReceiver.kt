@@ -1,9 +1,11 @@
 
 package com.acctnaveen.familyaccounting.domain.accounting
 
+import android.Manifest
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.provider.Telephony
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
@@ -23,6 +25,19 @@ class SmsReceiver : BroadcastReceiver() {
 
         val applicationContext = context.applicationContext
 
+        // Verify Android permission before processing any SMS.
+        if (
+            applicationContext.checkSelfPermission(
+                Manifest.permission.RECEIVE_SMS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            Log.w(
+                "SmsReceiver",
+                "SMS permission is not granted. Message ignored."
+            )
+            return
+        }
+
         // Respect the user's explicit SMS import preference.
         val preferences = applicationContext.getSharedPreferences(
             "sms_import_settings",
@@ -34,7 +49,6 @@ class SmsReceiver : BroadcastReceiver() {
             false
         )
 
-        // Do not process or save incoming SMS when import is disabled.
         if (!importEnabled) {
             Log.d(
                 "SmsReceiver",
@@ -48,6 +62,7 @@ class SmsReceiver : BroadcastReceiver() {
         CoroutineScope(
             SupervisorJob() + Dispatchers.IO
         ).launch {
+
             try {
                 val smsMessages =
                     Telephony.Sms.Intents.getMessagesFromIntent(intent)
@@ -56,38 +71,39 @@ class SmsReceiver : BroadcastReceiver() {
                     return@launch
                 }
 
-                // Preserve the original order of multipart SMS segments.
-                val groupedMessages = smsMessages.groupBy {
-                    Pair(
-                        it.originatingAddress.orEmpty(),
-                        it.timestampMillis
-                    )
+                // All segments in this SMS broadcast belong to one
+                // incoming message. Preserve their original order.
+                val firstMessage = smsMessages.first()
+
+                val senderAddress =
+                    firstMessage.originatingAddress.orEmpty()
+
+                val receivedAtMillis =
+                    firstMessage.timestampMillis
+
+                val messageBody = smsMessages.joinToString(
+                    separator = ""
+                ) { sms ->
+                    sms.messageBody.orEmpty()
+                }.trim()
+
+                if (messageBody.isBlank()) {
+                    return@launch
                 }
 
                 val importService = SmsDraftImportService()
 
-                groupedMessages.forEach { (key, parts) ->
+                val result = importService.importSms(
+                    context = applicationContext,
+                    message = messageBody,
+                    senderAddress = senderAddress,
+                    receivedAtMillis = receivedAtMillis
+                )
 
-                    val senderAddress = key.first
-                    val receivedAtMillis = key.second
-
-                    val messageBody = parts
-                        .joinToString(separator = "") {
-                            it.messageBody.orEmpty()
-                        }
-                        .trim()
-
-                    if (messageBody.isBlank()) {
-                        return@forEach
-                    }
-
-                    importService.importSms(
-                        context = applicationContext,
-                        message = messageBody,
-                        senderAddress = senderAddress,
-                        receivedAtMillis = receivedAtMillis
-                    )
-                }
+                Log.d(
+                    "SmsReceiver",
+                    "SMS import result: ${result.message}"
+                )
 
             } catch (exception: Exception) {
                 Log.e(
