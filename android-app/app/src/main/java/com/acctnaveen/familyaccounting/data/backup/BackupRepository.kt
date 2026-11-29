@@ -13,8 +13,11 @@ import java.io.IOException
 /**
  * Handles exporting and restoring the complete accounting database.
  *
- * Files are accessed through Android's Storage Access Framework URIs.
+ * Uses Android Storage Access Framework URIs.
  * No broad storage permission is required.
+ *
+ * Restore replaces existing database records.
+ * Users should create a backup before restoring another backup.
  */
 class BackupRepository(context: Context) {
 
@@ -32,7 +35,8 @@ class BackupRepository(context: Context) {
         val voucherCount: Int,
         val journalEntryCount: Int,
         val journalLineCount: Int,
-        val draftTransactionCount: Int
+        val draftTransactionCount: Int,
+        val bankStatementTransactionCount: Int = 0
     )
 
     data class BackupRestoreResult(
@@ -41,26 +45,35 @@ class BackupRepository(context: Context) {
         val voucherCount: Int,
         val journalEntryCount: Int,
         val journalLineCount: Int,
-        val draftTransactionCount: Int
+        val draftTransactionCount: Int,
+        val bankStatementTransactionCount: Int = 0
     )
 
     /**
-     * Exports a consistent snapshot of all database tables
-     * to the URI selected by the user.
+     * Exports a consistent snapshot of all database tables.
      */
     suspend fun exportToUri(uri: Uri): BackupExportResult =
         withContext(Dispatchers.IO) {
 
             val model = database.withTransaction {
+
                 BackupFileModel(
                     backupFormatVersion = 1,
-                    databaseVersion = 2,
+                    databaseVersion = 3,
                     exportedAt = System.currentTimeMillis(),
+
                     ledgers = backupDao.getLedgers(),
+
                     vouchers = backupDao.getVouchers(),
+
                     journalEntries = backupDao.getJournalEntries(),
+
                     journalLines = backupDao.getJournalLines(),
-                    draftTransactions = backupDao.getDraftTransactions()
+
+                    draftTransactions = backupDao.getDraftTransactions(),
+
+                    bankStatementTransactions =
+                        backupDao.getBankStatementTransactions()
                 )
             }
 
@@ -68,7 +81,9 @@ class BackupRepository(context: Context) {
 
             val outputStream = appContext.contentResolver
                 .openOutputStream(uri, "wt")
-                ?: throw IOException("Unable to open the selected backup file.")
+                ?: throw IOException(
+                    "Unable to open the selected backup file."
+                )
 
             outputStream.use { stream ->
                 stream.write(json.toByteArray(Charsets.UTF_8))
@@ -81,42 +96,48 @@ class BackupRepository(context: Context) {
                 voucherCount = model.vouchers.size,
                 journalEntryCount = model.journalEntries.size,
                 journalLineCount = model.journalLines.size,
-                draftTransactionCount = model.draftTransactions.size
+                draftTransactionCount = model.draftTransactions.size,
+                bankStatementTransactionCount =
+                    model.bankStatementTransactions.size
             )
         }
 
     /**
-     * Reads and validates the selected backup before changing
-     * the existing database.
+     * Reads and validates the backup before changing existing records.
      *
-     * All database replacement operations happen inside one
-     * Room transaction. If an insertion fails, Room rolls back
-     * the complete restore operation.
+     * Restore replaces existing records.
+     *
+     * All database deletion and insertion operations happen
+     * inside one Room transaction. If an insertion fails,
+     * Room rolls back the complete restore operation.
      */
     suspend fun restoreFromUri(uri: Uri): BackupRestoreResult =
         withContext(Dispatchers.IO) {
 
             val inputStream = appContext.contentResolver
                 .openInputStream(uri)
-                ?: throw IOException("Unable to open the selected backup file.")
+                ?: throw IOException(
+                    "Unable to open the selected backup file."
+                )
 
             val json = inputStream.bufferedReader(Charsets.UTF_8).use {
                 it.readText()
             }
 
-            // Parse and validate everything before deleting existing records.
+            // Validate the complete backup before deleting existing records.
             val model = BackupJsonCodec.fromJson(json)
 
             database.withTransaction {
 
-                // Remove existing records, starting with dependent records.
+                // First remove records that depend on other records.
+                backupDao.clearBankStatementTransactions()
                 backupDao.clearJournalLines()
                 backupDao.clearJournalEntries()
                 backupDao.clearVouchers()
                 backupDao.clearDraftTransactions()
                 backupDao.clearLedgers()
 
-                // Restore parent records before dependent records.
+                // Restore parent records first.
                 if (model.ledgers.isNotEmpty()) {
                     backupDao.insertLedgers(model.ledgers)
                 }
@@ -125,6 +146,7 @@ class BackupRepository(context: Context) {
                     backupDao.insertVouchers(model.vouchers)
                 }
 
+                // Restore journal entries before their lines.
                 if (model.journalEntries.isNotEmpty()) {
                     backupDao.insertJournalEntries(model.journalEntries)
                 }
@@ -134,7 +156,17 @@ class BackupRepository(context: Context) {
                 }
 
                 if (model.draftTransactions.isNotEmpty()) {
-                    backupDao.insertDraftTransactions(model.draftTransactions)
+                    backupDao.insertDraftTransactions(
+                        model.draftTransactions
+                    )
+                }
+
+                // Bank statement records may reference ledgers
+                // and journal entries, so restore them last.
+                if (model.bankStatementTransactions.isNotEmpty()) {
+                    backupDao.insertBankStatementTransactions(
+                        model.bankStatementTransactions
+                    )
                 }
             }
 
@@ -144,7 +176,9 @@ class BackupRepository(context: Context) {
                 voucherCount = model.vouchers.size,
                 journalEntryCount = model.journalEntries.size,
                 journalLineCount = model.journalLines.size,
-                draftTransactionCount = model.draftTransactions.size
+                draftTransactionCount = model.draftTransactions.size,
+                bankStatementTransactionCount =
+                    model.bankStatementTransactions.size
             )
         }
 }
