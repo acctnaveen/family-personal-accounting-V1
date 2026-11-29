@@ -1,4 +1,3 @@
-
 name: Android Build
 
 on:
@@ -39,8 +38,44 @@ jobs:
       - name: Build Debug APK
         run: gradle -p android-app assembleDebug
 
-      - name: Upload APK
+      - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
           name: Family-Accounting-Debug-APK
           path: android-app/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Configure release signing
+        id: signing
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [[ -z "$ANDROID_KEYSTORE_BASE64" || -z "$ANDROID_KEYSTORE_PASSWORD" || -z "$ANDROID_KEY_ALIAS" || -z "$ANDROID_KEY_PASSWORD" ]]; then
+            echo "release_ready=false" >> "$GITHUB_OUTPUT"
+            echo "Release signing secrets are incomplete; skipping release build."
+            exit 0
+          fi
+
+          KEYSTORE_PATH="$RUNNER_TEMP/family-accounting-release.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          echo "RELEASE_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          echo "RELEASE_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "RELEASE_KEY_ALIAS=$ANDROID_KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "RELEASE_KEY_PASSWORD=$ANDROID_KEY_PASSWORD" >> "$GITHUB_ENV"
+          echo "release_ready=true" >> "$GITHUB_OUTPUT"
+
+      - name: Build Release APK and AAB
+        if: steps.signing.outputs.release_ready == 'true'
+        run: gradle -p android-app assembleRelease bundleRelease
+
+      - name: Upload Release APK and AAB
+        if: steps.signing.outputs.release_ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Family-Accounting-Release
+          path: |
+            android-app/app/build/outputs/apk/release/app-release.apk
+            android-app/app/build/outputs/bundle/release/app-release.aab
