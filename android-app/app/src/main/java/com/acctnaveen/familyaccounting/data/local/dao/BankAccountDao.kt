@@ -64,19 +64,25 @@ interface BankAccountDao {
         bankName: String
     ): List<BankAccountEntity>
 
+    // Update only when the incoming SMS is not older
+    // than the latest balance SMS already stored.
     @Query("""
         UPDATE bank_accounts
         SET lastSmsBalancePaise = :balancePaise,
             lastSmsBalanceDate = :balanceDate,
             updatedAt = :updatedAt
         WHERE accountId = :accountId
+        AND (
+            lastSmsBalanceDate IS NULL
+            OR lastSmsBalanceDate <= :balanceDate
+        )
     """)
     suspend fun updateSmsBalance(
         accountId: String,
         balancePaise: Long,
         balanceDate: Long,
         updatedAt: Long = System.currentTimeMillis()
-    )
+    ): Int
 
     @Query("""
         UPDATE bank_accounts
