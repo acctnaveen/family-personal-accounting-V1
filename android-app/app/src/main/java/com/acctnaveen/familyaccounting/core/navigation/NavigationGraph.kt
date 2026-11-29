@@ -15,20 +15,24 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.acctnaveen.familyaccounting.feature.accounts.AccountsScreen
 import com.acctnaveen.familyaccounting.feature.dashboard.DashboardScreen
-import com.acctnaveen.familyaccounting.feature.reports.ReportsScreen
+import com.acctnaveen.familyaccounting.feature.reports.ReportsHubScreen
 import com.acctnaveen.familyaccounting.feature.settings.SettingsScreen
 import com.acctnaveen.familyaccounting.feature.transactions.TransactionsScreen
 
 @Composable
 fun NavigationGraph() {
+
     val navController = rememberNavController()
+
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
 
     Scaffold(
         bottomBar = {
             NavigationBar {
+
                 BottomNavItem.items.forEach { item ->
+
                     NavigationBarItem(
                         selected = currentRoute == item.route,
                         onClick = {
@@ -49,11 +53,13 @@ fun NavigationGraph() {
             }
         }
     ) { innerPadding ->
+
         NavHost(
             navController = navController,
             startDestination = NavRoute.Dashboard.route,
             modifier = Modifier.padding(innerPadding)
         ) {
+
             composable(NavRoute.Dashboard.route) {
                 DashboardScreen()
             }
@@ -67,7 +73,7 @@ fun NavigationGraph() {
             }
 
             composable(NavRoute.Reports.route) {
-                ReportsScreen()
+                ReportsHubScreen()
             }
 
             composable(NavRoute.Settings.route) {
