@@ -6,6 +6,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
+import com.acctnaveen.familyaccounting.data.local.dao.BackupDao
 import com.acctnaveen.familyaccounting.data.local.dao.DraftTransactionDao
 import com.acctnaveen.familyaccounting.data.local.dao.JournalEntryDao
 import com.acctnaveen.familyaccounting.data.local.dao.JournalLineDao
@@ -40,6 +41,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun journalLineDao(): JournalLineDao
 
     abstract fun draftTransactionDao(): DraftTransactionDao
+
+    abstract fun backupDao(): BackupDao
 
     companion object {
 
