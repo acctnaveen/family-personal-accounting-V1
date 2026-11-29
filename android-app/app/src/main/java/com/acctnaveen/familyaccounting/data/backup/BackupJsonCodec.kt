@@ -1,6 +1,7 @@
 
 package com.acctnaveen.familyaccounting.data.backup
 
+import com.acctnaveen.familyaccounting.data.local.entity.AssetEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
@@ -14,7 +15,7 @@ import org.json.JSONObject
 object BackupJsonCodec {
 
     private const val CURRENT_BACKUP_FORMAT_VERSION = 1
-    private const val CURRENT_DATABASE_VERSION = 4
+    private const val CURRENT_DATABASE_VERSION = 5
 
     fun toJson(model: BackupFileModel): String {
         validateModel(model)
@@ -39,7 +40,25 @@ object BackupJsonCodec {
         })
 
         root.put("vouchers", JSONArray().apply {
-            model.vouchers.forEach { voucher ->
+            model.assets.forEach { asset ->
+            require(asset.assetName.isNotBlank()) {
+                "An asset has an empty name."
+            }
+            require(asset.assetCategory.isNotBlank()) {
+                "An asset has an empty category."
+            }
+            require(asset.purchaseCostPaise >= 0L && asset.currentValuePaise >= 0L) {
+                "An asset contains a negative value."
+            }
+            require(asset.purchaseDate > 0L) {
+                "An asset has an invalid purchase date."
+            }
+            require(asset.linkedLedgerId == null || asset.linkedLedgerId in ledgerIds) {
+                "An asset refers to a missing ledger."
+            }
+        }
+
+        model.vouchers.forEach { voucher ->
                 put(JSONObject().apply {
                     put("voucherId", voucher.voucherId)
                     put("voucherNumber", voucher.voucherNumber)
@@ -135,6 +154,24 @@ object BackupJsonCodec {
                     put("isActive", account.isActive)
                     put("createdAt", account.createdAt)
                     put("updatedAt", account.updatedAt)
+                })
+            }
+        })
+
+        root.put("assets", JSONArray().apply {
+            model.assets.forEach { asset ->
+                put(JSONObject().apply {
+                    put("assetId", asset.assetId)
+                    put("assetName", asset.assetName)
+                    put("assetCategory", asset.assetCategory)
+                    putNullable("linkedLedgerId", asset.linkedLedgerId)
+                    put("purchaseDate", asset.purchaseDate)
+                    put("purchaseCostPaise", asset.purchaseCostPaise)
+                    put("currentValuePaise", asset.currentValuePaise)
+                    putNullable("notes", asset.notes)
+                    put("isActive", asset.isActive)
+                    put("createdAt", asset.createdAt)
+                    put("updatedAt", asset.updatedAt)
                 })
             }
         })
@@ -253,6 +290,30 @@ object BackupJsonCodec {
                 emptyList()
             }
 
+        val assets =
+            if (root.has("assets")) {
+                root.requiredArray("assets").toList { item ->
+                    AssetEntity(
+                        assetId = item.requiredString("assetId"),
+                        assetName = item.requiredString("assetName"),
+                        assetCategory = item.requiredString("assetCategory"),
+                        linkedLedgerId = item.nullableString("linkedLedgerId"),
+                        purchaseDate = item.getLong("purchaseDate"),
+                        purchaseCostPaise = item.getLong("purchaseCostPaise"),
+                        currentValuePaise = item.getLong("currentValuePaise"),
+                        notes = item.nullableString("notes"),
+                        isActive = item.getBoolean("isActive"),
+                        createdAt = item.getLong("createdAt"),
+                        updatedAt = item.getLong("updatedAt")
+                    )
+                }
+            } else {
+                require(databaseVersion < 5) {
+                    "The version 5 backup is missing its assets section."
+                }
+                emptyList()
+            }
+
         val model = BackupFileModel(
             backupFormatVersion = formatVersion,
             databaseVersion = databaseVersion,
@@ -299,7 +360,8 @@ object BackupJsonCodec {
 
             draftTransactions = draftTransactions,
             bankStatementTransactions = bankStatementTransactions,
-            bankAccounts = bankAccounts
+            bankAccounts = bankAccounts,
+            assets = assets
         )
 
         validateModel(model)
@@ -329,6 +391,7 @@ object BackupJsonCodec {
             "bank statement transaction"
         )
         requireUniqueIds(model.bankAccounts.map { it.accountId }, "bank account")
+        requireUniqueIds(model.assets.map { it.assetId }, "asset")
 
         val ledgerIds = model.ledgers.map { it.ledgerId }.toSet()
         val voucherIds = model.vouchers.map { it.voucherId }.toSet()
