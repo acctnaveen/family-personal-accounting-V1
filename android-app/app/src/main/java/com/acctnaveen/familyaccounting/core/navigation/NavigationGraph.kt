@@ -21,7 +21,10 @@ import com.acctnaveen.familyaccounting.feature.settings.SettingsScreen
 import com.acctnaveen.familyaccounting.feature.transactions.TransactionsScreen
 
 @Composable
-fun NavigationGraph() {
+fun NavigationGraph(
+    isDarkTheme: Boolean,
+    onThemeChanged: (Boolean) -> Unit
+) {
 
     val navController = rememberNavController()
 
@@ -83,7 +86,10 @@ fun NavigationGraph() {
             }
 
             composable(NavRoute.Settings.route) {
-                SettingsScreen()
+                SettingsScreen(
+                    isDarkTheme = isDarkTheme,
+                    onThemeChanged = onThemeChanged
+                )
             }
         }
     }
