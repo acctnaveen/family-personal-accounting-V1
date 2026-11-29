@@ -1,0 +1,61 @@
+
+package com.acctnaveen.familyaccounting.data.local.dao
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
+import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
+import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
+import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
+import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
+
+@Dao
+interface BackupDao {
+
+    @Query("SELECT * FROM ledgers")
+    suspend fun getLedgers(): List<LedgerEntity>
+
+    @Query("SELECT * FROM vouchers")
+    suspend fun getVouchers(): List<VoucherEntity>
+
+    @Query("SELECT * FROM journal_entries")
+    suspend fun getJournalEntries(): List<JournalEntryEntity>
+
+    @Query("SELECT * FROM journal_lines")
+    suspend fun getJournalLines(): List<JournalLineEntity>
+
+    @Query("SELECT * FROM draft_transactions")
+    suspend fun getDraftTransactions(): List<DraftTransactionEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertLedgers(items: List<LedgerEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertVouchers(items: List<VoucherEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertJournalEntries(items: List<JournalEntryEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertJournalLines(items: List<JournalLineEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertDraftTransactions(items: List<DraftTransactionEntity>)
+
+    @Query("DELETE FROM journal_lines")
+    suspend fun clearJournalLines()
+
+    @Query("DELETE FROM journal_entries")
+    suspend fun clearJournalEntries()
+
+    @Query("DELETE FROM vouchers")
+    suspend fun clearVouchers()
+
+    @Query("DELETE FROM ledgers")
+    suspend fun clearLedgers()
+
+    @Query("DELETE FROM draft_transactions")
+    suspend fun clearDraftTransactions()
+}
