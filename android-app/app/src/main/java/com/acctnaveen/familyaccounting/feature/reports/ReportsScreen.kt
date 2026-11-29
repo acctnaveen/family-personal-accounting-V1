@@ -1,3 +1,4 @@
+
 package com.acctnaveen.familyaccounting.feature.reports
 
 import androidx.compose.foundation.layout.Arrangement
@@ -31,9 +32,12 @@ import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.data.repository.FinancialReportRepository
 import com.acctnaveen.familyaccounting.domain.accounting.CashFlowReport
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialReports
+import com.acctnaveen.familyaccounting.domain.accounting.FinancialYearCalculator
+import com.acctnaveen.familyaccounting.domain.accounting.FinancialYearPeriod
 import kotlinx.coroutines.CancellationException
 import java.text.NumberFormat
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -41,78 +45,58 @@ import java.util.Locale
 
 @Composable
 fun ReportsScreen() {
-
     val context = LocalContext.current
 
     val repository = remember(context) {
         FinancialReportRepository(context.applicationContext)
     }
 
-    var reports by remember {
-        mutableStateOf<FinancialReports?>(null)
+    var reports by remember { mutableStateOf<FinancialReports?>(null) }
+    var cashFlowReport by remember { mutableStateOf<CashFlowReport?>(null) }
+
+    var isLoading by remember { mutableStateOf(true) }
+    var cashFlowLoading by remember { mutableStateOf(true) }
+
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var cashFlowError by remember { mutableStateOf<String?>(null) }
+
+    var refreshKey by remember { mutableStateOf(0) }
+
+    var selectedFromDate by remember { mutableStateOf<Long?>(null) }
+    var selectedToDate by remember { mutableStateOf<Long?>(null) }
+
+    var appliedFromDate by remember { mutableStateOf<Long?>(null) }
+    var appliedToDate by remember { mutableStateOf<Long?>(null) }
+
+    var showFromDatePicker by remember { mutableStateOf(false) }
+    var showToDatePicker by remember { mutableStateOf(false) }
+
+    var filterError by remember { mutableStateOf<String?>(null) }
+
+    val currentFinancialYear = remember {
+        FinancialYearCalculator.forDate(LocalDate.now())
     }
 
-    var cashFlowReport by remember {
-        mutableStateOf<CashFlowReport?>(null)
+    val previousFinancialYear = remember(currentFinancialYear.startYear) {
+        FinancialYearCalculator.forStartYear(
+            currentFinancialYear.startYear - 1
+        )
     }
 
-    var isLoading by remember {
-        mutableStateOf(true)
+    fun applyFinancialYear(period: FinancialYearPeriod) {
+        val from = toPickerMillis(period.startDate)
+        val to = toPickerMillis(period.endDate)
+
+        selectedFromDate = from
+        selectedToDate = to
+        appliedFromDate = from
+        appliedToDate = to
+        filterError = null
     }
 
-    var cashFlowLoading by remember {
-        mutableStateOf(true)
-    }
-
-    var errorMessage by remember {
-        mutableStateOf<String?>(null)
-    }
-
-    var cashFlowError by remember {
-        mutableStateOf<String?>(null)
-    }
-
-    var refreshKey by remember {
-        mutableStateOf(0)
-    }
-
-    var selectedFromDate by remember {
-        mutableStateOf<Long?>(null)
-    }
-
-    var selectedToDate by remember {
-        mutableStateOf<Long?>(null)
-    }
-
-    var appliedFromDate by remember {
-        mutableStateOf<Long?>(null)
-    }
-
-    var appliedToDate by remember {
-        mutableStateOf<Long?>(null)
-    }
-
-    var showFromDatePicker by remember {
-        mutableStateOf(false)
-    }
-
-    var showToDatePicker by remember {
-        mutableStateOf(false)
-    }
-
-    var filterError by remember {
-        mutableStateOf<String?>(null)
-    }
-
-    LaunchedEffect(
-        refreshKey,
-        appliedFromDate,
-        appliedToDate
-    ) {
-
+    LaunchedEffect(refreshKey, appliedFromDate, appliedToDate) {
         isLoading = true
         cashFlowLoading = true
-
         errorMessage = null
         cashFlowError = null
 
@@ -124,62 +108,41 @@ fun ReportsScreen() {
             endOfSelectedDay(it)
         }
 
-        // Load the existing financial reports independently.
         try {
-
             reports = repository.getReports(
                 fromDateInclusive = fromDate,
                 toDateInclusive = toDate
             )
-
         } catch (exception: CancellationException) {
-
             throw exception
-
         } catch (exception: Exception) {
-
             errorMessage = exception.message
                 ?: "Unable to load financial reports."
-
         } finally {
-
             isLoading = false
         }
 
-        // Load Cash Flow independently so that a Cash Flow
-        // problem does not hide the other financial reports.
         try {
-
             cashFlowReport = repository.getCashFlowReport(
                 fromDateInclusive = fromDate,
                 toDateInclusive = toDate
             )
-
         } catch (exception: CancellationException) {
-
             throw exception
-
         } catch (exception: Exception) {
-
             cashFlowReport = null
-
             cashFlowError = exception.message
                 ?: "Unable to calculate Cash Flow Statement."
-
         } finally {
-
             cashFlowLoading = false
         }
     }
 
     if (showFromDatePicker) {
-
         ReportDatePickerDialog(
             title = "Select start date",
             initialDate = selectedFromDate,
-            onDismiss = {
-                showFromDatePicker = false
-            },
+            onDismiss = { showFromDatePicker = false },
             onDateSelected = {
                 selectedFromDate = it
                 showFromDatePicker = false
@@ -188,13 +151,10 @@ fun ReportsScreen() {
     }
 
     if (showToDatePicker) {
-
         ReportDatePickerDialog(
             title = "Select end date",
             initialDate = selectedToDate,
-            onDismiss = {
-                showToDatePicker = false
-            },
+            onDismiss = { showToDatePicker = false },
             onDateSelected = {
                 selectedToDate = it
                 showToDatePicker = false
@@ -209,7 +169,6 @@ fun ReportsScreen() {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-
         Text(
             text = "Financial Reports",
             style = MaterialTheme.typography.headlineMedium
@@ -221,14 +180,38 @@ fun ReportsScreen() {
         )
 
         ReportSection(title = "Report Period") {
+            Text(
+                text = "Indian Financial Year",
+                style = MaterialTheme.typography.titleMedium
+            )
 
-            OutlinedButton(
+            Button(
                 onClick = {
-                    showFromDatePicker = true
+                    applyFinancialYear(currentFinancialYear)
                 },
                 modifier = Modifier.fillMaxWidth()
             ) {
+                Text("Current FY ${currentFinancialYear.label}")
+            }
 
+            OutlinedButton(
+                onClick = {
+                    applyFinancialYear(previousFinancialYear)
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Previous FY ${previousFinancialYear.label}")
+            }
+
+            Text(
+                text = "Or select a custom date range:",
+                style = MaterialTheme.typography.bodyMedium
+            )
+
+            OutlinedButton(
+                onClick = { showFromDatePicker = true },
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Text(
                     "From: ${
                         selectedFromDate?.let {
@@ -239,12 +222,9 @@ fun ReportsScreen() {
             }
 
             OutlinedButton(
-                onClick = {
-                    showToDatePicker = true
-                },
+                onClick = { showToDatePicker = true },
                 modifier = Modifier.fillMaxWidth()
             ) {
-
                 Text(
                     "To: ${
                         selectedToDate?.let {
@@ -255,7 +235,6 @@ fun ReportsScreen() {
             }
 
             if (filterError != null) {
-
                 Text(
                     text = filterError.orEmpty(),
                     color = MaterialTheme.colorScheme.error
@@ -266,131 +245,96 @@ fun ReportsScreen() {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-
                 Button(
                     onClick = {
-
                         if (
                             selectedFromDate != null &&
                             selectedToDate != null &&
                             selectedFromDate!! > selectedToDate!!
                         ) {
-
                             filterError =
                                 "Start date cannot be after end date."
-
                         } else {
-
                             filterError = null
-
                             appliedFromDate = selectedFromDate
                             appliedToDate = selectedToDate
                         }
                     },
                     modifier = Modifier.weight(1f)
                 ) {
-
                     Text("Apply")
                 }
 
                 OutlinedButton(
                     onClick = {
-
                         selectedFromDate = null
                         selectedToDate = null
-
                         appliedFromDate = null
                         appliedToDate = null
-
                         filterError = null
                     },
                     modifier = Modifier.weight(1f)
                 ) {
-
                     Text("Clear")
                 }
             }
+
+            Text(
+                text = "All financial-year dates use the Indian " +
+                    "1 April to 31 March accounting period.",
+                style = MaterialTheme.typography.bodySmall
+            )
         }
 
         if (isLoading) {
-
             CircularProgressIndicator()
-
             Text("Loading financial reports...")
-
         } else if (errorMessage != null) {
-
-            Card(
-                modifier = Modifier.fillMaxWidth()
-            ) {
-
+            Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-
                     Text(
                         text = "Unable to load reports",
                         style = MaterialTheme.typography.titleMedium
                     )
-
                     Text(errorMessage.orEmpty())
-
-                    Button(
-                        onClick = {
-                            refreshKey++
-                        }
-                    ) {
-
+                    Button(onClick = { refreshKey++ }) {
                         Text("Retry")
                     }
                 }
             }
-
         } else {
-
             val data = reports
 
             if (data == null) {
-
                 Text("No report data available.")
-
             } else {
-
-                // PROFIT AND LOSS
-
                 ReportSection(title = "Profit & Loss") {
-
                     ReportValue(
                         "Total Income",
                         formatAmount(data.profitLoss.totalIncomePaise)
                     )
-
                     ReportValue(
                         "Total Expenses",
                         formatAmount(data.profitLoss.totalExpensePaise)
                     )
-
                     ReportValue(
                         "Net Profit / Loss",
                         formatAmount(data.profitLoss.netProfitPaise)
                     )
                 }
 
-                // TRIAL BALANCE
-
                 ReportSection(title = "Trial Balance") {
-
                     ReportValue(
                         "Total Debit",
                         formatAmount(data.trialBalance.totalDebitPaise)
                     )
-
                     ReportValue(
                         "Total Credit",
                         formatAmount(data.trialBalance.totalCreditPaise)
                     )
-
                     ReportValue(
                         "Difference",
                         formatAmount(
@@ -398,7 +342,6 @@ fun ReportsScreen() {
                                 data.trialBalance.totalCreditPaise
                         )
                     )
-
                     Text(
                         text = if (data.trialBalance.isBalanced) {
                             "Status: Balanced"
@@ -413,37 +356,29 @@ fun ReportsScreen() {
                     )
                 }
 
-                // BALANCE SHEET
-
                 ReportSection(title = "Balance Sheet") {
-
                     ReportValue(
                         "Total Assets",
                         formatAmount(data.balanceSheet.totalAssetsPaise)
                     )
-
                     ReportValue(
                         "Total Liabilities",
                         formatAmount(data.balanceSheet.totalLiabilitiesPaise)
                     )
-
                     ReportValue(
                         "Owner's Equity",
                         formatAmount(data.balanceSheet.totalEquityPaise)
                     )
-
                     ReportValue(
                         "Accumulated Profit / Loss",
                         formatAmount(data.balanceSheet.accumulatedProfitPaise)
                     )
-
                     ReportValue(
                         "Total Liabilities + Equity",
                         formatAmount(
                             data.balanceSheet.totalLiabilitiesAndEquityPaise
                         )
                     )
-
                     Text(
                         text = if (data.balanceSheet.isBalanced) {
                             "Status: Balanced"
@@ -458,39 +393,28 @@ fun ReportsScreen() {
                     )
                 }
 
-                // LEDGER BALANCES
-
                 ReportSection(title = "Ledger Balances") {
-
                     if (data.ledgerRows.isEmpty()) {
-
                         Text("No ledger records found.")
-
                     } else {
-
                         data.ledgerRows.forEach { ledger ->
-
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(vertical = 6.dp)
                             ) {
-
                                 Text(
                                     text = ledger.ledgerName,
                                     style = MaterialTheme.typography.titleSmall
                                 )
-
                                 Text(
                                     text = ledger.accountType,
                                     style = MaterialTheme.typography.bodySmall
                                 )
-
                                 ReportValue(
                                     "Debit Balance",
                                     formatAmount(ledger.closingDebitPaise)
                                 )
-
                                 ReportValue(
                                     "Credit Balance",
                                     formatAmount(ledger.closingCreditPaise)
@@ -500,43 +424,31 @@ fun ReportsScreen() {
                     }
                 }
 
-                // DAY BOOK
-
                 ReportSection(title = "Day Book") {
-
                     if (data.dayBook.isEmpty()) {
-
                         Text("No posted transactions found.")
-
                     } else {
-
                         data.dayBook.forEach { entry ->
-
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(vertical = 6.dp)
                             ) {
-
                                 Text(
                                     text = entry.voucherNumber,
                                     style = MaterialTheme.typography.titleSmall
                                 )
-
                                 Text(
                                     text = "${entry.voucherType} | " +
                                         "Date: ${formatTimestamp(entry.postingDate)}"
                                 )
-
                                 if (entry.narration.isNotBlank()) {
                                     Text(entry.narration)
                                 }
-
                                 ReportValue(
                                     "Debit",
                                     formatAmount(entry.totalDebitPaise)
                                 )
-
                                 ReportValue(
                                     "Credit",
                                     formatAmount(entry.totalCreditPaise)
@@ -546,69 +458,48 @@ fun ReportsScreen() {
                     }
                 }
 
-                // CASH FLOW STATEMENT
-
                 ReportSection(title = "Cash Flow Statement") {
-
                     Text(
                         text = "Cash and bank movements for the selected period.",
                         style = MaterialTheme.typography.bodySmall
                     )
 
                     if (cashFlowLoading) {
-
                         CircularProgressIndicator()
-
                         Text("Calculating Cash Flow...")
-
                     } else if (cashFlowError != null) {
-
                         Text(
                             text = "Cash Flow is unavailable.",
                             style = MaterialTheme.typography.titleMedium
                         )
-
                         Text(
                             text = cashFlowError.orEmpty(),
                             color = MaterialTheme.colorScheme.error
                         )
-
                         Text(
                             text = "Create an active Asset ledger with a " +
                                 "recognizable Cash or Bank name, then refresh.",
                             style = MaterialTheme.typography.bodySmall
                         )
-
                         OutlinedButton(
-                            onClick = {
-                                refreshKey++
-                            },
+                            onClick = { refreshKey++ },
                             modifier = Modifier.fillMaxWidth()
                         ) {
-
                             Text("Retry Cash Flow")
                         }
-
                     } else {
-
                         val cashFlow = cashFlowReport
 
                         if (cashFlow == null) {
-
                             Text("No Cash Flow data available.")
-
                         } else {
-
                             ReportValue(
                                 "Cash / Bank Ledgers",
                                 cashFlow.cashLedgerCount.toString()
                             )
-
                             ReportValue(
                                 "Opening Cash Balance",
-                                formatAmount(
-                                    cashFlow.openingCashBalancePaise
-                                )
+                                formatAmount(cashFlow.openingCashBalancePaise)
                             )
 
                             CashFlowCategorySection(
@@ -617,21 +508,18 @@ fun ReportsScreen() {
                                 outflow = cashFlow.operating.totalOutflowPaise,
                                 net = cashFlow.operating.netFlowPaise
                             )
-
                             CashFlowCategorySection(
                                 title = "Investing Activities",
                                 inflow = cashFlow.investing.totalInflowPaise,
                                 outflow = cashFlow.investing.totalOutflowPaise,
                                 net = cashFlow.investing.netFlowPaise
                             )
-
                             CashFlowCategorySection(
                                 title = "Financing Activities",
                                 inflow = cashFlow.financing.totalInflowPaise,
                                 outflow = cashFlow.financing.totalOutflowPaise,
                                 net = cashFlow.financing.netFlowPaise
                             )
-
                             CashFlowCategorySection(
                                 title = "Unclassified Activities",
                                 inflow = cashFlow.unclassified.totalInflowPaise,
@@ -643,17 +531,14 @@ fun ReportsScreen() {
                                 "Total Inflow",
                                 formatAmount(cashFlow.totalInflowPaise)
                             )
-
                             ReportValue(
                                 "Total Outflow",
                                 formatAmount(cashFlow.totalOutflowPaise)
                             )
-
                             ReportValue(
                                 "Net Cash Movement",
                                 formatAmount(cashFlow.netCashMovementPaise)
                             )
-
                             ReportValue(
                                 "Closing Cash Balance",
                                 formatAmount(cashFlow.closingCashBalancePaise)
@@ -683,15 +568,10 @@ fun ReportsScreen() {
                     }
                 }
 
-                // REFRESH
-
                 Button(
-                    onClick = {
-                        refreshKey++
-                    },
+                    onClick = { refreshKey++ },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-
                     Text("Refresh Reports")
                 }
             }
@@ -706,35 +586,18 @@ private fun CashFlowCategorySection(
     outflow: Long,
     net: Long
 ) {
-
-    Card(
-        modifier = Modifier.fillMaxWidth()
-    ) {
-
+    Card(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleSmall
             )
-
-            ReportValue(
-                "Inflow",
-                formatAmount(inflow)
-            )
-
-            ReportValue(
-                "Outflow",
-                formatAmount(outflow)
-            )
-
-            ReportValue(
-                "Net Movement",
-                formatAmount(net)
-            )
+            ReportValue("Inflow", formatAmount(inflow))
+            ReportValue("Outflow", formatAmount(outflow))
+            ReportValue("Net Movement", formatAmount(net))
         }
     }
 }
@@ -747,7 +610,6 @@ private fun ReportDatePickerDialog(
     onDismiss: () -> Unit,
     onDateSelected: (Long) -> Unit
 ) {
-
     val pickerState = rememberDatePickerState(
         initialSelectedDateMillis = initialDate
             ?: System.currentTimeMillis()
@@ -756,7 +618,6 @@ private fun ReportDatePickerDialog(
     DatePickerDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
-
             TextButton(
                 onClick = {
                     pickerState.selectedDateMillis?.let {
@@ -764,21 +625,16 @@ private fun ReportDatePickerDialog(
                     }
                 }
             ) {
-
                 Text("Select")
             }
         },
         dismissButton = {
-
             TextButton(onClick = onDismiss) {
-
                 Text("Cancel")
             }
         }
     ) {
-
         Column {
-
             Text(
                 text = title,
                 modifier = Modifier.padding(
@@ -787,7 +643,6 @@ private fun ReportDatePickerDialog(
                 ),
                 style = MaterialTheme.typography.titleMedium
             )
-
             DatePicker(state = pickerState)
         }
     }
@@ -798,21 +653,15 @@ private fun ReportSection(
     title: String,
     content: @Composable () -> Unit
 ) {
-
-    Card(
-        modifier = Modifier.fillMaxWidth()
-    ) {
-
+    Card(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleLarge
             )
-
             content()
         }
     }
@@ -823,18 +672,15 @@ private fun ReportValue(
     label: String,
     value: String
 ) {
-
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-
         Text(
             text = label,
             modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.bodyMedium
         )
-
         Text(
             text = value,
             style = MaterialTheme.typography.bodyMedium
@@ -842,10 +688,13 @@ private fun ReportValue(
     }
 }
 
-private fun startOfSelectedDay(
-    pickerDateMillis: Long
-): Long {
+private fun toPickerMillis(date: LocalDate): Long {
+    return date.atStartOfDay(ZoneOffset.UTC)
+        .toInstant()
+        .toEpochMilli()
+}
 
+private fun startOfSelectedDay(pickerDateMillis: Long): Long {
     val date = Instant.ofEpochMilli(pickerDateMillis)
         .atZone(ZoneOffset.UTC)
         .toLocalDate()
@@ -855,10 +704,7 @@ private fun startOfSelectedDay(
         .toEpochMilli()
 }
 
-private fun endOfSelectedDay(
-    pickerDateMillis: Long
-): Long {
-
+private fun endOfSelectedDay(pickerDateMillis: Long): Long {
     val date = Instant.ofEpochMilli(pickerDateMillis)
         .atZone(ZoneOffset.UTC)
         .toLocalDate()
@@ -869,10 +715,7 @@ private fun endOfSelectedDay(
         .toEpochMilli() - 1L
 }
 
-private fun formatSelectedDate(
-    pickerDateMillis: Long
-): String {
-
+private fun formatSelectedDate(pickerDateMillis: Long): String {
     val date = Instant.ofEpochMilli(pickerDateMillis)
         .atZone(ZoneOffset.UTC)
         .toLocalDate()
@@ -885,12 +728,8 @@ private fun formatSelectedDate(
     )
 }
 
-private fun formatTimestamp(
-    timestamp: Long
-): String {
-
+private fun formatTimestamp(timestamp: Long): String {
     return runCatching {
-
         Instant.ofEpochMilli(timestamp)
             .atZone(ZoneId.systemDefault())
             .format(
@@ -899,17 +738,12 @@ private fun formatTimestamp(
                     Locale("en", "IN")
                 )
             )
-
     }.getOrDefault("-")
 }
 
-private fun formatAmount(
-    paise: Long
-): String {
-
+private fun formatAmount(paise: Long): String {
     val formatter = NumberFormat.getCurrencyInstance(
         Locale("en", "IN")
     )
-
     return formatter.format(paise / 100.0)
 }
