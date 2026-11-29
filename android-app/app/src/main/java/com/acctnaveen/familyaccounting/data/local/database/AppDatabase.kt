@@ -7,6 +7,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 import com.acctnaveen.familyaccounting.data.local.dao.BackupDao
+import com.acctnaveen.familyaccounting.data.local.dao.BankAccountDao
 import com.acctnaveen.familyaccounting.data.local.dao.BankStatementTransactionDao
 import com.acctnaveen.familyaccounting.data.local.dao.DraftTransactionDao
 import com.acctnaveen.familyaccounting.data.local.dao.JournalEntryDao
@@ -48,6 +49,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun draftTransactionDao(): DraftTransactionDao
 
     abstract fun bankStatementTransactionDao(): BankStatementTransactionDao
+
+    abstract fun bankAccountDao(): BankAccountDao
 
     abstract fun backupDao(): BackupDao
 
