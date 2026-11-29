@@ -69,9 +69,14 @@ class BankTransactionMatcher {
                         val dayDifference = abs(entry.postingDate - row.transactionDate) / DAY_MILLIS
                         if (dayDifference > dateToleranceDays) return@mapNotNull null
 
-                        val bankMovement = linesByEntry[entry.entryId]
-                            .orEmpty()
-                            .asSequence()
+                        val entryLines = linesByEntry[entry.entryId].orEmpty()
+                        if (!isBalancedEntry(entryLines)) return@mapNotNull null
+                        val voucher = voucherById[entry.voucherId]
+                        if (voucher?.voucherType.equals("OPENING_BALANCE", ignoreCase = true)) {
+                            return@mapNotNull null
+                        }
+
+                        val bankMovement = entryLines.asSequence()
                             .filter { it.ledgerId == bankLedgerId }
                             .fold(0L) { total, line ->
                                 Math.addExact(
@@ -92,7 +97,6 @@ class BankTransactionMatcher {
                             return@mapNotNull null
                         }
 
-                        val voucher = voucherById[entry.voucherId]
                         val dateScore = (30L - dayDifference * 8L).toInt()
                         val textScore = narrationSimilarity(
                             row.narration,
@@ -119,6 +123,19 @@ class BankTransactionMatcher {
                     candidates = candidates
                 )
             }
+    }
+
+    private fun isBalancedEntry(lines: List<JournalLineEntity>): Boolean {
+        if (lines.size < 2) return false
+        var debit = 0L
+        var credit = 0L
+        for (line in lines) {
+            if (line.debitAmountPaise < 0L || line.creditAmountPaise < 0L) return false
+            if ((line.debitAmountPaise > 0L) == (line.creditAmountPaise > 0L)) return false
+            debit = Math.addExact(debit, line.debitAmountPaise)
+            credit = Math.addExact(credit, line.creditAmountPaise)
+        }
+        return debit == credit
     }
 
     private fun narrationSimilarity(statement: String, voucher: String): Int {
