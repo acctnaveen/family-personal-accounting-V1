@@ -3,6 +3,8 @@ package com.acctnaveen.familyaccounting.data.backup
 
 import com.acctnaveen.familyaccounting.data.local.entity.AssetEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BudgetEntity
+import com.acctnaveen.familyaccounting.data.local.entity.ExpenseAllocationEntity
+import com.acctnaveen.familyaccounting.data.local.entity.FamilyMemberEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
@@ -16,7 +18,7 @@ import org.json.JSONObject
 object BackupJsonCodec {
 
     private const val CURRENT_BACKUP_FORMAT_VERSION = 1
-    private const val CURRENT_DATABASE_VERSION = 6
+    private const val CURRENT_DATABASE_VERSION = 7
 
     fun toJson(model: BackupFileModel): String {
         validateModel(model)
@@ -172,6 +174,34 @@ object BackupJsonCodec {
                     put("isActive", budget.isActive)
                     put("createdAt", budget.createdAt)
                     put("updatedAt", budget.updatedAt)
+                })
+            }
+        })
+
+        root.put("familyMembers", JSONArray().apply {
+            model.familyMembers.forEach { member ->
+                put(JSONObject().apply {
+                    put("memberId", member.memberId)
+                    put("displayName", member.displayName)
+                    put("relationship", member.relationship)
+                    put("isHousehold", member.isHousehold)
+                    put("isActive", member.isActive)
+                    put("createdAt", member.createdAt)
+                    put("updatedAt", member.updatedAt)
+                })
+            }
+        })
+
+        root.put("expenseAllocations", JSONArray().apply {
+            model.expenseAllocations.forEach { allocation ->
+                put(JSONObject().apply {
+                    put("allocationId", allocation.allocationId)
+                    put("voucherId", allocation.voucherId)
+                    put("memberId", allocation.memberId)
+                    put("allocatedAmountPaise", allocation.allocatedAmountPaise)
+                    put("allocationType", allocation.allocationType)
+                    putNullable("notes", allocation.notes)
+                    put("createdAt", allocation.createdAt)
                 })
             }
         })
@@ -337,6 +367,46 @@ object BackupJsonCodec {
                 emptyList()
             }
 
+        val familyMembers =
+            if (root.has("familyMembers")) {
+                root.requiredArray("familyMembers").toList { item ->
+                    FamilyMemberEntity(
+                        memberId = item.requiredString("memberId"),
+                        displayName = item.requiredString("displayName"),
+                        relationship = item.requiredString("relationship"),
+                        isHousehold = item.getBoolean("isHousehold"),
+                        isActive = item.getBoolean("isActive"),
+                        createdAt = item.getLong("createdAt"),
+                        updatedAt = item.getLong("updatedAt")
+                    )
+                }
+            } else {
+                require(databaseVersion < 7) {
+                    "The version 7 backup is missing its family members section."
+                }
+                emptyList()
+            }
+
+        val expenseAllocations =
+            if (root.has("expenseAllocations")) {
+                root.requiredArray("expenseAllocations").toList { item ->
+                    ExpenseAllocationEntity(
+                        allocationId = item.requiredString("allocationId"),
+                        voucherId = item.requiredString("voucherId"),
+                        memberId = item.requiredString("memberId"),
+                        allocatedAmountPaise = item.getLong("allocatedAmountPaise"),
+                        allocationType = item.requiredString("allocationType"),
+                        notes = item.nullableString("notes"),
+                        createdAt = item.getLong("createdAt")
+                    )
+                }
+            } else {
+                require(databaseVersion < 7) {
+                    "The version 7 backup is missing its expense allocations section."
+                }
+                emptyList()
+            }
+
         val model = BackupFileModel(
             backupFormatVersion = formatVersion,
             databaseVersion = databaseVersion,
@@ -385,7 +455,9 @@ object BackupJsonCodec {
             bankStatementTransactions = bankStatementTransactions,
             bankAccounts = bankAccounts,
             assets = assets,
-            budgets = budgets
+            budgets = budgets,
+            familyMembers = familyMembers,
+            expenseAllocations = expenseAllocations
         )
 
         validateModel(model)
@@ -417,6 +489,8 @@ object BackupJsonCodec {
         requireUniqueIds(model.bankAccounts.map { it.accountId }, "bank account")
         requireUniqueIds(model.assets.map { it.assetId }, "asset")
         requireUniqueIds(model.budgets.map { it.budgetId }, "budget")
+        requireUniqueIds(model.familyMembers.map { it.memberId }, "family member")
+        requireUniqueIds(model.expenseAllocations.map { it.allocationId }, "expense allocation")
 
         val ledgerIds = model.ledgers.map { it.ledgerId }.toSet()
         val voucherIds = model.vouchers.map { it.voucherId }.toSet()
@@ -487,6 +561,31 @@ object BackupJsonCodec {
             }
             require(budget.alertPercent in 1..100) {
                 "A budget alert percentage must be between 1 and 100."
+            }
+        }
+
+        model.familyMembers.forEach { member ->
+            require(member.displayName.isNotBlank()) {
+                "A family member has an empty name."
+            }
+            require(member.relationship.isNotBlank()) {
+                "A family member has an empty relationship."
+            }
+        }
+
+        val familyMemberIds = model.familyMembers.map { it.memberId }.toSet()
+        model.expenseAllocations.forEach { allocation ->
+            require(allocation.voucherId in voucherIds) {
+                "An expense allocation refers to a missing voucher."
+            }
+            require(allocation.memberId in familyMemberIds) {
+                "An expense allocation refers to a missing family member."
+            }
+            require(allocation.allocatedAmountPaise > 0L) {
+                "An expense allocation must have a positive amount."
+            }
+            require(allocation.allocationType in setOf("INDIVIDUAL", "SHARED")) {
+                "An expense allocation has an invalid allocation type."
             }
         }
 
