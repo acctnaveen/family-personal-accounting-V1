@@ -3,8 +3,7 @@ package com.acctnaveen.familyaccounting
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import com.acctnaveen.familyaccounting.core.theme.FamilyAccountingTheme
 import com.acctnaveen.familyaccounting.feature.dashboard.DashboardScreen
 
 class MainActivity : ComponentActivity() {
@@ -13,10 +12,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         setContent {
-            Surface(
-                color = MaterialTheme.colorScheme.background
-            ) {
+
+            FamilyAccountingTheme {
+
                 DashboardScreen()
+
             }
         }
     }
