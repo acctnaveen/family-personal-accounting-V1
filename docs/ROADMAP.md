@@ -33,7 +33,7 @@ Status snapshot: 29 November 2026. The Android project to build is `android-app/
 - Pending: transaction-level statement-to-voucher matching, ambiguous-match review, stronger import tests and real-device SMS permission/receiver testing.
 
 ## Phase 5 — Backup and restore
-**Status: Implemented; latest CI verification pending**
+**Status: Implemented; CI verified, real-device restore test pending**
 - JSON backup/restore uses Android document picker and atomic Room transactions.
 - Includes ledgers, vouchers, journal entries/lines, SMS drafts, bank statement rows and bank-account metadata/balances.
 - Database version 4 backup compatibility; older version 1–3 backups remain supported.
