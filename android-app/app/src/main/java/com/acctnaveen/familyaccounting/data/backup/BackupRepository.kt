@@ -39,7 +39,9 @@ class BackupRepository(context: Context) {
         val bankStatementTransactionCount: Int = 0,
         val bankAccountCount: Int = 0,
         val assetCount: Int = 0,
-        val budgetCount: Int = 0
+        val budgetCount: Int = 0,
+        val familyMemberCount: Int = 0,
+        val expenseAllocationCount: Int = 0
     )
 
     data class BackupRestoreResult(
@@ -65,7 +67,7 @@ class BackupRepository(context: Context) {
 
                 BackupFileModel(
                     backupFormatVersion = 1,
-                    databaseVersion = 6,
+                    databaseVersion = 7,
                     exportedAt = System.currentTimeMillis(),
 
                     ledgers = backupDao.getLedgers(),
@@ -83,7 +85,9 @@ class BackupRepository(context: Context) {
 
                     bankAccounts = backupDao.getBankAccounts(),
                     assets = backupDao.getAssets(),
-                    budgets = backupDao.getBudgets()
+                    budgets = backupDao.getBudgets(),
+                    familyMembers = backupDao.getFamilyMembers(),
+                    expenseAllocations = backupDao.getExpenseAllocations()
                 )
             }
 
@@ -111,7 +115,9 @@ class BackupRepository(context: Context) {
                     model.bankStatementTransactions.size,
                 bankAccountCount = model.bankAccounts.size,
                 assetCount = model.assets.size,
-                budgetCount = model.budgets.size
+                budgetCount = model.budgets.size,
+                familyMemberCount = model.familyMembers.size,
+                expenseAllocationCount = model.expenseAllocations.size
             )
         }
 
@@ -147,6 +153,8 @@ class BackupRepository(context: Context) {
                 backupDao.clearBankAccounts()
                 backupDao.clearAssets()
                 backupDao.clearBudgets()
+                backupDao.clearExpenseAllocations()
+                backupDao.clearFamilyMembers()
                 backupDao.clearJournalLines()
                 backupDao.clearJournalEntries()
                 backupDao.clearVouchers()
@@ -168,6 +176,14 @@ class BackupRepository(context: Context) {
 
                 if (model.budgets.isNotEmpty()) {
                     backupDao.insertBudgets(model.budgets)
+                }
+
+                if (model.familyMembers.isNotEmpty()) {
+                    backupDao.insertFamilyMembers(model.familyMembers)
+                }
+
+                if (model.expenseAllocations.isNotEmpty()) {
+                    backupDao.insertExpenseAllocations(model.expenseAllocations)
                 }
 
                 if (model.vouchers.isNotEmpty()) {
