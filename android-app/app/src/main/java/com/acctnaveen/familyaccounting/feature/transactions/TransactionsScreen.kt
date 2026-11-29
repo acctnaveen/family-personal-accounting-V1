@@ -58,13 +58,19 @@ fun TransactionsScreen() {
     var selectedTab by remember { mutableStateOf(0) }
 
     Column(modifier = Modifier.fillMaxSize()) {
+
         Text(
             text = "Transactions",
             style = MaterialTheme.typography.headlineMedium,
-            modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp)
+            modifier = Modifier.padding(
+                start = 16.dp,
+                top = 16.dp,
+                end = 16.dp
+            )
         )
 
         TabRow(selectedTabIndex = selectedTab) {
+
             Tab(
                 selected = selectedTab == 0,
                 onClick = { selectedTab = 0 },
@@ -76,11 +82,18 @@ fun TransactionsScreen() {
                 onClick = { selectedTab = 1 },
                 text = { Text("Voucher History") }
             )
+
+            Tab(
+                selected = selectedTab == 2,
+                onClick = { selectedTab = 2 },
+                text = { Text("SMS Review") }
+            )
         }
 
         when (selectedTab) {
             0 -> NewVoucherScreen()
             1 -> VoucherHistoryScreen()
+            2 -> SmsReviewScreen()
         }
     }
 }
@@ -100,9 +113,11 @@ private fun NewVoucherScreen() {
     var ledgerError by remember { mutableStateOf("") }
 
     var voucherNumber by remember { mutableStateOf("") }
+
     var voucherDate by remember {
         mutableStateOf(LocalDate.now().toString())
     }
+
     var narration by remember { mutableStateOf("") }
 
     var selectedType by remember {
