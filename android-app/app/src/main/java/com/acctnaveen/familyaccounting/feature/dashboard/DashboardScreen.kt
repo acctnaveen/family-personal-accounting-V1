@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.FamilyAccountingApplication
 import com.acctnaveen.familyaccounting.core.ui.theme.CreditColor
 import com.acctnaveen.familyaccounting.core.ui.theme.DebitColor
+import com.acctnaveen.familyaccounting.domain.accounting.ChartOfAccountsSeeder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.math.BigDecimal
@@ -59,6 +60,7 @@ fun DashboardScreen() {
             val result = withContext(Dispatchers.IO) {
                 val database = application.database
 
+                ChartOfAccountsSeeder.ensureSeeded(database.ledgerDao())
                 val ledgers = database.ledgerDao().getAll()
                 val vouchers = database.voucherDao().getAll()
                 val entries = database.journalEntryDao().getAll()
