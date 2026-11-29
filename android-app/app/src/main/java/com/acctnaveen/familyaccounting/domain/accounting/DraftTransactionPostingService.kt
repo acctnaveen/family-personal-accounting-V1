@@ -7,6 +7,7 @@ import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
+import kotlinx.coroutines.CancellationException
 import java.util.UUID
 
 data class DraftPostingResult(
@@ -17,6 +18,8 @@ data class DraftPostingResult(
 
 class DraftTransactionPostingService {
 
+    private val validator = AccountingValidator()
+
     suspend fun postDraft(
         context: Context,
         draftId: String,
@@ -24,18 +27,16 @@ class DraftTransactionPostingService {
         categoryLedgerId: String
     ): DraftPostingResult {
 
+        if (draftId.isBlank()) {
+            return rejected("Invalid SMS draft.")
+        }
+
         if (bankLedgerId.isBlank() || categoryLedgerId.isBlank()) {
-            return DraftPostingResult(
-                success = false,
-                message = "Please select both bank and category ledgers."
-            )
+            return rejected("Please select both bank and category ledgers.")
         }
 
         if (bankLedgerId == categoryLedgerId) {
-            return DraftPostingResult(
-                success = false,
-                message = "Bank and category ledgers cannot be the same."
-            )
+            return rejected("Bank and category ledgers cannot be the same.")
         }
 
         val database = DatabaseProvider.getDatabase(
@@ -49,13 +50,11 @@ class DraftTransactionPostingService {
                 val draft = draftDao.getById(draftId)
 
                 if (draft == null) {
-                    return@withTransaction DraftPostingResult(
-                        success = false,
-                        message = "SMS draft not found."
-                    )
+                    return@withTransaction rejected("SMS draft not found.")
                 }
 
-                if (draft.status == "POSTED" ||
+                if (
+                    draft.status == "POSTED" ||
                     !draft.postedVoucherId.isNullOrBlank()
                 ) {
                     return@withTransaction DraftPostingResult(
@@ -66,19 +65,77 @@ class DraftTransactionPostingService {
                 }
 
                 if (draft.status == "IGNORED") {
-                    return@withTransaction DraftPostingResult(
-                        success = false,
-                        message = "This SMS draft has already been ignored."
+                    return@withTransaction rejected(
+                        "This SMS draft has already been ignored."
+                    )
+                }
+
+                if (draft.status == "DUPLICATE") {
+                    return@withTransaction rejected(
+                        "This SMS is marked as a duplicate and cannot be posted."
                     )
                 }
 
                 if (draft.amountPaise <= 0L) {
-                    return@withTransaction DraftPostingResult(
-                        success = false,
-                        message = "Transaction amount must be greater than zero."
+                    return@withTransaction rejected(
+                        "Transaction amount must be greater than zero."
                     )
                 }
 
+                if (draft.transactionDate < 0L) {
+                    return@withTransaction rejected(
+                        "Invalid transaction date."
+                    )
+                }
+
+                if (!draft.currencyCode.equals("INR", ignoreCase = true)) {
+                    return@withTransaction rejected(
+                        "Only INR transactions can be posted currently."
+                    )
+                }
+
+                val direction = draft.direction.trim().uppercase()
+
+                if (direction != "DEBIT" && direction != "CREDIT") {
+                    return@withTransaction rejected(
+                        "Transaction direction is unclear. Please review the SMS."
+                    )
+                }
+
+                // Check whether another draft has the same fingerprint.
+                val fingerprint = draft.sourceFingerprint
+
+                if (!fingerprint.isNullOrBlank()) {
+                    val matchingDrafts =
+                        draftDao.findByFingerprint(fingerprint)
+
+                    val otherDraft = matchingDrafts.firstOrNull {
+                        it.draftId != draft.draftId &&
+                            (
+                                it.status == "POSTED" ||
+                                !it.postedVoucherId.isNullOrBlank()
+                            )
+                    }
+
+                    if (otherDraft != null) {
+                        return@withTransaction rejected(
+                            "A matching transaction has already been posted."
+                        )
+                    }
+
+                    val pendingDuplicate = matchingDrafts.firstOrNull {
+                        it.draftId != draft.draftId &&
+                            it.status != "IGNORED"
+                    }
+
+                    if (pendingDuplicate != null) {
+                        return@withTransaction rejected(
+                            "A matching SMS draft already exists. Review the original draft."
+                        )
+                    }
+                }
+
+                // Load and validate selected ledgers.
                 val bankLedger = database.ledgerDao()
                     .getById(bankLedgerId)
 
@@ -86,25 +143,35 @@ class DraftTransactionPostingService {
                     .getById(categoryLedgerId)
 
                 if (bankLedger == null || !bankLedger.isActive) {
-                    return@withTransaction DraftPostingResult(
-                        success = false,
-                        message = "Selected bank ledger is unavailable or inactive."
+                    return@withTransaction rejected(
+                        "Selected bank ledger is unavailable or inactive."
                     )
                 }
 
                 if (categoryLedger == null || !categoryLedger.isActive) {
-                    return@withTransaction DraftPostingResult(
-                        success = false,
-                        message = "Selected category ledger is unavailable or inactive."
+                    return@withTransaction rejected(
+                        "Selected category ledger is unavailable or inactive."
                     )
                 }
 
-                val direction = draft.direction.uppercase()
+                if (bankLedger.accountType.uppercase() != "ASSET") {
+                    return@withTransaction rejected(
+                        "Selected bank ledger must have account type ASSET."
+                    )
+                }
 
-                if (direction != "DEBIT" && direction != "CREDIT") {
-                    return@withTransaction DraftPostingResult(
-                        success = false,
-                        message = "Transaction direction is unclear. Please review the SMS."
+                val expectedCategoryType = if (direction == "DEBIT") {
+                    "EXPENSE"
+                } else {
+                    "INCOME"
+                }
+
+                if (
+                    categoryLedger.accountType.uppercase() !=
+                    expectedCategoryType
+                ) {
+                    return@withTransaction rejected(
+                        "Selected category must have account type $expectedCategoryType."
                     )
                 }
 
@@ -113,20 +180,29 @@ class DraftTransactionPostingService {
                 val entryId = UUID.randomUUID().toString()
 
                 val voucherType = if (direction == "DEBIT") {
-                    "PAYMENT"
+                    VoucherType.PAYMENT.name
                 } else {
-                    "RECEIPT"
+                    VoucherType.RECEIPT.name
                 }
 
-                val voucherNumber = "SMS-${now}-${UUID.randomUUID().toString().take(6)}"
+                val voucherNumber =
+                    "SMS-$now-${UUID.randomUUID().toString().take(8)}"
 
                 val narration = buildString {
-                    append(draft.narration)
+                    append(draft.narration.trim())
+
                     if (!draft.merchantOrParty.isNullOrBlank()) {
                         append(" - ")
-                        append(draft.merchantOrParty)
+                        append(draft.merchantOrParty.trim())
                     }
+
                     append(" [SMS Import]")
+                }
+
+                if (narration.isBlank()) {
+                    return@withTransaction rejected(
+                        "Transaction narration is required."
+                    )
                 }
 
                 val voucher = VoucherEntity(
@@ -147,8 +223,9 @@ class DraftTransactionPostingService {
                 val categoryLine: JournalLineEntity
 
                 if (direction == "DEBIT") {
+
                     // Money went out:
-                    // Debit expense/category, credit bank.
+                    // Debit Expense and Credit Bank.
 
                     bankLine = JournalLineEntity(
                         lineId = UUID.randomUUID().toString(),
@@ -167,8 +244,9 @@ class DraftTransactionPostingService {
                     )
 
                 } else {
-                    // Money came in:
-                    // Debit bank, credit income/category.
+
+                    // Money received:
+                    // Debit Bank and Credit Income.
 
                     bankLine = JournalLineEntity(
                         lineId = UUID.randomUUID().toString(),
@@ -187,31 +265,35 @@ class DraftTransactionPostingService {
                     )
                 }
 
-                val totalDebit =
-                    bankLine.debitAmountPaise +
-                    categoryLine.debitAmountPaise
+                val journalLines = listOf(
+                    bankLine,
+                    categoryLine
+                )
 
-                val totalCredit =
-                    bankLine.creditAmountPaise +
-                    categoryLine.creditAmountPaise
-
-                if (totalDebit != totalCredit) {
-                    return@withTransaction DraftPostingResult(
-                        success = false,
-                        message = "Journal entry is not balanced. Posting cancelled."
+                // Apply the same double-entry validation
+                // used by the main accounting engine.
+                if (!validator.validate(journalLines)) {
+                    return@withTransaction rejected(
+                        "Invalid or unbalanced journal entry. Posting cancelled."
                     )
                 }
 
-                // All writes are atomic because they run inside
-                // the same Room database transaction.
+                // Confirm voucher number is unique.
+                val existingVoucher = database.voucherDao()
+                    .getByVoucherNumber(voucherNumber)
 
+                if (existingVoucher != null) {
+                    return@withTransaction rejected(
+                        "Voucher number already exists. Please retry."
+                    )
+                }
+
+                // Save all records atomically.
                 database.voucherDao().insert(voucher)
 
                 database.journalEntryDao().insert(entry)
 
-                database.journalLineDao().insertAll(
-                    listOf(bankLine, categoryLine)
-                )
+                database.journalLineDao().insertAll(journalLines)
 
                 draftDao.update(
                     draft.copy(
@@ -228,10 +310,12 @@ class DraftTransactionPostingService {
                 )
             }
 
+        } catch (exception: CancellationException) {
+            throw exception
+
         } catch (exception: Exception) {
-            DraftPostingResult(
-                success = false,
-                message = exception.message
+            rejected(
+                exception.message
                     ?: "Unable to post SMS transaction."
             )
         }
@@ -241,6 +325,10 @@ class DraftTransactionPostingService {
         context: Context,
         draftId: String
     ): DraftPostingResult {
+
+        if (draftId.isBlank()) {
+            return rejected("Invalid SMS draft.")
+        }
 
         val database = DatabaseProvider.getDatabase(
             context.applicationContext
@@ -253,18 +341,17 @@ class DraftTransactionPostingService {
                 val draft = dao.getById(draftId)
 
                 if (draft == null) {
-                    return@withTransaction DraftPostingResult(
-                        success = false,
-                        message = "SMS draft not found."
+                    return@withTransaction rejected(
+                        "SMS draft not found."
                     )
                 }
 
-                if (draft.status == "POSTED" ||
+                if (
+                    draft.status == "POSTED" ||
                     !draft.postedVoucherId.isNullOrBlank()
                 ) {
-                    return@withTransaction DraftPostingResult(
-                        success = false,
-                        message = "A posted transaction cannot be ignored."
+                    return@withTransaction rejected(
+                        "A posted transaction cannot be ignored."
                     )
                 }
 
@@ -288,12 +375,23 @@ class DraftTransactionPostingService {
                 )
             }
 
+        } catch (exception: CancellationException) {
+            throw exception
+
         } catch (exception: Exception) {
-            DraftPostingResult(
-                success = false,
-                message = exception.message
+            rejected(
+                exception.message
                     ?: "Unable to ignore SMS draft."
             )
         }
+    }
+
+    private fun rejected(
+        message: String
+    ): DraftPostingResult {
+        return DraftPostingResult(
+            success = false,
+            message = message
+        )
     }
 }
