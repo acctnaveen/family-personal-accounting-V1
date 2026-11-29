@@ -61,8 +61,10 @@ fun CreateLedgerScreen() {
     var ledgerName by remember { mutableStateOf("") }
     var ledgerCode by remember { mutableStateOf("") }
     var selectedAccountType by remember { mutableStateOf("ASSET") }
+    var selectedParentLedgerId by remember { mutableStateOf<String?>(null) }
 
     var dropdownExpanded by remember { mutableStateOf(false) }
+    var parentDropdownExpanded by remember { mutableStateOf(false) }
 
     var ledgers by remember {
         mutableStateOf<List<LedgerEntity>>(emptyList())
@@ -91,6 +93,7 @@ fun CreateLedgerScreen() {
         ledgerName = ""
         ledgerCode = ""
         selectedAccountType = "ASSET"
+        selectedParentLedgerId = null
         editingLedgerId = null
         editingUsageCount = 0
     }
@@ -153,7 +156,48 @@ fun CreateLedgerScreen() {
                         text = { Text(type) },
                         onClick = {
                             selectedAccountType = type
+                            selectedParentLedgerId = null
                             dropdownExpanded = false
+                        }
+                    )
+                }
+            }
+
+            Text(
+                text = "Parent group (optional)",
+                style = MaterialTheme.typography.labelLarge
+            )
+            val parentOptions = ledgers.filter {
+                it.accountType == selectedAccountType &&
+                    it.parentLedgerId == null &&
+                    it.ledgerId != editingLedgerId
+            }
+            OutlinedButton(
+                onClick = { parentDropdownExpanded = true },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    ledgers.firstOrNull { it.ledgerId == selectedParentLedgerId }?.ledgerName
+                        ?: "No parent (top level)"
+                )
+            }
+            DropdownMenu(
+                expanded = parentDropdownExpanded,
+                onDismissRequest = { parentDropdownExpanded = false }
+            ) {
+                DropdownMenuItem(
+                    text = { Text("No parent (top level)") },
+                    onClick = {
+                        selectedParentLedgerId = null
+                        parentDropdownExpanded = false
+                    }
+                )
+                parentOptions.forEach { parent ->
+                    DropdownMenuItem(
+                        text = { Text(parent.ledgerName) },
+                        onClick = {
+                            selectedParentLedgerId = parent.ledgerId
+                            parentDropdownExpanded = false
                         }
                     )
                 }
@@ -220,7 +264,7 @@ fun CreateLedgerScreen() {
                                             ledgerCode = code,
                                             ledgerName = name,
                                             accountType = selectedAccountType,
-                                            parentLedgerId = null,
+                                            parentLedgerId = selectedParentLedgerId,
                                             isActive = true
                                         )
 
@@ -252,7 +296,8 @@ fun CreateLedgerScreen() {
                                                     existing.copy(
                                                         ledgerName = name,
                                                         ledgerCode = code,
-                                                        accountType = selectedAccountType
+                                                        accountType = selectedAccountType,
+                                                        parentLedgerId = selectedParentLedgerId
                                                     )
                                                 )
 
@@ -371,6 +416,7 @@ fun CreateLedgerScreen() {
                                             ledgerName = ledger.ledgerName
                                             ledgerCode = ledger.ledgerCode
                                             selectedAccountType = ledger.accountType
+                                            selectedParentLedgerId = ledger.parentLedgerId
                                             editingLedgerId = ledger.ledgerId
                                             editingUsageCount = usage
                                             message = null
