@@ -1,0 +1,151 @@
+
+package com.acctnaveen.familyaccounting.data.backup
+
+import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactionEntity
+import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Test
+
+class BackupJsonCodecTest {
+
+    private fun sampleBankRows(): List<BankStatementTransactionEntity> {
+        return listOf(
+            BankStatementTransactionEntity(
+                statementRowId = "ROW-001",
+                importBatchId = "BATCH-001",
+                sourceFileName = "bank_statement.csv",
+                bankLedgerId = "LEDGER-001",
+                transactionDate = 1735689600000L,
+                narration = "UPI payment",
+                direction = "DEBIT",
+                amountPaise = 125000L,
+                transactionReference = "UTR-001",
+                balancePaise = null,
+                sourceRowNumber = 2,
+                sourceFingerprint = "FINGERPRINT-001",
+                status = "IMPORTED",
+                matchedJournalEntryId = null,
+                createdAt = 1735689600000L
+            ),
+            BankStatementTransactionEntity(
+                statementRowId = "ROW-002",
+                importBatchId = "BATCH-001",
+                sourceFileName = "bank_statement.csv",
+                bankLedgerId = "LEDGER-001",
+                transactionDate = 1735776000000L,
+                narration = "Salary credit",
+                direction = "CREDIT",
+                amountPaise = 5000000L,
+                transactionReference = "UTR-002",
+                balancePaise = 7500000L,
+                sourceRowNumber = 3,
+                sourceFingerprint = "FINGERPRINT-002",
+                status = "MATCHED",
+                matchedJournalEntryId = "ENTRY-001",
+                createdAt = 1735776000000L
+            )
+        )
+    }
+
+    private fun sampleModel(): BackupFileModel {
+        return BackupFileModel(
+            backupFormatVersion = 1,
+            databaseVersion = 3,
+            exportedAt = 1735776000000L,
+            ledgers = listOf(
+                LedgerEntity(
+                    ledgerId = "LEDGER-001",
+                    ledgerCode = "BANK001",
+                    ledgerName = "Bank Account",
+                    accountType = "ASSET"
+                )
+            ),
+            bankStatementTransactions = sampleBankRows()
+        )
+    }
+
+    @Test
+    fun backupRoundTrip_preservesBankStatementTransactions() {
+        val original = sampleModel()
+
+        val json = BackupJsonCodec.toJson(original)
+        val restored = BackupJsonCodec.fromJson(json)
+
+        assertEquals(original.ledgers, restored.ledgers)
+        assertEquals(
+            original.bankStatementTransactions,
+            restored.bankStatementTransactions
+        )
+        assertNull(restored.bankStatementTransactions[0].balancePaise)
+        assertEquals(
+            7500000L,
+            restored.bankStatementTransactions[1].balancePaise
+        )
+    }
+
+    @Test
+    fun versionTwoBackupWithoutBankStatementSection_isAccepted() {
+        val json = JSONObject(BackupJsonCodec.toJson(sampleModel()))
+
+        json.put("databaseVersion", 2)
+        json.remove("bankStatementTransactions")
+
+        val restored = BackupJsonCodec.fromJson(json.toString())
+
+        assertEquals(2, restored.databaseVersion)
+        assertEquals(emptyList<BankStatementTransactionEntity>(),
+            restored.bankStatementTransactions)
+    }
+
+    @Test
+    fun duplicateBankStatementRowIds_areRejected() {
+        val json = JSONObject(BackupJsonCodec.toJson(sampleModel()))
+        val rows = json.getJSONArray("bankStatementTransactions")
+
+        val secondRow = rows.getJSONObject(1)
+        secondRow.put("statementRowId", "ROW-001")
+
+        assertThrows(IllegalArgumentException::class.java) {
+            BackupJsonCodec.fromJson(json.toString())
+        }
+    }
+
+    @Test
+    fun invalidBankStatementDirection_isRejected() {
+        val json = JSONObject(BackupJsonCodec.toJson(sampleModel()))
+        val rows = json.getJSONArray("bankStatementTransactions")
+
+        rows.getJSONObject(0).put("direction", "UNKNOWN")
+
+        assertThrows(IllegalArgumentException::class.java) {
+            BackupJsonCodec.fromJson(json.toString())
+        }
+    }
+
+    @Test
+    fun bankStatementTransactionWithZeroAmount_isRejected() {
+        val json = JSONObject(BackupJsonCodec.toJson(sampleModel()))
+        val rows = json.getJSONArray("bankStatementTransactions")
+
+        rows.getJSONObject(0).put("amountPaise", 0L)
+
+        assertThrows(IllegalArgumentException::class.java) {
+            BackupJsonCodec.fromJson(json.toString())
+        }
+    }
+
+    @Test
+    fun bankStatementTransactionWithMissingLedger_isRejected() {
+        val json = JSONObject(BackupJsonCodec.toJson(sampleModel()))
+        val rows = json.getJSONArray("bankStatementTransactions")
+
+        rows.getJSONObject(0).put("bankLedgerId", "MISSING-LEDGER")
+
+        assertThrows(IllegalArgumentException::class.java) {
+            BackupJsonCodec.fromJson(json.toString())
+        }
+    }
+}
