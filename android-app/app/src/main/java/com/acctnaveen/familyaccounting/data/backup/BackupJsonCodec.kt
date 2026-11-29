@@ -110,10 +110,7 @@ object BackupJsonCodec {
                     put("direction", row.direction)
                     put("amountPaise", row.amountPaise)
                     putNullable("transactionReference", row.transactionReference)
-
-                    // Nullable numeric value must not use the String helper.
                     put("balancePaise", row.balancePaise ?: JSONObject.NULL)
-
                     put("sourceRowNumber", row.sourceRowNumber)
                     put("sourceFingerprint", row.sourceFingerprint)
                     put("status", row.status)
@@ -152,6 +149,39 @@ object BackupJsonCodec {
             "This backup was created by an unsupported database version."
         }
 
+        val draftTransactions =
+            if (root.has("draftTransactions")) {
+                root.requiredArray("draftTransactions").toList { item ->
+                    DraftTransactionEntity(
+                        draftId = item.requiredString("draftId"),
+                        sourceType = item.requiredString("sourceType"),
+                        sourceFingerprint = item.nullableString("sourceFingerprint"),
+                        originalMessage = item.nullableString("originalMessage"),
+                        senderAddress = item.nullableString("senderAddress"),
+                        bankName = item.nullableString("bankName"),
+                        accountLast4 = item.nullableString("accountLast4"),
+                        transactionReference = item.nullableString("transactionReference"),
+                        transactionDate = item.getLong("transactionDate"),
+                        amountPaise = item.getLong("amountPaise"),
+                        currencyCode = item.requiredString("currencyCode"),
+                        direction = item.requiredString("direction"),
+                        merchantOrParty = item.nullableString("merchantOrParty"),
+                        narration = item.requiredString("narration"),
+                        status = item.requiredString("status"),
+                        confidenceScore = item.getInt("confidenceScore"),
+                        duplicateOfDraftId = item.nullableString("duplicateOfDraftId"),
+                        createdAt = item.getLong("createdAt"),
+                        updatedAt = item.getLong("updatedAt"),
+                        postedVoucherId = item.nullableString("postedVoucherId")
+                    )
+                }
+            } else {
+                require(databaseVersion < 2) {
+                    "This backup is missing its draft transactions section."
+                }
+                emptyList()
+            }
+
         val bankStatementTransactions =
             if (root.has("bankStatementTransactions")) {
                 root.requiredArray("bankStatementTransactions").toList { item ->
@@ -164,14 +194,12 @@ object BackupJsonCodec {
                         narration = item.requiredString("narration"),
                         direction = item.requiredString("direction"),
                         amountPaise = item.getLong("amountPaise"),
-                        transactionReference =
-                            item.nullableString("transactionReference"),
+                        transactionReference = item.nullableString("transactionReference"),
                         balancePaise = item.nullableLong("balancePaise"),
                         sourceRowNumber = item.getInt("sourceRowNumber"),
                         sourceFingerprint = item.requiredString("sourceFingerprint"),
                         status = item.requiredString("status"),
-                        matchedJournalEntryId =
-                            item.nullableString("matchedJournalEntryId"),
+                        matchedJournalEntryId = item.nullableString("matchedJournalEntryId"),
                         createdAt = item.getLong("createdAt")
                     )
                 }
@@ -226,31 +254,7 @@ object BackupJsonCodec {
                 )
             },
 
-            draftTransactions = root.requiredArray("draftTransactions").toList { item ->
-                DraftTransactionEntity(
-                    draftId = item.requiredString("draftId"),
-                    sourceType = item.requiredString("sourceType"),
-                    sourceFingerprint = item.nullableString("sourceFingerprint"),
-                    originalMessage = item.nullableString("originalMessage"),
-                    senderAddress = item.nullableString("senderAddress"),
-                    bankName = item.nullableString("bankName"),
-                    accountLast4 = item.nullableString("accountLast4"),
-                    transactionReference = item.nullableString("transactionReference"),
-                    transactionDate = item.getLong("transactionDate"),
-                    amountPaise = item.getLong("amountPaise"),
-                    currencyCode = item.requiredString("currencyCode"),
-                    direction = item.requiredString("direction"),
-                    merchantOrParty = item.nullableString("merchantOrParty"),
-                    narration = item.requiredString("narration"),
-                    status = item.requiredString("status"),
-                    confidenceScore = item.getInt("confidenceScore"),
-                    duplicateOfDraftId = item.nullableString("duplicateOfDraftId"),
-                    createdAt = item.getLong("createdAt"),
-                    updatedAt = item.getLong("updatedAt"),
-                    postedVoucherId = item.nullableString("postedVoucherId")
-                )
-            },
-
+            draftTransactions = draftTransactions,
             bankStatementTransactions = bankStatementTransactions
         )
 
