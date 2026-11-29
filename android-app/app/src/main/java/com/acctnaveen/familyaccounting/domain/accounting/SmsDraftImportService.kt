@@ -44,29 +44,8 @@ class SmsDraftImportService {
                 val draftDao = database.draftTransactionDao()
                 val bankAccountDao = database.bankAccountDao()
 
-                // Prevent importing the same SMS more than once.
-                val existing = draftDao.findByFingerprint(
-                    parsed.sourceFingerprint
-                ).firstOrNull()
-
-                if (existing != null) {
-                    return@withTransaction SmsDraftImportResult(
-                        imported = false,
-                        duplicate = true,
-                        message = "This SMS has already been imported.",
-                        draftId = existing.draftId
-                    )
-                }
-
                 val now = System.currentTimeMillis()
 
-                /*
-                 * Create a bank account only when both:
-                 * 1. Bank name is available.
-                 * 2. Exactly four account digits are available.
-                 *
-                 * Never create an account using an assumed account number.
-                 */
                 val bankName = parsed.bankName
                     ?.trim()
                     ?.takeIf { it.isNotEmpty() }
@@ -75,9 +54,15 @@ class SmsDraftImportService {
                     ?.filter { it.isDigit() }
                     ?.takeIf { it.length == 4 }
 
+                /*
+                 * Find or create the bank account only when
+                 * bank name and exactly four account digits exist.
+                 */
+                var bankAccountId: String? = null
+
                 if (bankName != null && accountLast4 != null) {
 
-                    val bankAccount = BankAccountEntity(
+                    val newAccount = BankAccountEntity(
                         accountId = UUID.randomUUID().toString(),
                         bankName = bankName,
                         accountLast4 = accountLast4,
@@ -85,11 +70,59 @@ class SmsDraftImportService {
                         updatedAt = now
                     )
 
-                    // IGNORE prevents duplicate bank/account combinations.
-                    bankAccountDao.insertIfNotExists(bankAccount)
+                    bankAccountDao.insertIfNotExists(newAccount)
+
+                    val savedAccount =
+                        bankAccountDao.findByBankAndLast4(
+                            bankName = bankName,
+                            accountLast4 = accountLast4
+                        )
+
+                    bankAccountId = savedAccount?.accountId
+
+                    /*
+                     * Extract and save the explicitly labelled
+                     * balance from the original bank SMS.
+                     *
+                     * DAO date condition prevents an older SMS
+                     * from overwriting a newer balance.
+                     */
+                    val reportedBalance =
+                        BankSmsBalanceParser.extractBalancePaise(message)
+
+                    if (
+                        bankAccountId != null &&
+                        reportedBalance != null
+                    ) {
+                        bankAccountDao.updateSmsBalance(
+                            accountId = bankAccountId,
+                            balancePaise = reportedBalance,
+                            balanceDate = receivedAtMillis,
+                            updatedAt = now
+                        )
+                    }
                 }
 
-                // Save the SMS as a draft for user review.
+                /*
+                 * Check duplicate only after processing the
+                 * bank balance. This allows a newer received
+                 * copy to update the balance without creating
+                 * another transaction.
+                 */
+                val existing = draftDao.findByFingerprint(
+                    parsed.sourceFingerprint
+                ).firstOrNull()
+
+                if (existing != null) {
+                    return@withTransaction SmsDraftImportResult(
+                        imported = false,
+                        duplicate = true,
+                        message = "Duplicate SMS. Bank balance checked; no new transaction created.",
+                        draftId = existing.draftId
+                    )
+                }
+
+                // Save transaction as a draft for user review.
                 val draftId = UUID.randomUUID().toString()
 
                 val draft = DraftTransactionEntity(
@@ -118,7 +151,11 @@ class SmsDraftImportService {
                 SmsDraftImportResult(
                     imported = true,
                     duplicate = false,
-                    message = "SMS saved for review. Bank account checked. No accounting entry was posted.",
+                    message = if (bankAccountId != null) {
+                        "SMS saved for review. Bank account and reported balance checked. No accounting entry was posted."
+                    } else {
+                        "SMS saved for review. Bank account could not be identified. No accounting entry was posted."
+                    },
                     draftId = draftId
                 )
             }
