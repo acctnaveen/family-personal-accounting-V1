@@ -1,0 +1,570 @@
+
+package com.acctnaveen.familyaccounting.feature.accounts
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
+import com.acctnaveen.familyaccounting.domain.accounting.OpeningBalanceInput
+import com.acctnaveen.familyaccounting.domain.accounting.OpeningBalanceService
+import kotlinx.coroutines.launch
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.util.UUID
+
+private data class OpeningBalanceRow(
+    val ledgerId: String,
+    val ledgerName: String,
+    val amountPaise: Long,
+    val isDebitBalance: Boolean
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun OpeningBalanceScreen() {
+
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    val database = remember(context) {
+        DatabaseProvider.getDatabase(context.applicationContext)
+    }
+
+    val service = remember {
+        OpeningBalanceService()
+    }
+
+    var ledgers by remember {
+        mutableStateOf<List<LedgerEntity>>(emptyList())
+    }
+
+    val rows = remember {
+        mutableStateListOf<OpeningBalanceRow>()
+    }
+
+    var selectedLedgerId by remember {
+        mutableStateOf("")
+    }
+
+    var selectedEquityId by remember {
+        mutableStateOf("")
+    }
+
+    var amountText by remember {
+        mutableStateOf("")
+    }
+
+    var isDebit by remember {
+        mutableStateOf(true)
+    }
+
+    var ledgerMenu by remember {
+        mutableStateOf(false)
+    }
+
+    var equityMenu by remember {
+        mutableStateOf(false)
+    }
+
+    var showDatePicker by remember {
+        mutableStateOf(false)
+    }
+
+    var openingDate by remember {
+        mutableStateOf(System.currentTimeMillis())
+    }
+
+    var datePickerState by remember {
+        mutableStateOf<Long?>(null)
+    }
+
+    var isPosting by remember {
+        mutableStateOf(false)
+    }
+
+    var message by remember {
+        mutableStateOf<String?>(null)
+    }
+
+    var isError by remember {
+        mutableStateOf(false)
+    }
+
+    var refreshKey by remember {
+        mutableStateOf(0)
+    }
+
+    val activeLedgers = ledgers.filter {
+        it.isActive
+    }
+
+    val equityLedgers = activeLedgers.filter {
+        it.accountType.equals("EQUITY", ignoreCase = true)
+    }
+
+    LaunchedEffect(refreshKey) {
+        try {
+            ledgers = database.ledgerDao()
+                .getAll()
+                .sortedBy { it.ledgerName.lowercase() }
+
+            if (selectedLedgerId !in activeLedgers.map { it.ledgerId }) {
+                selectedLedgerId = ""
+            }
+
+            if (selectedEquityId !in equityLedgers.map { it.ledgerId }) {
+                selectedEquityId = ""
+            }
+
+        } catch (exception: Exception) {
+            message = exception.message ?: "Unable to load ledgers."
+            isError = true
+        }
+    }
+
+    if (showDatePicker) {
+
+        val pickerState = rememberDatePickerState(
+            initialSelectedDateMillis = datePickerState ?: openingDate
+        )
+
+        DatePickerDialog(
+            onDismissRequest = {
+                showDatePicker = false
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pickerState.selectedDateMillis?.let {
+                            datePickerState = it
+                            openingDate = it
+                        }
+                        showDatePicker = false
+                    }
+                ) {
+                    Text("Select")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showDatePicker = false
+                    }
+                ) {
+                    Text("Cancel")
+                }
+            }
+        ) {
+            DatePicker(state = pickerState)
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+
+        Text(
+            text = "Opening Balances",
+            style = MaterialTheme.typography.titleLarge
+        )
+
+        Text(
+            text = "Enter the starting balances of your existing accounts. " +
+                "All entries will be posted together as one balanced voucher.",
+            style = MaterialTheme.typography.bodyMedium
+        )
+
+        OutlinedButton(
+            onClick = {
+                showDatePicker = true
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                "Opening Date: ${
+                    Instant.ofEpochMilli(openingDate)
+                        .atZone(ZoneOffset.UTC)
+                        .toLocalDate()
+                }"
+            )
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+
+                Text(
+                    text = "Add Account Balance",
+                    style = MaterialTheme.typography.titleMedium
+                )
+
+                OutlinedButton(
+                    onClick = {
+                        ledgerMenu = true
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        activeLedgers.firstOrNull {
+                            it.ledgerId == selectedLedgerId
+                        }?.ledgerName ?: "Select Ledger"
+                    )
+                }
+
+                DropdownMenu(
+                    expanded = ledgerMenu,
+                    onDismissRequest = {
+                        ledgerMenu = false
+                    }
+                ) {
+                    activeLedgers.forEach { ledger ->
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    "${ledger.ledgerName} (${ledger.accountType})"
+                                )
+                            },
+                            onClick = {
+                                selectedLedgerId = ledger.ledgerId
+                                ledgerMenu = false
+                            }
+                        )
+                    }
+                }
+
+                OutlinedTextField(
+                    value = amountText,
+                    onValueChange = {
+                        amountText = it.filter { char ->
+                            char.isDigit() || char == '.'
+                        }
+                        message = null
+                    },
+                    label = {
+                        Text("Opening Amount (₹)")
+                    },
+                    placeholder = {
+                        Text("Example: 25000.00")
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            isDebit = true
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            if (isDebit) "✓ Debit" else "Debit"
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            isDebit = false
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            if (!isDebit) "✓ Credit" else "Credit"
+                        )
+                    }
+                }
+
+                Button(
+                    onClick = {
+
+                        val amount = try {
+                            BigDecimal(amountText.trim())
+                                .setScale(2, RoundingMode.UNNECESSARY)
+                                .movePointRight(2)
+                                .longValueExact()
+                        } catch (_: Exception) {
+                            null
+                        }
+
+                        when {
+                            selectedLedgerId.isBlank() -> {
+                                message = "Select a ledger."
+                                isError = true
+                            }
+
+                            amount == null || amount <= 0L -> {
+                                message =
+                                    "Enter a valid amount with up to 2 decimal places."
+                                isError = true
+                            }
+
+                            rows.any {
+                                it.ledgerId == selectedLedgerId
+                            } -> {
+                                message =
+                                    "This ledger is already in the opening balance list."
+                                isError = true
+                            }
+
+                            else -> {
+                                val selected = activeLedgers.first {
+                                    it.ledgerId == selectedLedgerId
+                                }
+
+                                rows.add(
+                                    OpeningBalanceRow(
+                                        ledgerId = selected.ledgerId,
+                                        ledgerName = selected.ledgerName,
+                                        amountPaise = amount,
+                                        isDebitBalance = isDebit
+                                    )
+                                )
+
+                                selectedLedgerId = ""
+                                amountText = ""
+                                message = "Balance added."
+                                isError = false
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Add Balance")
+                }
+            }
+        }
+
+        Text(
+            text = "Opening Balance Entries (${rows.size})",
+            style = MaterialTheme.typography.titleMedium
+        )
+
+        if (rows.isEmpty()) {
+            Text("No opening balances added yet.")
+        } else {
+            rows.forEachIndexed { index, row ->
+
+                Card(
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text(
+                            row.ledgerName,
+                            style = MaterialTheme.typography.titleMedium
+                        )
+
+                        Text(
+                            "${if (row.isDebitBalance) "Debit" else "Credit"}: " +
+                                "₹${BigDecimal.valueOf(row.amountPaise, 2)}"
+                        )
+
+                        TextButton(
+                            onClick = {
+                                rows.removeAt(index)
+                            }
+                        ) {
+                            Text("Remove")
+                        }
+                    }
+                }
+            }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+
+                Text(
+                    text = "Balancing Equity Ledger",
+                    style = MaterialTheme.typography.titleMedium
+                )
+
+                Text(
+                    text = "Select an existing Equity ledger to balance " +
+                        "the opening entries."
+                )
+
+                OutlinedButton(
+                    onClick = {
+                        equityMenu = true
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        equityLedgers.firstOrNull {
+                            it.ledgerId == selectedEquityId
+                        }?.ledgerName ?: "Select Equity Ledger"
+                    )
+                }
+
+                DropdownMenu(
+                    expanded = equityMenu,
+                    onDismissRequest = {
+                        equityMenu = false
+                    }
+                ) {
+                    equityLedgers.forEach { ledger ->
+                        DropdownMenuItem(
+                            text = {
+                                Text(ledger.ledgerName)
+                            },
+                            onClick = {
+                                selectedEquityId = ledger.ledgerId
+                                equityMenu = false
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        if (message != null) {
+            Text(
+                text = message.orEmpty(),
+                color = if (isError) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.primary
+                }
+            )
+        }
+
+        Button(
+            onClick = {
+
+                if (rows.isEmpty()) {
+                    message = "Add at least one opening balance."
+                    isError = true
+                    return@Button
+                }
+
+                if (selectedEquityId.isBlank()) {
+                    message = "Select a balancing Equity ledger."
+                    isError = true
+                    return@Button
+                }
+
+                if (rows.any { it.ledgerId == selectedEquityId }) {
+                    message =
+                        "The balancing Equity ledger cannot also be a normal entry."
+                    isError = true
+                    return@Button
+                }
+
+                isPosting = true
+                message = null
+
+                scope.launch {
+                    try {
+
+                        val inputs = rows.map {
+                            OpeningBalanceInput(
+                                ledgerId = it.ledgerId,
+                                amountPaise = it.amountPaise,
+                                isDebitBalance = it.isDebitBalance
+                            )
+                        }
+
+                        val localOpeningDate = Instant
+                            .ofEpochMilli(openingDate)
+                            .atZone(ZoneOffset.UTC)
+                            .toLocalDate()
+                            .atStartOfDay(ZoneId.systemDefault())
+                            .toInstant()
+                            .toEpochMilli()
+
+                        val result = service.postOpeningBalances(
+                            context = context,
+                            balances = inputs,
+                            openingBalanceEquityLedgerId = selectedEquityId,
+                            openingDate = localOpeningDate,
+                            narration = "Opening balances"
+                        )
+
+                        message = result.message
+                        isError = !result.success
+
+                        if (result.success) {
+                            rows.clear()
+                            selectedLedgerId = ""
+                            selectedEquityId = ""
+                            amountText = ""
+                        }
+
+                    } catch (exception: Exception) {
+                        message = exception.message
+                            ?: "Unable to post opening balances."
+                        isError = true
+                    } finally {
+                        isPosting = false
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !isPosting
+        ) {
+            Text(
+                if (isPosting) "Posting..." else "Post Opening Balances"
+            )
+        }
+
+        OutlinedButton(
+            onClick = {
+                refreshKey++
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Refresh Ledgers")
+        }
+    }
+}
