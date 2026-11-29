@@ -3,6 +3,8 @@ package com.acctnaveen.familyaccounting.data.repository
 
 import android.content.Context
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+import com.acctnaveen.familyaccounting.domain.accounting.CashFlowCalculator
+import com.acctnaveen.familyaccounting.domain.accounting.CashFlowReport
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialReportCalculator
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialReports
 import kotlinx.coroutines.Dispatchers
@@ -18,29 +20,23 @@ class FinancialReportRepository(
 
     private val calculator = FinancialReportCalculator()
 
+    private val cashFlowCalculator = CashFlowCalculator()
+
     suspend fun getReports(
         fromDateInclusive: Long? = null,
         toDateInclusive: Long? = null
     ): FinancialReports = withContext(Dispatchers.IO) {
 
-        require(
-            fromDateInclusive == null ||
-                toDateInclusive == null ||
-                fromDateInclusive <= toDateInclusive
-        ) {
-            "Start date cannot be after end date."
-        }
+        validateDateRange(
+            fromDateInclusive,
+            toDateInclusive
+        )
 
-        // Read the actual accounting records from Room.
         val ledgers = database.ledgerDao().getAll()
-
         val vouchers = database.voucherDao().getAll()
-
         val entries = database.journalEntryDao().getAll()
-
         val lines = database.journalLineDao().getAll()
 
-        // Calculate reports using the accounting engine.
         calculator.calculate(
             ledgers = ledgers,
             vouchers = vouchers,
@@ -49,5 +45,43 @@ class FinancialReportRepository(
             fromDateInclusive = fromDateInclusive,
             toDateInclusive = toDateInclusive
         )
+    }
+
+    suspend fun getCashFlowReport(
+        fromDateInclusive: Long? = null,
+        toDateInclusive: Long? = null,
+        cashLedgerIds: Set<String>? = null
+    ): CashFlowReport = withContext(Dispatchers.IO) {
+
+        validateDateRange(
+            fromDateInclusive,
+            toDateInclusive
+        )
+
+        val ledgers = database.ledgerDao().getAll()
+        val entries = database.journalEntryDao().getAll()
+        val lines = database.journalLineDao().getAll()
+
+        cashFlowCalculator.calculate(
+            ledgers = ledgers,
+            entries = entries,
+            lines = lines,
+            fromDateInclusive = fromDateInclusive,
+            toDateInclusive = toDateInclusive,
+            cashLedgerIds = cashLedgerIds
+        )
+    }
+
+    private fun validateDateRange(
+        fromDateInclusive: Long?,
+        toDateInclusive: Long?
+    ) {
+        require(
+            fromDateInclusive == null ||
+                toDateInclusive == null ||
+                fromDateInclusive <= toDateInclusive
+        ) {
+            "Start date cannot be after end date."
+        }
     }
 }
