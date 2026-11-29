@@ -7,6 +7,8 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import com.acctnaveen.familyaccounting.data.local.entity.AssetEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BudgetEntity
+import com.acctnaveen.familyaccounting.data.local.entity.ExpenseAllocationEntity
+import com.acctnaveen.familyaccounting.data.local.entity.FamilyMemberEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
@@ -48,6 +50,12 @@ interface BackupDao {
     @Query("SELECT * FROM budgets")
     suspend fun getBudgets(): List<BudgetEntity>
 
+    @Query("SELECT * FROM family_members")
+    suspend fun getFamilyMembers(): List<FamilyMemberEntity>
+
+    @Query("SELECT * FROM expense_allocations")
+    suspend fun getExpenseAllocations(): List<ExpenseAllocationEntity>
+
 
     // -------------------- INSERT RECORDS --------------------
 
@@ -80,6 +88,12 @@ interface BackupDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertBudgets(items: List<BudgetEntity>)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertFamilyMembers(items: List<FamilyMemberEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertExpenseAllocations(items: List<ExpenseAllocationEntity>)
+
 
     // -------------------- CLEAR RECORDS --------------------
 
@@ -94,6 +108,12 @@ interface BackupDao {
 
     @Query("DELETE FROM budgets")
     suspend fun clearBudgets()
+
+    @Query("DELETE FROM expense_allocations")
+    suspend fun clearExpenseAllocations()
+
+    @Query("DELETE FROM family_members")
+    suspend fun clearFamilyMembers()
 
     @Query("DELETE FROM journal_lines")
     suspend fun clearJournalLines()
