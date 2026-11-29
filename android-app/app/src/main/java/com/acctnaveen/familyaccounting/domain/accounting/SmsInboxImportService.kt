@@ -1,0 +1,168 @@
+
+package com.acctnaveen.familyaccounting.domain.accounting
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.provider.Telephony
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+data class SmsInboxImportSummary(
+    val scanned: Int,
+    val imported: Int,
+    val duplicates: Int,
+    val skipped: Int,
+    val failed: Int,
+    val message: String
+)
+
+class SmsInboxImportService {
+
+    suspend fun importInbox(
+        context: Context
+    ): SmsInboxImportSummary = withContext(Dispatchers.IO) {
+
+        val appContext = context.applicationContext
+
+        if (
+            appContext.checkSelfPermission(
+                Manifest.permission.READ_SMS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return@withContext SmsInboxImportSummary(
+                scanned = 0,
+                imported = 0,
+                duplicates = 0,
+                skipped = 0,
+                failed = 0,
+                message = "SMS inbox permission is not granted."
+            )
+        }
+
+        var scanned = 0
+        var imported = 0
+        var duplicates = 0
+        var skipped = 0
+        var failed = 0
+
+        try {
+            val projection = arrayOf(
+                Telephony.Sms._ID,
+                Telephony.Sms.ADDRESS,
+                Telephony.Sms.BODY,
+                Telephony.Sms.DATE
+            )
+
+            val cursor = appContext.contentResolver.query(
+                Telephony.Sms.Inbox.CONTENT_URI,
+                projection,
+                null,
+                null,
+                "${Telephony.Sms.DATE} ASC"
+            )
+
+            if (cursor == null) {
+                return@withContext SmsInboxImportSummary(
+                    scanned = 0,
+                    imported = 0,
+                    duplicates = 0,
+                    skipped = 0,
+                    failed = 1,
+                    message = "Unable to read SMS inbox on this device."
+                )
+            }
+
+            cursor.use { smsCursor ->
+
+                val addressIndex =
+                    smsCursor.getColumnIndexOrThrow(
+                        Telephony.Sms.ADDRESS
+                    )
+
+                val bodyIndex =
+                    smsCursor.getColumnIndexOrThrow(
+                        Telephony.Sms.BODY
+                    )
+
+                val dateIndex =
+                    smsCursor.getColumnIndexOrThrow(
+                        Telephony.Sms.DATE
+                    )
+
+                val importService = SmsDraftImportService()
+
+                while (smsCursor.moveToNext()) {
+
+                    scanned++
+
+                    val senderAddress =
+                        smsCursor.getString(addressIndex)
+
+                    val message =
+                        smsCursor.getString(bodyIndex).orEmpty()
+
+                    val receivedAtMillis =
+                        smsCursor.getLong(dateIndex)
+
+                    if (message.isBlank()) {
+                        skipped++
+                        continue
+                    }
+
+                    try {
+                        val result = importService.importSms(
+                            context = appContext,
+                            message = message,
+                            senderAddress = senderAddress,
+                            receivedAtMillis = receivedAtMillis
+                        )
+
+                        when {
+                            result.imported -> imported++
+                            result.duplicate -> duplicates++
+                            else -> skipped++
+                        }
+
+                    } catch (exception: CancellationException) {
+                        throw exception
+                    } catch (_: Exception) {
+                        failed++
+                    }
+                }
+            }
+
+            SmsInboxImportSummary(
+                scanned = scanned,
+                imported = imported,
+                duplicates = duplicates,
+                skipped = skipped,
+                failed = failed,
+                message = "Inbox scan completed."
+            )
+
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: SecurityException) {
+            SmsInboxImportSummary(
+                scanned = scanned,
+                imported = imported,
+                duplicates = duplicates,
+                skipped = skipped,
+                failed = failed + 1,
+                message = "Android denied access to the SMS inbox."
+            )
+        } catch (exception: Exception) {
+            SmsInboxImportSummary(
+                scanned = scanned,
+                imported = imported,
+                duplicates = duplicates,
+                skipped = skipped,
+                failed = failed + 1,
+                message = exception.message
+                    ?: "Unable to import existing SMS messages."
+            )
+        }
+    }
+}
