@@ -110,7 +110,10 @@ object BackupJsonCodec {
                     put("direction", row.direction)
                     put("amountPaise", row.amountPaise)
                     putNullable("transactionReference", row.transactionReference)
-                    putNullable("balancePaise", row.balancePaise)
+
+                    // Nullable numeric value must not use the String helper.
+                    put("balancePaise", row.balancePaise ?: JSONObject.NULL)
+
                     put("sourceRowNumber", row.sourceRowNumber)
                     put("sourceFingerprint", row.sourceFingerprint)
                     put("status", row.status)
