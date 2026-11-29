@@ -39,21 +39,7 @@ object BackupJsonCodec {
         })
 
         root.put("vouchers", JSONArray().apply {
-            model.bankAccounts.forEach { account ->
-            require(account.bankName.isNotBlank()) {
-                "A bank account has an empty bank name."
-            }
-            require(account.accountLast4.matches(Regex("\\d{4}"))) {
-                "A bank account must contain exactly four account digits."
-            }
-            require(
-                account.ledgerId == null || account.ledgerId in ledgerIds
-            ) {
-                "A bank account refers to a missing ledger."
-            }
-        }
-
-        model.vouchers.forEach { voucher ->
+            model.vouchers.forEach { voucher ->
                 put(JSONObject().apply {
                     put("voucherId", voucher.voucherId)
                     put("voucherNumber", voucher.voucherNumber)
@@ -363,6 +349,20 @@ object BackupJsonCodec {
 
             require(ledger.parentLedgerId != ledger.ledgerId) {
                 "A ledger cannot be its own parent."
+            }
+        }
+
+        model.bankAccounts.forEach { account ->
+            require(account.bankName.isNotBlank()) {
+                "A bank account has an empty bank name."
+            }
+            require(account.accountLast4.matches(Regex("\\d{4}"))) {
+                "A bank account must contain exactly four account digits."
+            }
+            require(
+                account.ledgerId == null || account.ledgerId in ledgerIds
+            ) {
+                "A bank account refers to a missing ledger."
             }
         }
 
