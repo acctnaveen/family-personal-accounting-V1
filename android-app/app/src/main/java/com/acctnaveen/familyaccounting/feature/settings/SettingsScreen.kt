@@ -41,7 +41,9 @@ import java.util.Locale
 fun SettingsScreen() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val repository = remember(context) { BackupRepository(context) }
+    val repository = remember(context) {
+        BackupRepository(context)
+    }
 
     var isWorking by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf("") }
@@ -59,16 +61,23 @@ fun SettingsScreen() {
             scope.launch {
                 isWorking = true
                 statusMessage = "Creating backup..."
+
                 try {
                     val result = repository.exportToUri(uri)
+
                     statusMessage = """
                         Backup created successfully.
+
+                        Backup date: ${Date(result.exportedAt)}
 
                         Ledgers: ${result.ledgerCount}
                         Vouchers: ${result.voucherCount}
                         Journal entries: ${result.journalEntryCount}
                         Journal lines: ${result.journalLineCount}
                         Draft transactions: ${result.draftTransactionCount}
+                        Bank statement transactions: ${result.bankStatementTransactionCount}
+
+                        Keep this file in a safe location.
                     """.trimIndent()
                 } catch (exception: Exception) {
                     statusMessage =
@@ -110,15 +119,29 @@ fun SettingsScreen() {
                     text = "Data Backup & Restore",
                     style = MaterialTheme.typography.titleLarge
                 )
+
                 Text(
-                    text = "Create a backup of your complete accounting database. " +
-                        "It includes ledgers, vouchers, journal entries and " +
-                        "transaction review records."
+                    "Create a JSON backup containing your accounting records:"
                 )
+
+                Text("• Ledgers and opening balances")
+                Text("• Vouchers and journal entries")
+                Text("• Journal lines")
+                Text("• Draft transactions")
+                Text("• Imported bank statement transactions")
+
+                Text(
+                    text = "Backup files contain sensitive financial information. " +
+                        "Store them securely.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+
                 Button(
                     onClick = {
                         val fileName = "FamilyAccountingBackup_" +
                             dateFormat.format(Date()) + ".json"
+
                         exportLauncher.launch(fileName)
                     },
                     enabled = !isWorking,
@@ -126,6 +149,7 @@ fun SettingsScreen() {
                 ) {
                     Text("Create Backup")
                 }
+
                 OutlinedButton(
                     onClick = {
                         importLauncher.launch(
@@ -142,12 +166,16 @@ fun SettingsScreen() {
                 ) {
                     Text("Restore Backup")
                 }
+
                 if (isWorking) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
                         CircularProgressIndicator()
                         Text("Please wait...")
                     }
                 }
+
                 if (statusMessage.isNotBlank()) {
                     Text(
                         text = statusMessage,
@@ -166,7 +194,9 @@ fun SettingsScreen() {
                     text = "Family & Personal Profile",
                     style = MaterialTheme.typography.titleMedium
                 )
-                Text("Profile and family settings will be developed in a later stage.")
+                Text(
+                    "Profile and family settings will be developed in a later stage."
+                )
             }
         }
 
@@ -194,8 +224,9 @@ fun SettingsScreen() {
                     style = MaterialTheme.typography.titleMedium
                 )
                 Text(
-                    "Backup files may contain personal financial information " +
-                        "and original transaction messages. Store them securely."
+                    "Backup files may contain personal financial information, " +
+                        "bank statement details and original transaction messages. " +
+                        "Do not share backup files with unauthorized persons."
                 )
             }
         }
@@ -211,15 +242,18 @@ fun SettingsScreen() {
                     selectedRestoreUri = null
                 }
             },
-            title = { Text("Confirm database restore") },
+            title = {
+                Text("Confirm database restore")
+            },
             text = {
                 Text(
                     "Restoring this backup will replace all current accounting " +
-                        "records on this device, including ledgers, vouchers, " +
-                        "journal entries and draft transactions.\n\n" +
-                        "This action cannot be undone from the app. " +
-                        "Create a backup of your current data first if you " +
-                        "may need it later.\n\n" +
+                        "records on this device.\n\n" +
+                        "This includes ledgers, vouchers, journal entries, " +
+                        "draft transactions and imported bank statement records.\n\n" +
+                        "Current data will be deleted and replaced by the selected " +
+                        "backup. This action cannot be undone from the app.\n\n" +
+                        "Create a backup of your current data before continuing.\n\n" +
                         "Do you want to continue?"
                 )
             },
@@ -228,21 +262,32 @@ fun SettingsScreen() {
                     enabled = !isWorking,
                     onClick = {
                         val uri = selectedRestoreUri
+
                         if (uri != null) {
                             showRestoreConfirmation = false
+
                             scope.launch {
                                 isWorking = true
-                                statusMessage = "Validating and restoring backup..."
+                                statusMessage =
+                                    "Validating and restoring backup..."
+
                                 try {
-                                    val result = repository.restoreFromUri(uri)
+                                    val result =
+                                        repository.restoreFromUri(uri)
+
                                     statusMessage = """
                                         Backup restored successfully.
+
+                                        Original backup date: ${Date(result.exportedAt)}
 
                                         Ledgers: ${result.ledgerCount}
                                         Vouchers: ${result.voucherCount}
                                         Journal entries: ${result.journalEntryCount}
                                         Journal lines: ${result.journalLineCount}
                                         Draft transactions: ${result.draftTransactionCount}
+                                        Bank statement transactions: ${result.bankStatementTransactionCount}
+
+                                        Please verify your accounting records.
                                     """.trimIndent()
                                 } catch (exception: Exception) {
                                     statusMessage =
