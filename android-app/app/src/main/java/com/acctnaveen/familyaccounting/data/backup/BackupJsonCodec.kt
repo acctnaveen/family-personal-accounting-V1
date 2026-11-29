@@ -1,6 +1,7 @@
 
 package com.acctnaveen.familyaccounting.data.backup
 
+import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
@@ -12,7 +13,7 @@ import org.json.JSONObject
 object BackupJsonCodec {
 
     private const val CURRENT_BACKUP_FORMAT_VERSION = 1
-    private const val CURRENT_DATABASE_VERSION = 2
+    private const val CURRENT_DATABASE_VERSION = 3
 
     fun toJson(model: BackupFileModel): String {
         validateModel(model)
@@ -97,6 +98,28 @@ object BackupJsonCodec {
             }
         })
 
+        root.put("bankStatementTransactions", JSONArray().apply {
+            model.bankStatementTransactions.forEach { row ->
+                put(JSONObject().apply {
+                    put("statementRowId", row.statementRowId)
+                    put("importBatchId", row.importBatchId)
+                    put("sourceFileName", row.sourceFileName)
+                    putNullable("bankLedgerId", row.bankLedgerId)
+                    put("transactionDate", row.transactionDate)
+                    put("narration", row.narration)
+                    put("direction", row.direction)
+                    put("amountPaise", row.amountPaise)
+                    putNullable("transactionReference", row.transactionReference)
+                    putNullable("balancePaise", row.balancePaise)
+                    put("sourceRowNumber", row.sourceRowNumber)
+                    put("sourceFingerprint", row.sourceFingerprint)
+                    put("status", row.status)
+                    putNullable("matchedJournalEntryId", row.matchedJournalEntryId)
+                    put("createdAt", row.createdAt)
+                })
+            }
+        })
+
         return root.toString(2)
     }
 
@@ -125,6 +148,36 @@ object BackupJsonCodec {
         require(databaseVersion in 1..CURRENT_DATABASE_VERSION) {
             "This backup was created by an unsupported database version."
         }
+
+        val bankStatementTransactions =
+            if (root.has("bankStatementTransactions")) {
+                root.requiredArray("bankStatementTransactions").toList { item ->
+                    BankStatementTransactionEntity(
+                        statementRowId = item.requiredString("statementRowId"),
+                        importBatchId = item.requiredString("importBatchId"),
+                        sourceFileName = item.requiredString("sourceFileName"),
+                        bankLedgerId = item.nullableString("bankLedgerId"),
+                        transactionDate = item.getLong("transactionDate"),
+                        narration = item.requiredString("narration"),
+                        direction = item.requiredString("direction"),
+                        amountPaise = item.getLong("amountPaise"),
+                        transactionReference =
+                            item.nullableString("transactionReference"),
+                        balancePaise = item.nullableLong("balancePaise"),
+                        sourceRowNumber = item.getInt("sourceRowNumber"),
+                        sourceFingerprint = item.requiredString("sourceFingerprint"),
+                        status = item.requiredString("status"),
+                        matchedJournalEntryId =
+                            item.nullableString("matchedJournalEntryId"),
+                        createdAt = item.getLong("createdAt")
+                    )
+                }
+            } else {
+                require(databaseVersion < CURRENT_DATABASE_VERSION) {
+                    "The version 3 backup is missing its bank statement section."
+                }
+                emptyList()
+            }
 
         val model = BackupFileModel(
             backupFormatVersion = formatVersion,
@@ -193,7 +246,9 @@ object BackupJsonCodec {
                     updatedAt = item.getLong("updatedAt"),
                     postedVoucherId = item.nullableString("postedVoucherId")
                 )
-            }
+            },
+
+            bankStatementTransactions = bankStatementTransactions
         )
 
         validateModel(model)
@@ -218,6 +273,10 @@ object BackupJsonCodec {
         requireUniqueIds(model.journalEntries.map { it.entryId }, "journal entry")
         requireUniqueIds(model.journalLines.map { it.lineId }, "journal line")
         requireUniqueIds(model.draftTransactions.map { it.draftId }, "draft transaction")
+        requireUniqueIds(
+            model.bankStatementTransactions.map { it.statementRowId },
+            "bank statement transaction"
+        )
 
         val ledgerIds = model.ledgers.map { it.ledgerId }.toSet()
         val voucherIds = model.vouchers.map { it.voucherId }.toSet()
@@ -301,6 +360,57 @@ object BackupJsonCodec {
                 "A draft refers to a missing posted voucher."
             }
         }
+
+        model.bankStatementTransactions.forEach { row ->
+            require(row.importBatchId.isNotBlank()) {
+                "A bank statement transaction has an empty batch ID."
+            }
+
+            require(row.sourceFileName.isNotBlank()) {
+                "A bank statement transaction has an empty source file name."
+            }
+
+            require(row.amountPaise > 0L) {
+                "A bank statement transaction must have a positive amount."
+            }
+
+            require(row.direction == "DEBIT" || row.direction == "CREDIT") {
+                "A bank statement transaction has an invalid direction."
+            }
+
+            require(row.sourceRowNumber > 0) {
+                "A bank statement transaction has an invalid source row number."
+            }
+
+            require(row.sourceFingerprint.isNotBlank()) {
+                "A bank statement transaction has an empty fingerprint."
+            }
+
+            require(
+                row.bankLedgerId == null ||
+                    row.bankLedgerId in ledgerIds
+            ) {
+                "A bank statement transaction refers to a missing bank ledger."
+            }
+
+            require(
+                row.matchedJournalEntryId == null ||
+                    row.matchedJournalEntryId in entryIds
+            ) {
+                "A bank statement transaction refers to a missing journal entry."
+            }
+
+            require(
+                row.status in setOf(
+                    "IMPORTED",
+                    "MATCHED",
+                    "POSSIBLE_DUPLICATE",
+                    "IGNORED"
+                )
+            ) {
+                "A bank statement transaction has an invalid status."
+            }
+        }
     }
 
     private fun requireUniqueIds(ids: List<String>, recordName: String) {
@@ -334,6 +444,14 @@ object BackupJsonCodec {
         }
 
         return getString(key)
+    }
+
+    private fun JSONObject.nullableLong(key: String): Long? {
+        if (!has(key) || isNull(key)) {
+            return null
+        }
+
+        return getLong(key)
     }
 
     private fun JSONObject.requiredArray(key: String): JSONArray {
