@@ -1,6 +1,7 @@
 
 package com.acctnaveen.familyaccounting.data.backup
 
+import com.acctnaveen.familyaccounting.data.local.entity.AssetEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
@@ -54,7 +55,7 @@ class BackupJsonCodecTest {
     private fun sampleModel(): BackupFileModel {
         return BackupFileModel(
             backupFormatVersion = 1,
-            databaseVersion = 4,
+            databaseVersion = 5,
             exportedAt = 1735776000000L,
             ledgers = listOf(
                 LedgerEntity(
@@ -76,6 +77,18 @@ class BackupJsonCodecTest {
                     lastSmsBalancePaise = 375000L,
                     lastSmsBalanceDate = 1735776000000L
                 )
+            ),
+            assets = listOf(
+                AssetEntity(
+                    assetId = "ASSET-001",
+                    assetName = "Family Car",
+                    assetCategory = "Vehicle",
+                    linkedLedgerId = "LEDGER-001",
+                    purchaseDate = 1735689600000L,
+                    purchaseCostPaise = 85000000L,
+                    currentValuePaise = 62000000L,
+                    notes = "Personal use"
+                )
             )
         )
     }
@@ -89,6 +102,7 @@ class BackupJsonCodecTest {
 
         assertEquals(original.ledgers, restored.ledgers)
         assertEquals(original.bankAccounts, restored.bankAccounts)
+        assertEquals(original.assets, restored.assets)
         assertEquals(
             original.bankStatementTransactions,
             restored.bankStatementTransactions
@@ -175,6 +189,38 @@ class BackupJsonCodecTest {
     fun versionFourBackupWithoutBankAccounts_isRejected() {
         val json = JSONObject(BackupJsonCodec.toJson(sampleModel()))
         json.remove("bankAccounts")
+
+        assertThrows(IllegalArgumentException::class.java) {
+            BackupJsonCodec.fromJson(json.toString())
+        }
+    }
+
+    @Test
+    fun versionFourBackupWithoutAssets_isAccepted() {
+        val json = JSONObject(BackupJsonCodec.toJson(sampleModel()))
+        json.put("databaseVersion", 4)
+        json.remove("assets")
+
+        val restored = BackupJsonCodec.fromJson(json.toString())
+
+        assertEquals(emptyList<AssetEntity>(), restored.assets)
+    }
+
+    @Test
+    fun versionFiveBackupWithoutAssets_isRejected() {
+        val json = JSONObject(BackupJsonCodec.toJson(sampleModel()))
+        json.remove("assets")
+
+        assertThrows(IllegalArgumentException::class.java) {
+            BackupJsonCodec.fromJson(json.toString())
+        }
+    }
+
+    @Test
+    fun duplicateAssetIds_areRejected() {
+        val json = JSONObject(BackupJsonCodec.toJson(sampleModel()))
+        val assets = json.getJSONArray("assets")
+        assets.put(assets.getJSONObject(0).let { JSONObject(it.toString()).put("assetId", "ASSET-001") })
 
         assertThrows(IllegalArgumentException::class.java) {
             BackupJsonCodec.fromJson(json.toString())
