@@ -1,0 +1,260 @@
+
+package com.acctnaveen.familyaccounting.domain.accounting
+
+import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
+import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
+import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
+import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class FinancialReportCalculatorTest {
+
+    private val calculator = FinancialReportCalculator()
+
+    private val cash = LedgerEntity(
+        ledgerId = "cash",
+        ledgerCode = "1001",
+        ledgerName = "Cash",
+        accountType = "ASSET"
+    )
+
+    private val sales = LedgerEntity(
+        ledgerId = "sales",
+        ledgerCode = "4001",
+        ledgerName = "Sales",
+        accountType = "INCOME"
+    )
+
+    private val expense = LedgerEntity(
+        ledgerId = "expense",
+        ledgerCode = "5001",
+        ledgerName = "Office Expense",
+        accountType = "EXPENSE"
+    )
+
+    private val capital = LedgerEntity(
+        ledgerId = "capital",
+        ledgerCode = "3001",
+        ledgerName = "Capital",
+        accountType = "EQUITY"
+    )
+
+    private fun entry(
+        id: String,
+        voucherId: String,
+        date: Long
+    ) = JournalEntryEntity(
+        entryId = id,
+        voucherId = voucherId,
+        postingDate = date
+    )
+
+    private fun line(
+        id: String,
+        entryId: String,
+        ledgerId: String,
+        debit: Long = 0L,
+        credit: Long = 0L
+    ) = JournalLineEntity(
+        lineId = id,
+        entryId = entryId,
+        ledgerId = ledgerId,
+        debitAmountPaise = debit,
+        creditAmountPaise = credit
+    )
+
+    private fun voucher(
+        id: String,
+        number: String,
+        date: Long,
+        narration: String
+    ) = VoucherEntity(
+        voucherId = id,
+        voucherNumber = number,
+        voucherType = "JOURNAL",
+        voucherDate = date,
+        narration = narration
+    )
+
+    @Test
+    fun profitAndLoss_calculatesIncomeExpenseAndProfit() {
+        val entries = listOf(
+            entry("e1", "v1", 100L),
+            entry("e2", "v2", 200L)
+        )
+
+        val lines = listOf(
+            line("l1", "e1", "cash", debit = 10000L),
+            line("l2", "e1", "sales", credit = 10000L),
+            line("l3", "e2", "expense", debit = 3000L),
+            line("l4", "e2", "cash", credit = 3000L)
+        )
+
+        val result = calculator.calculate(
+            ledgers = listOf(cash, sales, expense),
+            vouchers = emptyList(),
+            entries = entries,
+            lines = lines,
+            fromDateInclusive = 100L,
+            toDateInclusive = 200L
+        )
+
+        assertEquals(10000L, result.profitLoss.totalIncomePaise)
+        assertEquals(3000L, result.profitLoss.totalExpensePaise)
+        assertEquals(7000L, result.profitLoss.netProfitPaise)
+    }
+
+    @Test
+    fun trialBalance_balancedEntriesProduceBalancedReport() {
+        val entries = listOf(entry("e1", "v1", 100L))
+
+        val lines = listOf(
+            line("l1", "e1", "cash", debit = 10000L),
+            line("l2", "e1", "sales", credit = 10000L)
+        )
+
+        val result = calculator.calculate(
+            ledgers = listOf(cash, sales),
+            vouchers = emptyList(),
+            entries = entries,
+            lines = lines
+        )
+
+        assertTrue(result.trialBalance.isBalanced)
+        assertEquals(10000L, result.trialBalance.totalDebitPaise)
+        assertEquals(10000L, result.trialBalance.totalCreditPaise)
+    }
+
+    @Test
+    fun balanceSheet_includesAccumulatedProfit() {
+        val entries = listOf(entry("e1", "v1", 100L))
+
+        val lines = listOf(
+            line("l1", "e1", "cash", debit = 7000L),
+            line("l2", "e1", "sales", credit = 7000L)
+        )
+
+        val result = calculator.calculate(
+            ledgers = listOf(cash, sales),
+            vouchers = emptyList(),
+            entries = entries,
+            lines = lines
+        )
+
+        assertEquals(7000L, result.balanceSheet.totalAssetsPaise)
+        assertEquals(7000L, result.balanceSheet.accumulatedProfitPaise)
+        assertEquals(
+            7000L,
+            result.balanceSheet.totalLiabilitiesAndEquityPaise
+        )
+        assertTrue(result.balanceSheet.isBalanced)
+    }
+
+    @Test
+    fun reports_usePeriodForProfitLossAndCumulativeForTrialBalance() {
+        val entries = listOf(
+            entry("opening", "v1", 50L),
+            entry("sale", "v2", 150L)
+        )
+
+        val vouchers = listOf(
+            voucher("v1", "JV-001", 50L, "Opening capital"),
+            voucher("v2", "JV-002", 150L, "Cash sale")
+        )
+
+        val lines = listOf(
+            line("l1", "opening", "cash", debit = 5000L),
+            line("l2", "opening", "capital", credit = 5000L),
+            line("l3", "sale", "cash", debit = 2000L),
+            line("l4", "sale", "sales", credit = 2000L)
+        )
+
+        val result = calculator.calculate(
+            ledgers = listOf(cash, capital, sales),
+            vouchers = vouchers,
+            entries = entries,
+            lines = lines,
+            fromDateInclusive = 100L,
+            toDateInclusive = 200L
+        )
+
+        assertEquals(2000L, result.profitLoss.totalIncomePaise)
+        assertEquals(0L, result.profitLoss.totalExpensePaise)
+
+        assertTrue(result.trialBalance.isBalanced)
+        assertEquals(7000L, result.trialBalance.totalDebitPaise)
+        assertEquals(7000L, result.trialBalance.totalCreditPaise)
+
+        assertEquals(1, result.dayBook.size)
+        assertEquals("JV-002", result.dayBook[0].voucherNumber)
+    }
+
+    @Test
+    fun dayBook_isSortedByNewestPostingDateFirst() {
+        val entries = listOf(
+            entry("e1", "v1", 100L),
+            entry("e2", "v2", 300L),
+            entry("e3", "v3", 200L)
+        )
+
+        val result = calculator.calculate(
+            ledgers = listOf(cash, sales),
+            vouchers = listOf(
+                voucher("v1", "JV-001", 100L, "First"),
+                voucher("v2", "JV-002", 300L, "Third"),
+                voucher("v3", "JV-003", 200L, "Second")
+            ),
+            entries = entries,
+            lines = emptyList()
+        )
+
+        assertEquals(
+            listOf("JV-002", "JV-003", "JV-001"),
+            result.dayBook.map { it.voucherNumber }
+        )
+    }
+
+    @Test
+    fun calculate_rejectsInvalidDateRange() {
+        var exceptionThrown = false
+
+        try {
+            calculator.calculate(
+                ledgers = emptyList(),
+                vouchers = emptyList(),
+                entries = emptyList(),
+                lines = emptyList(),
+                fromDateInclusive = 200L,
+                toDateInclusive = 100L
+            )
+        } catch (exception: IllegalArgumentException) {
+            exceptionThrown = true
+        }
+
+        assertTrue(exceptionThrown)
+    }
+
+    @Test
+    fun calculate_rejectsNegativeJournalAmounts() {
+        var exceptionThrown = false
+
+        try {
+            calculator.calculate(
+                ledgers = listOf(cash, sales),
+                vouchers = emptyList(),
+                entries = listOf(entry("e1", "v1", 100L)),
+                lines = listOf(
+                    line("l1", "e1", "cash", debit = -100L),
+                    line("l2", "e1", "sales", credit = 100L)
+                )
+            )
+        } catch (exception: IllegalArgumentException) {
+            exceptionThrown = true
+        }
+
+        assertTrue(exceptionThrown)
+    }
+}
