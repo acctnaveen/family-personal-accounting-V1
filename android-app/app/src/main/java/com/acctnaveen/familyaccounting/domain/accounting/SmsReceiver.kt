@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.provider.Telephony
+import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -16,7 +17,6 @@ class SmsReceiver : BroadcastReceiver() {
         context: Context,
         intent: Intent
     ) {
-
         if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) {
             return
         }
@@ -27,7 +27,6 @@ class SmsReceiver : BroadcastReceiver() {
         CoroutineScope(
             SupervisorJob() + Dispatchers.IO
         ).launch {
-
             try {
                 val smsMessages =
                     Telephony.Sms.Intents.getMessagesFromIntent(intent)
@@ -36,8 +35,7 @@ class SmsReceiver : BroadcastReceiver() {
                     return@launch
                 }
 
-                // Combine multipart SMS messages from the same sender
-                // received at the same timestamp.
+                // Preserve the original order of multipart SMS segments.
                 val groupedMessages = smsMessages.groupBy {
                     Pair(
                         it.originatingAddress.orEmpty(),
@@ -53,7 +51,6 @@ class SmsReceiver : BroadcastReceiver() {
                     val receivedAtMillis = key.second
 
                     val messageBody = parts
-                        .sortedBy { it.indexOnIcc }
                         .joinToString(separator = "") {
                             it.messageBody.orEmpty()
                         }
@@ -72,7 +69,7 @@ class SmsReceiver : BroadcastReceiver() {
                 }
 
             } catch (exception: Exception) {
-                android.util.Log.e(
+                Log.e(
                     "SmsReceiver",
                     "Unable to process incoming SMS",
                     exception
