@@ -61,9 +61,6 @@ fun BankTransactionMatchingScreen(
             suggestions = withContext(Dispatchers.IO) {
                 val dao = database.bankStatementTransactionDao()
                 val allRows = dao.getAllSnapshot()
-                val unmatchedForLedger = allRows.filter {
-                    it.bankLedgerId == bankLedgerId && it.status == "IMPORTED"
-                }
                 matcher.suggestMatches(
                     statementRows = allRows,
                     vouchers = database.voucherDao().getAll(),
@@ -145,10 +142,13 @@ fun BankTransactionMatchingScreen(
                                                         require(latestRow.status == "IMPORTED") {
                                                             "This statement row has already been processed."
                                                         }
-                                                        require(dao.getMatchedEntryUsageCount(candidate.journalEntryId) == 0) {
-                                                            "This journal entry is already matched to another statement row."
+                                                        val changed = dao.confirmMatchIfAvailable(
+                                                            row.statementRowId,
+                                                            candidate.journalEntryId
+                                                        )
+                                                        require(changed == 1) {
+                                                            "This statement row or journal entry has already been matched."
                                                         }
-                                                        dao.markMatched(row.statementRowId, candidate.journalEntryId)
                                                     }
                                                     error = false
                                                     message = "Match confirmed for ${candidate.voucherNumber}."
