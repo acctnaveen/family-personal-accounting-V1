@@ -87,6 +87,23 @@ class BackupJsonCodecTest {
     }
 
     @Test
+    fun versionOneBackupWithoutNewSections_isAccepted() {
+        val json = JSONObject(BackupJsonCodec.toJson(sampleModel()))
+
+        json.put("databaseVersion", 1)
+        json.remove("draftTransactions")
+        json.remove("bankStatementTransactions")
+
+        val restored = BackupJsonCodec.fromJson(json.toString())
+
+        assertEquals(1, restored.databaseVersion)
+        assertEquals(emptyList<BankStatementTransactionEntity>(),
+            restored.bankStatementTransactions)
+        assertEquals(emptyList<com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity>(),
+            restored.draftTransactions)
+    }
+
+    @Test
     fun versionTwoBackupWithoutBankStatementSection_isAccepted() {
         val json = JSONObject(BackupJsonCodec.toJson(sampleModel()))
 
@@ -100,6 +117,30 @@ class BackupJsonCodecTest {
             emptyList<BankStatementTransactionEntity>(),
             restored.bankStatementTransactions
         )
+    }
+
+    @Test
+    fun versionTwoBackupWithoutDraftTransactions_isRejected() {
+        val json = JSONObject(BackupJsonCodec.toJson(sampleModel()))
+
+        json.put("databaseVersion", 2)
+        json.remove("bankStatementTransactions")
+        json.remove("draftTransactions")
+
+        assertThrows(IllegalArgumentException::class.java) {
+            BackupJsonCodec.fromJson(json.toString())
+        }
+    }
+
+    @Test
+    fun versionThreeBackupWithoutBankStatementSection_isRejected() {
+        val json = JSONObject(BackupJsonCodec.toJson(sampleModel()))
+
+        json.remove("bankStatementTransactions")
+
+        assertThrows(IllegalArgumentException::class.java) {
+            BackupJsonCodec.fromJson(json.toString())
+        }
     }
 
     @Test
