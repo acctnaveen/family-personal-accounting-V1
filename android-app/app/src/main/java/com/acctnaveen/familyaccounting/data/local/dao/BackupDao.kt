@@ -5,6 +5,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import com.acctnaveen.familyaccounting.data.local.entity.AssetEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
@@ -40,6 +41,9 @@ interface BackupDao {
     @Query("SELECT * FROM bank_accounts")
     suspend fun getBankAccounts(): List<BankAccountEntity>
 
+    @Query("SELECT * FROM assets")
+    suspend fun getAssets(): List<AssetEntity>
+
 
     // -------------------- INSERT RECORDS --------------------
 
@@ -66,6 +70,9 @@ interface BackupDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertBankAccounts(items: List<BankAccountEntity>)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAssets(items: List<AssetEntity>)
+
 
     // -------------------- CLEAR RECORDS --------------------
 
@@ -74,6 +81,9 @@ interface BackupDao {
 
     @Query("DELETE FROM bank_accounts")
     suspend fun clearBankAccounts()
+
+    @Query("DELETE FROM assets")
+    suspend fun clearAssets()
 
     @Query("DELETE FROM journal_lines")
     suspend fun clearJournalLines()
