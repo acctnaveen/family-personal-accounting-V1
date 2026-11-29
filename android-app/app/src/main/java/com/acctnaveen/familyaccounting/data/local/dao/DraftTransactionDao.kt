@@ -21,7 +21,10 @@ interface DraftTransactionDao {
     @Update
     suspend fun update(draft: DraftTransactionEntity)
 
-    @Query("SELECT * FROM draft_transactions ORDER BY transactionDate DESC")
+    @Query("""
+        SELECT * FROM draft_transactions
+        ORDER BY transactionDate DESC
+    """)
     fun getAll(): Flow<List<DraftTransactionEntity>>
 
     @Query("""
@@ -46,6 +49,43 @@ interface DraftTransactionDao {
     suspend fun findByFingerprint(
         fingerprint: String
     ): List<DraftTransactionEntity>
+
+    // All imported transactions for one specific bank account.
+    @Query("""
+        SELECT * FROM draft_transactions
+        WHERE bankName = :bankName
+        AND accountLast4 = :accountLast4
+        ORDER BY transactionDate DESC
+    """)
+    fun getByBankAccount(
+        bankName: String,
+        accountLast4: String
+    ): Flow<List<DraftTransactionEntity>>
+
+    // Transactions for one bank account with a selected status.
+    @Query("""
+        SELECT * FROM draft_transactions
+        WHERE bankName = :bankName
+        AND accountLast4 = :accountLast4
+        AND status = :status
+        ORDER BY transactionDate DESC
+    """)
+    fun getByBankAccountAndStatus(
+        bankName: String,
+        accountLast4: String,
+        status: String
+    ): Flow<List<DraftTransactionEntity>>
+
+    // Count transactions for a particular bank account.
+    @Query("""
+        SELECT COUNT(*) FROM draft_transactions
+        WHERE bankName = :bankName
+        AND accountLast4 = :accountLast4
+    """)
+    fun getBankAccountTransactionCount(
+        bankName: String,
+        accountLast4: String
+    ): Flow<Int>
 
     @Query("""
         SELECT COUNT(*) FROM draft_transactions
