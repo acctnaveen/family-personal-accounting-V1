@@ -44,7 +44,7 @@ class BackupJsonCodecTest {
                 sourceRowNumber = 3,
                 sourceFingerprint = "FINGERPRINT-002",
                 status = "MATCHED",
-                matchedJournalEntryId = "ENTRY-001",
+                matchedJournalEntryId = null,
                 createdAt = 1735776000000L
             )
         )
@@ -96,8 +96,10 @@ class BackupJsonCodecTest {
         val restored = BackupJsonCodec.fromJson(json.toString())
 
         assertEquals(2, restored.databaseVersion)
-        assertEquals(emptyList<BankStatementTransactionEntity>(),
-            restored.bankStatementTransactions)
+        assertEquals(
+            emptyList<BankStatementTransactionEntity>(),
+            restored.bankStatementTransactions
+        )
     }
 
     @Test
@@ -105,8 +107,7 @@ class BackupJsonCodecTest {
         val json = JSONObject(BackupJsonCodec.toJson(sampleModel()))
         val rows = json.getJSONArray("bankStatementTransactions")
 
-        val secondRow = rows.getJSONObject(1)
-        secondRow.put("statementRowId", "ROW-001")
+        rows.getJSONObject(1).put("statementRowId", "ROW-001")
 
         assertThrows(IllegalArgumentException::class.java) {
             BackupJsonCodec.fromJson(json.toString())
