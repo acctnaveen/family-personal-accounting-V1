@@ -2,6 +2,7 @@
 package com.acctnaveen.familyaccounting.data.backup
 
 import com.acctnaveen.familyaccounting.data.local.entity.AssetEntity
+import com.acctnaveen.familyaccounting.data.local.entity.BudgetEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
@@ -15,7 +16,7 @@ import org.json.JSONObject
 object BackupJsonCodec {
 
     private const val CURRENT_BACKUP_FORMAT_VERSION = 1
-    private const val CURRENT_DATABASE_VERSION = 5
+    private const val CURRENT_DATABASE_VERSION = 6
 
     fun toJson(model: BackupFileModel): String {
         validateModel(model)
@@ -158,6 +159,23 @@ object BackupJsonCodec {
             }
         })
 
+        root.put("budgets", JSONArray().apply {
+            model.budgets.forEach { budget ->
+                put(JSONObject().apply {
+                    put("budgetId", budget.budgetId)
+                    put("budgetName", budget.budgetName)
+                    put("categoryLedgerId", budget.categoryLedgerId)
+                    put("periodStart", budget.periodStart)
+                    put("periodEnd", budget.periodEnd)
+                    put("limitPaise", budget.limitPaise)
+                    put("alertPercent", budget.alertPercent)
+                    put("isActive", budget.isActive)
+                    put("createdAt", budget.createdAt)
+                    put("updatedAt", budget.updatedAt)
+                })
+            }
+        })
+
         return root.toString(2)
     }
 
@@ -296,6 +314,29 @@ object BackupJsonCodec {
                 emptyList()
             }
 
+        val budgets =
+            if (root.has("budgets")) {
+                root.requiredArray("budgets").toList { item ->
+                    BudgetEntity(
+                        budgetId = item.requiredString("budgetId"),
+                        budgetName = item.requiredString("budgetName"),
+                        categoryLedgerId = item.requiredString("categoryLedgerId"),
+                        periodStart = item.getLong("periodStart"),
+                        periodEnd = item.getLong("periodEnd"),
+                        limitPaise = item.getLong("limitPaise"),
+                        alertPercent = item.getInt("alertPercent"),
+                        isActive = item.getBoolean("isActive"),
+                        createdAt = item.getLong("createdAt"),
+                        updatedAt = item.getLong("updatedAt")
+                    )
+                }
+            } else {
+                require(databaseVersion < 6) {
+                    "The version 6 backup is missing its budgets section."
+                }
+                emptyList()
+            }
+
         val model = BackupFileModel(
             backupFormatVersion = formatVersion,
             databaseVersion = databaseVersion,
@@ -343,7 +384,8 @@ object BackupJsonCodec {
             draftTransactions = draftTransactions,
             bankStatementTransactions = bankStatementTransactions,
             bankAccounts = bankAccounts,
-            assets = assets
+            assets = assets,
+            budgets = budgets
         )
 
         validateModel(model)
@@ -374,6 +416,7 @@ object BackupJsonCodec {
         )
         requireUniqueIds(model.bankAccounts.map { it.accountId }, "bank account")
         requireUniqueIds(model.assets.map { it.assetId }, "asset")
+        requireUniqueIds(model.budgets.map { it.budgetId }, "budget")
 
         val ledgerIds = model.ledgers.map { it.ledgerId }.toSet()
         val voucherIds = model.vouchers.map { it.voucherId }.toSet()
@@ -426,6 +469,24 @@ object BackupJsonCodec {
             }
             require(asset.linkedLedgerId == null || asset.linkedLedgerId in ledgerIds) {
                 "An asset refers to a missing ledger."
+            }
+        }
+
+        model.budgets.forEach { budget ->
+            require(budget.budgetName.isNotBlank()) {
+                "A budget has an empty name."
+            }
+            require(budget.categoryLedgerId in ledgerIds) {
+                "A budget refers to a missing category ledger."
+            }
+            require(budget.periodStart > 0L && budget.periodEnd >= budget.periodStart) {
+                "A budget has an invalid date range."
+            }
+            require(budget.limitPaise > 0L) {
+                "A budget limit must be greater than zero."
+            }
+            require(budget.alertPercent in 1..100) {
+                "A budget alert percentage must be between 1 and 100."
             }
         }
 
