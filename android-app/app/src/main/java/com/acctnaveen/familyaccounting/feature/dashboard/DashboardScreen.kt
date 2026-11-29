@@ -1,4 +1,3 @@
-
 package com.acctnaveen.familyaccounting.feature.dashboard
 
 import androidx.compose.foundation.layout.Arrangement
@@ -10,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -26,55 +26,73 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.acctnaveen.familyaccounting.FamilyAccountingApplication
 import com.acctnaveen.familyaccounting.core.ui.theme.CreditColor
 import com.acctnaveen.familyaccounting.core.ui.theme.DebitColor
+import com.acctnaveen.familyaccounting.data.repository.FinancialReportRepository
 import com.acctnaveen.familyaccounting.domain.accounting.ChartOfAccountsSeeder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.math.BigDecimal
 import java.text.NumberFormat
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.Locale
 
 private data class DashboardData(
     val activeLedgers: Int = 0,
     val totalVouchers: Int = 0,
-    val journalEntries: Int = 0,
-    val totalDebitPaise: Long = 0L,
-    val totalCreditPaise: Long = 0L
-)
+    val monthlyIncomePaise: Long = 0L,
+    val monthlyExpensePaise: Long = 0L,
+    val totalAssetsPaise: Long = 0L,
+    val totalLiabilitiesPaise: Long = 0L,
+    val isBalanceSheetBalanced: Boolean = true,
+    val hasTransactionsThisMonth: Boolean = false
+) {
+    val monthlySurplusPaise: Long
+        get() = monthlyIncomePaise - monthlyExpensePaise
+
+    val netWorthPaise: Long
+        get() = totalAssetsPaise - totalLiabilitiesPaise
+}
 
 @Composable
 fun DashboardScreen() {
     val context = LocalContext.current
-    val application = context.applicationContext as FamilyAccountingApplication
-
-    var dashboardData by remember {
-        mutableStateOf<DashboardData?>(null)
-    }
+    var dashboardData by remember { mutableStateOf<DashboardData?>(null) }
     var isLoading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         try {
             val result = withContext(Dispatchers.IO) {
-                val database = application.database
-
+                val database = com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+                    .getDatabase(context.applicationContext)
                 ChartOfAccountsSeeder.ensureSeeded(database.ledgerDao())
+
+                val today = LocalDate.now()
+                val monthStart = today.withDayOfMonth(1)
+                    .atStartOfDay(ZoneId.systemDefault())
+                    .toInstant()
+                    .toEpochMilli()
+                val now = System.currentTimeMillis()
+
+                val reports = FinancialReportRepository(context.applicationContext)
+                    .getReports(monthStart, now)
+
                 val ledgers = database.ledgerDao().getAll()
                 val vouchers = database.voucherDao().getAll()
-                val entries = database.journalEntryDao().getAll()
-                val lines = database.journalLineDao().getAll()
 
                 DashboardData(
                     activeLedgers = ledgers.count { it.isActive },
                     totalVouchers = vouchers.size,
-                    journalEntries = entries.size,
-                    totalDebitPaise = lines.sumOf { it.debitAmountPaise },
-                    totalCreditPaise = lines.sumOf { it.creditAmountPaise }
+                    monthlyIncomePaise = reports.profitLoss.totalIncomePaise,
+                    monthlyExpensePaise = reports.profitLoss.totalExpensePaise,
+                    totalAssetsPaise = reports.balanceSheet.totalAssetsPaise,
+                    totalLiabilitiesPaise = reports.balanceSheet.totalLiabilitiesPaise,
+                    isBalanceSheetBalanced = reports.balanceSheet.isBalanced,
+                    hasTransactionsThisMonth = reports.dayBook.isNotEmpty()
                 )
             }
-
             dashboardData = result
         } catch (exception: Exception) {
             errorMessage = exception.localizedMessage
@@ -88,23 +106,31 @@ fun DashboardScreen() {
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text(
-            text = "Dashboard",
-            style = MaterialTheme.typography.headlineMedium
-        )
-
-        Text(
-            text = "Your family and personal accounting overview",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = "Good money habits start here",
+                style = MaterialTheme.typography.headlineSmall
+            )
+            Text(
+                text = "Your family and personal finance at a glance",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
 
         if (isLoading) {
-            CircularProgressIndicator()
-            Text("Loading accounting information...")
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.padding(20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    CircularProgressIndicator()
+                    Text("Preparing your financial overview...")
+                }
+            }
         } else if (errorMessage != null) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -113,7 +139,7 @@ fun DashboardScreen() {
                 )
             ) {
                 Text(
-                    text = errorMessage ?: "Something went wrong.",
+                    text = errorMessage.orEmpty(),
                     modifier = Modifier.padding(16.dp),
                     color = MaterialTheme.colorScheme.onErrorContainer
                 )
@@ -121,110 +147,159 @@ fun DashboardScreen() {
         } else {
             val data = dashboardData ?: DashboardData()
 
-            Text(
-                text = "Account overview",
-                style = MaterialTheme.typography.titleLarge
-            )
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.primary
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        "NET WORTH",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f)
+                    )
+                    Text(
+                        formatRupees(data.netWorthPaise),
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = MaterialTheme.colorScheme.onPrimary
+                    )
+                    Text(
+                        "Assets minus outstanding liabilities",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f)
+                    )
+                }
+            }
 
+            Text("This month", style = MaterialTheme.typography.titleLarge)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                SummaryCard(
+                MetricCard(
+                    title = "Income",
+                    value = formatRupees(data.monthlyIncomePaise),
+                    accent = CreditColor,
+                    modifier = Modifier.weight(1f)
+                )
+                MetricCard(
+                    title = "Expenses",
+                    value = formatRupees(data.monthlyExpensePaise),
+                    accent = DebitColor,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            MetricCard(
+                title = "Monthly surplus",
+                value = formatRupees(data.monthlySurplusPaise),
+                accent = if (data.monthlySurplusPaise >= 0L) CreditColor else DebitColor,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Text("Your financial position", style = MaterialTheme.typography.titleLarge)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                MetricCard(
+                    title = "Assets",
+                    value = formatRupees(data.totalAssetsPaise),
+                    modifier = Modifier.weight(1f)
+                )
+                MetricCard(
+                    title = "Liabilities",
+                    value = formatRupees(data.totalLiabilitiesPaise),
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Text("Accounts overview", style = MaterialTheme.typography.titleLarge)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                MetricCard(
                     title = "Active ledgers",
                     value = data.activeLedgers.toString(),
                     modifier = Modifier.weight(1f)
                 )
-                SummaryCard(
-                    title = "Recorded vouchers",
+                MetricCard(
+                    title = "Posted vouchers",
                     value = data.totalVouchers.toString(),
                     modifier = Modifier.weight(1f)
                 )
             }
 
-            SummaryCard(
-                title = "Journal entries",
-                value = data.journalEntries.toString(),
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Text(
-                text = "Recorded debit and credit totals",
-                style = MaterialTheme.typography.titleLarge
-            )
-
-            SummaryCard(
-                title = "Total Debit (Dr)",
-                value = formatRupees(data.totalDebitPaise),
+            Card(
                 modifier = Modifier.fillMaxWidth(),
-                accentColor = DebitColor
-            )
-
-            SummaryCard(
-                title = "Total Credit (Cr)",
-                value = formatRupees(data.totalCreditPaise),
-                modifier = Modifier.fillMaxWidth(),
-                accentColor = CreditColor
-            )
-
-            val difference = data.totalDebitPaise - data.totalCreditPaise
-
-            SummaryCard(
-                title = "Debit / Credit difference",
-                value = formatRupees(kotlin.math.abs(difference)),
-                modifier = Modifier.fillMaxWidth(),
-                accentColor = if (difference == 0L) {
-                    CreditColor
-                } else {
-                    DebitColor
+                colors = CardDefaults.cardColors(
+                    containerColor = if (data.isBalanceSheetBalanced) {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.errorContainer
+                    }
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        if (data.isBalanceSheetBalanced) {
+                            "Balance sheet check: Balanced"
+                        } else {
+                            "Balance sheet check: Review required"
+                        },
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Text(
+                        if (data.hasTransactionsThisMonth) {
+                            "Figures are calculated from posted journal entries. Draft SMS and unposted imports are excluded."
+                        } else {
+                            "Your chart of accounts is ready. Add your opening balances and record your first income or expense to see meaningful figures here."
+                        },
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
-            )
-
-            Text(
-                text = if (data.journalEntries == 0) {
-                    "No journal entries recorded yet. Your accounting totals will appear here when entries are created."
-                } else {
-                    "These figures are calculated from journal lines currently stored on this device. They are recorded totals, not final verified account balances."
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            }
         }
+        Spacer(modifier = Modifier.height(8.dp))
     }
 }
 
 @Composable
-private fun SummaryCard(
+private fun MetricCard(
     title: String,
     value: String,
     modifier: Modifier = Modifier,
-    accentColor: Color = MaterialTheme.colorScheme.primary
+    accent: Color = MaterialTheme.colorScheme.primary
 ) {
     Card(
         modifier = modifier,
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
-        elevation = CardDefaults.cardElevation(
-            defaultElevation = 2.dp
-        )
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
-                text = title,
-                style = MaterialTheme.typography.bodyMedium,
+                title,
+                style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-
             Text(
-                text = value,
+                value,
                 style = MaterialTheme.typography.titleLarge,
-                color = accentColor
+                color = accent
             )
         }
     }
