@@ -14,8 +14,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -28,6 +33,11 @@ import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.data.repository.FinancialReportRepository
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialReports
 import java.text.NumberFormat
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @Composable
@@ -55,19 +65,86 @@ fun ReportsScreen() {
         mutableStateOf(0)
     }
 
-    LaunchedEffect(refreshKey) {
+    var selectedFromDate by remember {
+        mutableStateOf<Long?>(null)
+    }
+
+    var selectedToDate by remember {
+        mutableStateOf<Long?>(null)
+    }
+
+    var appliedFromDate by remember {
+        mutableStateOf<Long?>(null)
+    }
+
+    var appliedToDate by remember {
+        mutableStateOf<Long?>(null)
+    }
+
+    var showFromDatePicker by remember {
+        mutableStateOf(false)
+    }
+
+    var showToDatePicker by remember {
+        mutableStateOf(false)
+    }
+
+    var filterError by remember {
+        mutableStateOf<String?>(null)
+    }
+
+    LaunchedEffect(
+        refreshKey,
+        appliedFromDate,
+        appliedToDate
+    ) {
 
         isLoading = true
         errorMessage = null
 
         try {
-            reports = repository.getReports()
+            reports = repository.getReports(
+                fromDateInclusive = appliedFromDate?.let {
+                    startOfSelectedDay(it)
+                },
+                toDateInclusive = appliedToDate?.let {
+                    endOfSelectedDay(it)
+                }
+            )
         } catch (exception: Exception) {
             errorMessage = exception.message
                 ?: "Unable to load financial reports."
         } finally {
             isLoading = false
         }
+    }
+
+    if (showFromDatePicker) {
+        ReportDatePickerDialog(
+            title = "Select start date",
+            initialDate = selectedFromDate,
+            onDismiss = {
+                showFromDatePicker = false
+            },
+            onDateSelected = {
+                selectedFromDate = it
+                showFromDatePicker = false
+            }
+        )
+    }
+
+    if (showToDatePicker) {
+        ReportDatePickerDialog(
+            title = "Select end date",
+            initialDate = selectedToDate,
+            onDismiss = {
+                showToDatePicker = false
+            },
+            onDateSelected = {
+                selectedToDate = it
+                showToDatePicker = false
+            }
+        )
     }
 
     Column(
@@ -84,9 +161,89 @@ fun ReportsScreen() {
         )
 
         Text(
-            text = "Reports are calculated from posted accounting entries.",
+            text = "View your accounting reports for any date range.",
             style = MaterialTheme.typography.bodyMedium
         )
+
+        ReportSection(title = "Report Period") {
+
+            OutlinedButton(
+                onClick = {
+                    showFromDatePicker = true
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    "From: ${
+                        selectedFromDate?.let {
+                            formatSelectedDate(it)
+                        } ?: "All dates"
+                    }"
+                )
+            }
+
+            OutlinedButton(
+                onClick = {
+                    showToDatePicker = true
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    "To: ${
+                        selectedToDate?.let {
+                            formatSelectedDate(it)
+                        } ?: "All dates"
+                    }"
+                )
+            }
+
+            if (filterError != null) {
+                Text(
+                    text = filterError.orEmpty(),
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+
+                Button(
+                    onClick = {
+
+                        if (
+                            selectedFromDate != null &&
+                            selectedToDate != null &&
+                            selectedFromDate!! > selectedToDate!!
+                        ) {
+                            filterError =
+                                "Start date cannot be after end date."
+                        } else {
+                            filterError = null
+                            appliedFromDate = selectedFromDate
+                            appliedToDate = selectedToDate
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Apply")
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        selectedFromDate = null
+                        selectedToDate = null
+                        appliedFromDate = null
+                        appliedToDate = null
+                        filterError = null
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Clear")
+                }
+            }
+        }
 
         if (isLoading) {
 
@@ -286,7 +443,7 @@ fun ReportsScreen() {
 
                                 Text(
                                     text = "${entry.voucherType} | " +
-                                        "Date: ${entry.postingDate}"
+                                        "Date: ${formatTimestamp(entry.postingDate)}"
                                 )
 
                                 if (entry.narration.isNotBlank()) {
@@ -308,12 +465,8 @@ fun ReportsScreen() {
                 }
 
                 ReportSection(title = "Other Reports") {
-                    Text(
-                        "Cash Flow Statement is not connected yet."
-                    )
+                    Text("Cash Flow Statement is not connected yet.")
                 }
-
-                Spacer(modifier = Modifier.height(4.dp))
 
                 Button(
                     onClick = {
@@ -324,6 +477,53 @@ fun ReportsScreen() {
                     Text("Refresh Reports")
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ReportDatePickerDialog(
+    title: String,
+    initialDate: Long?,
+    onDismiss: () -> Unit,
+    onDateSelected: (Long) -> Unit
+) {
+
+    val pickerState = rememberDatePickerState(
+        initialSelectedDateMillis = initialDate
+            ?: System.currentTimeMillis()
+    )
+
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    pickerState.selectedDateMillis?.let {
+                        onDateSelected(it)
+                    }
+                }
+            ) {
+                Text("Select")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    ) {
+        Column {
+            Text(
+                text = title,
+                modifier = Modifier.padding(
+                    start = 24.dp,
+                    top = 16.dp
+                ),
+                style = MaterialTheme.typography.titleMedium
+            )
+
+            DatePicker(state = pickerState)
         }
     }
 }
@@ -372,7 +572,67 @@ private fun ReportValue(
     }
 }
 
+private fun startOfSelectedDay(
+    pickerDateMillis: Long
+): Long {
+
+    val date = Instant.ofEpochMilli(pickerDateMillis)
+        .atZone(ZoneOffset.UTC)
+        .toLocalDate()
+
+    return date.atStartOfDay(ZoneId.systemDefault())
+        .toInstant()
+        .toEpochMilli()
+}
+
+private fun endOfSelectedDay(
+    pickerDateMillis: Long
+): Long {
+
+    val date = Instant.ofEpochMilli(pickerDateMillis)
+        .atZone(ZoneOffset.UTC)
+        .toLocalDate()
+
+    return date.plusDays(1)
+        .atStartOfDay(ZoneId.systemDefault())
+        .toInstant()
+        .toEpochMilli() - 1L
+}
+
+private fun formatSelectedDate(
+    pickerDateMillis: Long
+): String {
+
+    val date = Instant.ofEpochMilli(pickerDateMillis)
+        .atZone(ZoneOffset.UTC)
+        .toLocalDate()
+
+    return date.format(
+        DateTimeFormatter.ofPattern(
+            "dd MMM yyyy",
+            Locale("en", "IN")
+        )
+    )
+}
+
+private fun formatTimestamp(
+    timestamp: Long
+): String {
+
+    return runCatching {
+        Instant.ofEpochMilli(timestamp)
+            .atZone(ZoneId.systemDefault())
+            .format(
+                DateTimeFormatter.ofPattern(
+                    "dd MMM yyyy",
+                    Locale("en", "IN")
+                )
+            )
+    }.getOrDefault("-")
+}
+
 private fun formatAmount(paise: Long): String {
+
     val formatter = NumberFormat.getCurrencyInstance(
         Locale("en", "IN")
     )
