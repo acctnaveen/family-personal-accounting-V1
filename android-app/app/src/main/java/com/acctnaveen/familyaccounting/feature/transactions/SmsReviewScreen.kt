@@ -1,0 +1,609 @@
+
+package com.acctnaveen.familyaccounting.feature.transactions
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
+import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
+import com.acctnaveen.familyaccounting.domain.accounting.DraftTransactionPostingService
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+import java.math.BigDecimal
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+@Composable
+fun SmsReviewScreen() {
+
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    val database = remember {
+        DatabaseProvider.getDatabase(context.applicationContext)
+    }
+
+    val draftDao = remember {
+        database.draftTransactionDao()
+    }
+
+    val postingService = remember {
+        DraftTransactionPostingService()
+    }
+
+    val draftsFlow = remember {
+        draftDao.getAll()
+    }
+
+    val allDrafts by draftsFlow.collectAsState(
+        initial = emptyList()
+    )
+
+    val pendingDrafts = allDrafts
+        .filter {
+            it.status == "PENDING_REVIEW" ||
+                it.status == "READY"
+        }
+        .sortedByDescending {
+            it.transactionDate
+        }
+
+    var ledgers by remember {
+        mutableStateOf<List<LedgerEntity>>(emptyList())
+    }
+
+    var loadingLedgers by remember {
+        mutableStateOf(true)
+    }
+
+    var loadingError by remember {
+        mutableStateOf("")
+    }
+
+    val selectedBankLedgers = remember {
+        mutableStateMapOf<String, String>()
+    }
+
+    val selectedCategoryLedgers = remember {
+        mutableStateMapOf<String, String>()
+    }
+
+    val actionMessages = remember {
+        mutableStateMapOf<String, String>()
+    }
+
+    val processingDrafts = remember {
+        mutableStateMapOf<String, Boolean>()
+    }
+
+    LaunchedEffect(Unit) {
+        try {
+            ledgers = database.ledgerDao()
+                .getAll()
+                .filter { it.isActive }
+                .sortedBy { it.ledgerName.lowercase() }
+
+            if (ledgers.isEmpty()) {
+                loadingError =
+                    "No active ledgers found. Create accounts first."
+            }
+        } catch (exception: Exception) {
+            loadingError = exception.message
+                ?: "Unable to load accounts."
+        } finally {
+            loadingLedgers = false
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+
+        Text(
+            text = "SMS Transaction Review",
+            style = MaterialTheme.typography.headlineSmall
+        )
+
+        Text(
+            text = "Review imported bank SMS transactions before adding them to your accounts.",
+            style = MaterialTheme.typography.bodyMedium
+        )
+
+        Card(
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = "Pending Review",
+                    style = MaterialTheme.typography.titleMedium
+                )
+
+                Text(
+                    text = pendingDrafts.size.toString(),
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+
+        if (loadingLedgers) {
+            Text("Loading accounts...")
+        }
+
+        if (loadingError.isNotBlank()) {
+            Text(
+                text = loadingError,
+                color = MaterialTheme.colorScheme.error
+            )
+        }
+
+        if (!loadingLedgers && pendingDrafts.isEmpty()) {
+            Card(
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp)
+                ) {
+                    Text(
+                        text = "No pending SMS transactions",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+
+                    Text(
+                        text = "New imported SMS transactions will appear here for review."
+                    )
+                }
+            }
+        }
+
+        pendingDrafts.forEach { draft ->
+
+            val direction = draft.direction.uppercase()
+
+            val bankLedgers = ledgers.filter {
+                it.accountType.equals("ASSET", ignoreCase = true)
+            }
+
+            val expectedCategoryType = when (direction) {
+                "DEBIT" -> "EXPENSE"
+                "CREDIT" -> "INCOME"
+                else -> ""
+            }
+
+            val categoryLedgers = ledgers.filter {
+                it.accountType.equals(
+                    expectedCategoryType,
+                    ignoreCase = true
+                )
+            }
+
+            val selectedBank =
+                selectedBankLedgers[draft.draftId].orEmpty()
+
+            val selectedCategory =
+                selectedCategoryLedgers[draft.draftId].orEmpty()
+
+            val isProcessing =
+                processingDrafts[draft.draftId] == true
+
+            SmsDraftCard(
+                draft = draft,
+                bankLedgers = bankLedgers,
+                categoryLedgers = categoryLedgers,
+                selectedBankLedgerId = selectedBank,
+                selectedCategoryLedgerId = selectedCategory,
+                isProcessing = isProcessing,
+                actionMessage = actionMessages[draft.draftId].orEmpty(),
+                onBankSelected = { ledgerId ->
+                    selectedBankLedgers[draft.draftId] = ledgerId
+                    actionMessages.remove(draft.draftId)
+                },
+                onCategorySelected = { ledgerId ->
+                    selectedCategoryLedgers[draft.draftId] = ledgerId
+                    actionMessages.remove(draft.draftId)
+                },
+                onPost = {
+
+                    if (selectedBank.isBlank()) {
+                        actionMessages[draft.draftId] =
+                            "Please select a bank account."
+                        return@SmsDraftCard
+                    }
+
+                    if (selectedCategory.isBlank()) {
+                        actionMessages[draft.draftId] =
+                            "Please select an income or expense category."
+                        return@SmsDraftCard
+                    }
+
+                    processingDrafts[draft.draftId] = true
+                    actionMessages.remove(draft.draftId)
+
+                    scope.launch {
+                        try {
+                            val result = postingService.postDraft(
+                                context = context,
+                                draftId = draft.draftId,
+                                bankLedgerId = selectedBank,
+                                categoryLedgerId = selectedCategory
+                            )
+
+                            actionMessages[draft.draftId] =
+                                result.message
+
+                        } catch (exception: CancellationException) {
+                            throw exception
+                        } catch (exception: Exception) {
+                            actionMessages[draft.draftId] =
+                                exception.message
+                                    ?: "Unable to post transaction."
+                        } finally {
+                            processingDrafts[draft.draftId] = false
+                        }
+                    }
+                },
+                onIgnore = {
+                    processingDrafts[draft.draftId] = true
+                    actionMessages.remove(draft.draftId)
+
+                    scope.launch {
+                        try {
+                            val result = postingService.ignoreDraft(
+                                context = context,
+                                draftId = draft.draftId
+                            )
+
+                            actionMessages[draft.draftId] =
+                                result.message
+
+                        } catch (exception: CancellationException) {
+                            throw exception
+                        } catch (exception: Exception) {
+                            actionMessages[draft.draftId] =
+                                exception.message
+                                    ?: "Unable to ignore transaction."
+                        } finally {
+                            processingDrafts[draft.draftId] = false
+                        }
+                    }
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun SmsDraftCard(
+    draft: DraftTransactionEntity,
+    bankLedgers: List<LedgerEntity>,
+    categoryLedgers: List<LedgerEntity>,
+    selectedBankLedgerId: String,
+    selectedCategoryLedgerId: String,
+    isProcessing: Boolean,
+    actionMessage: String,
+    onBankSelected: (String) -> Unit,
+    onCategorySelected: (String) -> Unit,
+    onPost: () -> Unit,
+    onIgnore: () -> Unit
+) {
+
+    val direction = draft.direction.uppercase()
+
+    val directionLabel = when (direction) {
+        "DEBIT" -> "Money Out / Expense"
+        "CREDIT" -> "Money In / Income"
+        "TRANSFER" -> "Transfer - Manual Review Required"
+        else -> "Unknown - Manual Review Required"
+    }
+
+    val directionColor = when (direction) {
+        "DEBIT", "CREDIT" -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.error
+    }
+
+    val canPost = direction == "DEBIT" || direction == "CREDIT"
+
+    val amount = BigDecimal.valueOf(
+        draft.amountPaise,
+        2
+    ).toPlainString()
+
+    Card(
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = directionLabel,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = directionColor
+                )
+
+                Text(
+                    text = "₹$amount",
+                    style = MaterialTheme.typography.titleLarge
+                )
+            }
+
+            DraftDetailRow(
+                label = "Date",
+                value = formatSmsDate(draft.transactionDate)
+            )
+
+            DraftDetailRow(
+                label = "Bank",
+                value = draft.bankName ?: "Not identified"
+            )
+
+            DraftDetailRow(
+                label = "Party / Merchant",
+                value = draft.merchantOrParty ?: "Not identified"
+            )
+
+            DraftDetailRow(
+                label = "Reference",
+                value = draft.transactionReference ?: "Not available"
+            )
+
+            DraftDetailRow(
+                label = "Payment Mode",
+                value = draft.sourceType
+            )
+
+            DraftDetailRow(
+                label = "Confidence",
+                value = "${draft.confidenceScore}%"
+            )
+
+            if (!draft.accountLast4.isNullOrBlank()) {
+                DraftDetailRow(
+                    label = "Account",
+                    value = "XXXX${draft.accountLast4}"
+                )
+            }
+
+            Text(
+                text = "Original SMS",
+                style = MaterialTheme.typography.titleSmall
+            )
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                containerColor = MaterialTheme.colorScheme.surfaceVariant
+            ) {
+                Text(
+                    text = draft.originalMessage
+                        ?: "Original SMS not available.",
+                    modifier = Modifier.padding(12.dp),
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+
+            Text(
+                text = "Select Bank Account",
+                style = MaterialTheme.typography.titleSmall
+            )
+
+            LedgerDropdown(
+                ledgers = bankLedgers,
+                selectedLedgerId = selectedBankLedgerId,
+                placeholder = "Select bank / cash account",
+                onSelected = onBankSelected
+            )
+
+            Text(
+                text = if (direction == "DEBIT") {
+                    "Select Expense Category"
+                } else {
+                    "Select Income Category"
+                },
+                style = MaterialTheme.typography.titleSmall
+            )
+
+            LedgerDropdown(
+                ledgers = categoryLedgers,
+                selectedLedgerId = selectedCategoryLedgerId,
+                placeholder = "Select category",
+                onSelected = onCategorySelected
+            )
+
+            Text(
+                text = "Posting Preview",
+                style = MaterialTheme.typography.titleSmall
+            )
+
+            if (direction == "DEBIT") {
+                Text("Debit: Selected Expense Ledger  ₹$amount")
+                Text("Credit: Selected Bank Ledger  ₹$amount")
+            } else if (direction == "CREDIT") {
+                Text("Debit: Selected Bank Ledger  ₹$amount")
+                Text("Credit: Selected Income Ledger  ₹$amount")
+            } else {
+                Text(
+                    text = "This transaction cannot be posted automatically. Review its classification first.",
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+
+            if (actionMessage.isNotBlank()) {
+                Text(
+                    text = actionMessage,
+                    color = if (
+                        actionMessage.contains(
+                            "successfully",
+                            ignoreCase = true
+                        ) ||
+                        actionMessage.contains(
+                            "already ignored",
+                            ignoreCase = true
+                        )
+                    ) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.error
+                    }
+                )
+            }
+
+            Button(
+                onClick = onPost,
+                enabled = !isProcessing &&
+                    canPost &&
+                    bankLedgers.isNotEmpty() &&
+                    categoryLedgers.isNotEmpty() &&
+                    selectedBankLedgerId.isNotBlank() &&
+                    selectedCategoryLedgerId.isNotBlank(),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    if (isProcessing) {
+                        "Processing..."
+                    } else {
+                        "Approve and Post Voucher"
+                    }
+                )
+            }
+
+            TextButton(
+                onClick = onIgnore,
+                enabled = !isProcessing,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Ignore This SMS")
+            }
+        }
+    }
+}
+
+@Composable
+private fun LedgerDropdown(
+    ledgers: List<LedgerEntity>,
+    selectedLedgerId: String,
+    placeholder: String,
+    onSelected: (String) -> Unit
+) {
+
+    var expanded by remember {
+        mutableStateOf(false)
+    }
+
+    val selectedLedger = ledgers.firstOrNull {
+        it.ledgerId == selectedLedgerId
+    }
+
+    Column {
+        OutlinedButton(
+            onClick = {
+                expanded = true
+            },
+            enabled = ledgers.isNotEmpty(),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                selectedLedger?.let {
+                    "${it.ledgerName} (${it.accountType})"
+                } ?: if (ledgers.isEmpty()) {
+                    "No matching accounts available"
+                } else {
+                    placeholder
+                }
+            )
+        }
+
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = {
+                expanded = false
+            }
+        ) {
+            ledgers.forEach { ledger ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            "${ledger.ledgerName} (${ledger.accountType})"
+                        )
+                    },
+                    onClick = {
+                        onSelected(ledger.ledgerId)
+                        expanded = false
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DraftDetailRow(
+    label: String,
+    value: String
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall
+        )
+
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall
+        )
+    }
+}
+
+private fun formatSmsDate(value: Long): String {
+    return try {
+        Instant.ofEpochMilli(value)
+            .atZone(ZoneId.systemDefault())
+            .format(
+                DateTimeFormatter.ofPattern("dd-MMM-yyyy, hh:mm a")
+            )
+    } catch (_: Exception) {
+        "Invalid date"
+    }
+}
