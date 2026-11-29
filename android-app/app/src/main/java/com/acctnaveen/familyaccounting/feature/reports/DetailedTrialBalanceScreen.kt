@@ -30,7 +30,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
-import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import java.math.BigDecimal
 import java.text.NumberFormat
 import java.time.Instant
@@ -449,7 +448,7 @@ private fun SummaryRow(
     }
 }
 
-@androidx.compose.material3.ExperimentalMaterial3Api
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun TrialBalanceDatePicker(
     initialDate: Long?,
