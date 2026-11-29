@@ -105,11 +105,11 @@ fun BankReconciliationScreen() {
         mutableIntStateOf(0)
     }
 
+    val parentLedgerIds = ledgers.mapNotNull { it.parentLedgerId }.toSet()
     val assetLedgers = ledgers.filter {
-        it.isActive && it.accountType.equals(
-            "ASSET",
-            ignoreCase = true
-        )
+        it.isActive &&
+            it.ledgerId !in parentLedgerIds &&
+            it.accountType.equals("ASSET", ignoreCase = true)
     }
 
     val selectedLedger = assetLedgers.firstOrNull {
@@ -121,10 +121,17 @@ fun BankReconciliationScreen() {
         errorMessage = ""
 
         try {
-            ledgers = database.ledgerDao().getAll()
+            val refreshedLedgers = database.ledgerDao().getAll()
                 .sortedBy { it.ledgerName.lowercase() }
+            val refreshedParentIds = refreshedLedgers.mapNotNull { it.parentLedgerId }.toSet()
+            val refreshedAssetLedgers = refreshedLedgers.filter {
+                it.isActive &&
+                    it.ledgerId !in refreshedParentIds &&
+                    it.accountType.equals("ASSET", ignoreCase = true)
+            }
+            ledgers = refreshedLedgers
 
-            if (assetLedgers.none {
+            if (refreshedAssetLedgers.none {
                     it.ledgerId == selectedLedgerId
                 }
             ) {
@@ -192,6 +199,11 @@ fun BankReconciliationScreen() {
             text = "Compare your accounting book balance with " +
                 "the closing balance shown on your bank statement.",
             style = MaterialTheme.typography.bodyMedium
+        )
+
+        BankTransactionMatchingScreen(
+            bankLedgerId = selectedLedgerId,
+            refreshKey = refreshKey
         )
 
         if (loadingLedgers) {
