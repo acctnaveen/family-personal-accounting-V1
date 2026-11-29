@@ -1,0 +1,205 @@
+
+package com.acctnaveen.familyaccounting.feature.accounts
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
+import com.acctnaveen.familyaccounting.domain.accounting.BankAccountBalanceCalculator
+import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
+import java.text.NumberFormat
+import java.util.Locale
+
+@Composable
+fun BankAccountsScreen() {
+
+    val context = LocalContext.current
+
+    val database = DatabaseProvider.getDatabase(context)
+
+    val accounts by database.bankAccountDao()
+        .getActiveAccounts()
+        .collectAsState(initial = emptyList())
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+
+        Text(
+            text = "Bank Accounts",
+            style = MaterialTheme.typography.titleLarge
+        )
+
+        Text(
+            text = "Accounts are identified from imported bank SMS. " +
+                "Only the last four account digits are stored.",
+            style = MaterialTheme.typography.bodySmall
+        )
+
+        if (accounts.isEmpty()) {
+
+            Card(
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "No bank accounts found",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+
+                    Text(
+                        text = "Import existing bank SMS from Settings. " +
+                            "An account will appear here when the SMS " +
+                            "contains both a recognised bank name and " +
+                            "the last four account digits.",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+            }
+
+        } else {
+
+            accounts.forEach { account ->
+                BankAccountCard(
+                    account = account,
+                    database = database
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BankAccountCard(
+    account: BankAccountEntity,
+    database: androidx.room.RoomDatabase
+) {
+
+    val transactions by database
+        .let {
+            (it as com.acctnaveen.familyaccounting.data.local.database.AppDatabase)
+                .draftTransactionDao()
+                .getByBankAccount(
+                    bankName = account.bankName,
+                    accountLast4 = account.accountLast4
+                )
+        }
+        .collectAsState(initial = emptyList())
+
+    val result = BankAccountBalanceCalculator.calculate(
+        account = account,
+        transactions = transactions
+    )
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        )
+    ) {
+
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+
+            Text(
+                text = account.bankName,
+                style = MaterialTheme.typography.titleMedium
+            )
+
+            Text(
+                text = "Account ending ${account.accountLast4}",
+                style = MaterialTheme.typography.bodySmall
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Transactions")
+                Text(result.includedTransactionCount.toString())
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Total credits")
+                Text(formatRupees(result.creditTotalPaise))
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Total debits")
+                Text(formatRupees(result.debitTotalPaise))
+            }
+
+            androidx.compose.material3.HorizontalDivider()
+
+            Text(
+                text = "Calculated balance",
+                style = MaterialTheme.typography.labelLarge
+            )
+
+            Text(
+                text = result.calculatedBalancePaise?.let {
+                    formatRupees(it)
+                } ?: "Not available",
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.primary
+            )
+
+            Text(
+                text = result.message,
+                style = MaterialTheme.typography.bodySmall
+            )
+
+            account.lastSmsBalancePaise?.let { balance ->
+                Text(
+                    text = "Last bank SMS balance: ${formatRupees(balance)}",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+
+            if (account.openingBalancePaise == null) {
+                Text(
+                    text = "Opening balance not entered. " +
+                        "Enter it before relying on the calculated balance.",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        }
+    }
+}
+
+private fun formatRupees(amountPaise: Long): String {
+    val amount = amountPaise / 100.0
+    return NumberFormat.getCurrencyInstance(
+        Locale("en", "IN")
+    ).format(amount)
+}
