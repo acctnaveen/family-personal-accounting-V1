@@ -49,7 +49,8 @@ class BackupRepository(context: Context) {
         val journalLineCount: Int,
         val draftTransactionCount: Int,
         val bankStatementTransactionCount: Int = 0,
-        val bankAccountCount: Int = 0
+        val bankAccountCount: Int = 0,
+        val assetCount: Int = 0
     )
 
     /**
@@ -197,7 +198,8 @@ class BackupRepository(context: Context) {
                 draftTransactionCount = model.draftTransactions.size,
                 bankStatementTransactionCount =
                     model.bankStatementTransactions.size,
-                bankAccountCount = model.bankAccounts.size
+                bankAccountCount = model.bankAccounts.size,
+                assetCount = model.assets.size
             )
         }
 }
