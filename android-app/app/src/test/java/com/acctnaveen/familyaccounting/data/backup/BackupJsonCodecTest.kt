@@ -2,6 +2,7 @@
 package com.acctnaveen.familyaccounting.data.backup
 
 import com.acctnaveen.familyaccounting.data.local.entity.AssetEntity
+import com.acctnaveen.familyaccounting.data.local.entity.BudgetEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
@@ -55,7 +56,7 @@ class BackupJsonCodecTest {
     private fun sampleModel(): BackupFileModel {
         return BackupFileModel(
             backupFormatVersion = 1,
-            databaseVersion = 5,
+            databaseVersion = 6,
             exportedAt = 1735776000000L,
             ledgers = listOf(
                 LedgerEntity(
@@ -63,6 +64,12 @@ class BackupJsonCodecTest {
                     ledgerCode = "BANK001",
                     ledgerName = "Bank Account",
                     accountType = "ASSET"
+                ),
+                LedgerEntity(
+                    ledgerId = "EXPENSE-001",
+                    ledgerCode = "EXP001",
+                    ledgerName = "Groceries",
+                    accountType = "EXPENSE"
                 )
             ),
             bankStatementTransactions = sampleBankRows(),
@@ -89,6 +96,17 @@ class BackupJsonCodecTest {
                     currentValuePaise = 62000000L,
                     notes = "Personal use"
                 )
+            ),
+            budgets = listOf(
+                BudgetEntity(
+                    budgetId = "BUDGET-001",
+                    budgetName = "Monthly groceries",
+                    categoryLedgerId = "EXPENSE-001",
+                    periodStart = 1735689600000L,
+                    periodEnd = 1738367999999L,
+                    limitPaise = 2500000L,
+                    alertPercent = 80
+                )
             )
         )
     }
@@ -103,6 +121,7 @@ class BackupJsonCodecTest {
         assertEquals(original.ledgers, restored.ledgers)
         assertEquals(original.bankAccounts, restored.bankAccounts)
         assertEquals(original.assets, restored.assets)
+        assertEquals(original.budgets, restored.budgets)
         assertEquals(
             original.bankStatementTransactions,
             restored.bankStatementTransactions
@@ -122,6 +141,7 @@ class BackupJsonCodecTest {
         json.remove("draftTransactions")
         json.remove("bankStatementTransactions")
         json.remove("bankAccounts")
+        json.remove("budgets")
 
         val restored = BackupJsonCodec.fromJson(json.toString())
 
@@ -200,6 +220,7 @@ class BackupJsonCodecTest {
         val json = JSONObject(BackupJsonCodec.toJson(sampleModel()))
         json.put("databaseVersion", 4)
         json.remove("assets")
+        json.remove("budgets")
 
         val restored = BackupJsonCodec.fromJson(json.toString())
 
@@ -210,6 +231,38 @@ class BackupJsonCodecTest {
     fun versionFiveBackupWithoutAssets_isRejected() {
         val json = JSONObject(BackupJsonCodec.toJson(sampleModel()))
         json.remove("assets")
+
+        assertThrows(IllegalArgumentException::class.java) {
+            BackupJsonCodec.fromJson(json.toString())
+        }
+    }
+
+    @Test
+    fun versionFiveBackupWithoutBudgets_isAccepted() {
+        val json = JSONObject(BackupJsonCodec.toJson(sampleModel()))
+        json.put("databaseVersion", 5)
+        json.remove("budgets")
+
+        val restored = BackupJsonCodec.fromJson(json.toString())
+
+        assertEquals(emptyList<BudgetEntity>(), restored.budgets)
+    }
+
+    @Test
+    fun versionSixBackupWithoutBudgets_isRejected() {
+        val json = JSONObject(BackupJsonCodec.toJson(sampleModel()))
+        json.remove("budgets")
+
+        assertThrows(IllegalArgumentException::class.java) {
+            BackupJsonCodec.fromJson(json.toString())
+        }
+    }
+
+    @Test
+    fun duplicateBudgetIds_areRejected() {
+        val json = JSONObject(BackupJsonCodec.toJson(sampleModel()))
+        val budgets = json.getJSONArray("budgets")
+        budgets.put(JSONObject(budgets.getJSONObject(0).toString()))
 
         assertThrows(IllegalArgumentException::class.java) {
             BackupJsonCodec.fromJson(json.toString())
