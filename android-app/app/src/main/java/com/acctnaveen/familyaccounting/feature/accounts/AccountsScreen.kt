@@ -32,10 +32,15 @@ fun AccountsScreen() {
 
         Text(
             text = "Manage your family and personal ledgers, " +
-                "enter starting balances, view account statements, " +
-                "reconcile bank balances and preview imported bank statements.",
+                "bank accounts, starting balances, account statements " +
+                "and bank reconciliation.",
             style = MaterialTheme.typography.bodyMedium
         )
+
+        // Bank accounts detected from imported SMS.
+        BankAccountsScreen()
+
+        HorizontalDivider()
 
         CreateLedgerScreen()
 
