@@ -32,7 +32,7 @@ fun AccountsScreen() {
 
         Text(
             text = "Manage your family and personal ledgers, " +
-                "and enter their starting balances.",
+                "enter starting balances and view account statements.",
             style = MaterialTheme.typography.bodyMedium
         )
 
@@ -41,5 +41,9 @@ fun AccountsScreen() {
         HorizontalDivider()
 
         OpeningBalanceScreen()
+
+        HorizontalDivider()
+
+        LedgerStatementScreen()
     }
 }
