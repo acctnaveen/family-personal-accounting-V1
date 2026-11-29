@@ -1,0 +1,957 @@
+
+package com.acctnaveen.familyaccounting.feature.reports
+
+import android.content.Context
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.graphics.pdf.PdfDocument
+import android.net.Uri
+import com.acctnaveen.familyaccounting.domain.accounting.CashFlowReport
+import com.acctnaveen.familyaccounting.domain.accounting.FinancialReports
+import com.acctnaveen.familyaccounting.domain.accounting.LedgerReportRow
+import java.io.ByteArrayOutputStream
+import java.io.OutputStream
+import java.util.Locale
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+/**
+ * Exports the currently calculated financial reports.
+ *
+ * PDF uses Android PdfDocument.
+ * Excel uses a genuine Office Open XML .xlsx workbook.
+ *
+ * Monetary values are stored in paise in the application
+ * and exported as rupees with two decimal places.
+ */
+class FinancialReportExportService(
+    private val context: Context
+) {
+
+    private data class ExcelCell(
+        val value: String,
+        val numeric: Boolean = false,
+        val currency: Boolean = false
+    )
+
+    private data class ReportSheet(
+        val name: String,
+        val rows: List<List<ExcelCell>>
+    )
+
+    fun exportPdf(
+        uri: Uri,
+        reports: FinancialReports,
+        cashFlow: CashFlowReport?,
+        periodLabel: String
+    ) {
+        val lines = buildPdfLines(
+            reports = reports,
+            cashFlow = cashFlow,
+            periodLabel = periodLabel
+        )
+
+        val document = PdfDocument()
+
+        val pageWidth = 595
+        val pageHeight = 842
+        val leftMargin = 36f
+        val lineHeight = 15f
+        val topMargin = 65f
+        val linesPerPage = 49
+
+        val titlePaint = Paint().apply {
+            typeface = Typeface.create(
+                Typeface.DEFAULT,
+                Typeface.BOLD
+            )
+            textSize = 16f
+            isAntiAlias = true
+        }
+
+        val subtitlePaint = Paint().apply {
+            typeface = Typeface.create(
+                Typeface.DEFAULT,
+                Typeface.NORMAL
+            )
+            textSize = 9f
+            isAntiAlias = true
+        }
+
+        val bodyPaint = Paint().apply {
+            typeface = Typeface.create(
+                Typeface.MONOSPACE,
+                Typeface.NORMAL
+            )
+            textSize = 8f
+            isAntiAlias = true
+        }
+
+        try {
+            val pages = lines.chunked(linesPerPage)
+
+            pages.forEachIndexed { pageIndex, pageLines ->
+                val pageInfo = PdfDocument.PageInfo.Builder(
+                    pageWidth,
+                    pageHeight,
+                    pageIndex + 1
+                ).create()
+
+                val page = document.startPage(pageInfo)
+                val canvas = page.canvas
+
+                canvas.drawText(
+                    "Family Accounting - Financial Reports",
+                    leftMargin,
+                    32f,
+                    titlePaint
+                )
+
+                canvas.drawText(
+                    periodLabel,
+                    leftMargin,
+                    48f,
+                    subtitlePaint
+                )
+
+                canvas.drawText(
+                    "Page ${pageIndex + 1} of ${pages.size}",
+                    500f,
+                    48f,
+                    subtitlePaint
+                )
+
+                var y = topMargin
+
+                pageLines.forEach { line ->
+                    canvas.drawText(
+                        line,
+                        leftMargin,
+                        y,
+                        bodyPaint
+                    )
+                    y += lineHeight
+                }
+
+                document.finishPage(page)
+            }
+
+            val output = context.contentResolver.openOutputStream(uri)
+                ?: throw IllegalStateException(
+                    "Unable to open the selected PDF file."
+                )
+
+            output.use {
+                document.writeTo(it)
+            }
+        } finally {
+            document.close()
+        }
+    }
+
+    fun exportExcel(
+        uri: Uri,
+        reports: FinancialReports,
+        cashFlow: CashFlowReport?,
+        periodLabel: String
+    ) {
+        val sheets = buildExcelSheets(
+            reports = reports,
+            cashFlow = cashFlow,
+            periodLabel = periodLabel
+        )
+
+        val output = context.contentResolver.openOutputStream(uri)
+            ?: throw IllegalStateException(
+                "Unable to open the selected Excel file."
+            )
+
+        output.use { stream ->
+            writeWorkbook(stream, sheets)
+        }
+    }
+
+    private fun buildPdfLines(
+        reports: FinancialReports,
+        cashFlow: CashFlowReport?,
+        periodLabel: String
+    ): List<String> {
+        val result = mutableListOf<String>()
+
+        fun addSection(title: String) {
+            result.add("")
+            result.add("================================================")
+            result.add(title.uppercase(Locale.ROOT))
+            result.add("================================================")
+        }
+
+        fun addValue(label: String, paise: Long) {
+            result.add("$label: ${formatRupees(paise)}")
+        }
+
+        addSection("Profit and Loss")
+        addValue(
+            "Total Income",
+            reports.profitLoss.totalIncomePaise
+        )
+        addValue(
+            "Total Expenses",
+            reports.profitLoss.totalExpensePaise
+        )
+        addValue(
+            "Net Profit / Loss",
+            reports.profitLoss.netProfitPaise
+        )
+
+        addSection("Trial Balance")
+        result.add(
+            "Ledger | Account Type | Closing Debit | Closing Credit"
+        )
+
+        reports.trialBalance.rows.forEach { row ->
+            result.add(
+                "${row.ledgerName} | ${row.accountType} | " +
+                    "${formatRupees(row.closingDebitPaise)} | " +
+                    formatRupees(row.closingCreditPaise)
+            )
+        }
+
+        addValue(
+            "Total Debit",
+            reports.trialBalance.totalDebitPaise
+        )
+        addValue(
+            "Total Credit",
+            reports.trialBalance.totalCreditPaise
+        )
+        result.add(
+            "Status: ${
+                if (reports.trialBalance.isBalanced) {
+                    "Balanced"
+                } else {
+                    "Not Balanced"
+                }
+            }"
+        )
+
+        addSection("Balance Sheet")
+        addValue(
+            "Total Assets",
+            reports.balanceSheet.totalAssetsPaise
+        )
+        addValue(
+            "Total Liabilities",
+            reports.balanceSheet.totalLiabilitiesPaise
+        )
+        addValue(
+            "Owner's Equity",
+            reports.balanceSheet.totalEquityPaise
+        )
+        addValue(
+            "Accumulated Profit / Loss",
+            reports.balanceSheet.accumulatedProfitPaise
+        )
+        addValue(
+            "Total Liabilities + Equity",
+            reports.balanceSheet.totalLiabilitiesAndEquityPaise
+        )
+        result.add(
+            "Status: ${
+                if (reports.balanceSheet.isBalanced) {
+                    "Balanced"
+                } else {
+                    "Not Balanced"
+                }
+            }"
+        )
+
+        addSection("Ledger Balances")
+        result.add(
+            "Ledger | Account Type | Debit Balance | Credit Balance"
+        )
+
+        reports.ledgerRows.forEach { row ->
+            result.add(
+                "${row.ledgerName} | ${row.accountType} | " +
+                    "${formatRupees(row.closingDebitPaise)} | " +
+                    formatRupees(row.closingCreditPaise)
+            )
+        }
+
+        addSection("Day Book")
+        result.add(
+            "Date | Voucher Number | Type | Debit | Credit | Narration"
+        )
+
+        reports.dayBook.forEach { entry ->
+            result.add(
+                "${formatDate(entry.postingDate)} | " +
+                    "${entry.voucherNumber} | " +
+                    "${entry.voucherType} | " +
+                    "${formatRupees(entry.totalDebitPaise)} | " +
+                    "${formatRupees(entry.totalCreditPaise)} | " +
+                    entry.narration
+            )
+        }
+
+        if (cashFlow != null) {
+            addSection("Cash Flow Statement")
+
+            addValue(
+                "Opening Cash Balance",
+                cashFlow.openingCashBalancePaise
+            )
+
+            addCashFlowSection(
+                result,
+                "Operating Activities",
+                cashFlow.operating.totalInflowPaise,
+                cashFlow.operating.totalOutflowPaise,
+                cashFlow.operating.netFlowPaise
+            )
+
+            addCashFlowSection(
+                result,
+                "Investing Activities",
+                cashFlow.investing.totalInflowPaise,
+                cashFlow.investing.totalOutflowPaise,
+                cashFlow.investing.netFlowPaise
+            )
+
+            addCashFlowSection(
+                result,
+                "Financing Activities",
+                cashFlow.financing.totalInflowPaise,
+                cashFlow.financing.totalOutflowPaise,
+                cashFlow.financing.netFlowPaise
+            )
+
+            addCashFlowSection(
+                result,
+                "Unclassified Activities",
+                cashFlow.unclassified.totalInflowPaise,
+                cashFlow.unclassified.totalOutflowPaise,
+                cashFlow.unclassified.netFlowPaise
+            )
+
+            addValue(
+                "Total Inflow",
+                cashFlow.totalInflowPaise
+            )
+            addValue(
+                "Total Outflow",
+                cashFlow.totalOutflowPaise
+            )
+            addValue(
+                "Net Cash Movement",
+                cashFlow.netCashMovementPaise
+            )
+            addValue(
+                "Closing Cash Balance",
+                cashFlow.closingCashBalancePaise
+            )
+
+            result.add(
+                "Reconciliation: ${
+                    if (cashFlow.isReconciled) {
+                        "Balanced"
+                    } else {
+                        "Not Balanced"
+                    }
+                }"
+            )
+        }
+
+        return result.flatMap { line ->
+            wrapPdfLine(line, 100)
+        }.ifEmpty {
+            listOf("No financial report data available.")
+        }
+    }
+
+    private fun addCashFlowSection(
+        result: MutableList<String>,
+        title: String,
+        inflow: Long,
+        outflow: Long,
+        net: Long
+    ) {
+        result.add(title)
+        result.add("  Inflow: ${formatRupees(inflow)}")
+        result.add("  Outflow: ${formatRupees(outflow)}")
+        result.add("  Net Movement: ${formatRupees(net)}")
+    }
+
+    private fun wrapPdfLine(
+        value: String,
+        maxLength: Int
+    ): List<String> {
+        if (value.length <= maxLength) {
+            return listOf(value)
+        }
+
+        val result = mutableListOf<String>()
+        var remaining = value
+
+        while (remaining.length > maxLength) {
+            var splitAt = remaining.lastIndexOf(
+                ' ',
+                maxLength
+            )
+
+            if (splitAt <= 0) {
+                splitAt = maxLength
+            }
+
+            result.add(remaining.substring(0, splitAt))
+            remaining = remaining.substring(splitAt).trimStart()
+        }
+
+        if (remaining.isNotEmpty()) {
+            result.add(remaining)
+        }
+
+        return result
+    }
+
+    private fun buildExcelSheets(
+        reports: FinancialReports,
+        cashFlow: CashFlowReport?,
+        periodLabel: String
+    ): List<ReportSheet> {
+        val sheets = mutableListOf<ReportSheet>()
+
+        sheets.add(
+            ReportSheet(
+                name = "Profit and Loss",
+                rows = listOf(
+                    listOf(textCell("Report Period"), textCell(periodLabel)),
+                    listOf(textCell("Particulars"), textCell("Amount (INR)")),
+                    listOf(
+                        textCell("Total Income"),
+                        moneyCell(reports.profitLoss.totalIncomePaise)
+                    ),
+                    listOf(
+                        textCell("Total Expenses"),
+                        moneyCell(reports.profitLoss.totalExpensePaise)
+                    ),
+                    listOf(
+                        textCell("Net Profit / Loss"),
+                        moneyCell(reports.profitLoss.netProfitPaise)
+                    )
+                )
+            )
+        )
+
+        val trialBalanceRows = mutableListOf<List<ExcelCell>>()
+        trialBalanceRows.add(
+            listOf(textCell("Report Period"), textCell(periodLabel))
+        )
+        trialBalanceRows.add(
+            listOf(
+                textCell("Ledger"),
+                textCell("Account Type"),
+                textCell("Total Debit (INR)"),
+                textCell("Total Credit (INR)"),
+                textCell("Closing Debit (INR)"),
+                textCell("Closing Credit (INR)")
+            )
+        )
+
+        reports.trialBalance.rows.forEach { row ->
+            trialBalanceRows.add(ledgerCells(row))
+        }
+
+        trialBalanceRows.add(
+            listOf(
+                textCell("TOTAL"),
+                textCell(""),
+                moneyCell(
+                    reports.trialBalance.rows.sumOf {
+                        it.totalDebitPaise
+                    }
+                ),
+                moneyCell(
+                    reports.trialBalance.rows.sumOf {
+                        it.totalCreditPaise
+                    }
+                ),
+                moneyCell(reports.trialBalance.totalDebitPaise),
+                moneyCell(reports.trialBalance.totalCreditPaise)
+            )
+        )
+
+        trialBalanceRows.add(
+            listOf(
+                textCell("Status"),
+                textCell(
+                    if (reports.trialBalance.isBalanced) {
+                        "Balanced"
+                    } else {
+                        "Not Balanced"
+                    }
+                )
+            )
+        )
+
+        sheets.add(
+            ReportSheet(
+                name = "Trial Balance",
+                rows = trialBalanceRows
+            )
+        )
+
+        sheets.add(
+            ReportSheet(
+                name = "Balance Sheet",
+                rows = listOf(
+                    listOf(textCell("Report Period"), textCell(periodLabel)),
+                    listOf(textCell("Particulars"), textCell("Amount (INR)")),
+                    listOf(
+                        textCell("Total Assets"),
+                        moneyCell(reports.balanceSheet.totalAssetsPaise)
+                    ),
+                    listOf(
+                        textCell("Total Liabilities"),
+                        moneyCell(reports.balanceSheet.totalLiabilitiesPaise)
+                    ),
+                    listOf(
+                        textCell("Owner's Equity"),
+                        moneyCell(reports.balanceSheet.totalEquityPaise)
+                    ),
+                    listOf(
+                        textCell("Accumulated Profit / Loss"),
+                        moneyCell(reports.balanceSheet.accumulatedProfitPaise)
+                    ),
+                    listOf(
+                        textCell("Total Liabilities + Equity"),
+                        moneyCell(
+                            reports.balanceSheet.totalLiabilitiesAndEquityPaise
+                        )
+                    ),
+                    listOf(
+                        textCell("Status"),
+                        textCell(
+                            if (reports.balanceSheet.isBalanced) {
+                                "Balanced"
+                            } else {
+                                "Not Balanced"
+                            }
+                        )
+                    )
+                )
+            )
+        )
+
+        val ledgerRows = mutableListOf<List<ExcelCell>>()
+        ledgerRows.add(
+            listOf(textCell("Report Period"), textCell(periodLabel))
+        )
+        ledgerRows.add(
+            listOf(
+                textCell("Ledger"),
+                textCell("Account Type"),
+                textCell("Total Debit (INR)"),
+                textCell("Total Credit (INR)"),
+                textCell("Closing Debit (INR)"),
+                textCell("Closing Credit (INR)")
+            )
+        )
+
+        reports.ledgerRows.forEach { row ->
+            ledgerRows.add(ledgerCells(row))
+        }
+
+        sheets.add(
+            ReportSheet(
+                name = "Ledger Balances",
+                rows = ledgerRows
+            )
+        )
+
+        val dayBookRows = mutableListOf<List<ExcelCell>>()
+        dayBookRows.add(
+            listOf(textCell("Report Period"), textCell(periodLabel))
+        )
+        dayBookRows.add(
+            listOf(
+                textCell("Date"),
+                textCell("Voucher Number"),
+                textCell("Voucher Type"),
+                textCell("Narration"),
+                textCell("Debit (INR)"),
+                textCell("Credit (INR)")
+            )
+        )
+
+        reports.dayBook.forEach { entry ->
+            dayBookRows.add(
+                listOf(
+                    textCell(formatDate(entry.postingDate)),
+                    textCell(entry.voucherNumber),
+                    textCell(entry.voucherType),
+                    textCell(entry.narration),
+                    moneyCell(entry.totalDebitPaise),
+                    moneyCell(entry.totalCreditPaise)
+                )
+            )
+        }
+
+        sheets.add(
+            ReportSheet(
+                name = "Day Book",
+                rows = dayBookRows
+            )
+        )
+
+        if (cashFlow != null) {
+            sheets.add(
+                buildCashFlowSheet(cashFlow, periodLabel)
+            )
+        }
+
+        return sheets
+    }
+
+    private fun buildCashFlowSheet(
+        cashFlow: CashFlowReport,
+        periodLabel: String
+    ): ReportSheet {
+        val rows = mutableListOf<List<ExcelCell>>()
+
+        rows.add(
+            listOf(textCell("Report Period"), textCell(periodLabel))
+        )
+        rows.add(
+            listOf(
+                textCell("Particulars"),
+                textCell("Inflow (INR)"),
+                textCell("Outflow (INR)"),
+                textCell("Net Movement (INR)")
+            )
+        )
+
+        rows.add(
+            listOf(
+                textCell("Opening Cash Balance"),
+                moneyCell(cashFlow.openingCashBalancePaise)
+            )
+        )
+
+        fun addSection(
+            title: String,
+            inflow: Long,
+            outflow: Long,
+            net: Long
+        ) {
+            rows.add(
+                listOf(
+                    textCell(title),
+                    moneyCell(inflow),
+                    moneyCell(outflow),
+                    moneyCell(net)
+                )
+            )
+        }
+
+        addSection(
+            "Operating Activities",
+            cashFlow.operating.totalInflowPaise,
+            cashFlow.operating.totalOutflowPaise,
+            cashFlow.operating.netFlowPaise
+        )
+
+        addSection(
+            "Investing Activities",
+            cashFlow.investing.totalInflowPaise,
+            cashFlow.investing.totalOutflowPaise,
+            cashFlow.investing.netFlowPaise
+        )
+
+        addSection(
+            "Financing Activities",
+            cashFlow.financing.totalInflowPaise,
+            cashFlow.financing.totalOutflowPaise,
+            cashFlow.financing.netFlowPaise
+        )
+
+        addSection(
+            "Unclassified Activities",
+            cashFlow.unclassified.totalInflowPaise,
+            cashFlow.unclassified.totalOutflowPaise,
+            cashFlow.unclassified.netFlowPaise
+        )
+
+        rows.add(
+            listOf(
+                textCell("Total"),
+                moneyCell(cashFlow.totalInflowPaise),
+                moneyCell(cashFlow.totalOutflowPaise),
+                moneyCell(cashFlow.netCashMovementPaise)
+            )
+        )
+
+        rows.add(
+            listOf(
+                textCell("Closing Cash Balance"),
+                moneyCell(cashFlow.closingCashBalancePaise)
+            )
+        )
+
+        rows.add(
+            listOf(
+                textCell("Reconciliation"),
+                textCell(
+                    if (cashFlow.isReconciled) {
+                        "Balanced"
+                    } else {
+                        "Not Balanced"
+                    }
+                )
+            )
+        )
+
+        return ReportSheet(
+            name = "Cash Flow",
+            rows = rows
+        )
+    }
+
+    private fun ledgerCells(
+        row: LedgerReportRow
+    ): List<ExcelCell> {
+        return listOf(
+            textCell(row.ledgerName),
+            textCell(row.accountType),
+            moneyCell(row.totalDebitPaise),
+            moneyCell(row.totalCreditPaise),
+            moneyCell(row.closingDebitPaise),
+            moneyCell(row.closingCreditPaise)
+        )
+    }
+
+    private fun textCell(value: String): ExcelCell {
+        return ExcelCell(value = value)
+    }
+
+    private fun moneyCell(paise: Long): ExcelCell {
+        return ExcelCell(
+            value = String.format(
+                Locale.US,
+                "%.2f",
+                paise / 100.0
+            ),
+            numeric = true,
+            currency = true
+        )
+    }
+
+    private fun formatRupees(paise: Long): String {
+        return String.format(
+            Locale.US,
+            "₹%,.2f",
+            paise / 100.0
+        )
+    }
+
+    private fun formatDate(timestamp: Long): String {
+        return runCatching {
+            java.time.Instant.ofEpochMilli(timestamp)
+                .atZone(java.time.ZoneId.systemDefault())
+                .toLocalDate()
+                .format(
+                    java.time.format.DateTimeFormatter.ofPattern(
+                        "dd-MM-yyyy",
+                        Locale.ROOT
+                    )
+                )
+        }.getOrDefault("-")
+    }
+
+    private fun writeWorkbook(
+        output: OutputStream,
+        sheets: List<ReportSheet>
+    ) {
+        ZipOutputStream(output).use { zip ->
+            addZipEntry(
+                zip,
+                "[Content_Types].xml",
+                contentTypesXml(sheets.size)
+            )
+
+            addZipEntry(
+                zip,
+                "_rels/.rels",
+                rootRelationshipsXml()
+            )
+
+            addZipEntry(
+                zip,
+                "xl/workbook.xml",
+                workbookXml(sheets)
+            )
+
+            addZipEntry(
+                zip,
+                "xl/_rels/workbook.xml.rels",
+                workbookRelationshipsXml(sheets.size)
+            )
+
+            addZipEntry(
+                zip,
+                "xl/styles.xml",
+                stylesXml()
+            )
+
+            sheets.forEachIndexed { index, sheet ->
+                addZipEntry(
+                    zip,
+                    "xl/worksheets/sheet${index + 1}.xml",
+                    worksheetXml(sheet)
+                )
+            }
+        }
+    }
+
+    private fun addZipEntry(
+        zip: ZipOutputStream,
+        name: String,
+        content: String
+    ) {
+        zip.putNextEntry(ZipEntry(name))
+        zip.write(content.toByteArray(Charsets.UTF_8))
+        zip.closeEntry()
+    }
+
+    private fun contentTypesXml(sheetCount: Int): String {
+        val sheetOverrides = (1..sheetCount).joinToString("") {
+            """<Override PartName="/xl/worksheets/sheet$it.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>"""
+        }
+
+        return """
+            <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+            <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+              <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+              <Default Extension="xml" ContentType="application/xml"/>
+              <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+              <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+              $sheetOverrides
+            </Types>
+        """.trimIndent()
+    }
+
+    private fun rootRelationshipsXml(): String {
+        return """
+            <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+            <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+              <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+            </Relationships>
+        """.trimIndent()
+    }
+
+    private fun workbookXml(sheets: List<ReportSheet>): String {
+        val sheetXml = sheets.mapIndexed { index, sheet ->
+            """<sheet name="${xmlEscape(sheet.name)}" sheetId="${index + 1}" r:id="rId${index + 1}"/>"""
+        }.joinToString("")
+
+        return """
+            <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+            <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+              xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+              <sheets>$sheetXml</sheets>
+            </workbook>
+        """.trimIndent()
+    }
+
+    private fun workbookRelationshipsXml(sheetCount: Int): String {
+        val relationships = (1..sheetCount).joinToString("") {
+            """<Relationship Id="rId$it" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet$it.xml"/>"""
+        }
+
+        return """
+            <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+            <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+              $relationships
+              <Relationship Id="rId${sheetCount + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+            </Relationships>
+        """.trimIndent()
+    }
+
+    private fun stylesXml(): String {
+        return """
+            <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+            <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+              <numFmts count="1">
+                <numFmt numFmtId="164" formatCode="&quot;₹&quot;#,##0.00;[Red]-&quot;₹&quot;#,##0.00"/>
+              </numFmts>
+              <fonts count="2">
+                <font><sz val="11"/><name val="Calibri"/></font>
+                <font><b/><sz val="11"/><name val="Calibri"/></font>
+              </fonts>
+              <fills count="2">
+                <fill><patternFill patternType="none"/></fill>
+                <fill><patternFill patternType="gray125"/></fill>
+              </fills>
+              <borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
+              <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+              <cellXfs count="2">
+                <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+                <xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
+              </cellXfs>
+              <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
+            </styleSheet>
+        """.trimIndent()
+    }
+
+    private fun worksheetXml(sheet: ReportSheet): String {
+        val rowsXml = sheet.rows.mapIndexed { rowIndex, row ->
+            val cellsXml = row.mapIndexed { columnIndex, cell ->
+                val reference = "${columnName(columnIndex + 1)}${rowIndex + 1}"
+
+                if (cell.numeric) {
+                    val style = if (cell.currency) """ s="1"""" else ""
+                    """<c r="$reference"$style><v>${xmlEscape(cell.value)}</v></c>"""
+                } else {
+                    """<c r="$reference" t="inlineStr"><is><t xml:space="preserve">${xmlEscape(cell.value)}</t></is></c>"""
+                }
+            }.joinToString("")
+
+            """<row r="${rowIndex + 1}">$cellsXml</row>"""
+        }.joinToString("")
+
+        return """
+            <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+            <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+              <sheetData>$rowsXml</sheetData>
+            </worksheet>
+        """.trimIndent()
+    }
+
+    private fun columnName(columnNumber: Int): String {
+        var number = columnNumber
+        val result = StringBuilder()
+
+        while (number > 0) {
+            val remainder = (number - 1) % 26
+            result.insert(0, ('A'.code + remainder).toChar())
+            number = (number - 1) / 26
+        }
+
+        return result.toString()
+    }
+
+    private fun xmlEscape(value: String): String {
+        return value
+            .replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+            .replace("\"", "&quot;")
+            .replace("'", "&apos;")
+            .filter { character ->
+                character == '\t' ||
+                    character == '\n' ||
+                    character == '\r' ||
+                    character.code >= 0x20
+            }
+    }
+}
