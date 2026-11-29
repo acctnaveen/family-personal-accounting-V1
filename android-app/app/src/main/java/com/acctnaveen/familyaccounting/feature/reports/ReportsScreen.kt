@@ -83,6 +83,18 @@ fun ReportsScreen() {
         )
     }
 
+    val exportPeriodLabel = remember(appliedFromDate, appliedToDate) {
+        if (appliedFromDate == null && appliedToDate == null) {
+            "All Dates"
+        } else {
+            val fromLabel = appliedFromDate?.let { formatSelectedDate(it) }
+                ?: "Beginning"
+            val toLabel = appliedToDate?.let { formatSelectedDate(it) }
+                ?: "Latest"
+            "$fromLabel to $toLabel"
+        }
+    }
+
     fun applyFinancialYear(period: FinancialYearPeriod) {
         val from = toPickerMillis(period.startDate)
         val to = toPickerMillis(period.endDate)
@@ -567,6 +579,13 @@ fun ReportsScreen() {
                         }
                     }
                 }
+
+                ReportExportActions(
+                    reports = data,
+                    cashFlow = cashFlowReport,
+                    periodLabel = exportPeriodLabel,
+                    isBusy = cashFlowLoading
+                )
 
                 Button(
                     onClick = { refreshKey++ },
