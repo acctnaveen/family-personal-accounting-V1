@@ -1,10 +1,8 @@
-
 package com.acctnaveen.familyaccounting.feature.reports
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -31,7 +29,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.data.repository.FinancialReportRepository
+import com.acctnaveen.familyaccounting.domain.accounting.CashFlowReport
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialReports
+import kotlinx.coroutines.CancellationException
 import java.text.NumberFormat
 import java.time.Instant
 import java.time.ZoneId
@@ -52,11 +52,23 @@ fun ReportsScreen() {
         mutableStateOf<FinancialReports?>(null)
     }
 
+    var cashFlowReport by remember {
+        mutableStateOf<CashFlowReport?>(null)
+    }
+
     var isLoading by remember {
         mutableStateOf(true)
     }
 
+    var cashFlowLoading by remember {
+        mutableStateOf(true)
+    }
+
     var errorMessage by remember {
+        mutableStateOf<String?>(null)
+    }
+
+    var cashFlowError by remember {
         mutableStateOf<String?>(null)
     }
 
@@ -99,26 +111,69 @@ fun ReportsScreen() {
     ) {
 
         isLoading = true
-        errorMessage = null
+        cashFlowLoading = true
 
+        errorMessage = null
+        cashFlowError = null
+
+        val fromDate = appliedFromDate?.let {
+            startOfSelectedDay(it)
+        }
+
+        val toDate = appliedToDate?.let {
+            endOfSelectedDay(it)
+        }
+
+        // Load the existing financial reports independently.
         try {
+
             reports = repository.getReports(
-                fromDateInclusive = appliedFromDate?.let {
-                    startOfSelectedDay(it)
-                },
-                toDateInclusive = appliedToDate?.let {
-                    endOfSelectedDay(it)
-                }
+                fromDateInclusive = fromDate,
+                toDateInclusive = toDate
             )
+
+        } catch (exception: CancellationException) {
+
+            throw exception
+
         } catch (exception: Exception) {
+
             errorMessage = exception.message
                 ?: "Unable to load financial reports."
+
         } finally {
+
             isLoading = false
+        }
+
+        // Load Cash Flow independently so that a Cash Flow
+        // problem does not hide the other financial reports.
+        try {
+
+            cashFlowReport = repository.getCashFlowReport(
+                fromDateInclusive = fromDate,
+                toDateInclusive = toDate
+            )
+
+        } catch (exception: CancellationException) {
+
+            throw exception
+
+        } catch (exception: Exception) {
+
+            cashFlowReport = null
+
+            cashFlowError = exception.message
+                ?: "Unable to calculate Cash Flow Statement."
+
+        } finally {
+
+            cashFlowLoading = false
         }
     }
 
     if (showFromDatePicker) {
+
         ReportDatePickerDialog(
             title = "Select start date",
             initialDate = selectedFromDate,
@@ -133,6 +188,7 @@ fun ReportsScreen() {
     }
 
     if (showToDatePicker) {
+
         ReportDatePickerDialog(
             title = "Select end date",
             initialDate = selectedToDate,
@@ -172,6 +228,7 @@ fun ReportsScreen() {
                 },
                 modifier = Modifier.fillMaxWidth()
             ) {
+
                 Text(
                     "From: ${
                         selectedFromDate?.let {
@@ -187,6 +244,7 @@ fun ReportsScreen() {
                 },
                 modifier = Modifier.fillMaxWidth()
             ) {
+
                 Text(
                     "To: ${
                         selectedToDate?.let {
@@ -197,6 +255,7 @@ fun ReportsScreen() {
             }
 
             if (filterError != null) {
+
                 Text(
                     text = filterError.orEmpty(),
                     color = MaterialTheme.colorScheme.error
@@ -216,29 +275,38 @@ fun ReportsScreen() {
                             selectedToDate != null &&
                             selectedFromDate!! > selectedToDate!!
                         ) {
+
                             filterError =
                                 "Start date cannot be after end date."
+
                         } else {
+
                             filterError = null
+
                             appliedFromDate = selectedFromDate
                             appliedToDate = selectedToDate
                         }
                     },
                     modifier = Modifier.weight(1f)
                 ) {
+
                     Text("Apply")
                 }
 
                 OutlinedButton(
                     onClick = {
+
                         selectedFromDate = null
                         selectedToDate = null
+
                         appliedFromDate = null
                         appliedToDate = null
+
                         filterError = null
                     },
                     modifier = Modifier.weight(1f)
                 ) {
+
                     Text("Clear")
                 }
             }
@@ -248,17 +316,19 @@ fun ReportsScreen() {
 
             CircularProgressIndicator()
 
-            Text("Loading financial data...")
+            Text("Loading financial reports...")
 
         } else if (errorMessage != null) {
 
             Card(
                 modifier = Modifier.fillMaxWidth()
             ) {
+
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+
                     Text(
                         text = "Unable to load reports",
                         style = MaterialTheme.typography.titleMedium
@@ -271,6 +341,7 @@ fun ReportsScreen() {
                             refreshKey++
                         }
                     ) {
+
                         Text("Retry")
                     }
                 }
@@ -285,6 +356,8 @@ fun ReportsScreen() {
                 Text("No report data available.")
 
             } else {
+
+                // PROFIT AND LOSS
 
                 ReportSection(title = "Profit & Loss") {
 
@@ -303,6 +376,8 @@ fun ReportsScreen() {
                         formatAmount(data.profitLoss.netProfitPaise)
                     )
                 }
+
+                // TRIAL BALANCE
 
                 ReportSection(title = "Trial Balance") {
 
@@ -337,6 +412,8 @@ fun ReportsScreen() {
                         }
                     )
                 }
+
+                // BALANCE SHEET
 
                 ReportSection(title = "Balance Sheet") {
 
@@ -381,6 +458,8 @@ fun ReportsScreen() {
                     )
                 }
 
+                // LEDGER BALANCES
+
                 ReportSection(title = "Ledger Balances") {
 
                     if (data.ledgerRows.isEmpty()) {
@@ -396,6 +475,7 @@ fun ReportsScreen() {
                                     .fillMaxWidth()
                                     .padding(vertical = 6.dp)
                             ) {
+
                                 Text(
                                     text = ledger.ledgerName,
                                     style = MaterialTheme.typography.titleSmall
@@ -420,6 +500,8 @@ fun ReportsScreen() {
                     }
                 }
 
+                // DAY BOOK
+
                 ReportSection(title = "Day Book") {
 
                     if (data.dayBook.isEmpty()) {
@@ -435,6 +517,7 @@ fun ReportsScreen() {
                                     .fillMaxWidth()
                                     .padding(vertical = 6.dp)
                             ) {
+
                                 Text(
                                     text = entry.voucherNumber,
                                     style = MaterialTheme.typography.titleSmall
@@ -463,9 +546,144 @@ fun ReportsScreen() {
                     }
                 }
 
-                ReportSection(title = "Other Reports") {
-                    Text("Cash Flow Statement is not connected yet.")
+                // CASH FLOW STATEMENT
+
+                ReportSection(title = "Cash Flow Statement") {
+
+                    Text(
+                        text = "Cash and bank movements for the selected period.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+
+                    if (cashFlowLoading) {
+
+                        CircularProgressIndicator()
+
+                        Text("Calculating Cash Flow...")
+
+                    } else if (cashFlowError != null) {
+
+                        Text(
+                            text = "Cash Flow is unavailable.",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+
+                        Text(
+                            text = cashFlowError.orEmpty(),
+                            color = MaterialTheme.colorScheme.error
+                        )
+
+                        Text(
+                            text = "Create an active Asset ledger with a " +
+                                "recognizable Cash or Bank name, then refresh.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+
+                        OutlinedButton(
+                            onClick = {
+                                refreshKey++
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+
+                            Text("Retry Cash Flow")
+                        }
+
+                    } else {
+
+                        val cashFlow = cashFlowReport
+
+                        if (cashFlow == null) {
+
+                            Text("No Cash Flow data available.")
+
+                        } else {
+
+                            ReportValue(
+                                "Cash / Bank Ledgers",
+                                cashFlow.cashLedgerCount.toString()
+                            )
+
+                            ReportValue(
+                                "Opening Cash Balance",
+                                formatAmount(
+                                    cashFlow.openingCashBalancePaise
+                                )
+                            )
+
+                            CashFlowCategorySection(
+                                title = "Operating Activities",
+                                inflow = cashFlow.operating.totalInflowPaise,
+                                outflow = cashFlow.operating.totalOutflowPaise,
+                                net = cashFlow.operating.netFlowPaise
+                            )
+
+                            CashFlowCategorySection(
+                                title = "Investing Activities",
+                                inflow = cashFlow.investing.totalInflowPaise,
+                                outflow = cashFlow.investing.totalOutflowPaise,
+                                net = cashFlow.investing.netFlowPaise
+                            )
+
+                            CashFlowCategorySection(
+                                title = "Financing Activities",
+                                inflow = cashFlow.financing.totalInflowPaise,
+                                outflow = cashFlow.financing.totalOutflowPaise,
+                                net = cashFlow.financing.netFlowPaise
+                            )
+
+                            CashFlowCategorySection(
+                                title = "Unclassified Activities",
+                                inflow = cashFlow.unclassified.totalInflowPaise,
+                                outflow = cashFlow.unclassified.totalOutflowPaise,
+                                net = cashFlow.unclassified.netFlowPaise
+                            )
+
+                            ReportValue(
+                                "Total Inflow",
+                                formatAmount(cashFlow.totalInflowPaise)
+                            )
+
+                            ReportValue(
+                                "Total Outflow",
+                                formatAmount(cashFlow.totalOutflowPaise)
+                            )
+
+                            ReportValue(
+                                "Net Cash Movement",
+                                formatAmount(cashFlow.netCashMovementPaise)
+                            )
+
+                            ReportValue(
+                                "Closing Cash Balance",
+                                formatAmount(cashFlow.closingCashBalancePaise)
+                            )
+
+                            Text(
+                                text = if (cashFlow.isReconciled) {
+                                    "Reconciliation: Balanced"
+                                } else {
+                                    "Reconciliation: Not Balanced"
+                                },
+                                color = if (cashFlow.isReconciled) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.error
+                                },
+                                style = MaterialTheme.typography.titleSmall
+                            )
+
+                            Text(
+                                text = "Classification currently uses " +
+                                    "account types and ledger-name rules. " +
+                                    "Unclassified amounts should be reviewed.",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
                 }
+
+                // REFRESH
 
                 Button(
                     onClick = {
@@ -473,9 +691,50 @@ fun ReportsScreen() {
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
+
                     Text("Refresh Reports")
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun CashFlowCategorySection(
+    title: String,
+    inflow: Long,
+    outflow: Long,
+    net: Long
+) {
+
+    Card(
+        modifier = Modifier.fillMaxWidth()
+    ) {
+
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall
+            )
+
+            ReportValue(
+                "Inflow",
+                formatAmount(inflow)
+            )
+
+            ReportValue(
+                "Outflow",
+                formatAmount(outflow)
+            )
+
+            ReportValue(
+                "Net Movement",
+                formatAmount(net)
+            )
         }
     }
 }
@@ -497,6 +756,7 @@ private fun ReportDatePickerDialog(
     DatePickerDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
+
             TextButton(
                 onClick = {
                     pickerState.selectedDateMillis?.let {
@@ -504,16 +764,21 @@ private fun ReportDatePickerDialog(
                     }
                 }
             ) {
+
                 Text("Select")
             }
         },
         dismissButton = {
+
             TextButton(onClick = onDismiss) {
+
                 Text("Cancel")
             }
         }
     ) {
+
         Column {
+
             Text(
                 text = title,
                 modifier = Modifier.padding(
@@ -533,13 +798,16 @@ private fun ReportSection(
     title: String,
     content: @Composable () -> Unit
 ) {
+
     Card(
         modifier = Modifier.fillMaxWidth()
     ) {
+
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleLarge
@@ -555,10 +823,12 @@ private fun ReportValue(
     label: String,
     value: String
 ) {
+
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
+
         Text(
             text = label,
             modifier = Modifier.weight(1f),
@@ -620,6 +890,7 @@ private fun formatTimestamp(
 ): String {
 
     return runCatching {
+
         Instant.ofEpochMilli(timestamp)
             .atZone(ZoneId.systemDefault())
             .format(
@@ -628,10 +899,13 @@ private fun formatTimestamp(
                     Locale("en", "IN")
                 )
             )
+
     }.getOrDefault("-")
 }
 
-private fun formatAmount(paise: Long): String {
+private fun formatAmount(
+    paise: Long
+): String {
 
     val formatter = NumberFormat.getCurrencyInstance(
         Locale("en", "IN")
