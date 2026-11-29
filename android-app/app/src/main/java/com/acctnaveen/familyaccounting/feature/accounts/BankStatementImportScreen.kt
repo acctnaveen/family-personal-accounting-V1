@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -31,11 +29,9 @@ import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.domain.accounting.BankStatementColumnMapping
 import com.acctnaveen.familyaccounting.domain.accounting.BankStatementCsv
 import com.acctnaveen.familyaccounting.domain.accounting.BankStatementCsvParser
-import com.acctnaveen.familyaccounting.domain.accounting.BankStatementDirection
 import com.acctnaveen.familyaccounting.domain.accounting.BankStatementMapper
 import com.acctnaveen.familyaccounting.domain.accounting.BankStatementPreview
 import com.acctnaveen.familyaccounting.domain.accounting.BankStatementPreviewRow
-import com.acctnaveen.familyaccounting.domain.accounting.BankTransactionDirection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -109,8 +105,7 @@ fun BankStatementImportScreen() {
 
                     csv = parsed
                     mapping = suggestMapping(parsed.headers)
-                    fileName = uri.lastPathSegment
-                        ?: "Bank statement"
+                    fileName = uri.lastPathSegment ?: "Bank statement"
 
                 } catch (exception: Exception) {
                     errorMessage = exception.message
@@ -155,7 +150,7 @@ fun BankStatementImportScreen() {
 
                 Button(
                     onClick = {
-                        filePicker.launch(arrayOf("*/*"))
+                        filePicker.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "*/*"))
                     },
                     enabled = !loading,
                     modifier = Modifier.fillMaxWidth()
@@ -269,11 +264,7 @@ fun BankStatementImportScreen() {
                         onSelected = {
                             mapping = mapping.copy(
                                 debitColumn = it,
-                                creditColumn = if (it == null) {
-                                    null
-                                } else {
-                                    mapping.creditColumn
-                                },
+                                creditColumn = if (it == null) null else mapping.creditColumn,
                                 amountColumn = null,
                                 directionColumn = null
                             )
@@ -289,11 +280,7 @@ fun BankStatementImportScreen() {
                         onSelected = {
                             mapping = mapping.copy(
                                 creditColumn = it,
-                                debitColumn = if (it == null) {
-                                    null
-                                } else {
-                                    mapping.debitColumn
-                                },
+                                debitColumn = if (it == null) null else mapping.debitColumn,
                                 amountColumn = null,
                                 directionColumn = null
                             )
@@ -309,11 +296,7 @@ fun BankStatementImportScreen() {
                         onSelected = {
                             mapping = mapping.copy(
                                 amountColumn = it,
-                                directionColumn = if (it == null) {
-                                    null
-                                } else {
-                                    mapping.directionColumn
-                                },
+                                directionColumn = if (it == null) null else mapping.directionColumn,
                                 debitColumn = null,
                                 creditColumn = null
                             )
@@ -329,11 +312,7 @@ fun BankStatementImportScreen() {
                         onSelected = {
                             mapping = mapping.copy(
                                 directionColumn = it,
-                                amountColumn = if (it == null) {
-                                    null
-                                } else {
-                                    mapping.amountColumn
-                                },
+                                amountColumn = if (it == null) null else mapping.amountColumn,
                                 debitColumn = null,
                                 creditColumn = null
                             )
@@ -402,10 +381,12 @@ fun BankStatementImportScreen() {
                         PreviewSummaryRow("Total rows", result.totalRows.toString())
                         PreviewSummaryRow("Valid rows", result.validRows.toString())
                         PreviewSummaryRow("Invalid rows", result.invalidRows.toString())
+
                         PreviewSummaryRow(
                             "Total debit",
                             formatImportMoney(result.totalDebitPaise)
                         )
+
                         PreviewSummaryRow(
                             "Total credit",
                             formatImportMoney(result.totalCreditPaise)
@@ -503,9 +484,7 @@ private fun StatementColumnSelector(
 
             headers.forEachIndexed { index, header ->
                 DropdownMenuItem(
-                    text = {
-                        Text("${index + 1}. $header")
-                    },
+                    text = { Text("${index + 1}. $header") },
                     onClick = {
                         onSelected(index)
                         expanded = false
@@ -596,8 +575,7 @@ private fun suggestMapping(
                 .trim()
 
             keywords.any { keyword ->
-                normalized == keyword ||
-                    normalized.contains(keyword)
+                normalized == keyword || normalized.contains(keyword)
             }
         }.takeIf { it >= 0 }
     }
@@ -618,21 +596,10 @@ private fun suggestMapping(
         "details"
     ) ?: if (headers.size > 1) 1 else 0
 
-    val debit = findColumn(
-        "debit",
-        "withdrawal",
-        "withdraw"
-    )
+    val debit = findColumn("debit", "withdrawal", "withdraw")
+    val credit = findColumn("credit", "deposit")
 
-    val credit = findColumn(
-        "credit",
-        "deposit"
-    )
-
-    val amount = findColumn(
-        "amount",
-        "transaction amount"
-    )
+    val amount = findColumn("amount", "transaction amount")
 
     val direction = findColumn(
         "dr/cr",
@@ -664,15 +631,11 @@ private fun suggestMapping(
     )
 }
 
-private fun formatImportMoney(
-    amountPaise: Long
-): String {
+private fun formatImportMoney(amountPaise: Long): String {
     return "₹" + BigDecimal.valueOf(amountPaise, 2).toPlainString()
 }
 
-private fun formatImportDate(
-    timestamp: Long
-): String {
+private fun formatImportDate(timestamp: Long): String {
     return Instant.ofEpochMilli(timestamp)
         .atZone(ZoneOffset.UTC)
         .toLocalDate()
