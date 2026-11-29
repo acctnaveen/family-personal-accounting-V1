@@ -1,0 +1,680 @@
+
+package com.acctnaveen.familyaccounting.feature.accounts
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.acctnaveen.familyaccounting.domain.accounting.BankStatementColumnMapping
+import com.acctnaveen.familyaccounting.domain.accounting.BankStatementCsv
+import com.acctnaveen.familyaccounting.domain.accounting.BankStatementCsvParser
+import com.acctnaveen.familyaccounting.domain.accounting.BankStatementDirection
+import com.acctnaveen.familyaccounting.domain.accounting.BankStatementMapper
+import com.acctnaveen.familyaccounting.domain.accounting.BankStatementPreview
+import com.acctnaveen.familyaccounting.domain.accounting.BankStatementPreviewRow
+import com.acctnaveen.familyaccounting.domain.accounting.BankTransactionDirection
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.math.BigDecimal
+import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+
+@Composable
+fun BankStatementImportScreen() {
+
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    val parser = remember { BankStatementCsvParser() }
+    val mapper = remember { BankStatementMapper() }
+
+    var csv by remember {
+        mutableStateOf<BankStatementCsv?>(null)
+    }
+
+    var preview by remember {
+        mutableStateOf<BankStatementPreview?>(null)
+    }
+
+    var mapping by remember {
+        mutableStateOf(
+            BankStatementColumnMapping(
+                dateColumn = 0,
+                narrationColumn = 1
+            )
+        )
+    }
+
+    var fileName by remember { mutableStateOf("") }
+    var errorMessage by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(false) }
+
+    val filePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+
+        if (uri != null) {
+
+            loading = true
+            errorMessage = ""
+            preview = null
+            csv = null
+            fileName = uri.lastPathSegment ?: "Selected CSV file"
+
+            scope.launch {
+
+                try {
+                    val content = withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)?.use {
+                            val bytes = it.readBytes()
+
+                            require(bytes.size <= 5 * 1024 * 1024) {
+                                "File is larger than the 5 MB import limit."
+                            }
+
+                            String(bytes, Charsets.UTF_8)
+                        } ?: throw IllegalArgumentException(
+                            "Unable to open the selected file."
+                        )
+                    }
+
+                    val parsed = withContext(Dispatchers.Default) {
+                        parser.parse(content)
+                    }
+
+                    csv = parsed
+                    mapping = suggestMapping(parsed.headers)
+                    fileName = uri.lastPathSegment
+                        ?: "Bank statement"
+
+                } catch (exception: Exception) {
+                    errorMessage = exception.message
+                        ?: "Unable to read bank statement."
+                } finally {
+                    loading = false
+                }
+            }
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+
+        Text(
+            text = "Bank Statement Import",
+            style = MaterialTheme.typography.titleLarge
+        )
+
+        Text(
+            text = "Select a CSV bank statement, map its columns, " +
+                "and review the transactions before any further action.",
+            style = MaterialTheme.typography.bodyMedium
+        )
+
+        Card(
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+
+                Text(
+                    text = "Select Statement File",
+                    style = MaterialTheme.typography.titleMedium
+                )
+
+                Button(
+                    onClick = {
+                        filePicker.launch(arrayOf("*/*"))
+                    },
+                    enabled = !loading,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Choose Bank Statement CSV")
+                }
+
+                if (fileName.isNotBlank()) {
+                    Text(
+                        text = "Selected: $fileName",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+
+                Text(
+                    text = "CSV files up to 5 MB are supported. " +
+                        "The original file is not modified.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        }
+
+        if (loading) {
+            CircularProgressIndicator()
+            Text("Reading and validating statement...")
+        }
+
+        if (errorMessage.isNotBlank()) {
+            Text(
+                text = errorMessage,
+                color = MaterialTheme.colorScheme.error
+            )
+        }
+
+        csv?.let { statement ->
+
+            Card(
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+
+                    Text(
+                        text = "Statement Information",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+
+                    Text("Columns detected: ${statement.headers.size}")
+                    Text("Transactions found: ${statement.rows.size}")
+
+                    Text(
+                        "Delimiter: ${
+                            when (statement.delimiter) {
+                                '\t' -> "Tab"
+                                ';' -> "Semicolon"
+                                else -> "Comma"
+                            }
+                        }"
+                    )
+                }
+            }
+
+            Card(
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+
+                    Text(
+                        text = "Map CSV Columns",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+
+                    Text(
+                        text = "Check the automatic selections. " +
+                            "Choose the correct column for every field.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+
+                    StatementColumnSelector(
+                        label = "Transaction Date",
+                        headers = statement.headers,
+                        selectedIndex = mapping.dateColumn,
+                        allowNone = false,
+                        onSelected = {
+                            mapping = mapping.copy(dateColumn = it!!)
+                            preview = null
+                        }
+                    )
+
+                    StatementColumnSelector(
+                        label = "Narration / Description",
+                        headers = statement.headers,
+                        selectedIndex = mapping.narrationColumn,
+                        allowNone = false,
+                        onSelected = {
+                            mapping = mapping.copy(narrationColumn = it!!)
+                            preview = null
+                        }
+                    )
+
+                    StatementColumnSelector(
+                        label = "Debit",
+                        headers = statement.headers,
+                        selectedIndex = mapping.debitColumn,
+                        allowNone = true,
+                        onSelected = {
+                            mapping = mapping.copy(
+                                debitColumn = it,
+                                creditColumn = if (it == null) {
+                                    null
+                                } else {
+                                    mapping.creditColumn
+                                },
+                                amountColumn = null,
+                                directionColumn = null
+                            )
+                            preview = null
+                        }
+                    )
+
+                    StatementColumnSelector(
+                        label = "Credit",
+                        headers = statement.headers,
+                        selectedIndex = mapping.creditColumn,
+                        allowNone = true,
+                        onSelected = {
+                            mapping = mapping.copy(
+                                creditColumn = it,
+                                debitColumn = if (it == null) {
+                                    null
+                                } else {
+                                    mapping.debitColumn
+                                },
+                                amountColumn = null,
+                                directionColumn = null
+                            )
+                            preview = null
+                        }
+                    )
+
+                    StatementColumnSelector(
+                        label = "Amount (alternative format)",
+                        headers = statement.headers,
+                        selectedIndex = mapping.amountColumn,
+                        allowNone = true,
+                        onSelected = {
+                            mapping = mapping.copy(
+                                amountColumn = it,
+                                directionColumn = if (it == null) {
+                                    null
+                                } else {
+                                    mapping.directionColumn
+                                },
+                                debitColumn = null,
+                                creditColumn = null
+                            )
+                            preview = null
+                        }
+                    )
+
+                    StatementColumnSelector(
+                        label = "Transaction Type / Direction",
+                        headers = statement.headers,
+                        selectedIndex = mapping.directionColumn,
+                        allowNone = true,
+                        onSelected = {
+                            mapping = mapping.copy(
+                                directionColumn = it,
+                                amountColumn = if (it == null) {
+                                    null
+                                } else {
+                                    mapping.amountColumn
+                                },
+                                debitColumn = null,
+                                creditColumn = null
+                            )
+                            preview = null
+                        }
+                    )
+
+                    StatementColumnSelector(
+                        label = "Reference / UTR (optional)",
+                        headers = statement.headers,
+                        selectedIndex = mapping.referenceColumn,
+                        allowNone = true,
+                        onSelected = {
+                            mapping = mapping.copy(referenceColumn = it)
+                            preview = null
+                        }
+                    )
+
+                    StatementColumnSelector(
+                        label = "Running Balance (optional)",
+                        headers = statement.headers,
+                        selectedIndex = mapping.balanceColumn,
+                        allowNone = true,
+                        onSelected = {
+                            mapping = mapping.copy(balanceColumn = it)
+                            preview = null
+                        }
+                    )
+
+                    Button(
+                        onClick = {
+                            try {
+                                preview = mapper.createPreview(
+                                    csv = statement,
+                                    mapping = mapping
+                                )
+                                errorMessage = ""
+                            } catch (exception: Exception) {
+                                preview = null
+                                errorMessage = exception.message
+                                    ?: "Unable to create transaction preview."
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Validate and Preview Transactions")
+                    }
+                }
+            }
+
+            preview?.let { result ->
+
+                Card(
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+
+                        Text(
+                            text = "Import Preview Summary",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+
+                        PreviewSummaryRow("Total rows", result.totalRows.toString())
+                        PreviewSummaryRow("Valid rows", result.validRows.toString())
+                        PreviewSummaryRow("Invalid rows", result.invalidRows.toString())
+                        PreviewSummaryRow(
+                            "Total debit",
+                            formatImportMoney(result.totalDebitPaise)
+                        )
+                        PreviewSummaryRow(
+                            "Total credit",
+                            formatImportMoney(result.totalCreditPaise)
+                        )
+
+                        if (result.invalidRows > 0) {
+                            Text(
+                                text = "Correct the invalid rows before any import.",
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        } else {
+                            Text(
+                                text = "All preview rows passed validation.",
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+
+                Text(
+                    text = "Transaction Preview",
+                    style = MaterialTheme.typography.titleMedium
+                )
+
+                result.rows.take(100).forEach { row ->
+                    StatementPreviewCard(row)
+                }
+
+                if (result.rows.size > 100) {
+                    Text(
+                        text = "Showing first 100 of ${result.rows.size} rows.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+
+                Text(
+                    text = "Preview only: no vouchers are created, " +
+                        "no ledger balances are changed, and no transactions " +
+                        "are posted by this screen.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatementColumnSelector(
+    label: String,
+    headers: List<String>,
+    selectedIndex: Int?,
+    allowNone: Boolean,
+    onSelected: (Int?) -> Unit
+) {
+
+    var expanded by remember { mutableStateOf(false) }
+
+    val selectedText = selectedIndex?.let {
+        headers.getOrNull(it)?.let { header ->
+            "${it + 1}. $header"
+        }
+    } ?: if (allowNone) {
+        "Not selected"
+    } else {
+        "Select column"
+    }
+
+    Column {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium
+        )
+
+        OutlinedButton(
+            onClick = { expanded = true },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(selectedText)
+        }
+
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false }
+        ) {
+
+            if (allowNone) {
+                DropdownMenuItem(
+                    text = { Text("Not selected") },
+                    onClick = {
+                        onSelected(null)
+                        expanded = false
+                    }
+                )
+            }
+
+            headers.forEachIndexed { index, header ->
+                DropdownMenuItem(
+                    text = {
+                        Text("${index + 1}. $header")
+                    },
+                    onClick = {
+                        onSelected(index)
+                        expanded = false
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreviewSummaryRow(
+    label: String,
+    value: String
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(label)
+        Text(value)
+    }
+}
+
+@Composable
+private fun StatementPreviewCard(
+    row: BankStatementPreviewRow
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+
+            Text(
+                text = "CSV Row ${row.sourceRowNumber}",
+                style = MaterialTheme.typography.titleSmall
+            )
+
+            Text(row.narration)
+
+            row.transactionDate?.let {
+                Text("Date: ${formatImportDate(it)}")
+            }
+
+            row.direction?.let {
+                Text("Type: ${it.name}")
+            }
+
+            row.amountPaise?.let {
+                Text("Amount: ${formatImportMoney(it)}")
+            }
+
+            row.reference?.let {
+                Text("Reference: $it")
+            }
+
+            row.balancePaise?.let {
+                Text("Running Balance: ${formatImportMoney(it)}")
+            }
+
+            if (row.error != null) {
+                Text(
+                    text = "ERROR: ${row.error}",
+                    color = MaterialTheme.colorScheme.error
+                )
+            } else {
+                Text(
+                    text = "Valid",
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+    }
+}
+
+private fun suggestMapping(
+    headers: List<String>
+): BankStatementColumnMapping {
+
+    fun findColumn(vararg keywords: String): Int? {
+        return headers.indexOfFirst { header ->
+            val normalized = header
+                .lowercase()
+                .replace("_", " ")
+                .trim()
+
+            keywords.any { keyword ->
+                normalized == keyword ||
+                    normalized.contains(keyword)
+            }
+        }.takeIf { it >= 0 }
+    }
+
+    val date = findColumn(
+        "transaction date",
+        "txn date",
+        "value date",
+        "date"
+    ) ?: 0
+
+    val narration = findColumn(
+        "narration",
+        "description",
+        "particulars",
+        "transaction details",
+        "remarks",
+        "details"
+    ) ?: if (headers.size > 1) 1 else 0
+
+    val debit = findColumn(
+        "debit",
+        "withdrawal",
+        "withdraw"
+    )
+
+    val credit = findColumn(
+        "credit",
+        "deposit"
+    )
+
+    val amount = findColumn(
+        "amount",
+        "transaction amount"
+    )
+
+    val direction = findColumn(
+        "dr/cr",
+        "type",
+        "transaction type",
+        "direction"
+    )
+
+    val useDebitCredit = debit != null && credit != null
+
+    return BankStatementColumnMapping(
+        dateColumn = date,
+        narrationColumn = narration,
+        debitColumn = if (useDebitCredit) debit else null,
+        creditColumn = if (useDebitCredit) credit else null,
+        amountColumn = if (!useDebitCredit) amount else null,
+        directionColumn = if (!useDebitCredit) direction else null,
+        referenceColumn = findColumn(
+            "reference",
+            "utr",
+            "ref no",
+            "transaction id"
+        ),
+        balanceColumn = findColumn(
+            "balance",
+            "closing balance",
+            "running balance"
+        )
+    )
+}
+
+private fun formatImportMoney(
+    amountPaise: Long
+): String {
+    return "₹" + BigDecimal.valueOf(amountPaise, 2).toPlainString()
+}
+
+private fun formatImportDate(
+    timestamp: Long
+): String {
+    return Instant.ofEpochMilli(timestamp)
+        .atZone(ZoneOffset.UTC)
+        .toLocalDate()
+        .format(DateTimeFormatter.ISO_LOCAL_DATE)
+}
