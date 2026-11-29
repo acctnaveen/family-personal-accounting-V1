@@ -5,6 +5,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
@@ -13,6 +14,8 @@ import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 
 @Dao
 interface BackupDao {
+
+    // -------------------- READ RECORDS --------------------
 
     @Query("SELECT * FROM ledgers")
     suspend fun getLedgers(): List<LedgerEntity>
@@ -29,6 +32,13 @@ interface BackupDao {
     @Query("SELECT * FROM draft_transactions")
     suspend fun getDraftTransactions(): List<DraftTransactionEntity>
 
+    @Query("SELECT * FROM bank_statement_transactions")
+    suspend fun getBankStatementTransactions():
+        List<BankStatementTransactionEntity>
+
+
+    // -------------------- INSERT RECORDS --------------------
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertLedgers(items: List<LedgerEntity>)
 
@@ -44,6 +54,17 @@ interface BackupDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertDraftTransactions(items: List<DraftTransactionEntity>)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertBankStatementTransactions(
+        items: List<BankStatementTransactionEntity>
+    )
+
+
+    // -------------------- CLEAR RECORDS --------------------
+
+    @Query("DELETE FROM bank_statement_transactions")
+    suspend fun clearBankStatementTransactions()
+
     @Query("DELETE FROM journal_lines")
     suspend fun clearJournalLines()
 
@@ -53,9 +74,9 @@ interface BackupDao {
     @Query("DELETE FROM vouchers")
     suspend fun clearVouchers()
 
-    @Query("DELETE FROM ledgers")
-    suspend fun clearLedgers()
-
     @Query("DELETE FROM draft_transactions")
     suspend fun clearDraftTransactions()
+
+    @Query("DELETE FROM ledgers")
+    suspend fun clearLedgers()
 }
