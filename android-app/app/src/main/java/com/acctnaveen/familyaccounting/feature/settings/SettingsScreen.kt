@@ -32,8 +32,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.data.backup.BackupRepository
+import com.acctnaveen.familyaccounting.domain.accounting.FinancialYearCalculator
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.Locale
 
@@ -41,6 +44,7 @@ import java.util.Locale
 fun SettingsScreen() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+
     val repository = remember(context) {
         BackupRepository(context)
     }
@@ -52,6 +56,14 @@ fun SettingsScreen() {
 
     val dateFormat = remember {
         SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault())
+    }
+
+    val currentFinancialYear = remember {
+        FinancialYearCalculator.forDate(LocalDate.now())
+    }
+
+    val displayDateFormat = remember {
+        DateTimeFormatter.ofPattern("dd MMM yyyy", Locale("en", "IN"))
     }
 
     val exportLauncher = rememberLauncherForActivityResult(
@@ -120,10 +132,7 @@ fun SettingsScreen() {
                     style = MaterialTheme.typography.titleLarge
                 )
 
-                Text(
-                    "Create a JSON backup containing your accounting records:"
-                )
-
+                Text("Create a JSON backup containing your accounting records:")
                 Text("• Ledgers and opening balances")
                 Text("• Vouchers and journal entries")
                 Text("• Journal lines")
@@ -209,7 +218,26 @@ fun SettingsScreen() {
                     text = "Financial Settings",
                     style = MaterialTheme.typography.titleMedium
                 )
-                Text("Financial year: Configuration pending")
+
+                Text(
+                    text = "Indian Financial Year: ${currentFinancialYear.label}",
+                    style = MaterialTheme.typography.titleMedium
+                )
+
+                Text(
+                    text = "Start date: ${
+                        currentFinancialYear.startDate.format(displayDateFormat)
+                    }"
+                )
+
+                Text(
+                    text = "End date: ${
+                        currentFinancialYear.endDate.format(displayDateFormat)
+                    }"
+                )
+
+                Text("Financial year follows 1 April to 31 March.")
+
                 Text("Currency: INR (Indian Rupee)")
             }
         }
