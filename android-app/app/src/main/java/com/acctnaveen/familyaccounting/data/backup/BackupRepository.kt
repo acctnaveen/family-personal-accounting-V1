@@ -37,7 +37,8 @@ class BackupRepository(context: Context) {
         val journalLineCount: Int,
         val draftTransactionCount: Int,
         val bankStatementTransactionCount: Int = 0,
-        val bankAccountCount: Int = 0
+        val bankAccountCount: Int = 0,
+        val assetCount: Int = 0
     )
 
     data class BackupRestoreResult(
@@ -61,7 +62,7 @@ class BackupRepository(context: Context) {
 
                 BackupFileModel(
                     backupFormatVersion = 1,
-                    databaseVersion = 4,
+                    databaseVersion = 5,
                     exportedAt = System.currentTimeMillis(),
 
                     ledgers = backupDao.getLedgers(),
@@ -77,7 +78,8 @@ class BackupRepository(context: Context) {
                     bankStatementTransactions =
                         backupDao.getBankStatementTransactions(),
 
-                    bankAccounts = backupDao.getBankAccounts()
+                    bankAccounts = backupDao.getBankAccounts(),
+                    assets = backupDao.getAssets()
                 )
             }
 
@@ -103,7 +105,8 @@ class BackupRepository(context: Context) {
                 draftTransactionCount = model.draftTransactions.size,
                 bankStatementTransactionCount =
                     model.bankStatementTransactions.size,
-                bankAccountCount = model.bankAccounts.size
+                bankAccountCount = model.bankAccounts.size,
+                assetCount = model.assets.size
             )
         }
 
@@ -137,6 +140,7 @@ class BackupRepository(context: Context) {
                 // First remove records that depend on other records.
                 backupDao.clearBankStatementTransactions()
                 backupDao.clearBankAccounts()
+                backupDao.clearAssets()
                 backupDao.clearJournalLines()
                 backupDao.clearJournalEntries()
                 backupDao.clearVouchers()
@@ -150,6 +154,10 @@ class BackupRepository(context: Context) {
 
                 if (model.bankAccounts.isNotEmpty()) {
                     backupDao.insertBankAccounts(model.bankAccounts)
+                }
+
+                if (model.assets.isNotEmpty()) {
+                    backupDao.insertAssets(model.assets)
                 }
 
                 if (model.vouchers.isNotEmpty()) {
