@@ -69,7 +69,6 @@ fun SmsImportSettingsCard() {
         mutableStateOf("")
     }
 
-    // Refresh permission and preference whenever the app resumes.
     DisposableEffect(lifecycleOwner, context, preferences) {
 
         val observer = LifecycleEventObserver { _, event ->
@@ -83,15 +82,26 @@ fun SmsImportSettingsCard() {
 
                 permissionGranted = granted
 
-                importEnabled = granted &&
-                    preferences.getBoolean(
+                if (!granted) {
+                    // Revoking Android permission also clears user opt-in.
+                    preferences.edit()
+                        .putBoolean(
+                            SmsImportPreferences.KEY_ENABLED,
+                            false
+                        )
+                        .apply()
+
+                    importEnabled = false
+
+                    permissionMessage =
+                        "SMS permission is not available. Import is disabled."
+
+                } else {
+                    // Restore only the user's previously saved preference.
+                    importEnabled = preferences.getBoolean(
                         SmsImportPreferences.KEY_ENABLED,
                         false
                     )
-
-                if (!granted) {
-                    permissionMessage =
-                        "SMS permission is not available. Import is disabled."
                 }
             }
         }
