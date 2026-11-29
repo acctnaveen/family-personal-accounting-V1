@@ -29,8 +29,10 @@ data class ParsedSmsTransaction(
 
 object SmsTransactionParser {
 
+    // Supports both international and Indian comma grouping:
+    // 1,250.50 | 1,25,000.75 | 12,34,567.89
     private val amountRegex = Regex(
-        """(?i)(?:INR|Rs\.?|₹)\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)"""
+        """(?i)(?:INR|Rs\.?|₹)\s*((?:\d{1,2}(?:,\d{2})*,\d{3}|\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)"""
     )
 
     private val debitRegex = Regex(
@@ -227,7 +229,7 @@ object SmsTransactionParser {
     }
 
     /**
-     * Reject ambiguous messages. Never guess the user's transaction direction.
+     * Reject ambiguous messages. Never guess the transaction direction.
      */
     private fun detectDirection(message: String): String? {
         val hasDebit = debitRegex.containsMatchIn(message)
@@ -320,8 +322,8 @@ object SmsTransactionParser {
         val lower = message.lowercase(Locale.ROOT)
 
         return when {
-            upiHandle != null || Regex("""\bupi\b""").containsMatchIn(lower) ->
-                "UPI"
+            upiHandle != null || Regex("""\bupi\b""")
+                .containsMatchIn(lower) -> "UPI"
 
             Regex("""\b(?:card|pos|ecom|e-commerce)\b""")
                 .containsMatchIn(lower) -> "CARD"
