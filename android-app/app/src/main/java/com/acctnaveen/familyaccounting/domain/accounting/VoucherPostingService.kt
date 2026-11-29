@@ -97,9 +97,12 @@ class VoucherPostingService {
                 }
 
                 // Verify all selected ledgers exist and are active.
-                val availableLedgers = database.ledgerDao()
-                    .getAll()
-                    .filter { it.isActive }
+                val allLedgers = database.ledgerDao().getAll()
+                val groupLedgerIds = allLedgers
+                    .mapNotNull { it.parentLedgerId }
+                    .toSet()
+                val availableLedgers = allLedgers
+                    .filter { it.isActive && it.ledgerId !in groupLedgerIds }
                     .map { it.ledgerId }
                     .toSet()
 
