@@ -3,35 +3,577 @@ package com.acctnaveen.familyaccounting.feature.transactions
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.weight
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
+import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
+import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
+import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
+import com.acctnaveen.familyaccounting.domain.accounting.VoucherPostingService
+import com.acctnaveen.familyaccounting.domain.accounting.VoucherType
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.UUID
+
+private data class VoucherLineInput(
+    val rowId: String = UUID.randomUUID().toString(),
+    val ledgerId: String = "",
+    val debit: String = "",
+    val credit: String = ""
+)
 
 @Composable
 fun TransactionsScreen() {
+
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val postingService = remember { VoucherPostingService() }
+
+    var ledgers by remember {
+        mutableStateOf<List<LedgerEntity>>(emptyList())
+    }
+
+    var loadingLedgers by remember { mutableStateOf(true) }
+    var ledgerError by remember { mutableStateOf("") }
+
+    var voucherNumber by remember { mutableStateOf("") }
+    var voucherDate by remember {
+        mutableStateOf(LocalDate.now().toString())
+    }
+    var narration by remember { mutableStateOf("") }
+
+    var selectedType by remember {
+        mutableStateOf(VoucherType.RECEIPT.name)
+    }
+
+    val lines = remember {
+        mutableStateListOf(
+            VoucherLineInput(),
+            VoucherLineInput()
+        )
+    }
+
+    var isPosting by remember { mutableStateOf(false) }
+    var resultMessage by remember { mutableStateOf("") }
+    var postingSucceeded by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        try {
+            ledgers = DatabaseProvider
+                .getDatabase(context.applicationContext)
+                .ledgerDao()
+                .getAll()
+                .filter { it.isActive }
+                .sortedBy { it.ledgerName.lowercase() }
+
+            if (ledgers.isEmpty()) {
+                ledgerError = "No active ledgers found. Create accounts first in the Accounts section."
+            }
+        } catch (exception: Exception) {
+            ledgerError = exception.message
+                ?: "Unable to load accounts."
+        } finally {
+            loadingLedgers = false
+        }
+    }
+
+    val debitTotal = runCatching {
+        lines.fold(0L) { total, line ->
+            Math.addExact(total, parseAmountPaise(line.debit))
+        }
+    }.getOrNull()
+
+    val creditTotal = runCatching {
+        lines.fold(0L) { total, line ->
+            Math.addExact(total, parseAmountPaise(line.credit))
+        }
+    }.getOrNull()
+
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+
         Text(
             text = "Transactions",
             style = MaterialTheme.typography.headlineMedium
         )
 
         Text(
-            text = "Record and manage income, expenses, transfers and journal entries.",
+            text = "Create and post accounting vouchers.",
             style = MaterialTheme.typography.bodyMedium
         )
 
+        Card(
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+
+                Text(
+                    text = "Voucher Details",
+                    style = MaterialTheme.typography.titleMedium
+                )
+
+                VoucherTypePicker(
+                    selectedType = selectedType,
+                    onSelected = {
+                        selectedType = it
+                        resultMessage = ""
+                    }
+                )
+
+                OutlinedTextField(
+                    value = voucherNumber,
+                    onValueChange = {
+                        voucherNumber = it
+                        resultMessage = ""
+                    },
+                    label = { Text("Voucher Number") },
+                    placeholder = { Text("Example: RV-001") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+
+                OutlinedTextField(
+                    value = voucherDate,
+                    onValueChange = {
+                        voucherDate = it
+                        resultMessage = ""
+                    },
+                    label = { Text("Voucher Date") },
+                    placeholder = { Text("YYYY-MM-DD") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+
+                OutlinedTextField(
+                    value = narration,
+                    onValueChange = {
+                        narration = it
+                        resultMessage = ""
+                    },
+                    label = { Text("Narration / Description") },
+                    placeholder = { Text("Enter transaction details") },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 2
+                )
+            }
+        }
+
         Text(
-            text = "Transaction entry feature will be connected next.",
+            text = "Accounting Entries",
+            style = MaterialTheme.typography.titleMedium
+        )
+
+        if (loadingLedgers) {
+            Text("Loading accounts...")
+        }
+
+        if (ledgerError.isNotBlank()) {
+            Text(
+                text = ledgerError,
+                color = MaterialTheme.colorScheme.error
+            )
+        }
+
+        lines.forEachIndexed { index, line ->
+
+            Card(
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Entry ${index + 1}",
+                            style = MaterialTheme.typography.titleSmall
+                        )
+
+                        if (lines.size > 2) {
+                            TextButton(
+                                onClick = {
+                                    lines.removeAt(index)
+                                    resultMessage = ""
+                                }
+                            ) {
+                                Text("Remove")
+                            }
+                        }
+                    }
+
+                    LedgerPicker(
+                        ledgers = ledgers,
+                        selectedLedgerId = line.ledgerId,
+                        enabled = !loadingLedgers && ledgers.isNotEmpty(),
+                        onSelected = { ledgerId ->
+                            lines[index] = line.copy(
+                                ledgerId = ledgerId
+                            )
+                            resultMessage = ""
+                        }
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+
+                        OutlinedTextField(
+                            value = line.debit,
+                            onValueChange = { value ->
+                                lines[index] = line.copy(
+                                    debit = value,
+                                    credit = if (value.isNotBlank()) "" else line.credit
+                                )
+                                resultMessage = ""
+                            },
+                            label = { Text("Debit (₹)") },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true
+                        )
+
+                        OutlinedTextField(
+                            value = line.credit,
+                            onValueChange = { value ->
+                                lines[index] = line.copy(
+                                    credit = value,
+                                    debit = if (value.isNotBlank()) "" else line.debit
+                                )
+                                resultMessage = ""
+                            },
+                            label = { Text("Credit (₹)") },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true
+                        )
+                    }
+                }
+            }
+        }
+
+        OutlinedButton(
+            onClick = {
+                lines.add(VoucherLineInput())
+                resultMessage = ""
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Add Another Entry")
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+
+                Text(
+                    text = "Voucher Summary",
+                    style = MaterialTheme.typography.titleMedium
+                )
+
+                SummaryRow(
+                    label = "Total Debit",
+                    amount = debitTotal?.let { formatPaise(it) } ?: "Invalid amount"
+                )
+
+                SummaryRow(
+                    label = "Total Credit",
+                    amount = creditTotal?.let { formatPaise(it) } ?: "Invalid amount"
+                )
+
+                val balanced = debitTotal != null &&
+                    creditTotal != null &&
+                    debitTotal > 0L &&
+                    debitTotal == creditTotal
+
+                Text(
+                    text = if (balanced) {
+                        "Debit and Credit are balanced."
+                    } else {
+                        "Debit and Credit must be equal and non-zero."
+                    },
+                    color = if (balanced) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.error
+                    },
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+        }
+
+        if (resultMessage.isNotBlank()) {
+            Text(
+                text = resultMessage,
+                color = if (postingSucceeded) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.error
+                },
+                style = MaterialTheme.typography.bodyMedium
+            )
+        }
+
+        Button(
+            onClick = {
+                if (isPosting) return@Button
+
+                isPosting = true
+                resultMessage = ""
+
+                scope.launch {
+                    try {
+                        if (ledgers.isEmpty()) {
+                            throw IllegalArgumentException(
+                                "Create at least one active account before posting."
+                            )
+                        }
+
+                        if (voucherNumber.isBlank()) {
+                            throw IllegalArgumentException(
+                                "Voucher number is required."
+                            )
+                        }
+
+                        if (narration.isBlank()) {
+                            throw IllegalArgumentException(
+                                "Narration is required."
+                            )
+                        }
+
+                        val parsedDate = LocalDate.parse(voucherDate)
+                        val dateMillis = parsedDate
+                            .atStartOfDay(ZoneId.systemDefault())
+                            .toInstant()
+                            .toEpochMilli()
+
+                        val voucherId = UUID.randomUUID().toString()
+                        val entryId = UUID.randomUUID().toString()
+
+                        val journalLines = lines.map { line ->
+
+                            if (line.ledgerId.isBlank()) {
+                                throw IllegalArgumentException(
+                                    "Select an account for every entry."
+                                )
+                            }
+
+                            JournalLineEntity(
+                                lineId = UUID.randomUUID().toString(),
+                                entryId = entryId,
+                                ledgerId = line.ledgerId,
+                                debitAmountPaise = parseAmountPaise(line.debit),
+                                creditAmountPaise = parseAmountPaise(line.credit)
+                            )
+                        }
+
+                        val voucher = VoucherEntity(
+                            voucherId = voucherId,
+                            voucherNumber = voucherNumber.trim(),
+                            voucherType = selectedType,
+                            voucherDate = dateMillis,
+                            narration = narration.trim()
+                        )
+
+                        val entry = JournalEntryEntity(
+                            entryId = entryId,
+                            voucherId = voucherId,
+                            postingDate = dateMillis
+                        )
+
+                        val result = postingService.postVoucher(
+                            context = context,
+                            voucher = voucher,
+                            entry = entry,
+                            lines = journalLines
+                        )
+
+                        postingSucceeded = result.success
+                        resultMessage = result.message
+
+                        if (result.success) {
+                            voucherNumber = ""
+                            narration = ""
+                            lines.clear()
+                            lines.add(VoucherLineInput())
+                            lines.add(VoucherLineInput())
+                        }
+
+                    } catch (exception: CancellationException) {
+                        throw exception
+                    } catch (exception: Exception) {
+                        postingSucceeded = false
+                        resultMessage = exception.message
+                            ?: "Unable to post voucher."
+                    } finally {
+                        isPosting = false
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !isPosting && !loadingLedgers && ledgers.isNotEmpty()
+        ) {
+            Text(
+                if (isPosting) "Posting Voucher..." else "Validate and Post Voucher"
+            )
+        }
+
+        Text(
+            text = "Posted vouchers are saved in the accounting database. Check the Reports section after posting.",
             style = MaterialTheme.typography.bodySmall
         )
     }
+}
+
+@Composable
+private fun VoucherTypePicker(
+    selectedType: String,
+    onSelected: (String) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+
+    Column {
+        Text(
+            text = "Voucher Type",
+            style = MaterialTheme.typography.labelMedium
+        )
+
+        OutlinedButton(
+            onClick = { expanded = true },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(selectedType.replace("_", " "))
+        }
+
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false }
+        ) {
+            VoucherType.values().forEach { type ->
+                DropdownMenuItem(
+                    text = { Text(type.name) },
+                    onClick = {
+                        onSelected(type.name)
+                        expanded = false
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LedgerPicker(
+    ledgers: List<LedgerEntity>,
+    selectedLedgerId: String,
+    enabled: Boolean,
+    onSelected: (String) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+
+    val selectedLedger = ledgers.firstOrNull {
+        it.ledgerId == selectedLedgerId
+    }
+
+    Column {
+        OutlinedButton(
+            onClick = { expanded = true },
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                selectedLedger?.let {
+                    "${it.ledgerName} (${it.accountType})"
+                } ?: "Select Account"
+            )
+        }
+
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false }
+        ) {
+            ledgers.forEach { ledger ->
+                DropdownMenuItem(
+                    text = {
+                        Text("${ledger.ledgerName} (${ledger.accountType})")
+                    },
+                    onClick = {
+                        onSelected(ledger.ledgerId)
+                        expanded = false
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SummaryRow(
+    label: String,
+    amount: String
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(label)
+        Text(amount)
+    }
+}
+
+private fun parseAmountPaise(value: String): Long {
+    if (value.isBlank()) return 0L
+
+    return BigDecimal(value.trim())
+        .setScale(2, RoundingMode.UNNECESSARY)
+        .movePointRight(2)
+        .longValueExact()
+}
+
+private fun formatPaise(value: Long): String {
+    return BigDecimal.valueOf(value, 2).toPlainString()
 }
