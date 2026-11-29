@@ -3,6 +3,9 @@ package com.acctnaveen.familyaccounting.data.backup
 
 import com.acctnaveen.familyaccounting.data.local.entity.AssetEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BudgetEntity
+import com.acctnaveen.familyaccounting.data.local.entity.ExpenseAllocationEntity
+import com.acctnaveen.familyaccounting.data.local.entity.FamilyMemberEntity
+import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
@@ -56,7 +59,7 @@ class BackupJsonCodecTest {
     private fun sampleModel(): BackupFileModel {
         return BackupFileModel(
             backupFormatVersion = 1,
-            databaseVersion = 6,
+            databaseVersion = 7,
             exportedAt = 1735776000000L,
             ledgers = listOf(
                 LedgerEntity(
@@ -70,6 +73,37 @@ class BackupJsonCodecTest {
                     ledgerCode = "EXP001",
                     ledgerName = "Groceries",
                     accountType = "EXPENSE"
+                )
+            ),
+            vouchers = listOf(
+                VoucherEntity(
+                    voucherId = "VOUCHER-001",
+                    voucherNumber = "EXP-001",
+                    voucherType = "PAYMENT",
+                    voucherDate = 1735776000000L,
+                    narration = "Family grocery expense"
+                )
+            ),
+            familyMembers = listOf(
+                FamilyMemberEntity(
+                    memberId = "MEMBER-HOUSEHOLD",
+                    displayName = "Household",
+                    relationship = "Shared household",
+                    isHousehold = true
+                ),
+                FamilyMemberEntity(
+                    memberId = "MEMBER-1",
+                    displayName = "Primary member",
+                    relationship = "Self"
+                )
+            ),
+            expenseAllocations = listOf(
+                ExpenseAllocationEntity(
+                    allocationId = "ALLOC-001",
+                    voucherId = "VOUCHER-001",
+                    memberId = "MEMBER-HOUSEHOLD",
+                    allocatedAmountPaise = 50000L,
+                    allocationType = "SHARED"
                 )
             ),
             bankStatementTransactions = sampleBankRows(),
@@ -122,6 +156,8 @@ class BackupJsonCodecTest {
         assertEquals(original.bankAccounts, restored.bankAccounts)
         assertEquals(original.assets, restored.assets)
         assertEquals(original.budgets, restored.budgets)
+        assertEquals(original.familyMembers, restored.familyMembers)
+        assertEquals(original.expenseAllocations, restored.expenseAllocations)
         assertEquals(
             original.bankStatementTransactions,
             restored.bankStatementTransactions
@@ -142,6 +178,8 @@ class BackupJsonCodecTest {
         json.remove("bankStatementTransactions")
         json.remove("bankAccounts")
         json.remove("budgets")
+        json.remove("familyMembers")
+        json.remove("expenseAllocations")
 
         val restored = BackupJsonCodec.fromJson(json.toString())
 
@@ -221,6 +259,8 @@ class BackupJsonCodecTest {
         json.put("databaseVersion", 4)
         json.remove("assets")
         json.remove("budgets")
+        json.remove("familyMembers")
+        json.remove("expenseAllocations")
 
         val restored = BackupJsonCodec.fromJson(json.toString())
 
@@ -252,6 +292,51 @@ class BackupJsonCodecTest {
     fun versionSixBackupWithoutBudgets_isRejected() {
         val json = JSONObject(BackupJsonCodec.toJson(sampleModel()))
         json.remove("budgets")
+
+        assertThrows(IllegalArgumentException::class.java) {
+            BackupJsonCodec.fromJson(json.toString())
+        }
+    }
+
+    @Test
+    fun versionSixBackupWithoutFamilySections_isAccepted() {
+        val json = JSONObject(BackupJsonCodec.toJson(sampleModel()))
+        json.put("databaseVersion", 6)
+        json.remove("familyMembers")
+        json.remove("expenseAllocations")
+
+        val restored = BackupJsonCodec.fromJson(json.toString())
+
+        assertEquals(emptyList<FamilyMemberEntity>(), restored.familyMembers)
+        assertEquals(emptyList<ExpenseAllocationEntity>(), restored.expenseAllocations)
+    }
+
+    @Test
+    fun versionSevenBackupWithoutFamilyMembers_isRejected() {
+        val json = JSONObject(BackupJsonCodec.toJson(sampleModel()))
+        json.remove("familyMembers")
+
+        assertThrows(IllegalArgumentException::class.java) {
+            BackupJsonCodec.fromJson(json.toString())
+        }
+    }
+
+    @Test
+    fun versionSevenBackupWithoutExpenseAllocations_isRejected() {
+        val json = JSONObject(BackupJsonCodec.toJson(sampleModel()))
+        json.remove("expenseAllocations")
+
+        assertThrows(IllegalArgumentException::class.java) {
+            BackupJsonCodec.fromJson(json.toString())
+        }
+    }
+
+    @Test
+    fun expenseAllocationWithMissingFamilyMember_isRejected() {
+        val json = JSONObject(BackupJsonCodec.toJson(sampleModel()))
+        json.getJSONArray("expenseAllocations")
+            .getJSONObject(0)
+            .put("memberId", "MISSING-MEMBER")
 
         assertThrows(IllegalArgumentException::class.java) {
             BackupJsonCodec.fromJson(json.toString())
