@@ -34,7 +34,6 @@ import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.domain.accounting.DraftTransactionPostingService
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.time.Instant
@@ -59,11 +58,7 @@ fun SmsReviewScreen() {
         DraftTransactionPostingService()
     }
 
-    val draftsFlow = remember {
-        draftDao.getAll()
-    }
-
-    val allDrafts by draftsFlow.collectAsState(
+    val allDrafts by draftDao.getAll().collectAsState(
         initial = emptyList()
     )
 
@@ -410,8 +405,7 @@ private fun SmsDraftCard(
             )
 
             Card(
-                modifier = Modifier.fillMaxWidth(),
-                containerColor = MaterialTheme.colorScheme.surfaceVariant
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
                     text = draft.originalMessage
