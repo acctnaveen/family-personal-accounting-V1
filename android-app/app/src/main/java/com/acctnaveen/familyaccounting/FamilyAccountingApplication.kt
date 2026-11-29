@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import android.util.Log
 
 class FamilyAccountingApplication : Application() {
 
@@ -21,7 +22,11 @@ class FamilyAccountingApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         startupScope.launch {
-            ChartOfAccountsSeeder.ensureSeeded(database.ledgerDao())
+            runCatching {
+                ChartOfAccountsSeeder.ensureSeeded(database.ledgerDao())
+            }.onFailure { error ->
+                Log.e("FamilyAccounting", "Unable to seed default chart of accounts", error)
+            }
         }
     }
 }
