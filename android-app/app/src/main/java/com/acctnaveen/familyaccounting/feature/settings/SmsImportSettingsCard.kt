@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,6 +25,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 
 internal object SmsImportPreferences {
     const val PREFS_NAME = "sms_import_settings"
@@ -34,6 +38,7 @@ internal object SmsImportPreferences {
 fun SmsImportSettingsCard() {
 
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     val preferences = remember(context) {
         context.getSharedPreferences(
@@ -62,6 +67,40 @@ fun SmsImportSettingsCard() {
 
     var permissionMessage by remember {
         mutableStateOf("")
+    }
+
+    // Refresh permission and preference whenever the app resumes.
+    DisposableEffect(lifecycleOwner, context, preferences) {
+
+        val observer = LifecycleEventObserver { _, event ->
+
+            if (event == Lifecycle.Event.ON_RESUME) {
+
+                val granted =
+                    context.checkSelfPermission(
+                        Manifest.permission.RECEIVE_SMS
+                    ) == PackageManager.PERMISSION_GRANTED
+
+                permissionGranted = granted
+
+                importEnabled = granted &&
+                    preferences.getBoolean(
+                        SmsImportPreferences.KEY_ENABLED,
+                        false
+                    )
+
+                if (!granted) {
+                    permissionMessage =
+                        "SMS permission is not available. Import is disabled."
+                }
+            }
+        }
+
+        lifecycleOwner.lifecycle.addObserver(observer)
+
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
