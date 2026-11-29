@@ -1,0 +1,19 @@
+package com.acctnaveen.familyaccounting.data.local.entity
+
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+
+@Entity(tableName = "journal_lines")
+data class JournalLineEntity(
+
+    @PrimaryKey
+    val lineId: String,
+
+    val entryId: String,
+
+    val ledgerId: String,
+
+    val debitAmountPaise: Long,
+
+    val creditAmountPaise: Long
+)
