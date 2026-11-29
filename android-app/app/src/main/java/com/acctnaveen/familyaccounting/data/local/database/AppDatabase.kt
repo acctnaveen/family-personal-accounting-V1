@@ -8,6 +8,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 import com.acctnaveen.familyaccounting.data.local.dao.AssetDao
 import com.acctnaveen.familyaccounting.data.local.dao.BudgetDao
+import com.acctnaveen.familyaccounting.data.local.dao.ExpenseAllocationDao
+import com.acctnaveen.familyaccounting.data.local.dao.FamilyMemberDao
 import com.acctnaveen.familyaccounting.data.local.dao.BackupDao
 import com.acctnaveen.familyaccounting.data.local.dao.BankAccountDao
 import com.acctnaveen.familyaccounting.data.local.dao.BankStatementTransactionDao
@@ -19,6 +21,8 @@ import com.acctnaveen.familyaccounting.data.local.dao.VoucherDao
 
 import com.acctnaveen.familyaccounting.data.local.entity.AssetEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BudgetEntity
+import com.acctnaveen.familyaccounting.data.local.entity.ExpenseAllocationEntity
+import com.acctnaveen.familyaccounting.data.local.entity.FamilyMemberEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
@@ -37,9 +41,11 @@ import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
         BankStatementTransactionEntity::class,
         BankAccountEntity::class,
         AssetEntity::class,
-        BudgetEntity::class
+        BudgetEntity::class,
+        FamilyMemberEntity::class,
+        ExpenseAllocationEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -61,6 +67,10 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun assetDao(): AssetDao
 
     abstract fun budgetDao(): BudgetDao
+
+    abstract fun familyMemberDao(): FamilyMemberDao
+
+    abstract fun expenseAllocationDao(): ExpenseAllocationDao
 
     abstract fun backupDao(): BackupDao
 
@@ -247,6 +257,48 @@ abstract class AppDatabase : RoomDatabase() {
                 )
                 database.execSQL(
                     "CREATE INDEX IF NOT EXISTS `index_budgets_periodStart_periodEnd` ON `budgets` (`periodStart`, `periodEnd`)"
+                )
+            }
+        }
+
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `family_members` (
+                        `memberId` TEXT NOT NULL,
+                        `displayName` TEXT NOT NULL,
+                        `relationship` TEXT NOT NULL,
+                        `isHousehold` INTEGER NOT NULL,
+                        `isActive` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`memberId`)
+                    )
+                    """.trimIndent()
+                )
+                database.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_family_members_displayName` ON `family_members` (`displayName`)"
+                )
+                database.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `expense_allocations` (
+                        `allocationId` TEXT NOT NULL,
+                        `voucherId` TEXT NOT NULL,
+                        `memberId` TEXT NOT NULL,
+                        `allocatedAmountPaise` INTEGER NOT NULL,
+                        `allocationType` TEXT NOT NULL,
+                        `notes` TEXT,
+                        `createdAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`allocationId`)
+                    )
+                    """.trimIndent()
+                )
+                database.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_expense_allocations_voucherId` ON `expense_allocations` (`voucherId`)"
+                )
+                database.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_expense_allocations_memberId` ON `expense_allocations` (`memberId`)"
                 )
             }
         }
