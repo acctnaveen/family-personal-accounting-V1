@@ -6,17 +6,16 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import com.acctnaveen.familyaccounting.feature.dashboard.DashboardScreen
+import com.acctnaveen.familyaccounting.core.navigation.NavigationGraph
 
 class MainActivity : ComponentActivity() {
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         setContent {
             MaterialTheme {
                 Surface {
-                    DashboardScreen()
+                    NavigationGraph()
                 }
             }
         }
