@@ -93,6 +93,7 @@ fun SettingsScreen(
                         Draft transactions: ${result.draftTransactionCount}
                         Bank statement transactions: ${result.bankStatementTransactionCount}
                         Bank accounts: ${result.bankAccountCount}
+                        Asset records: ${result.assetCount}
 
                         Keep this file in a safe location.
                     """.trimIndent()
@@ -172,6 +173,7 @@ fun SettingsScreen(
                 Text("• Draft transactions")
                 Text("• Imported bank statement transactions")
                 Text("• Bank accounts and SMS-reported balances")
+                Text("• Personal asset register")
 
                 Text(
                     text = "Backup files contain sensitive financial information. " +
@@ -312,7 +314,7 @@ fun SettingsScreen(
                     "Restoring this backup will replace all current accounting " +
                         "records on this device.\n\n" +
                         "This includes ledgers, vouchers, journal entries, " +
-                        "draft transactions, bank accounts and imported bank statement records.\n\n" +
+                        "draft transactions, bank accounts, assets and imported bank statement records.\n\n" +
                         "Current data will be deleted and replaced by the selected " +
                         "backup. This action cannot be undone from the app.\n\n" +
                         "Create a backup of your current data before continuing.\n\n" +
@@ -349,6 +351,7 @@ fun SettingsScreen(
                                         Draft transactions: ${result.draftTransactionCount}
                                         Bank statement transactions: ${result.bankStatementTransactionCount}
                                     Bank accounts: ${result.bankAccountCount}
+                                        Asset records: ${result.assetCount}
 
                                         Please verify your accounting records.
                                     """.trimIndent()
