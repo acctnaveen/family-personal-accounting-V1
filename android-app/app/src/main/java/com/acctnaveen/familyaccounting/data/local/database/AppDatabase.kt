@@ -5,10 +5,13 @@ import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+
+import com.acctnaveen.familyaccounting.data.local.dao.DraftTransactionDao
 import com.acctnaveen.familyaccounting.data.local.dao.JournalEntryDao
 import com.acctnaveen.familyaccounting.data.local.dao.JournalLineDao
 import com.acctnaveen.familyaccounting.data.local.dao.LedgerDao
 import com.acctnaveen.familyaccounting.data.local.dao.VoucherDao
+
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
@@ -36,6 +39,8 @@ abstract class AppDatabase : RoomDatabase() {
 
     abstract fun journalLineDao(): JournalLineDao
 
+    abstract fun draftTransactionDao(): DraftTransactionDao
+
     companion object {
 
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -43,6 +48,7 @@ abstract class AppDatabase : RoomDatabase() {
             override fun migrate(
                 database: SupportSQLiteDatabase
             ) {
+
                 database.execSQL(
                     """
                     CREATE TABLE IF NOT EXISTS `draft_transactions` (
