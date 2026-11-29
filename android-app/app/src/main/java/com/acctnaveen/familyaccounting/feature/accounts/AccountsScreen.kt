@@ -32,8 +32,8 @@ fun AccountsScreen() {
 
         Text(
             text = "Manage your family and personal ledgers, " +
-                "enter starting balances, view account statements " +
-                "and reconcile bank balances.",
+                "enter starting balances, view account statements, " +
+                "reconcile bank balances and preview imported bank statements.",
             style = MaterialTheme.typography.bodyMedium
         )
 
@@ -50,5 +50,9 @@ fun AccountsScreen() {
         HorizontalDivider()
 
         BankReconciliationScreen()
+
+        HorizontalDivider()
+
+        BankStatementImportScreen()
     }
 }
