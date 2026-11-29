@@ -25,16 +25,13 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Set up Gradle
+      - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
-
-      - name: Grant execute permission
-        run: chmod +x android-app/gradlew
+        with:
+          gradle-version: '8.9'
 
       - name: Build Debug APK
-        run: |
-          cd android-app
-          ./gradlew assembleDebug
+        run: gradle -p android-app assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
