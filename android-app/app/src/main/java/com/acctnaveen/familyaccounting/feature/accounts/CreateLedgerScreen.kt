@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.data.repository.LedgerRepository
+import com.acctnaveen.familyaccounting.domain.accounting.ChartOfAccountsSeeder
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -77,6 +78,7 @@ fun CreateLedgerScreen() {
 
     LaunchedEffect(refreshKey) {
         try {
+            ChartOfAccountsSeeder.ensureSeeded(database.ledgerDao())
             ledgers = repository.getAllLedgers()
                 .sortedBy { it.ledgerName.lowercase() }
         } catch (exception: Exception) {
