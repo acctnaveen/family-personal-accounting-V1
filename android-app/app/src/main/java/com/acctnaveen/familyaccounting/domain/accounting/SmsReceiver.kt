@@ -21,8 +21,29 @@ class SmsReceiver : BroadcastReceiver() {
             return
         }
 
-        val pendingResult = goAsync()
         val applicationContext = context.applicationContext
+
+        // Respect the user's explicit SMS import preference.
+        val preferences = applicationContext.getSharedPreferences(
+            "sms_import_settings",
+            Context.MODE_PRIVATE
+        )
+
+        val importEnabled = preferences.getBoolean(
+            "sms_import_enabled",
+            false
+        )
+
+        // Do not process or save incoming SMS when import is disabled.
+        if (!importEnabled) {
+            Log.d(
+                "SmsReceiver",
+                "SMS import is disabled by user. Message ignored."
+            )
+            return
+        }
+
+        val pendingResult = goAsync()
 
         CoroutineScope(
             SupervisorJob() + Dispatchers.IO
