@@ -1,9 +1,17 @@
 
 package com.acctnaveen.familyaccounting.core.navigation
 
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.acctnaveen.familyaccounting.feature.accounts.AccountsScreen
 import com.acctnaveen.familyaccounting.feature.dashboard.DashboardScreen
@@ -14,29 +22,57 @@ import com.acctnaveen.familyaccounting.feature.transactions.TransactionsScreen
 @Composable
 fun NavigationGraph() {
     val navController = rememberNavController()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route
 
-    NavHost(
-        navController = navController,
-        startDestination = NavRoute.Dashboard.route
-    ) {
-        composable(NavRoute.Dashboard.route) {
-            DashboardScreen()
+    Scaffold(
+        bottomBar = {
+            NavigationBar {
+                BottomNavItem.items.forEach { item ->
+                    NavigationBarItem(
+                        selected = currentRoute == item.route,
+                        onClick = {
+                            navController.navigate(item.route) {
+                                popUpTo(navController.graph.startDestinationId) {
+                                    saveState = true
+                                }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        },
+                        icon = {},
+                        label = {
+                            Text(item.label)
+                        }
+                    )
+                }
+            }
         }
+    ) { innerPadding ->
+        NavHost(
+            navController = navController,
+            startDestination = NavRoute.Dashboard.route,
+            modifier = Modifier.padding(innerPadding)
+        ) {
+            composable(NavRoute.Dashboard.route) {
+                DashboardScreen()
+            }
 
-        composable(NavRoute.Transactions.route) {
-            TransactionsScreen()
-        }
+            composable(NavRoute.Transactions.route) {
+                TransactionsScreen()
+            }
 
-        composable(NavRoute.Accounts.route) {
-            AccountsScreen()
-        }
+            composable(NavRoute.Accounts.route) {
+                AccountsScreen()
+            }
 
-        composable(NavRoute.Reports.route) {
-            ReportsScreen()
-        }
+            composable(NavRoute.Reports.route) {
+                ReportsScreen()
+            }
 
-        composable(NavRoute.Settings.route) {
-            SettingsScreen()
+            composable(NavRoute.Settings.route) {
+                SettingsScreen()
+            }
         }
     }
 }
