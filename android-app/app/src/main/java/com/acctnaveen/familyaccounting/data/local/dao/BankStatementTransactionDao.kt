@@ -1,0 +1,150 @@
+
+package com.acctnaveen.familyaccounting.data.local.dao
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Update
+import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactionEntity
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface BankStatementTransactionDao {
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(
+        transaction: BankStatementTransactionEntity
+    )
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAll(
+        transactions: List<BankStatementTransactionEntity>
+    )
+
+    @Update
+    suspend fun update(
+        transaction: BankStatementTransactionEntity
+    )
+
+    @Query("""
+        SELECT * FROM bank_statement_transactions
+        ORDER BY transactionDate DESC, createdAt DESC
+    """)
+    fun getAll(): Flow<List<BankStatementTransactionEntity>>
+
+    @Query("""
+        SELECT * FROM bank_statement_transactions
+        WHERE importBatchId = :batchId
+        ORDER BY sourceRowNumber ASC
+    """)
+    suspend fun getByBatch(
+        batchId: String
+    ): List<BankStatementTransactionEntity>
+
+    @Query("""
+        SELECT * FROM bank_statement_transactions
+        WHERE statementRowId = :rowId
+        LIMIT 1
+    """)
+    suspend fun getById(
+        rowId: String
+    ): BankStatementTransactionEntity?
+
+    @Query("""
+        SELECT * FROM bank_statement_transactions
+        WHERE sourceFingerprint = :fingerprint
+        ORDER BY createdAt DESC
+    """)
+    suspend fun findByFingerprint(
+        fingerprint: String
+    ): List<BankStatementTransactionEntity>
+
+    @Query("""
+        SELECT * FROM bank_statement_transactions
+        WHERE bankLedgerId = :ledgerId
+        ORDER BY transactionDate DESC, createdAt DESC
+    """)
+    fun getByBankLedger(
+        ledgerId: String
+    ): Flow<List<BankStatementTransactionEntity>>
+
+    @Query("""
+        SELECT * FROM bank_statement_transactions
+        WHERE status = :status
+        ORDER BY transactionDate DESC
+    """)
+    fun getByStatus(
+        status: String
+    ): Flow<List<BankStatementTransactionEntity>>
+
+    @Query("""
+        SELECT COUNT(*) FROM bank_statement_transactions
+        WHERE importBatchId = :batchId
+    """)
+    suspend fun getBatchCount(
+        batchId: String
+    ): Int
+
+    @Query("""
+        SELECT COUNT(*) FROM bank_statement_transactions
+        WHERE importBatchId = :batchId
+        AND status = 'IMPORTED'
+    """)
+    suspend fun getUnmatchedCount(
+        batchId: String
+    ): Int
+
+    @Query("""
+        UPDATE bank_statement_transactions
+        SET status = :status
+        WHERE statementRowId = :rowId
+    """)
+    suspend fun updateStatus(
+        rowId: String,
+        status: String
+    )
+
+    @Query("""
+        UPDATE bank_statement_transactions
+        SET bankLedgerId = :ledgerId
+        WHERE statementRowId = :rowId
+    """)
+    suspend fun assignBankLedger(
+        rowId: String,
+        ledgerId: String
+    )
+
+    @Query("""
+        UPDATE bank_statement_transactions
+        SET status = 'MATCHED',
+            matchedJournalEntryId = :journalEntryId
+        WHERE statementRowId = :rowId
+    """)
+    suspend fun markMatched(
+        rowId: String,
+        journalEntryId: String
+    )
+
+    @Query("""
+        DELETE FROM bank_statement_transactions
+        WHERE importBatchId = :batchId
+    """)
+    suspend fun deleteBatch(
+        batchId: String
+    )
+
+    @Query("""
+        DELETE FROM bank_statement_transactions
+        WHERE statementRowId = :rowId
+    """)
+    suspend fun deleteById(
+        rowId: String
+    )
+
+    @Query("""
+        SELECT COUNT(*) FROM bank_statement_transactions
+        WHERE status = 'POSSIBLE_DUPLICATE'
+    """)
+    fun getPossibleDuplicateCount(): Flow<Int>
+}
