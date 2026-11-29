@@ -22,9 +22,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 import java.math.BigDecimal
@@ -38,6 +39,10 @@ fun VoucherHistoryScreen() {
 
     var vouchers by remember {
         mutableStateOf<List<VoucherEntity>>(emptyList())
+    }
+
+    var journalEntries by remember {
+        mutableStateOf<List<JournalEntryEntity>>(emptyList())
     }
 
     var journalLines by remember {
@@ -60,6 +65,9 @@ fun VoucherHistoryScreen() {
             vouchers = database.voucherDao()
                 .getAll()
                 .sortedByDescending { it.voucherDate }
+
+            journalEntries = database.journalEntryDao()
+                .getAll()
 
             journalLines = database.journalLineDao()
                 .getAll()
@@ -115,9 +123,7 @@ fun VoucherHistoryScreen() {
         }
 
         if (!loading && errorMessage.isBlank() && vouchers.isEmpty()) {
-            Card(
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -127,32 +133,28 @@ fun VoucherHistoryScreen() {
                         style = MaterialTheme.typography.titleMedium
                     )
 
-                    Text(
-                        text = "Posted vouchers will appear here."
-                    )
+                    Text("Posted vouchers will appear here.")
                 }
             }
         }
 
-        vouchers.forEach { voucher ->
+        if (!loading && errorMessage.isBlank()) {
+            vouchers.forEach { voucher ->
 
-            val voucherEntryIds = journalLines
-                .filter { line ->
-                    // The voucher's journal entry is matched below.
-                    true
+                val entryIds = journalEntries
+                    .filter { it.voucherId == voucher.voucherId }
+                    .map { it.entryId }
+                    .toSet()
+
+                val voucherLines = journalLines.filter {
+                    it.entryId in entryIds
                 }
 
-            val database = remember {
-                DatabaseProvider.getDatabase(context.applicationContext)
+                VoucherHistoryCard(
+                    voucher = voucher,
+                    voucherLines = voucherLines
+                )
             }
-
-            // Each voucher is linked to its journal entry by voucherId.
-            // Journal entry records are loaded separately below.
-            VoucherHistoryCard(
-                voucher = voucher,
-                allLines = journalLines,
-                entryIds = emptySet()
-            )
         }
     }
 }
@@ -160,12 +162,8 @@ fun VoucherHistoryScreen() {
 @Composable
 private fun VoucherHistoryCard(
     voucher: VoucherEntity,
-    allLines: List<JournalLineEntity>,
-    entryIds: Set<String>
+    voucherLines: List<JournalLineEntity>
 ) {
-    val voucherLines = allLines.filter {
-        it.entryId in entryIds
-    }
 
     val debitTotal = safeTotal(
         voucherLines.map { it.debitAmountPaise }
@@ -175,9 +173,7 @@ private fun VoucherHistoryCard(
         voucherLines.map { it.creditAmountPaise }
     )
 
-    Card(
-        modifier = Modifier.fillMaxWidth()
-    ) {
+    Card(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(7.dp)
@@ -203,26 +199,56 @@ private fun VoucherHistoryCard(
                 style = MaterialTheme.typography.bodyMedium
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text("Debit")
-
+            if (voucherLines.isEmpty()) {
                 Text(
-                    debitTotal?.let { formatPaise(it) } ?: "Unavailable"
+                    text = "No journal entries found for this voucher.",
+                    color = MaterialTheme.colorScheme.error
                 )
-            }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Total Debit")
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text("Credit")
+                    Text(
+                        debitTotal?.let { formatPaise(it) }
+                            ?: "Amount overflow"
+                    )
+                }
 
-                Text(
-                    creditTotal?.let { formatPaise(it) } ?: "Unavailable"
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Total Credit")
+
+                    Text(
+                        creditTotal?.let { formatPaise(it) }
+                            ?: "Amount overflow"
+                    )
+                }
+
+                if (debitTotal != null && creditTotal != null) {
+                    Text(
+                        text = if (
+                            debitTotal > 0L &&
+                            debitTotal == creditTotal
+                        ) {
+                            "Balanced"
+                        } else {
+                            "Unbalanced"
+                        },
+                        color = if (
+                            debitTotal > 0L &&
+                            debitTotal == creditTotal
+                        ) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.error
+                        }
+                    )
+                }
             }
         }
     }
