@@ -1,6 +1,7 @@
 
 package com.acctnaveen.familyaccounting.data.backup
 
+import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import org.json.JSONObject
@@ -53,7 +54,7 @@ class BackupJsonCodecTest {
     private fun sampleModel(): BackupFileModel {
         return BackupFileModel(
             backupFormatVersion = 1,
-            databaseVersion = 3,
+            databaseVersion = 4,
             exportedAt = 1735776000000L,
             ledgers = listOf(
                 LedgerEntity(
@@ -63,7 +64,19 @@ class BackupJsonCodecTest {
                     accountType = "ASSET"
                 )
             ),
-            bankStatementTransactions = sampleBankRows()
+            bankStatementTransactions = sampleBankRows(),
+            bankAccounts = listOf(
+                BankAccountEntity(
+                    accountId = "BANK-001",
+                    bankName = "HDFC Bank",
+                    accountLast4 = "1234",
+                    ledgerId = "LEDGER-001",
+                    openingBalancePaise = 250000L,
+                    openingBalanceDate = 1735689600000L,
+                    lastSmsBalancePaise = 375000L,
+                    lastSmsBalanceDate = 1735776000000L
+                )
+            )
         )
     }
 
@@ -75,6 +88,7 @@ class BackupJsonCodecTest {
         val restored = BackupJsonCodec.fromJson(json)
 
         assertEquals(original.ledgers, restored.ledgers)
+        assertEquals(original.bankAccounts, restored.bankAccounts)
         assertEquals(
             original.bankStatementTransactions,
             restored.bankStatementTransactions
@@ -93,6 +107,7 @@ class BackupJsonCodecTest {
         json.put("databaseVersion", 1)
         json.remove("draftTransactions")
         json.remove("bankStatementTransactions")
+        json.remove("bankAccounts")
 
         val restored = BackupJsonCodec.fromJson(json.toString())
 
@@ -109,6 +124,7 @@ class BackupJsonCodecTest {
 
         json.put("databaseVersion", 2)
         json.remove("bankStatementTransactions")
+        json.remove("bankAccounts")
 
         val restored = BackupJsonCodec.fromJson(json.toString())
 
@@ -135,8 +151,30 @@ class BackupJsonCodecTest {
     @Test
     fun versionThreeBackupWithoutBankStatementSection_isRejected() {
         val json = JSONObject(BackupJsonCodec.toJson(sampleModel()))
+        json.put("databaseVersion", 3)
 
         json.remove("bankStatementTransactions")
+
+        assertThrows(IllegalArgumentException::class.java) {
+            BackupJsonCodec.fromJson(json.toString())
+        }
+    }
+
+    @Test
+    fun versionThreeBackupWithoutBankAccounts_isAccepted() {
+        val json = JSONObject(BackupJsonCodec.toJson(sampleModel()))
+        json.put("databaseVersion", 3)
+        json.remove("bankAccounts")
+
+        val restored = BackupJsonCodec.fromJson(json.toString())
+
+        assertEquals(emptyList<BankAccountEntity>(), restored.bankAccounts)
+    }
+
+    @Test
+    fun versionFourBackupWithoutBankAccounts_isRejected() {
+        val json = JSONObject(BackupJsonCodec.toJson(sampleModel()))
+        json.remove("bankAccounts")
 
         assertThrows(IllegalArgumentException::class.java) {
             BackupJsonCodec.fromJson(json.toString())
