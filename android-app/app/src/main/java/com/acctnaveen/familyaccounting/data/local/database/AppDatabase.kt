@@ -6,6 +6,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
+import com.acctnaveen.familyaccounting.data.local.dao.AssetDao
 import com.acctnaveen.familyaccounting.data.local.dao.BackupDao
 import com.acctnaveen.familyaccounting.data.local.dao.BankAccountDao
 import com.acctnaveen.familyaccounting.data.local.dao.BankStatementTransactionDao
@@ -15,6 +16,7 @@ import com.acctnaveen.familyaccounting.data.local.dao.JournalLineDao
 import com.acctnaveen.familyaccounting.data.local.dao.LedgerDao
 import com.acctnaveen.familyaccounting.data.local.dao.VoucherDao
 
+import com.acctnaveen.familyaccounting.data.local.entity.AssetEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
@@ -31,9 +33,10 @@ import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
         JournalLineEntity::class,
         DraftTransactionEntity::class,
         BankStatementTransactionEntity::class,
-        BankAccountEntity::class
+        BankAccountEntity::class,
+        AssetEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -51,6 +54,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun bankStatementTransactionDao(): BankStatementTransactionDao
 
     abstract fun bankAccountDao(): BankAccountDao
+
+    abstract fun assetDao(): AssetDao
 
     abstract fun backupDao(): BackupDao
 
@@ -183,6 +188,32 @@ abstract class AppDatabase : RoomDatabase() {
                     `index_bank_statement_transactions_status`
                     ON `bank_statement_transactions` (`status`)
                     """.trimIndent()
+                )
+            }
+        }
+
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `assets` (
+                        `assetId` TEXT NOT NULL,
+                        `assetName` TEXT NOT NULL,
+                        `assetCategory` TEXT NOT NULL,
+                        `linkedLedgerId` TEXT,
+                        `purchaseDate` INTEGER NOT NULL,
+                        `purchaseCostPaise` INTEGER NOT NULL,
+                        `currentValuePaise` INTEGER NOT NULL,
+                        `notes` TEXT,
+                        `isActive` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`assetId`)
+                    )
+                    """.trimIndent()
+                )
+                database.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_assets_linkedLedgerId` ON `assets` (`linkedLedgerId`)"
                 )
             }
         }
