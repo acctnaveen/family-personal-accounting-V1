@@ -16,6 +16,8 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,6 +55,38 @@ private data class VoucherLineInput(
 
 @Composable
 fun TransactionsScreen() {
+    var selectedTab by remember { mutableStateOf(0) }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Text(
+            text = "Transactions",
+            style = MaterialTheme.typography.headlineMedium,
+            modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp)
+        )
+
+        TabRow(selectedTabIndex = selectedTab) {
+            Tab(
+                selected = selectedTab == 0,
+                onClick = { selectedTab = 0 },
+                text = { Text("New Voucher") }
+            )
+
+            Tab(
+                selected = selectedTab == 1,
+                onClick = { selectedTab = 1 },
+                text = { Text("Voucher History") }
+            )
+        }
+
+        when (selectedTab) {
+            0 -> NewVoucherScreen()
+            1 -> VoucherHistoryScreen()
+        }
+    }
+}
+
+@Composable
+private fun NewVoucherScreen() {
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -126,11 +160,6 @@ fun TransactionsScreen() {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-
-        Text(
-            text = "Transactions",
-            style = MaterialTheme.typography.headlineMedium
-        )
 
         Text(
             text = "Create and post accounting vouchers.",
