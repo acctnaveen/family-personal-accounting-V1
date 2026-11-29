@@ -30,56 +30,61 @@ object SmsTransactionParser {
         """(?i)(?:INR|Rs\.?|₹)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)"""
     )
 
-    private val debitKeywords = listOf(
-        "debited",
-        "debit",
-        "deducted",
-        "spent",
-        "withdrawn",
-        "withdrawal",
-        "paid",
-        "purchase",
-        "sent"
+    private val debitRegex = Regex(
+        """(?i)\b(debited|debit|deducted|spent|withdrawn|withdrawal|paid|purchase|sent)\b"""
     )
 
-    private val creditKeywords = listOf(
-        "credited",
-        "credit",
-        "received",
-        "deposited",
-        "deposit",
-        "refund",
-        "reversed"
+    private val creditRegex = Regex(
+        """(?i)\b(credited|credit|received|deposited|deposit|refund|reversed)\b"""
     )
 
-    private val referenceRegex = Regex(
-        """(?i)(?:UPI\s*(?:REF(?:ERENCE)?(?:\s*NO)?|ID)|UTR(?:\s*NO)?|REF(?:ERENCE)?(?:\s*NO)?|TXN\s*ID|TRANSACTION\s*ID)\s*[:#\-]?\s*([A-Z0-9]{6,})"""
+    private val referenceRegexes = listOf(
+        Regex(
+            """(?i)\b(?:UPI\s*(?:REF(?:ERENCE)?(?:\s*NO)?|ID)|UTR(?:\s*NO)?|REF(?:ERENCE)?(?:\s*NO)?|TXN\s*ID|TRANSACTION\s*ID)\s*[:#\-]?\s*([A-Z0-9]{6,})"""
+        ),
+        Regex(
+            """(?i)\bUPI\s*:\s*([A-Z0-9]{8,})"""
+        )
     )
 
-    private val accountRegex = Regex(
-        """(?i)(?:A/C|AC|ACCOUNT|XX|X{2,})\s*(?:NO\.?)?\s*[:\-]?\s*(?:X{2,})?(\d{4})\b"""
+    private val accountRegexes = listOf(
+        Regex(
+            """(?i)\bA\s*/?\s*C\s*(?:NO\.?)?\s*[:\-]?\s*[*Xx\s-]*(\d{4})\b"""
+        ),
+        Regex(
+            """(?i)\b(?:ACCOUNT|AC)\s*(?:NO\.?)?\s*[:\-]?\s*[*Xx\s-]*(\d{4})\b"""
+        ),
+        Regex(
+            """(?i)\bX{2,}\s*(\d{4})\b"""
+        )
+    )
+
+    private val dateRegex = Regex(
+        """\b(?:\d{2}[-/]\d{2}[-/]\d{2,4}|\d{4}-\d{2}-\d{2}|\d{2}-[A-Za-z]{3}-\d{2,4})\b"""
     )
 
     private val datePatterns = listOf(
         DateTimeFormatter.ofPattern("dd-MM-yyyy", Locale.ENGLISH),
         DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.ENGLISH),
+        DateTimeFormatter.ofPattern("dd-MM-yy", Locale.ENGLISH),
+        DateTimeFormatter.ofPattern("dd/MM/yy", Locale.ENGLISH),
         DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.ENGLISH),
         DateTimeFormatter.ofPattern("dd-MMM-yyyy", Locale.ENGLISH),
         DateTimeFormatter.ofPattern("dd-MMM-yy", Locale.ENGLISH)
     )
 
-    private val dateRegex = Regex(
-        """\b(?:\d{2}[-/]\d{2}[-/]\d{4}|\d{4}-\d{2}-\d{2}|\d{2}-[A-Za-z]{3}-\d{2,4})\b"""
-    )
-
     private val merchantRegexes = listOf(
-        Regex("""(?i)\b(?:to|towards)\s+([A-Za-z0-9@._\- ]{2,45}?)(?:\s+(?:UPI|VPA|REF|UTR|ON|AT|AVAIL|BAL|A/C)|[.,;]|$)"""),
-        Regex("""(?i)\b(?:at|merchant)\s+([A-Za-z0-9@._\- ]{2,45}?)(?:\s+(?:ON|REF|UTR|AVAIL|BAL)|[.,;]|$)""")
+        Regex(
+            """(?is)\bto\s+(.+?)(?=\s+(?:on|dt|ref|upi|vpa|bal(?:ance)?|not\s+you|call|sent\s+rs)|[.,;]|$)"""
+        ),
+        Regex(
+            """(?is)\b(?:towards|merchant)\s+(.+?)(?=\s+(?:on|dt|ref|upi|vpa|bal(?:ance)?|not\s+you)|[.,;]|$)"""
+        )
     )
 
     private val bankNames = listOf(
-        "SBI" to "State Bank of India",
         "HDFC" to "HDFC Bank",
+        "SBI" to "State Bank of India",
         "ICICI" to "ICICI Bank",
         "AXIS" to "Axis Bank",
         "KOTAK" to "Kotak Mahindra Bank",
@@ -95,11 +100,10 @@ object SmsTransactionParser {
     )
 
     /**
-     * Parses one SMS into a reviewable transaction candidate.
+     * Parse one SMS message.
      *
-     * No voucher is created and no accounting balance is changed.
-     *
-     * receivedAtMillis should be the SMS received timestamp.
+     * This method never creates a voucher or changes an account balance.
+     * It only returns a transaction candidate for user review.
      */
     fun parse(
         message: String,
@@ -113,12 +117,11 @@ object SmsTransactionParser {
             return null
         }
 
-        if (isLikelyOtpOrNonTransaction(text)) {
+        if (isNonTransactionMessage(text)) {
             return null
         }
 
         val direction = detectDirection(text) ?: return null
-
         val amountPaise = extractAmountPaise(text) ?: return null
 
         if (amountPaise <= 0L) {
@@ -128,29 +131,17 @@ object SmsTransactionParser {
         val transactionDate = extractDateMillis(text)
             ?: receivedAtMillis
 
-        val reference = referenceRegex.find(text)
-            ?.groupValues
-            ?.getOrNull(1)
-            ?.trim()
-            ?.takeIf { it.isNotBlank() }
-
-        val accountLast4 = accountRegex.find(text)
-            ?.groupValues
-            ?.getOrNull(1)
-
+        val reference = extractReference(text)
+        val accountLast4 = extractAccountLast4(text)
         val merchant = extractMerchant(text)
-
-        val bankName = detectBankName(
-            text = text,
-            senderAddress = senderAddress
-        )
+        val bankName = detectBankName(text, senderAddress)
 
         val confidence = calculateConfidence(
             text = text,
-            direction = direction,
             reference = reference,
             merchant = merchant,
-            accountLast4 = accountLast4
+            accountLast4 = accountLast4,
+            bankName = bankName
         )
 
         val fingerprint = createFingerprint(
@@ -172,24 +163,35 @@ object SmsTransactionParser {
             bankName = bankName,
             originalMessage = text,
             senderAddress = senderAddress,
-            narration = merchant ?: "SMS transaction - $direction",
+            narration = merchant ?: "$direction transaction",
             sourceFingerprint = fingerprint,
             confidenceScore = confidence
         )
     }
 
+    /**
+     * Parse a collection of separate SMS messages.
+     *
+     * Each SMS is processed independently so that multiple transactions
+     * are never accidentally combined into one voucher candidate.
+     */
+    fun parseAll(
+        messages: List<String>,
+        senderAddress: String? = null,
+        receivedAtMillis: Long = System.currentTimeMillis()
+    ): List<ParsedSmsTransaction> {
+        return messages.mapNotNull { message ->
+            parse(
+                message = message,
+                senderAddress = senderAddress,
+                receivedAtMillis = receivedAtMillis
+            )
+        }
+    }
+
     private fun detectDirection(message: String): String? {
-        val lower = message.lowercase(Locale.ROOT)
-
-        val hasDebit = debitKeywords.any { keyword ->
-            Regex("""\b${Regex.escape(keyword)}\b""")
-                .containsMatchIn(lower)
-        }
-
-        val hasCredit = creditKeywords.any { keyword ->
-            Regex("""\b${Regex.escape(keyword)}\b""")
-                .containsMatchIn(lower)
-        }
+        val hasDebit = debitRegex.containsMatchIn(message)
+        val hasCredit = creditRegex.containsMatchIn(message)
 
         if (hasDebit == hasCredit) {
             return null
@@ -198,6 +200,10 @@ object SmsTransactionParser {
         return if (hasDebit) "DEBIT" else "CREDIT"
     }
 
+    /**
+     * The first currency amount is treated as the transaction amount.
+     * Later amounts such as available balance are not selected.
+     */
     private fun extractAmountPaise(message: String): Long? {
         val match = amountRegex.find(message) ?: return null
 
@@ -215,10 +221,37 @@ object SmsTransactionParser {
         }
     }
 
+    private fun extractReference(message: String): String? {
+        for (regex in referenceRegexes) {
+            val value = regex.find(message)
+                ?.groupValues
+                ?.getOrNull(1)
+                ?.trim()
+
+            if (!value.isNullOrBlank()) {
+                return value
+            }
+        }
+
+        return null
+    }
+
+    private fun extractAccountLast4(message: String): String? {
+        for (regex in accountRegexes) {
+            val value = regex.find(message)
+                ?.groupValues
+                ?.getOrNull(1)
+
+            if (!value.isNullOrBlank()) {
+                return value
+            }
+        }
+
+        return null
+    }
+
     private fun extractDateMillis(message: String): Long? {
-        val rawDate = dateRegex.find(message)
-            ?.value
-            ?: return null
+        val rawDate = dateRegex.find(message)?.value ?: return null
 
         for (formatter in datePatterns) {
             try {
@@ -240,6 +273,8 @@ object SmsTransactionParser {
             val candidate = regex.find(message)
                 ?.groupValues
                 ?.getOrNull(1)
+                ?.trim()
+                ?.replace(Regex("""(?i)\s+thru$"""), "")
                 ?.trim()
                 ?.trim('.', ',', ';', ':', '-')
 
@@ -265,49 +300,80 @@ object SmsTransactionParser {
 
     private fun calculateConfidence(
         text: String,
-        direction: String,
         reference: String?,
         merchant: String?,
-        accountLast4: String?
+        accountLast4: String?,
+        bankName: String?
     ): Int {
         var score = 45
 
-        if (direction == "DEBIT" || direction == "CREDIT") {
-            score += 15
-        }
-
-        if (reference != null) {
-            score += 20
-        }
-
-        if (merchant != null) {
-            score += 10
-        }
-
-        if (accountLast4 != null) {
-            score += 10
-        }
-
-        if (text.contains("UPI", ignoreCase = true)) {
+        if (reference != null) score += 20
+        if (merchant != null) score += 10
+        if (accountLast4 != null) score += 10
+        if (bankName != null) score += 10
+        if (text.contains("UPI", ignoreCase = true)) score += 5
+        if (text.contains("A/C", ignoreCase = true) ||
+            text.contains("A/c", ignoreCase = true)
+        ) {
             score += 5
         }
 
         return score.coerceIn(0, 100)
     }
 
-    private fun isLikelyOtpOrNonTransaction(message: String): Boolean {
+    /**
+     * Rejects messages that mention money but are not completed transactions.
+     *
+     * Future EMI reminders and promotional recharge alerts must not
+     * become accounting transactions.
+     */
+    private fun isNonTransactionMessage(message: String): Boolean {
         val lower = message.lowercase(Locale.ROOT)
 
-        val blockedKeywords = listOf(
-            "otp",
+        val blockedPhrases = listOf(
             "one time password",
             "verification code",
             "login code",
             "do not share",
-            "never share your otp"
+            "never share your otp",
+            "friendly reminder",
+            "payment is due",
+            "payment due",
+            "emi is due",
+            "emi of",
+            "due by",
+            "due on",
+            "loan with",
+            "late charges",
+            "penalty charges",
+            "sufficient funds",
+            "recharge now",
+            "recharge your",
+            "incoming service",
+            "will stop from tonight",
+            "to continue services"
         )
 
-        return blockedKeywords.any { lower.contains(it) }
+        if (blockedPhrases.any { lower.contains(it) }) {
+            return true
+        }
+
+        // An EMI scheduled for a future date is not a completed debit.
+        if (lower.contains("automatically debited") &&
+            (lower.contains("will be") ||
+                lower.contains("ensure that sufficient funds"))
+        ) {
+            return true
+        }
+
+        // OTP/security notices are rejected even if they contain a rupee amount.
+        if (Regex("""\botp(?:s)?\b""", RegexOption.IGNORE_CASE)
+                .containsMatchIn(message)
+        ) {
+            return true
+        }
+
+        return false
     }
 
     private fun createFingerprint(
@@ -321,7 +387,13 @@ object SmsTransactionParser {
         val source = if (!reference.isNullOrBlank()) {
             "${senderAddress.orEmpty()}|$reference|$amountPaise|$direction"
         } else {
-            "${senderAddress.orEmpty()}|$transactionDate|$amountPaise|$direction|${message.lowercase(Locale.ROOT).replace(Regex("\\s+"), " ").trim()}"
+            val normalizedMessage = message
+                .lowercase(Locale.ROOT)
+                .replace(Regex("""\s+"""), " ")
+                .trim()
+
+            "${senderAddress.orEmpty()}|$transactionDate|" +
+                "$amountPaise|$direction|$normalizedMessage"
         }
 
         val digest = MessageDigest.getInstance("SHA-256")
