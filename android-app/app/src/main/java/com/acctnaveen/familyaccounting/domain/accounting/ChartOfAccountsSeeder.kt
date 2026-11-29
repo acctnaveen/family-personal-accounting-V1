@@ -2,6 +2,8 @@ package com.acctnaveen.familyaccounting.domain.accounting
 
 import com.acctnaveen.familyaccounting.data.local.dao.LedgerDao
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Starter chart for Indian household and personal accounting.
@@ -9,6 +11,8 @@ import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
  * an existing chart entry or overwrites a user's custom ledger.
  */
 object ChartOfAccountsSeeder {
+
+    private val seedMutex = Mutex()
 
     data class Definition(
         val code: String,
@@ -85,7 +89,7 @@ object ChartOfAccountsSeeder {
         Definition("5230", "Miscellaneous Expenses", "EXPENSE", "5000")
     )
 
-    suspend fun ensureSeeded(ledgerDao: LedgerDao) {
+    suspend fun ensureSeeded(ledgerDao: LedgerDao) = seedMutex.withLock {
         val existingByCode = ledgerDao.getAll()
             .associateBy { it.ledgerCode.trim().uppercase() }
             .toMutableMap()
