@@ -17,7 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -70,31 +70,34 @@ fun TransactionsScreen() {
             )
         )
 
-        TabRow(selectedTabIndex = selectedTab) {
-
+        ScrollableTabRow(selectedTabIndex = selectedTab) {
             Tab(
                 selected = selectedTab == 0,
                 onClick = { selectedTab = 0 },
-                text = { Text("New Voucher") }
+                text = { Text("Quick Add") }
             )
-
             Tab(
                 selected = selectedTab == 1,
                 onClick = { selectedTab = 1 },
-                text = { Text("Voucher History") }
+                text = { Text("Journal") }
             )
-
             Tab(
                 selected = selectedTab == 2,
                 onClick = { selectedTab = 2 },
+                text = { Text("History") }
+            )
+            Tab(
+                selected = selectedTab == 3,
+                onClick = { selectedTab = 3 },
                 text = { Text("SMS Review") }
             )
         }
 
         when (selectedTab) {
-            0 -> NewVoucherScreen()
-            1 -> VoucherHistoryScreen()
-            2 -> SmsReviewScreen()
+            0 -> QuickEntryScreen()
+            1 -> NewVoucherScreen()
+            2 -> VoucherHistoryScreen()
+            3 -> SmsReviewScreen()
         }
     }
 }
