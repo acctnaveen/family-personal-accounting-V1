@@ -3,8 +3,8 @@ package com.acctnaveen.familyaccounting
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import com.acctnaveen.familyaccounting.core.navigation.NavigationGraph
 import com.acctnaveen.familyaccounting.core.theme.FamilyAccountingTheme
-import com.acctnaveen.familyaccounting.feature.dashboard.DashboardScreen
 
 class MainActivity : ComponentActivity() {
 
@@ -15,7 +15,7 @@ class MainActivity : ComponentActivity() {
 
             FamilyAccountingTheme {
 
-                DashboardScreen()
+                NavigationGraph()
 
             }
         }
