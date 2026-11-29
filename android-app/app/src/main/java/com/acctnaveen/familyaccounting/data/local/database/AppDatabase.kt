@@ -7,12 +7,14 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 import com.acctnaveen.familyaccounting.data.local.dao.BackupDao
+import com.acctnaveen.familyaccounting.data.local.dao.BankStatementTransactionDao
 import com.acctnaveen.familyaccounting.data.local.dao.DraftTransactionDao
 import com.acctnaveen.familyaccounting.data.local.dao.JournalEntryDao
 import com.acctnaveen.familyaccounting.data.local.dao.JournalLineDao
 import com.acctnaveen.familyaccounting.data.local.dao.LedgerDao
 import com.acctnaveen.familyaccounting.data.local.dao.VoucherDao
 
+import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
@@ -25,9 +27,10 @@ import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
         VoucherEntity::class,
         JournalEntryEntity::class,
         JournalLineEntity::class,
-        DraftTransactionEntity::class
+        DraftTransactionEntity::class,
+        BankStatementTransactionEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -41,6 +44,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun journalLineDao(): JournalLineDao
 
     abstract fun draftTransactionDao(): DraftTransactionDao
+
+    abstract fun bankStatementTransactionDao(): BankStatementTransactionDao
 
     abstract fun backupDao(): BackupDao
 
@@ -101,6 +106,77 @@ abstract class AppDatabase : RoomDatabase() {
                     CREATE INDEX IF NOT EXISTS
                     `index_draft_transactions_transactionDate`
                     ON `draft_transactions` (`transactionDate`)
+                    """.trimIndent()
+                )
+            }
+        }
+
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+
+            override fun migrate(
+                database: SupportSQLiteDatabase
+            ) {
+
+                database.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `bank_statement_transactions` (
+                        `statementRowId` TEXT NOT NULL,
+                        `importBatchId` TEXT NOT NULL,
+                        `sourceFileName` TEXT NOT NULL,
+                        `bankLedgerId` TEXT,
+                        `transactionDate` INTEGER NOT NULL,
+                        `narration` TEXT NOT NULL,
+                        `direction` TEXT NOT NULL,
+                        `amountPaise` INTEGER NOT NULL,
+                        `transactionReference` TEXT,
+                        `balancePaise` INTEGER,
+                        `sourceRowNumber` INTEGER NOT NULL,
+                        `sourceFingerprint` TEXT NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `matchedJournalEntryId` TEXT,
+                        `createdAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`statementRowId`)
+                    )
+                    """.trimIndent()
+                )
+
+                database.execSQL(
+                    """
+                    CREATE INDEX IF NOT EXISTS
+                    `index_bank_statement_transactions_importBatchId`
+                    ON `bank_statement_transactions` (`importBatchId`)
+                    """.trimIndent()
+                )
+
+                database.execSQL(
+                    """
+                    CREATE INDEX IF NOT EXISTS
+                    `index_bank_statement_transactions_bankLedgerId_transactionDate`
+                    ON `bank_statement_transactions` (`bankLedgerId`, `transactionDate`)
+                    """.trimIndent()
+                )
+
+                database.execSQL(
+                    """
+                    CREATE INDEX IF NOT EXISTS
+                    `index_bank_statement_transactions_transactionReference`
+                    ON `bank_statement_transactions` (`transactionReference`)
+                    """.trimIndent()
+                )
+
+                database.execSQL(
+                    """
+                    CREATE INDEX IF NOT EXISTS
+                    `index_bank_statement_transactions_sourceFingerprint`
+                    ON `bank_statement_transactions` (`sourceFingerprint`)
+                    """.trimIndent()
+                )
+
+                database.execSQL(
+                    """
+                    CREATE INDEX IF NOT EXISTS
+                    `index_bank_statement_transactions_status`
+                    ON `bank_statement_transactions` (`status`)
                     """.trimIndent()
                 )
             }
