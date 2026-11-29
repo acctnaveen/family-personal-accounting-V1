@@ -149,6 +149,23 @@ interface BankStatementTransactionDao {
     )
 
     @Query("""
+        UPDATE bank_statement_transactions
+        SET status = 'MATCHED',
+            matchedJournalEntryId = :journalEntryId
+        WHERE statementRowId = :rowId
+          AND status = 'IMPORTED'
+          AND NOT EXISTS (
+              SELECT 1 FROM bank_statement_transactions
+              WHERE matchedJournalEntryId = :journalEntryId
+                AND status = 'MATCHED'
+          )
+    """)
+    suspend fun confirmMatchIfAvailable(
+        rowId: String,
+        journalEntryId: String
+    ): Int
+
+    @Query("""
         DELETE FROM bank_statement_transactions
         WHERE importBatchId = :batchId
     """)
