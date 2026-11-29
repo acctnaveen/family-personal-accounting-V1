@@ -2,6 +2,7 @@
 package com.acctnaveen.familyaccounting.domain.accounting
 
 import android.content.Context
+import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
@@ -17,15 +18,6 @@ class OpeningBalanceService {
 
     private val postingService = VoucherPostingService()
 
-    /**
-     * Posts all supplied opening balances in one balanced voucher.
-     *
-     * isDebitBalance:
-     * true  = debit opening balance
-     * false = credit opening balance
-     *
-     * The balancing ledger receives the opposite net amount.
-     */
     suspend fun postOpeningBalances(
         context: Context,
         balances: List<OpeningBalanceInput>,
@@ -55,7 +47,9 @@ class OpeningBalanceService {
         }
 
         if (balances.any { it.amountPaise <= 0L }) {
-            return failure("Opening balance amounts must be greater than zero.")
+            return failure(
+                "Opening balance amounts must be greater than zero."
+            )
         }
 
         if (balances.any {
@@ -75,6 +69,23 @@ class OpeningBalanceService {
 
         return try {
 
+            val database = DatabaseProvider.getDatabase(
+                context.applicationContext
+            )
+
+            val alreadyPosted = database.voucherDao()
+                .getAll()
+                .any {
+                    it.voucherType == "OPENING_BALANCE"
+                }
+
+            if (alreadyPosted) {
+                return failure(
+                    "Opening balances have already been posted. " +
+                        "Do not post them again."
+                )
+            }
+
             var totalDebit = 0L
             var totalCredit = 0L
 
@@ -93,6 +104,9 @@ class OpeningBalanceService {
                 }
             }
 
+            val voucherId = UUID.randomUUID().toString()
+            val entryId = UUID.randomUUID().toString()
+
             val lines = mutableListOf<JournalLineEntity>()
 
             balances.forEach { balance ->
@@ -100,7 +114,7 @@ class OpeningBalanceService {
                 lines.add(
                     JournalLineEntity(
                         lineId = UUID.randomUUID().toString(),
-                        entryId = "OPENING_ENTRY",
+                        entryId = entryId,
                         ledgerId = balance.ledgerId,
                         debitAmountPaise = if (
                             balance.isDebitBalance
@@ -120,43 +134,33 @@ class OpeningBalanceService {
                 )
             }
 
-            val difference = totalDebit - totalCredit
+            if (totalDebit > totalCredit) {
 
-            if (difference > 0L) {
+                val difference = totalDebit - totalCredit
 
                 lines.add(
                     JournalLineEntity(
                         lineId = UUID.randomUUID().toString(),
-                        entryId = "OPENING_ENTRY",
+                        entryId = entryId,
                         ledgerId = openingBalanceEquityLedgerId,
                         debitAmountPaise = 0L,
                         creditAmountPaise = difference
                     )
                 )
 
-            } else if (difference < 0L) {
+            } else if (totalCredit > totalDebit) {
+
+                val difference = totalCredit - totalDebit
 
                 lines.add(
                     JournalLineEntity(
                         lineId = UUID.randomUUID().toString(),
-                        entryId = "OPENING_ENTRY",
+                        entryId = entryId,
                         ledgerId = openingBalanceEquityLedgerId,
-                        debitAmountPaise = Math.negateExact(difference),
+                        debitAmountPaise = difference,
                         creditAmountPaise = 0L
                     )
                 )
-
-            } else {
-                return failure(
-                    "Opening balances already balance. No offset entry is required."
-                )
-            }
-
-            val voucherId = UUID.randomUUID().toString()
-            val entryId = UUID.randomUUID().toString()
-
-            val finalLines = lines.map {
-                it.copy(entryId = entryId)
             }
 
             val voucher = VoucherEntity(
@@ -177,7 +181,7 @@ class OpeningBalanceService {
                 context = context,
                 voucher = voucher,
                 entry = entry,
-                lines = finalLines
+                lines = lines
             )
 
         } catch (_: ArithmeticException) {
@@ -189,7 +193,8 @@ class OpeningBalanceService {
         } catch (exception: Exception) {
 
             failure(
-                exception.message ?: "Unable to prepare opening balances."
+                exception.message
+                    ?: "Unable to prepare opening balances."
             )
         }
     }
