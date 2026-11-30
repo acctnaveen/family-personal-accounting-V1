@@ -3,6 +3,7 @@ package com.acctnaveen.familyaccounting.domain.accounting
 
 import android.content.Context
 import androidx.room.withTransaction
+import kotlinx.coroutines.CancellationException
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
@@ -160,6 +161,8 @@ class SmsDraftImportService {
                 )
             }
 
+        } catch (exception: CancellationException) {
+            throw exception
         } catch (exception: Exception) {
             SmsDraftImportResult(
                 imported = false,
