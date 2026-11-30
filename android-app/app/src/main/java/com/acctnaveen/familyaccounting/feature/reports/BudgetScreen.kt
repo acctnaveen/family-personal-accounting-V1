@@ -51,7 +51,7 @@ private data class BudgetUsage(
 )
 
 @Composable
-fun BudgetScreen() {
+fun BudgetScreen(externalRefreshKey: Int = 0) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val database = remember(context) {
@@ -72,6 +72,10 @@ fun BudgetScreen() {
     var message by remember { mutableStateOf("") }
     var isError by remember { mutableStateOf(false) }
     var refreshKey by remember { mutableStateOf(0) }
+
+    LaunchedEffect(externalRefreshKey) {
+        refreshKey++
+    }
 
     LaunchedEffect(refreshKey) {
         try {
