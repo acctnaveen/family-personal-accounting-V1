@@ -357,6 +357,18 @@ class BackupJsonCodecTest {
     }
 
     @Test
+    fun expenseAllocationThatDoesNotMatchVoucherExpense_isRejected() {
+        val json = JSONObject(BackupJsonCodec.toJson(sampleModel()))
+        json.getJSONArray("expenseAllocations")
+            .getJSONObject(0)
+            .put("allocatedAmountPaise", 40000L)
+
+        assertThrows(IllegalArgumentException::class.java) {
+            BackupJsonCodec.fromJson(json.toString())
+        }
+    }
+
+    @Test
     fun expenseAllocationWithMissingFamilyMember_isRejected() {
         val json = JSONObject(BackupJsonCodec.toJson(sampleModel()))
         json.getJSONArray("expenseAllocations")
