@@ -46,7 +46,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
         ExpenseAllocationEntity::class
     ],
     version = 7,
-    exportSchema = false
+    exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
 
