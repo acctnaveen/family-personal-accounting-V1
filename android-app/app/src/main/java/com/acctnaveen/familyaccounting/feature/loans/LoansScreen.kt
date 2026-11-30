@@ -34,7 +34,7 @@ import java.util.Locale
 private data class CreditCardBalance(val name: String, val balancePaise: Long)
 
 @Composable
-fun LoansScreen() {
+fun LoansScreen(externalRefreshKey: Int = 0) {
     val context = LocalContext.current
     var cardBalances by remember { mutableStateOf<List<CreditCardBalance>>(emptyList()) }
     var cardLoading by remember { mutableStateOf(true) }
@@ -46,7 +46,7 @@ fun LoansScreen() {
     var errorMessage by remember { mutableStateOf("") }
     var showFullSchedule by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(externalRefreshKey) {
         try {
             val database = DatabaseProvider.getDatabase(context.applicationContext)
             val ledgers = database.ledgerDao().getAll()
