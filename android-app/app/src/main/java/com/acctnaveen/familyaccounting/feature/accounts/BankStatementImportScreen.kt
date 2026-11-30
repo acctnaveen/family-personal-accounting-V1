@@ -32,6 +32,7 @@ import com.acctnaveen.familyaccounting.domain.accounting.BankStatementCsvParser
 import com.acctnaveen.familyaccounting.domain.accounting.BankStatementMapper
 import com.acctnaveen.familyaccounting.domain.accounting.BankStatementPreview
 import com.acctnaveen.familyaccounting.domain.accounting.BankStatementPreviewRow
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -69,6 +70,7 @@ fun BankStatementImportScreen() {
     var fileName by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
+    var previewLoading by remember { mutableStateOf(false) }
 
     val filePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -344,21 +346,44 @@ fun BankStatementImportScreen() {
 
                     Button(
                         onClick = {
-                            try {
-                                preview = mapper.createPreview(
-                                    csv = statement,
-                                    mapping = mapping
-                                )
-                                errorMessage = ""
-                            } catch (exception: Exception) {
-                                preview = null
-                                errorMessage = exception.message
-                                    ?: "Unable to create transaction preview."
+                            val selectedMapping = mapping
+                            previewLoading = true
+                            preview = null
+                            errorMessage = ""
+                            scope.launch {
+                                try {
+                                    val validatedPreview = withContext(Dispatchers.Default) {
+                                        mapper.createPreview(
+                                            csv = statement,
+                                            mapping = selectedMapping
+                                        )
+                                    }
+                                    preview = validatedPreview
+                                } catch (exception: CancellationException) {
+                                    throw exception
+                                } catch (exception: Exception) {
+                                    preview = null
+                                    errorMessage = exception.message
+                                        ?: "Unable to create transaction preview."
+                                } finally {
+                                    previewLoading = false
+                                }
                             }
                         },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !previewLoading && !loading
                     ) {
-                        Text("Validate and Preview Transactions")
+                        Text(
+                            if (previewLoading) {
+                                "Validating transactions..."
+                            } else {
+                                "Validate and Preview Transactions"
+                            }
+                        )
+                    }
+
+                    if (previewLoading) {
+                        CircularProgressIndicator()
                     }
                 }
             }
