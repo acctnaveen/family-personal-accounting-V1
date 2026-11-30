@@ -183,6 +183,7 @@ class SmsInboxImportService {
                         when {
                             result.imported -> imported++
                             result.duplicate -> duplicates++
+                            result.failed -> failed++
                             else -> skipped++
                         }
 
