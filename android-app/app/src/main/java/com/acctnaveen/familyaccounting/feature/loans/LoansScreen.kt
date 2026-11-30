@@ -1,0 +1,193 @@
+package com.acctnaveen.familyaccounting.feature.loans
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.acctnaveen.familyaccounting.domain.accounting.LoanEmiCalculator
+import com.acctnaveen.familyaccounting.domain.accounting.LoanEmiResult
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.text.NumberFormat
+import java.util.Locale
+
+@Composable
+fun LoansScreen() {
+    var principal by remember { mutableStateOf("") }
+    var annualRate by remember { mutableStateOf("") }
+    var tenureMonths by remember { mutableStateOf("") }
+    var result by remember { mutableStateOf<LoanEmiResult?>(null) }
+    var errorMessage by remember { mutableStateOf("") }
+    var showFullSchedule by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("Loan and EMI planner", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                Text("Estimate monthly EMI, total interest and the principal/interest split before taking or reviewing a loan.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            }
+        }
+
+        OutlinedTextField(
+            value = principal,
+            onValueChange = { principal = it; result = null; errorMessage = "" },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Loan amount (₹)") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            singleLine = true
+        )
+        OutlinedTextField(
+            value = annualRate,
+            onValueChange = { annualRate = it; result = null; errorMessage = "" },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Annual interest rate (%)") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            singleLine = true
+        )
+        OutlinedTextField(
+            value = tenureMonths,
+            onValueChange = { tenureMonths = it; result = null; errorMessage = "" },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Tenure (months)") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            singleLine = true
+        )
+
+        Button(
+            onClick = {
+                try {
+                    val amountPaise = BigDecimal(principal.trim())
+                        .setScale(2, RoundingMode.UNNECESSARY)
+                        .movePointRight(2)
+                        .longValueExact()
+                    val rate = BigDecimal(annualRate.trim())
+                    val months = tenureMonths.trim().toInt()
+                    result = LoanEmiCalculator.calculate(amountPaise, rate, months)
+                    errorMessage = ""
+                    showFullSchedule = false
+                } catch (exception: Exception) {
+                    result = null
+                    errorMessage = exception.message ?: "Enter a valid loan amount, interest rate and tenure."
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Calculate EMI")
+        }
+
+        if (errorMessage.isNotBlank()) {
+            Text(errorMessage, color = MaterialTheme.colorScheme.error)
+        }
+
+        result?.let { calculation ->
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Estimated monthly EMI", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        formatLoanCurrency(calculation.monthlyEmiPaise),
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                    LoanSummaryRow("Principal", calculation.principalPaise)
+                    LoanSummaryRow("Total interest", calculation.totalInterestPaise)
+                    LoanSummaryRow("Total repayment", calculation.totalPaymentPaise)
+                    Text(
+                        calculation.tenureMonths.toString() + " months • " + calculation.annualInterestRatePercent.toPlainString() + "% p.a.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                }
+            }
+
+            Text("Repayment schedule", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Interest is calculated monthly on the opening balance. The final instalment is adjusted for paise rounding.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            val visibleSchedule = if (showFullSchedule) calculation.schedule else calculation.schedule.take(12)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Month", style = MaterialTheme.typography.labelMedium)
+                Text("EMI", style = MaterialTheme.typography.labelMedium)
+                Text("Principal", style = MaterialTheme.typography.labelMedium)
+                Text("Interest", style = MaterialTheme.typography.labelMedium)
+                Text("Balance", style = MaterialTheme.typography.labelMedium)
+            }
+            visibleSchedule.forEach { month ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(month.monthNumber.toString(), style = MaterialTheme.typography.bodySmall)
+                    Text(formatLoanCompact(month.emiPaise), style = MaterialTheme.typography.bodySmall)
+                    Text(formatLoanCompact(month.principalPaise), style = MaterialTheme.typography.bodySmall)
+                    Text(formatLoanCompact(month.interestPaise), style = MaterialTheme.typography.bodySmall)
+                    Text(formatLoanCompact(month.closingBalancePaise), style = MaterialTheme.typography.bodySmall)
+                }
+                androidx.compose.material3.HorizontalDivider()
+            }
+            if (calculation.schedule.size > 12) {
+                TextButton(onClick = { showFullSchedule = !showFullSchedule }) {
+                    Text(if (showFullSchedule) "Show first 12 months" else "Show all " + calculation.schedule.size + " months")
+                }
+            }
+        }
+
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("How to record a real loan in your accounts", style = MaterialTheme.typography.titleSmall)
+                Text("1. Create a liability ledger under Long-term Loans or Current Liabilities.")
+                Text("2. Record loan disbursement: Debit Bank, Credit Loan Liability.")
+                Text("3. Record each EMI: Debit Loan Liability for principal, Debit Loan Interest Expense for interest, Credit Bank for the total EMI.")
+                Text(
+                    "This calculator is a planning tool only. It does not create a loan account, save a repayment schedule or post accounting entries.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LoanSummaryRow(label: String, amountPaise: Long) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label)
+        Text(formatLoanCurrency(amountPaise), style = MaterialTheme.typography.titleSmall)
+    }
+}
+
+private fun formatLoanCurrency(amountPaise: Long): String =
+    NumberFormat.getCurrencyInstance(Locale("en", "IN")).format(BigDecimal.valueOf(amountPaise, 2))
+
+private fun formatLoanCompact(amountPaise: Long): String =
+    BigDecimal.valueOf(amountPaise, 2).setScale(0, RoundingMode.HALF_UP).toPlainString()
