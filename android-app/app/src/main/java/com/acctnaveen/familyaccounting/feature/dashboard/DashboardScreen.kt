@@ -487,7 +487,7 @@ fun DashboardScreen(refreshKey: Int = 0) {
                                             "Possible gap explanation: pending SMS transactions exactly match the difference.",
                                             style = MaterialTheme.typography.bodySmall
                                         )
-                                        account.gapAnalysis.matchedDrafts.forEach { draft ->
+                                        account.gapAnalysis?.matchedDrafts.orEmpty().forEach { draft ->
                                             Text(
                                                 "• " + (draft.merchantOrParty ?: draft.narration) +
                                                     " — " + formatRupees(draft.amountPaise) +
