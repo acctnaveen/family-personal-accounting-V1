@@ -100,6 +100,7 @@ fun SettingsScreen(
                         Budgets: ${result.budgetCount}
                         Family members: ${result.familyMemberCount}
                         Expense allocations: ${result.expenseAllocationCount}
+                        Merchant auto-categorisation rules: ${result.merchantCategoryRuleCount}
 
                         Keep this file in a safe location.
                     """.trimIndent()
@@ -184,6 +185,7 @@ fun SettingsScreen(
                 Text("• Personal asset register")
                 Text("• Category budgets and spending limits")
                 Text("• Family members and expense allocations")
+                Text("• Learned merchant auto-categorisation rules")
 
                 Text(
                     text = "Backup files contain sensitive financial information. " +
@@ -381,6 +383,7 @@ fun SettingsScreen(
                                         Budgets: ${result.budgetCount}
                                         Family members: ${result.familyMemberCount}
                                         Expense allocations: ${result.expenseAllocationCount}
+                                        Merchant auto-categorisation rules: ${result.merchantCategoryRuleCount}
 
                                         Please verify your accounting records.
                                     """.trimIndent()
