@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.data.backup.BackupRepository
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialYearCalculator
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.time.LocalDate
@@ -101,6 +102,8 @@ fun SettingsScreen(
 
                         Keep this file in a safe location.
                     """.trimIndent()
+                } catch (exception: CancellationException) {
+                    throw exception
                 } catch (exception: Exception) {
                     statusMessage =
                         "Backup failed: ${exception.message ?: "Unknown error"}"
@@ -364,7 +367,9 @@ fun SettingsScreen(
 
                                         Please verify your accounting records.
                                     """.trimIndent()
-                                } catch (exception: Exception) {
+                                } catch (exception: CancellationException) {
+                    throw exception
+                } catch (exception: Exception) {
                                     statusMessage =
                                         "Restore failed: ${exception.message ?: "Unknown error"}"
                                 } finally {
