@@ -46,6 +46,8 @@ import com.acctnaveen.familyaccounting.domain.accounting.VoucherNumberGenerator
 import com.acctnaveen.familyaccounting.domain.accounting.ChartOfAccountsSeeder
 import com.acctnaveen.familyaccounting.domain.accounting.VoucherType
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -167,20 +169,25 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
 
     LaunchedEffect(externalRefreshKey) {
         try {
-            val ledgerDao = DatabaseProvider
-                .getDatabase(context.applicationContext)
-                .ledgerDao()
-            ChartOfAccountsSeeder.ensureSeeded(ledgerDao)
-            val allLedgers = ledgerDao.getAll().filter { it.isActive }
-            val parentIds = allLedgers.mapNotNull { it.parentLedgerId }.toSet()
-            ledgers = allLedgers
-                .filter { it.ledgerId !in parentIds }
-                .sortedBy { it.ledgerName.lowercase() }
-
-            if (ledgers.isEmpty()) {
-                ledgerError =
-                    "No active ledgers found. Create accounts first in Accounts."
+            val loadedLedgers = withContext(Dispatchers.IO) {
+                val ledgerDao = DatabaseProvider
+                    .getDatabase(context.applicationContext)
+                    .ledgerDao()
+                ChartOfAccountsSeeder.ensureSeeded(ledgerDao)
+                val activeLedgers = ledgerDao.getAll().filter { it.isActive }
+                val parentIds = activeLedgers.mapNotNull { it.parentLedgerId }.toSet()
+                activeLedgers
+                    .filter { it.ledgerId !in parentIds }
+                    .sortedBy { it.ledgerName.lowercase() }
             }
+            ledgers = loadedLedgers
+            ledgerError = if (loadedLedgers.isEmpty()) {
+                "No active ledgers found. Create accounts first in Accounts."
+            } else {
+                ""
+            }
+        } catch (exception: CancellationException) {
+            throw exception
         } catch (exception: Exception) {
             ledgerError = exception.message
                 ?: "Unable to load accounts."
