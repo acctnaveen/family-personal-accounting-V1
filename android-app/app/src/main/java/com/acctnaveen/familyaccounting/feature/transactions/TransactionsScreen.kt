@@ -309,26 +309,71 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
                 selectedAccountId = it
                 resultMessage = ""
             }
-            Text("Particulars", style = MaterialTheme.typography.titleSmall)
-            lines.forEachIndexed { index, line ->
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Particulars ${index + 1}", style = MaterialTheme.typography.titleSmall)
-                            if (lines.size > 1) TextButton(onClick = { lines.removeAt(index) }) { Text("Remove") }
-                        }
-                        LedgerPicker((if (selectedType == VoucherType.CONTRA.name) cashBankLedgers else ledgers).filter { it.ledgerId != selectedAccountId }, line.ledgerId, !loadingLedgers) {
-                            lines[index] = line.copy(ledgerId = it)
-                        }
-                        OutlinedTextField(
-                            value = if (selectedType == VoucherType.PAYMENT.name) line.debit else line.credit,
-                            onValueChange = { amount ->
-                                lines[index] = if (selectedType == VoucherType.PAYMENT.name) line.copy(debit = amount, credit = "") else line.copy(credit = amount, debit = "")
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Amount (₹)") },
-                            singleLine = true
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f)
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            "Particulars",
+                            modifier = Modifier.weight(0.62f),
+                            style = MaterialTheme.typography.labelLarge
                         )
+                        Text(
+                            "Amount (₹)",
+                            modifier = Modifier.weight(0.30f),
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                        Text("", modifier = Modifier.weight(0.08f))
+                    }
+                    lines.forEachIndexed { index, line ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            LedgerPicker(
+                                (if (selectedType == VoucherType.CONTRA.name) cashBankLedgers else ledgers)
+                                    .filter { it.ledgerId != selectedAccountId },
+                                line.ledgerId,
+                                !loadingLedgers,
+                                modifier = Modifier.weight(0.62f)
+                            ) {
+                                lines[index] = line.copy(ledgerId = it)
+                                resultMessage = ""
+                            }
+                            OutlinedTextField(
+                                value = if (selectedType == VoucherType.PAYMENT.name) line.debit else line.credit,
+                                onValueChange = { amount ->
+                                    lines[index] = if (selectedType == VoucherType.PAYMENT.name) {
+                                        line.copy(debit = amount, credit = "")
+                                    } else {
+                                        line.copy(credit = amount, debit = "")
+                                    }
+                                    resultMessage = ""
+                                },
+                                modifier = Modifier.weight(0.30f),
+                                singleLine = true
+                            )
+                            if (lines.size > 1) {
+                                TextButton(
+                                    onClick = { lines.removeAt(index) },
+                                    modifier = Modifier.weight(0.08f)
+                                ) {
+                                    Text("×")
+                                }
+                            } else {
+                                Text("", modifier = Modifier.weight(0.08f))
+                            }
+                        }
                     }
                 }
             }
@@ -583,6 +628,7 @@ private fun LedgerPicker(
     ledgers: List<LedgerEntity>,
     selectedLedgerId: String,
     enabled: Boolean,
+    modifier: Modifier = Modifier,
     onSelected: (String) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -610,7 +656,7 @@ private fun LedgerPicker(
                 expanded = true
             },
             enabled = enabled,
-            modifier = Modifier.fillMaxWidth()
+            modifier = modifier.fillMaxWidth()
         ) {
             Text(
                 selectedLedger?.let {
