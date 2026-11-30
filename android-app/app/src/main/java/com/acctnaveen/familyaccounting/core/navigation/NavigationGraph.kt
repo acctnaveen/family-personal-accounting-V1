@@ -18,6 +18,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -40,6 +45,10 @@ fun NavigationGraph(
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+    var dashboardRefreshKey by remember { mutableIntStateOf(0) }
+    LaunchedEffect(currentRoute) {
+        if (currentRoute == NavRoute.Dashboard.route) dashboardRefreshKey++
+    }
 
     val pageTitle = when (currentRoute) {
         NavRoute.Dashboard.route -> "Overview"
@@ -121,7 +130,7 @@ fun NavigationGraph(
             startDestination = NavRoute.Dashboard.route,
             modifier = Modifier.padding(innerPadding)
         ) {
-            composable(NavRoute.Dashboard.route) { DashboardScreen() }
+            composable(NavRoute.Dashboard.route) { DashboardScreen(refreshKey = dashboardRefreshKey) }
             composable(NavRoute.Transactions.route) { TransactionsScreen() }
             composable(NavRoute.Accounts.route) { AccountsScreen() }
             composable(NavRoute.Reports.route) { ReportsHubScreen() }
