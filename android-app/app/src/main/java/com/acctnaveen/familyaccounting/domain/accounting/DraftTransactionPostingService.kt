@@ -148,6 +148,34 @@ class DraftTransactionPostingService {
                     )
                 }
 
+                val allLedgers = database.ledgerDao().getAll()
+                val groupLedgerIds = allLedgers.mapNotNull { it.parentLedgerId }.toSet()
+                if (bankLedgerId in groupLedgerIds || categoryLedgerId in groupLedgerIds) {
+                    return@withTransaction rejected(
+                        "Select individual posting ledgers, not account group headings."
+                    )
+                }
+
+                if (
+                    !draft.bankName.isNullOrBlank() &&
+                    !draft.accountLast4.isNullOrBlank()
+                ) {
+                    val importedBankAccount = database.bankAccountDao()
+                        .findByBankAndLast4(
+                            bankName = draft.bankName,
+                            accountLast4 = draft.accountLast4
+                        )
+                    val linkedLedgerId = importedBankAccount?.ledgerId
+                    if (
+                        !linkedLedgerId.isNullOrBlank() &&
+                        linkedLedgerId != bankLedgerId
+                    ) {
+                        return@withTransaction rejected(
+                            "This SMS belongs to the bank account linked to another ledger. Select that linked ledger or correct the bank-account mapping first."
+                        )
+                    }
+                }
+
                 if (categoryLedger == null || !categoryLedger.isActive) {
                     return@withTransaction rejected(
                         "Selected category ledger is unavailable or inactive."
