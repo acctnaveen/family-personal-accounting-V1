@@ -100,7 +100,10 @@ fun SettingsScreen(
                         Budgets: ${result.budgetCount}
                         Family members: ${result.familyMemberCount}
                         Expense allocations: ${result.expenseAllocationCount}
+                        Merchant rules: ${result.merchantCategoryRuleCount}
+                        Financial schedules: ${result.financialScheduleCount}
                         Merchant auto-categorisation rules: ${result.merchantCategoryRuleCount}
+                        Recurring / EMI / card schedules: ${result.financialScheduleCount}
 
                         Keep this file in a safe location.
                     """.trimIndent()
