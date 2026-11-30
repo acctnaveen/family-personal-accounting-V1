@@ -85,7 +85,6 @@ fun FinancialScheduleManager() {
                 if (type == "EMI") "Loan repayment reminder" else "Credit-card payment reminder",
                 style = MaterialTheme.typography.bodyMedium
             )
-            direction = "PAYMENT"
         }
 
         OutlinedTextField(
