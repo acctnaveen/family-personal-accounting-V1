@@ -33,3 +33,8 @@
 - Family allocations must refer to an existing voucher and family member; their total must equal the expense amount being allocated.
 - Asset-register values are informational; post asset purchases/opening values through accounting vouchers to affect the balance sheet.
 - Budget actuals are calculated from posted journal lines for the selected category and budget date range.
+
+
+## Version 9 — financial schedules
+
+The `financial_schedules` table stores recurring income/expense templates, loan EMI reminders and credit-card due-date reminders. It uses stable schedule IDs, paise amounts and epoch-millisecond due dates. It is added by the non-destructive Room migration 8→9 and included in JSON backup/restore. Schedules are not accounting vouchers and never post automatically.
