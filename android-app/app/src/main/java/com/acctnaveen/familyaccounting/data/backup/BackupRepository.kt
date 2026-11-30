@@ -66,7 +66,7 @@ class BackupRepository(context: Context) {
     /**
      * Exports a consistent snapshot of all database tables.
      */
-    suspend fun exportToUri(uri: Uri): BackupExportResult =
+    suspend fun exportToUri(uri: Uri, passphrase: String? = null): BackupExportResult =
         withContext(Dispatchers.IO) {
 
             val model = database.withTransaction {
@@ -100,6 +100,11 @@ class BackupRepository(context: Context) {
             }
 
             val json = BackupJsonCodec.toJson(model)
+            val payload = if (passphrase.isNullOrBlank()) {
+                json.toByteArray(Charsets.UTF_8)
+            } else {
+                EncryptedBackupCodec.encrypt(json, passphrase)
+            }
 
             val outputStream = appContext.contentResolver
                 .openOutputStream(uri, "wt")
@@ -108,7 +113,7 @@ class BackupRepository(context: Context) {
                 )
 
             outputStream.use { stream ->
-                stream.write(json.toByteArray(Charsets.UTF_8))
+                stream.write(payload)
                 stream.flush()
             }
 
@@ -140,7 +145,7 @@ class BackupRepository(context: Context) {
      * inside one Room transaction. If an insertion fails,
      * Room rolls back the complete restore operation.
      */
-    suspend fun restoreFromUri(uri: Uri): BackupRestoreResult =
+    suspend fun restoreFromUri(uri: Uri, passphrase: String? = null): BackupRestoreResult =
         withContext(Dispatchers.IO) {
 
             val inputStream = appContext.contentResolver
@@ -149,8 +154,14 @@ class BackupRepository(context: Context) {
                     "Unable to open the selected backup file."
                 )
 
-            val json = inputStream.bufferedReader(Charsets.UTF_8).use {
-                it.readText()
+            val payload = inputStream.use { it.readBytes() }
+            val json = if (EncryptedBackupCodec.isEncrypted(payload)) {
+                EncryptedBackupCodec.decrypt(
+                    payload,
+                    passphrase ?: throw IllegalArgumentException("Enter the passphrase used to encrypt this backup.")
+                )
+            } else {
+                String(payload, Charsets.UTF_8)
             }
 
             // Validate the complete backup before deleting existing records.
