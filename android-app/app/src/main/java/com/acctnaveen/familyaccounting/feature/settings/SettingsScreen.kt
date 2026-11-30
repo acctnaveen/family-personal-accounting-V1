@@ -2,7 +2,6 @@
 package com.acctnaveen.familyaccounting.feature.settings
 
 import android.net.Uri
-import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -47,7 +46,8 @@ import java.util.Locale
 fun SettingsScreen(
     isDarkTheme: Boolean,
     onThemeChanged: (Boolean) -> Unit,
-    onOpenSmsReview: () -> Unit = {}
+    onOpenSmsReview: () -> Unit = {},
+    onOpenContactUs: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -310,31 +310,14 @@ fun SettingsScreen(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("Contact Us", style = MaterialTheme.typography.titleLarge)
-                Text("App creator: Naveen Kumar", style = MaterialTheme.typography.titleMedium)
-                Text("Mobile: 9999892839")
-                Text(
-                    "For app feedback, questions or support, you can contact the creator.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Text("Contact & Support", style = MaterialTheme.typography.titleLarge)
+                Text("Need help or want to share feedback about the app?", style = MaterialTheme.typography.bodyMedium)
                 OutlinedButton(
-                    onClick = {
-                        val dialIntent = Intent(
-                            Intent.ACTION_DIAL,
-                            Uri.parse("tel:9999892839")
-                        )
-                        context.startActivity(dialIntent)
-                    },
+                    onClick = onOpenContactUs,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Call Naveen Kumar")
+                    Text("Open Contact Us")
                 }
-                Text(
-                    "Created by Naveen Kumar",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
             }
         }
 
