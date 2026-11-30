@@ -9,6 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.acctnaveen.familyaccounting.data.local.dao.AssetDao
 import com.acctnaveen.familyaccounting.data.local.dao.BudgetDao
 import com.acctnaveen.familyaccounting.data.local.dao.ExpenseAllocationDao
+import com.acctnaveen.familyaccounting.data.local.dao.FinancialScheduleDao
 import com.acctnaveen.familyaccounting.data.local.dao.FamilyMemberDao
 import com.acctnaveen.familyaccounting.data.local.dao.BackupDao
 import com.acctnaveen.familyaccounting.data.local.dao.BankAccountDao
@@ -23,6 +24,7 @@ import com.acctnaveen.familyaccounting.data.local.dao.VoucherDao
 import com.acctnaveen.familyaccounting.data.local.entity.AssetEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BudgetEntity
 import com.acctnaveen.familyaccounting.data.local.entity.ExpenseAllocationEntity
+import com.acctnaveen.familyaccounting.data.local.entity.FinancialScheduleEntity
 import com.acctnaveen.familyaccounting.data.local.entity.FamilyMemberEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactionEntity
@@ -46,9 +48,10 @@ import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
         BudgetEntity::class,
         FamilyMemberEntity::class,
         ExpenseAllocationEntity::class,
-        MerchantCategoryRuleEntity::class
+        MerchantCategoryRuleEntity::class,
+        FinancialScheduleEntity::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -76,6 +79,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun familyMemberDao(): FamilyMemberDao
 
     abstract fun expenseAllocationDao(): ExpenseAllocationDao
+
+    abstract fun financialScheduleDao(): FinancialScheduleDao
 
     abstract fun backupDao(): BackupDao
 
@@ -362,6 +367,42 @@ abstract class AppDatabase : RoomDatabase() {
                     `index_bank_accounts_bankName_accountLast4`
                     ON `bank_accounts` (`bankName`, `accountLast4`)
                     """.trimIndent()
+                )
+            }
+        }
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `financial_schedules` (
+                        `scheduleId` TEXT NOT NULL,
+                        `scheduleType` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `amountPaise` INTEGER NOT NULL,
+                        `direction` TEXT NOT NULL,
+                        `frequency` TEXT NOT NULL,
+                        `nextDueDate` INTEGER NOT NULL,
+                        `endDate` INTEGER,
+                        `linkedLedgerId` TEXT,
+                        `categoryLedgerId` TEXT,
+                        `bankLedgerId` TEXT,
+                        `principalOutstandingPaise` INTEGER,
+                        `annualInterestRateBps` INTEGER,
+                        `statementDay` INTEGER,
+                        `dueDay` INTEGER,
+                        `notes` TEXT,
+                        `isActive` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`scheduleId`)
+                    )
+                    """.trimIndent()
+                )
+                database.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_financial_schedules_scheduleType_isActive` ON `financial_schedules` (`scheduleType`, `isActive`)"
+                )
+                database.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_financial_schedules_nextDueDate_isActive` ON `financial_schedules` (`nextDueDate`, `isActive`)"
                 )
             }
         }
