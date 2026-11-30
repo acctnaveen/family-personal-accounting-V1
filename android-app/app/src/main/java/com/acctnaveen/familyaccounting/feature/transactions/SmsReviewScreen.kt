@@ -879,6 +879,13 @@ private fun SmsDraftCard(
                     selectedPurpose = selectedPostingPurpose,
                     onSelected = onPostingPurposeSelected
                 )
+                if (selectedPostingPurpose == "LOAN_REPAYMENT") {
+                    Text(
+                        "This posts the full SMS amount to loan principal. EMI interest must be split separately.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 Text(
                     text = "Select ledger for " + postingPurposeLabel(selectedPostingPurpose),
                     style = MaterialTheme.typography.titleSmall
@@ -1027,6 +1034,7 @@ private fun postingPurposeLabel(purpose: String): String = when (purpose) {
     "LOAN_RECEIVED" -> "Loan received"
     "CREDIT_CARD_PAYMENT" -> "Credit card payment"
     "OTHER_PAYABLE" -> "Other payable"
+    "OTHER_GL" -> "Other GL (manual)"
     else -> "Transaction"
 }
 
