@@ -18,6 +18,11 @@ val releaseSigningConfigured =
 
 val ciBuildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0
 
+ksp {
+    // Keep Room schema snapshots available for safe migration testing.
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 android {
     namespace = "com.acctnaveen.familyaccounting"
     compileSdk = 35
