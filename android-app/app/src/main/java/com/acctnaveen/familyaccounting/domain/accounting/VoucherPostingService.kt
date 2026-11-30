@@ -108,20 +108,15 @@ class VoucherPostingService {
                     )
                 }
 
-                // Verify all selected ledgers exist and are active.
-                val allLedgers = database.ledgerDao().getAll()
-                val groupLedgerIds = allLedgers
-                    .mapNotNull { it.parentLedgerId }
-                    .toSet()
-                val availableLedgers = allLedgers
-                    .filter { it.isActive && it.ledgerId !in groupLedgerIds }
-                    .map { it.ledgerId }
+                // Validate only the selected ledgers in SQL rather than
+                // loading the complete chart of accounts for every voucher.
+                val requestedLedgerIds = lines.map { it.ledgerId }.distinct()
+                val availableLedgerIds = database.ledgerDao()
+                    .getActivePostableLedgerIds(requestedLedgerIds)
                     .toSet()
 
-                val missingLedgers = lines
-                    .map { it.ledgerId }
-                    .distinct()
-                    .filter { it !in availableLedgers }
+                val missingLedgers = requestedLedgerIds
+                    .filter { it !in availableLedgerIds }
 
                 if (missingLedgers.isNotEmpty()) {
                     throw IllegalArgumentException(
