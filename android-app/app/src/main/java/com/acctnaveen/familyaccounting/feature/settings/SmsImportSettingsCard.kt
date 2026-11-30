@@ -12,6 +12,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +38,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.acctnaveen.familyaccounting.domain.accounting.SmsInboxImportService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 internal object SmsImportPreferences {
     const val PREFS_NAME = "sms_import_settings"
@@ -95,6 +103,11 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
     var importProgress by remember {
         mutableStateOf("")
     }
+    var selectedStartDate by remember { mutableStateOf<Long?>(null) }
+    var selectedEndDate by remember { mutableStateOf<Long?>(null) }
+    var showStartDatePicker by remember { mutableStateOf(false) }
+    var showEndDatePicker by remember { mutableStateOf(false) }
+    var dateRangeError by remember { mutableStateOf("") }
 
     fun runInboxImport() {
         if (isImporting) return
@@ -107,7 +120,11 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
 
             try {
                 val result = SmsInboxImportService()
-                    .importInbox(context) { scanned ->
+                    .importInbox(
+                        context = context,
+                        startDateMillis = selectedStartDate?.let(::startOfSelectedSmsDay),
+                        endDateMillis = selectedEndDate?.let(::endOfSelectedSmsDay)
+                    ) { scanned ->
                         importProgress = "Scanned $scanned messages. Checking transaction details..."
                     }
 
@@ -228,6 +245,14 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
         }
     }
 
+    if (showStartDatePicker) {
+        val pickerState = rememberDatePickerState(initialSelectedDateMillis = selectedStartDate)
+        DatePickerDialog(onDismissRequest = { showStartDatePicker = false }, confirmButton = { TextButton(onClick = { selectedStartDate = pickerState.selectedDateMillis; showStartDatePicker = false; dateRangeError = "" }) { Text("Select") } }, dismissButton = { TextButton(onClick = { showStartDatePicker = false }) { Text("Cancel") } }) { DatePicker(state = pickerState) }
+    }
+    if (showEndDatePicker) {
+        val pickerState = rememberDatePickerState(initialSelectedDateMillis = selectedEndDate)
+        DatePickerDialog(onDismissRequest = { showEndDatePicker = false }, confirmButton = { TextButton(onClick = { selectedEndDate = pickerState.selectedDateMillis; showEndDatePicker = false; dateRangeError = "" }) { Text("Select") } }, dismissButton = { TextButton(onClick = { showEndDatePicker = false }) { Text("Cancel") } }) { DatePicker(state = pickerState) }
+    }
     Card(
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -322,6 +347,17 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
                 )
             }
 
+            Text("Choose SMS date range", style = MaterialTheme.typography.titleMedium)
+            Text("Only messages received within these dates will be scanned. Leave both blank to scan all available messages.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { showStartDatePicker = true }, modifier = Modifier.weight(1f), enabled = !isImporting) { Text("From: " + (selectedStartDate?.let(::formatSmsDate) ?: "Any date")) }
+                Button(onClick = { showEndDatePicker = true }, modifier = Modifier.weight(1f), enabled = !isImporting) { Text("To: " + (selectedEndDate?.let(::formatSmsDate) ?: "Any date")) }
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = { selectedStartDate = null; selectedEndDate = null; dateRangeError = "" }, enabled = !isImporting) { Text("Clear dates") }
+            }
+            if (dateRangeError.isNotBlank()) Text(dateRangeError, color = MaterialTheme.colorScheme.error)
+
             Text(
                 text = "2. Import Existing SMS",
                 style = MaterialTheme.typography.titleMedium
@@ -338,7 +374,10 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
 
             Button(
                 onClick = {
-                    if (readPermissionGranted) {
+                    if (selectedStartDate != null && selectedEndDate != null && selectedStartDate!! > selectedEndDate!!) {
+                        dateRangeError = "Start date cannot be after end date."
+                    } else if (readPermissionGranted) {
+                        dateRangeError = ""
                         runInboxImport()
                     } else {
                         readPermissionLauncher.launch(
@@ -411,3 +450,15 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
         }
     }
 }
+
+private fun startOfSelectedSmsDay(value: Long): Long =
+    java.time.Instant.ofEpochMilli(value).atZone(ZoneOffset.UTC).toLocalDate()
+        .atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+private fun endOfSelectedSmsDay(value: Long): Long =
+    java.time.Instant.ofEpochMilli(value).atZone(ZoneOffset.UTC).toLocalDate().plusDays(1)
+        .atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() - 1L
+
+private fun formatSmsDate(value: Long): String =
+    java.time.Instant.ofEpochMilli(value).atZone(ZoneOffset.UTC).toLocalDate()
+        .format(DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH))
