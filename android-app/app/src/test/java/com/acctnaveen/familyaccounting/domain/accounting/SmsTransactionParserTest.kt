@@ -14,6 +14,42 @@ import java.time.ZoneId
 class SmsTransactionParserTest {
 
     @Test
+    fun parsesBalanceOnlySmsWithoutTreatingItAsVoucherTransaction() {
+        val message = "Your A/c XX2708 available balance is INR 1,234.56."
+
+        val transaction = SmsTransactionParser.parse(
+            message = message,
+            senderAddress = "VM-PNBSMS-S"
+        )
+        val balance = SmsTransactionParser.parseBalanceAlert(
+            message = message,
+            senderAddress = "VM-PNBSMS-S"
+        )
+
+        assertNull(transaction)
+        assertNotNull(balance)
+        assertEquals("Punjab National Bank", balance!!.bankName)
+        assertEquals("2708", balance.accountLast4)
+        assertEquals(123456L, balance.balancePaise)
+    }
+
+    @Test
+    fun doesNotTreatOtpOrPromotionalMessageAsBalanceAlert() {
+        assertNull(
+            SmsTransactionParser.parseBalanceAlert(
+                "Your OTP is 123456. Do not share it.",
+                "HDFCBK"
+            )
+        )
+        assertNull(
+            SmsTransactionParser.parseBalanceAlert(
+                "Special offer: Rs 500 cashback when you shop today.",
+                "HDFCBK"
+            )
+        )
+    }
+
+    @Test
     fun parsesHdfcDebitSms() {
         val message =
             "Rs. 1,250.50 debited from A/c XX1234 on 15-04-2026 " +
