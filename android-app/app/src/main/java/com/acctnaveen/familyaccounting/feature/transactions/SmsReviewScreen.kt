@@ -104,11 +104,11 @@ fun SmsReviewScreen() {
         mutableStateMapOf<String, Boolean>()
     }
 
-    val selectedDraftIds = remember { mutableStateMapOf<String, Boolean>() }
-    var bulkExpenseLedgerId by remember { mutableStateOf("") }
-    var bulkIncomeLedgerId by remember { mutableStateOf("") }
-    var bulkPosting by remember { mutableStateOf(false) }
-    var bulkMessage by remember { mutableStateOf("") }
+    var showSimilarTransactionsDialog by remember { mutableStateOf(false) }
+    var similarDraftIds by remember { mutableStateOf<List<String>>(emptyList()) }
+    val selectedSimilarDraftIds = remember { mutableStateMapOf<String, Boolean>() }
+    var similarPosting by remember { mutableStateOf(false) }
+    var similarPostingMessage by remember { mutableStateOf("") }
 
     LaunchedEffect(pendingDrafts, ledgers) {
         if (pendingDrafts.isEmpty() || ledgers.isEmpty()) return@LaunchedEffect
@@ -231,6 +231,83 @@ fun SmsReviewScreen() {
         }
     }
 
+    if (showSimilarTransactionsDialog) {
+        val selectedCandidates = similarDraftIds.filter { selectedSimilarDraftIds[it] == true }
+            .mapNotNull { id -> pendingDrafts.firstOrNull { it.draftId == id } }
+        AlertDialog(
+            onDismissRequest = { if (!similarPosting) showSimilarTransactionsDialog = false },
+            title = { Text("Review similar SMS transactions") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Same merchant, direction and exact bank account. Amounts and dates may differ. Review each selected row before posting.")
+                    similarDraftIds.forEach { id ->
+                        val candidate = pendingDrafts.firstOrNull { it.draftId == id }
+                        if (candidate != null) {
+                            val bankId = selectedBankLedgers[id].orEmpty()
+                            val categoryId = selectedCategoryLedgers[id].orEmpty()
+                            val bankName = ledgers.firstOrNull { it.ledgerId == bankId }?.ledgerName ?: "Bank account not mapped"
+                            val categoryName = ledgers.firstOrNull { it.ledgerId == categoryId }?.ledgerName ?: "Category not selected"
+                            val ready = bankId.isNotBlank() && categoryId.isNotBlank() &&
+                                (candidate.direction.equals("DEBIT", true) || candidate.direction.equals("CREDIT", true))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Checkbox(
+                                    checked = selectedSimilarDraftIds[id] == true,
+                                    onCheckedChange = { checked -> if (checked) selectedSimilarDraftIds[id] = true else selectedSimilarDraftIds.remove(id) },
+                                    enabled = ready && !similarPosting
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("₹" + BigDecimal.valueOf(candidate.amountPaise, 2).toPlainString() + " • " + formatSmsDate(candidate.transactionDate))
+                                    Text(candidate.merchantOrParty ?: candidate.narration)
+                                    Text("Bank: " + bankName, style = MaterialTheme.typography.bodySmall)
+                                    Text("Ledger: " + categoryName, style = MaterialTheme.typography.bodySmall)
+                                    if (!ready) Text("Needs account/category review — cannot be posted in this group.", color = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                        }
+                    }
+                    if (similarPostingMessage.isNotBlank()) Text(similarPostingMessage, color = MaterialTheme.colorScheme.error)
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !similarPosting && selectedCandidates.isNotEmpty() &&
+                        selectedCandidates.all { selectedBankLedgers[it.draftId].orEmpty().isNotBlank() && selectedCategoryLedgers[it.draftId].orEmpty().isNotBlank() },
+                    onClick = {
+                        similarPosting = true
+                        similarPostingMessage = ""
+                        scope.launch {
+                            var posted = 0
+                            val failures = mutableListOf<String>()
+                            try {
+                                selectedCandidates.forEach { draft ->
+                                    val result = postingService.postDraft(context, draft.draftId, selectedBankLedgers[draft.draftId].orEmpty(), selectedCategoryLedgers[draft.draftId].orEmpty())
+                                    if (result.success) {
+                                        posted++
+                                        selectedSimilarDraftIds.remove(draft.draftId)
+                                    } else failures.add((draft.merchantOrParty ?: draft.narration) + ": " + result.message)
+                                }
+                                similarPostingMessage = "Posted " + posted + " of " + selectedCandidates.size + " selected transactions."
+                                if (failures.isNotEmpty()) similarPostingMessage += " Not posted: " + failures.take(3).joinToString(" | ")
+                                if (failures.isEmpty()) {
+                                    showSimilarTransactionsDialog = false
+                                    similarDraftIds = emptyList()
+                                    selectedSimilarDraftIds.clear()
+                                }
+                            } catch (exception: CancellationException) {
+                                throw exception
+                            } catch (exception: Exception) {
+                                similarPostingMessage = exception.message ?: "Group posting stopped. Review remaining drafts."
+                            } finally { similarPosting = false }
+                        }
+                    }
+                ) { Text(if (similarPosting) "Posting..." else "Confirm and post selected") }
+            },
+            dismissButton = {
+                TextButton(enabled = !similarPosting, onClick = { showSimilarTransactionsDialog = false }) { Text("Back to review") }
+            }
+        )
+    }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -283,122 +360,6 @@ fun SmsReviewScreen() {
             }
         }
 
-        if (pendingDrafts.isNotEmpty() && !loadingLedgers) {
-            item {
-                val expenseLedgers = ledgers.filter { it.accountType.equals("EXPENSE", true) }
-                val incomeLedgers = ledgers.filter { it.accountType.equals("INCOME", true) }
-                val selectedIds = selectedDraftIds.filterValues { it }.keys
-                val selectedDrafts = pendingDrafts.filter { it.draftId in selectedIds }
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text("Bulk SMS posting", style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            "Select multiple SMS entries below. Bank ledgers are matched from each SMS bank account; choose a common expense or income ledger for the selected entries.",
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        Text(
-                            "Each SMS will use its own saved bank-account mapping. Create/link any missing bank account on its transaction card before bulk posting.",
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        Text("Common expense category")
-                        LedgerDropdown(
-                            ledgers = expenseLedgers,
-                            selectedLedgerId = bulkExpenseLedgerId,
-                            placeholder = "Select expense ledger",
-                            onSelected = { bulkExpenseLedgerId = it }
-                        )
-                        Text("Common income category")
-                        LedgerDropdown(
-                            ledgers = incomeLedgers,
-                            selectedLedgerId = bulkIncomeLedgerId,
-                            placeholder = "Select income ledger",
-                            onSelected = { bulkIncomeLedgerId = it }
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(
-                                onClick = {
-                                    pendingDrafts.filter {
-                                        it.direction.equals("DEBIT", true) ||
-                                            it.direction.equals("CREDIT", true)
-                                    }.forEach { selectedDraftIds[it.draftId] = true }
-                                }
-                            ) { Text("Select all eligible") }
-                            TextButton(onClick = { selectedDraftIds.clear() }) {
-                                Text("Clear selection")
-                            }
-                        }
-                        Text("Selected: ${selectedDrafts.size}")
-                        Button(
-                            modifier = Modifier.fillMaxWidth(),
-                            enabled = !bulkPosting && selectedDrafts.isNotEmpty() &&
-                                selectedDrafts.all { draft ->
-                                    !selectedBankLedgers[draft.draftId].isNullOrBlank() &&
-                                        if (draft.direction.equals("DEBIT", true)) {
-                                            bulkExpenseLedgerId.isNotBlank()
-                                        } else {
-                                            bulkIncomeLedgerId.isNotBlank()
-                                        }
-                                },
-                            onClick = {
-                                bulkPosting = true
-                                bulkMessage = ""
-                                scope.launch {
-                                    var posted = 0
-                                    val failures = mutableListOf<String>()
-                                    try {
-                                        selectedDrafts.forEach { draft ->
-                                            val bankId = selectedBankLedgers[draft.draftId].orEmpty()
-                                            val categoryId = if (draft.direction.equals("DEBIT", true)) {
-                                                bulkExpenseLedgerId
-                                            } else {
-                                                bulkIncomeLedgerId
-                                            }
-                                            processingDrafts[draft.draftId] = true
-                                            val result = postingService.postDraft(
-                                                context = context,
-                                                draftId = draft.draftId,
-                                                bankLedgerId = bankId,
-                                                categoryLedgerId = categoryId
-                                            )
-                                            if (result.success) {
-                                                posted++
-                                                selectedDraftIds.remove(draft.draftId)
-                                            } else {
-                                                failures.add("${draft.merchantOrParty ?: draft.narration}: ${result.message}")
-                                            }
-                                            processingDrafts[draft.draftId] = false
-                                        }
-                                        bulkMessage = buildString {
-                                            append("Posted $posted of ${selectedDrafts.size} selected SMS transactions.")
-                                            if (failures.isNotEmpty()) {
-                                                append(" ${failures.size} need review: ")
-                                                append(failures.take(3).joinToString(" | "))
-                                            }
-                                        }
-                                    } catch (exception: CancellationException) {
-                                        throw exception
-                                    } catch (exception: Exception) {
-                                        bulkMessage = exception.message ?: "Bulk posting stopped. Check each remaining draft."
-                                    } finally {
-                                        bulkPosting = false
-                                        processingDrafts.keys.toList().forEach { processingDrafts[it] = false }
-                                    }
-                                }
-                            }
-                        ) {
-                            Text(if (bulkPosting) "Posting selected..." else "Post selected SMS transactions")
-                        }
-                        if (bulkMessage.isNotBlank()) {
-                            Text(bulkMessage, color = MaterialTheme.colorScheme.primary)
-                        }
-                    }
-                }
-            }
-        }
-
         if (!loadingLedgers && pendingDrafts.isEmpty()) {
             item {
                 Card(modifier = Modifier.fillMaxWidth()) {
@@ -448,20 +409,7 @@ fun SmsReviewScreen() {
             val isProcessing =
                 processingDrafts[draft.draftId] == true
 
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Checkbox(
-                        checked = selectedDraftIds[draft.draftId] == true,
-                        onCheckedChange = { checked ->
-                            if (checked) selectedDraftIds[draft.draftId] = true
-                            else selectedDraftIds.remove(draft.draftId)
-                        },
-                        enabled = draft.direction.equals("DEBIT", true) ||
-                            draft.direction.equals("CREDIT", true)
-                    )
-                    Text("Include in bulk posting", modifier = Modifier.padding(top = 12.dp))
-                }
-                SmsDraftCard(
+            SmsDraftCard(
                 draft = draft,
                 bankLedgers = bankLedgers,
                 categoryLedgers = categoryLedgers,
@@ -574,44 +522,31 @@ fun SmsReviewScreen() {
                     }
                 },
                 onPost = {
-
-                    if (selectedBank.isBlank()) {
-                        actionMessages[draft.draftId] =
-                            "Please select a bank account."
-                        return@SmsDraftCard
-                    }
-
-                    if (selectedCategory.isBlank()) {
-                        actionMessages[draft.draftId] =
-                            "Please select an income or expense category."
-                        return@SmsDraftCard
-                    }
-
-                    processingDrafts[draft.draftId] = true
-                    actionMessages.remove(draft.draftId)
-
-                    scope.launch {
-                        try {
-                            val result = postingService.postDraft(
-                                context = context,
-                                draftId = draft.draftId,
-                                bankLedgerId = selectedBank,
-                                categoryLedgerId = selectedCategory
-                            )
-
-                            actionMessages[draft.draftId] =
-                                result.message
-
-                        } catch (exception: CancellationException) {
-                            throw exception
-                        } catch (exception: Exception) {
-                            actionMessages[draft.draftId] =
-                                exception.message
-                                    ?: "Unable to post transaction."
-                        } finally {
-                            processingDrafts[draft.draftId] = false
+                    if (selectedBank.isBlank()) { actionMessages[draft.draftId] = "Please select or create the bank account first."; return@SmsDraftCard }
+                    if (selectedCategory.isBlank()) { actionMessages[draft.draftId] = "Please select an income or expense category."; return@SmsDraftCard }
+                    if (direction != "DEBIT" && direction != "CREDIT") { actionMessages[draft.draftId] = "This transaction type requires manual accounting review."; return@SmsDraftCard }
+                    val merchantKey = draft.merchantOrParty?.trim()?.lowercase(Locale.ROOT)?.replace(Regex("\\s+"), " ").orEmpty()
+                    val bankNameKey = draft.bankName?.trim()?.lowercase(Locale.ROOT).orEmpty()
+                    val accountKey = draft.accountLast4.orEmpty()
+                    val group = if (merchantKey.isNotBlank() && bankNameKey.isNotBlank() && accountKey.length == 4) {
+                        pendingDrafts.filter { candidate ->
+                            candidate.direction.equals(draft.direction, true) &&
+                                candidate.merchantOrParty?.trim()?.lowercase(Locale.ROOT)?.replace(Regex("\\s+"), " ") == merchantKey &&
+                                candidate.bankName?.trim()?.lowercase(Locale.ROOT) == bankNameKey &&
+                                candidate.accountLast4.orEmpty() == accountKey &&
+                                candidate.sourceType == "SMS"
                         }
+                    } else listOf(draft)
+                    similarDraftIds = group.map { it.draftId }.distinct()
+                    selectedSimilarDraftIds.clear()
+                    group.forEach { candidate ->
+                        val id = candidate.draftId
+                        if (selectedBankLedgers[id].isNullOrBlank() && id != draft.draftId) selectedBankLedgers[id] = selectedBank
+                        if (selectedCategoryLedgers[id].isNullOrBlank()) selectedCategoryLedgers[id] = selectedCategory
+                        if (selectedBankLedgers[id].orEmpty().isNotBlank() && selectedCategoryLedgers[id].orEmpty().isNotBlank() &&
+                            (candidate.direction.equals("DEBIT", true) || candidate.direction.equals("CREDIT", true))) selectedSimilarDraftIds[id] = true
                     }
+                    showSimilarTransactionsDialog = true
                 },
                 onIgnore = {
                     processingDrafts[draft.draftId] = true
@@ -638,8 +573,7 @@ fun SmsReviewScreen() {
                         }
                     }
                 }
-                )
-            }
+            )
         }
     }
 }
