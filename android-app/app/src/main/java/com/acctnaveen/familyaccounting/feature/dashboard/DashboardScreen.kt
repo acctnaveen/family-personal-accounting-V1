@@ -30,11 +30,13 @@ import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.core.ui.theme.CreditColor
 import com.acctnaveen.familyaccounting.core.ui.theme.DebitColor
 import com.acctnaveen.familyaccounting.data.repository.FinancialReportRepository
+import com.acctnaveen.familyaccounting.domain.accounting.BankLedgerBalanceCalculator
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.first
 import com.acctnaveen.familyaccounting.domain.accounting.ChartOfAccountsSeeder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -54,6 +56,15 @@ private data class DashboardActivity(
     val amountPaise: Long
 )
 
+private data class DashboardBankAccount(
+    val bankName: String,
+    val accountLast4: String,
+    val ledgerBalancePaise: Long?,
+    val lastSmsBalancePaise: Long?,
+    val lastSmsBalanceDate: Long?,
+    val ledgerLinked: Boolean
+)
+
 private data class DashboardData(
     val activeLedgers: Int = 0,
     val totalVouchers: Int = 0,
@@ -65,6 +76,9 @@ private data class DashboardData(
     val assetRegisterCount: Int = 0,
     val isBalanceSheetBalanced: Boolean = true,
     val hasTransactionsThisMonth: Boolean = false,
+    val draftsAwaitingReview: Int = 0,
+    val possibleDuplicateDrafts: Int = 0,
+    val bankAccounts: List<DashboardBankAccount> = emptyList(),
     val recentActivities: List<DashboardActivity> = emptyList()
 ) {
     val monthlySurplusPaise: Long
@@ -99,7 +113,9 @@ fun DashboardScreen(refreshKey: Int = 0) {
                 "vouchers",
                 "journal_entries",
                 "journal_lines",
-                "assets"
+                "assets",
+                "bank_accounts",
+                "draft_transactions"
             ) {
                 override fun onInvalidated(tables: Set<String>) {
                     trySend(Unit)
@@ -130,6 +146,33 @@ fun DashboardScreen(refreshKey: Int = 0) {
                         val registeredAssets = database.assetDao().getActive()
                         val entries = database.journalEntryDao().getAll()
                         val journalLines = database.journalLineDao().getAll()
+                        val bankAccounts = database.bankAccountDao().getAllForLookup()
+                            .filter { it.isActive }
+                        val parentLedgerIds = ledgers.mapNotNull { it.parentLedgerId }.toSet()
+                        val bankAccountSummaries = bankAccounts.map { account ->
+                            val linkedLedger = account.ledgerId?.let { ledgerId ->
+                                ledgers.firstOrNull { it.ledgerId == ledgerId }
+                            }
+                            val validBankLedger = linkedLedger?.takeIf {
+                                it.isActive &&
+                                    it.accountType.equals("ASSET", ignoreCase = true) &&
+                                    it.ledgerId !in parentLedgerIds
+                            }
+                            DashboardBankAccount(
+                                bankName = account.bankName,
+                                accountLast4 = account.accountLast4,
+                                ledgerBalancePaise = validBankLedger?.let {
+                                    BankLedgerBalanceCalculator.calculate(it, journalLines)
+                                },
+                                lastSmsBalancePaise = account.lastSmsBalancePaise,
+                                lastSmsBalanceDate = account.lastSmsBalanceDate,
+                                ledgerLinked = validBankLedger != null
+                            )
+                        }.sortedWith(compareBy<DashboardBankAccount> { it.bankName.lowercase() }.thenBy { it.accountLast4 })
+                        val draftsAwaitingReview = database.draftTransactionDao()
+                            .getPendingForReview().first().size
+                        val possibleDuplicateDrafts = database.draftTransactionDao()
+                            .getByStatus("DUPLICATE").first().size
                         val vouchersById = vouchers.associateBy { it.voucherId }
                         // Aggregate once instead of filtering every journal line for every entry.
                         // This keeps dashboard refresh work linear as transaction history grows.
@@ -169,6 +212,9 @@ fun DashboardScreen(refreshKey: Int = 0) {
                             assetRegisterCount = registeredAssets.size,
                             isBalanceSheetBalanced = reports.balanceSheet.isBalanced,
                             hasTransactionsThisMonth = reports.dayBook.isNotEmpty(),
+                            draftsAwaitingReview = draftsAwaitingReview,
+                            possibleDuplicateDrafts = possibleDuplicateDrafts,
+                            bankAccounts = bankAccountSummaries,
                             recentActivities = recentActivities
                         )
                     }
@@ -325,6 +371,94 @@ fun DashboardScreen(refreshKey: Int = 0) {
                     title = "Posted vouchers",
                     value = data.totalVouchers.toString(),
                     modifier = Modifier.weight(1f)
+                )
+            }
+
+            Text("Bank balances • account-wise", style = MaterialTheme.typography.titleLarge)
+            if (data.bankAccounts.isEmpty()) {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        "No bank accounts identified yet. Import bank SMS and link each account to its Savings Bank ledger.",
+                        modifier = Modifier.padding(16.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else {
+                data.bankAccounts.forEach { account ->
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Text(
+                                account.bankName + " • XXXX" + account.accountLast4,
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            if (account.ledgerLinked) {
+                                Text("Posted accounting balance")
+                                Text(
+                                    account.ledgerBalancePaise?.let(::formatRupees) ?: "Balance overflow — review ledger",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            } else {
+                                Text(
+                                    "Accounting ledger not linked",
+                                    color = MaterialTheme.colorScheme.error,
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            }
+                            Text(
+                                account.lastSmsBalancePaise?.let { "Latest bank SMS balance: " + formatRupees(it) }
+                                    ?: "No labelled bank balance SMS received yet",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            account.lastSmsBalanceDate?.let { balanceDate ->
+                                Text(
+                                    "Bank SMS date: " + formatActivityDate(balanceDate),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (account.ledgerBalancePaise != null && account.lastSmsBalancePaise != null) {
+                                val difference = try {
+                                    Math.subtractExact(account.ledgerBalancePaise, account.lastSmsBalancePaise)
+                                } catch (_: ArithmeticException) {
+                                    null
+                                }
+                                Text(
+                                    difference?.let { "Difference (ledger minus bank SMS): " + formatRupees(it) }
+                                        ?: "Difference unavailable due to amount overflow",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (difference == 0L) CreditColor else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+                Text(
+                    "Accounting balance uses posted journal entries only. Bank SMS balance is the latest explicitly reported bank balance; compare the dates before treating any difference as an error.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Text("Draft and posting queue", style = MaterialTheme.typography.titleLarge)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                MetricCard(
+                    title = "Drafts to review",
+                    value = data.draftsAwaitingReview.toString(),
+                    modifier = Modifier.weight(1f),
+                    accent = if (data.draftsAwaitingReview > 0) DebitColor else CreditColor
+                )
+                MetricCard(
+                    title = "Possible duplicates",
+                    value = data.possibleDuplicateDrafts.toString(),
+                    modifier = Modifier.weight(1f),
+                    accent = if (data.possibleDuplicateDrafts > 0) DebitColor else CreditColor
                 )
             }
 
