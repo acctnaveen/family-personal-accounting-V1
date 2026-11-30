@@ -38,6 +38,7 @@ fun LoansScreen() {
     val context = LocalContext.current
     var cardBalances by remember { mutableStateOf<List<CreditCardBalance>>(emptyList()) }
     var cardLoading by remember { mutableStateOf(true) }
+    var cardError by remember { mutableStateOf("") }
     var principal by remember { mutableStateOf("") }
     var annualRate by remember { mutableStateOf("") }
     var tenureMonths by remember { mutableStateOf("") }
@@ -69,6 +70,8 @@ fun LoansScreen() {
                     }
                 CreditCardBalance(ledger.ledgerName, balance)
             }
+        } catch (exception: Exception) {
+            cardError = exception.message ?: "Unable to load credit-card balances."
         } finally {
             cardLoading = false
         }
@@ -200,7 +203,9 @@ fun LoansScreen() {
         }
 
         Text("Credit card outstanding", style = MaterialTheme.typography.titleMedium)
-        if (cardLoading) {
+        if (cardError.isNotBlank()) {
+            Text(cardError, color = MaterialTheme.colorScheme.error)
+        } else if (cardLoading) {
             Text("Loading card balances...")
         } else if (cardBalances.isEmpty()) {
             Text(
