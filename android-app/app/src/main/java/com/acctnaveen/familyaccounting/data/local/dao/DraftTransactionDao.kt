@@ -52,6 +52,7 @@ interface DraftTransactionDao {
     @Query("""
         SELECT * FROM draft_transactions
         WHERE status = 'POSTED'
+          AND sourceType = 'SMS'
           AND postedVoucherId IS NOT NULL
           AND TRIM(postedVoucherId) != ''
           AND merchantOrParty IS NOT NULL
