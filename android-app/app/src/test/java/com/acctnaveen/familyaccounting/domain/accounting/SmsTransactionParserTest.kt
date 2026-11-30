@@ -638,6 +638,23 @@ class SmsTransactionParserTest {
     }
 
     @Test
+    fun completeSmsMetadataProducesHigherConfidenceThanSparseMessage() {
+        val complete = SmsTransactionParser.parse(
+            message = "Rs 500 debited from A/c XX1234 to AMAZON on 29-11-2026. UPI Ref No 123456789012.",
+            senderAddress = "HDFCBK"
+        )
+        val sparse = SmsTransactionParser.parse(
+            message = "Rs 500 debited.",
+            senderAddress = null
+        )
+
+        assertNotNull(complete)
+        assertNotNull(sparse)
+        assertTrue(complete!!.confidenceScore > sparse!!.confidenceScore)
+        assertTrue(complete.confidenceScore >= 90)
+    }
+
+    @Test
     fun preservesOriginalSmsForReview() {
         val message = "Rs 250 debited from A/c XX1234 to SHOP."
 
