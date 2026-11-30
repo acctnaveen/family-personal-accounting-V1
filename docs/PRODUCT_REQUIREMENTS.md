@@ -18,9 +18,9 @@ Build a polished, offline-first Android application for Indian personal and hous
 - App lock, biometric/PIN protection, secure local data handling and audit trail for corrections.
 
 ## Current implementation snapshot
-Implemented: offline Android foundation, double-entry vouchers, starter Indian personal chart of accounts, quick income/expense entry, dashboard/report screens, SMS and bank statement import foundations, bank balance reconciliation, user-confirmed transaction match suggestions, asset register, category budgets, JSON backup/restore, and light/dark theme preference.
+Implemented: offline Android foundation, grouped Indian personal chart of accounts, ledger creation/editing, income/expense/transfer quick entry, credit-card purchase and bill-payment entries, dashboard with recent activity, reports, SMS and bank statement import foundations, bank balance reconciliation, user-confirmed transaction match suggestions, asset register, category budgets, family member management and expense allocation, JSON backup/restore, and light/dark themes.
 
-Still required: family member accounting and shared allocations, recurring transactions, loans/EMIs, credit-card management, investment tracking, app lock/encryption, audit/reversal workflow, and full real-device acceptance testing.
+Still required: individual member ledger ownership and settlement, recurring transactions and reminders, loan/EMI schedules, credit-card statement cycles and due-date tracking, investment performance, app lock/encryption, audit/reversal workflow, and full real-device acceptance testing.
 
 ## Core accounting rules
 - Use double-entry accounting for posted transactions. Total debit must equal total credit for every journal entry.
