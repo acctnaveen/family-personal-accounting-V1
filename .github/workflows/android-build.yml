@@ -45,11 +45,18 @@ jobs:
           path: android-app/app/schemas/
           if-no-files-found: error
 
-      - name: Upload Debug APK
+      - name: Generate 512x512 Play Store icon
+        run: |
+          mkdir -p android-app/app/build/outputs/store-assets
+          convert -background '#123B5D' -density 192 artwork/family-accounting-play-store-icon.svg -resize 512x512 android-app/app/build/outputs/store-assets/family-accounting-play-store-icon-512.png
+
+      - name: Upload Debug APK and Play Store icon
         uses: actions/upload-artifact@v4
         with:
-          name: Family-Accounting-Debug-APK
-          path: android-app/app/build/outputs/apk/debug/app-debug.apk
+          name: Family-Accounting-Debug-and-Store-Assets
+          path: |
+            android-app/app/build/outputs/apk/debug/app-debug.apk
+            android-app/app/build/outputs/store-assets/family-accounting-play-store-icon-512.png
 
       # Never expose signing secrets to pull-request code.
       - name: Configure release signing
