@@ -15,4 +15,20 @@ interface JournalEntryDao {
 
     @Query("SELECT * FROM journal_entries")
     suspend fun getAll(): List<JournalEntryEntity>
+
+    @Query(
+        """
+        SELECT DISTINCT journal_entries.*
+        FROM journal_entries
+        INNER JOIN journal_lines
+            ON journal_lines.entryId = journal_entries.entryId
+        WHERE journal_lines.ledgerId = :bankLedgerId
+          AND journal_entries.postingDate BETWEEN :startDate AND :endDate
+        """
+    )
+    suspend fun getByBankLedgerAndDateRange(
+        bankLedgerId: String,
+        startDate: Long,
+        endDate: Long
+    ): List<JournalEntryEntity>
 }
