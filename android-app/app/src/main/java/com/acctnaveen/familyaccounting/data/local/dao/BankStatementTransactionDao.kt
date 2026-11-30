@@ -65,6 +65,16 @@ interface BankStatementTransactionDao {
     ): List<BankStatementTransactionEntity>
 
     @Query("""
+        SELECT * FROM bank_statement_transactions
+        WHERE bankLedgerId = :ledgerId
+          AND status = 'POSSIBLE_DUPLICATE'
+        ORDER BY transactionDate DESC, sourceRowNumber ASC
+    """)
+    suspend fun getPossibleDuplicatesByBankLedger(
+        ledgerId: String
+    ): List<BankStatementTransactionEntity>
+
+    @Query("""
         SELECT COUNT(*) FROM bank_statement_transactions
         WHERE matchedJournalEntryId = :journalEntryId
           AND status = 'MATCHED'
