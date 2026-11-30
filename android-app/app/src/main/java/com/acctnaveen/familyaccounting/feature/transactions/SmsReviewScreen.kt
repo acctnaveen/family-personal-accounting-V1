@@ -58,18 +58,9 @@ fun SmsReviewScreen() {
         DraftTransactionPostingService()
     }
 
-    val allDrafts by draftDao.getAll().collectAsState(
+    val pendingDrafts by draftDao.getPendingForReview().collectAsState(
         initial = emptyList()
     )
-
-    val pendingDrafts = allDrafts
-        .filter {
-            it.status == "PENDING_REVIEW" ||
-                it.status == "READY"
-        }
-        .sortedByDescending {
-            it.transactionDate
-        }
 
     var ledgers by remember {
         mutableStateOf<List<LedgerEntity>>(emptyList())
@@ -97,6 +88,32 @@ fun SmsReviewScreen() {
 
     val processingDrafts = remember {
         mutableStateMapOf<String, Boolean>()
+    }
+
+    LaunchedEffect(pendingDrafts, ledgers) {
+        pendingDrafts.forEach { draft ->
+            if (
+                selectedBankLedgers[draft.draftId].isNullOrBlank() &&
+                !draft.bankName.isNullOrBlank() &&
+                !draft.accountLast4.isNullOrBlank()
+            ) {
+                val matchedAccount = database.bankAccountDao()
+                    .findByBankAndLast4(
+                        bankName = draft.bankName,
+                        accountLast4 = draft.accountLast4
+                    )
+                val linkedLedgerId = matchedAccount?.ledgerId
+                if (
+                    !linkedLedgerId.isNullOrBlank() &&
+                    ledgers.any {
+                        it.ledgerId == linkedLedgerId &&
+                            it.accountType.equals("ASSET", ignoreCase = true)
+                    }
+                ) {
+                    selectedBankLedgers[draft.draftId] = linkedLedgerId
+                }
+            }
+        }
     }
 
     LaunchedEffect(Unit) {
