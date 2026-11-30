@@ -7,6 +7,7 @@ on:
   pull_request:
     branches:
       - main
+      - feature/v1-4-expense-merchant-reports
   workflow_dispatch:
     inputs:
       build_release:
