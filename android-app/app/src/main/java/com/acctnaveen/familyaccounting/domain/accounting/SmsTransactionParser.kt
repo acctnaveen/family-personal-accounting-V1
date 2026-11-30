@@ -503,7 +503,6 @@ object SmsTransactionParser {
             "upcoming bill",
             "upcoming due",
             "credit card bill",
-            "credit card payment",
             "card bill",
             "bill payment due",
             "bill due",
@@ -554,7 +553,8 @@ object SmsTransactionParser {
         // "debited" in explanatory text. Reject the whole message when
         // the subject is an upcoming bill/EMI rather than a completed txn.
         val reminderPatterns = listOf(
-            Regex("""(?is)\b(?:credit\s*card|card)\b.{0,80}\b(?:bill|due|payment|statement)\b"""),
+            Regex("""(?is)\b(?:credit\s*card|card)\b.{0,80}\b(?:bill|due|statement)\b"""),
+            Regex("""(?is)\b(?:credit\s*card|card)\s+payment\b.{0,50}\b(?:due|upcoming|reminder|payable)\b"""),
             Regex("""(?is)\b(?:emi|install?ment|loan\s+repayment)\b.{0,80}\b(?:due|upcoming|reminder|scheduled|payable)\b"""),
             Regex("""(?is)\b(?:upcoming|reminder|due\s+date|pay\s+by)\b.{0,60}\b(?:emi|install?ment|bill|payment|credit\s*card)\b"""),
             Regex("""(?is)\b(?:minimum|total|statement)\s+(?:amount\s+)?due\b""")
