@@ -48,6 +48,18 @@ interface DraftTransactionDao {
     """)
     suspend fun getById(draftId: String): DraftTransactionEntity?
 
+    // Previously posted SMS drafts are the learning source for merchant category suggestions.
+    @Query("""
+        SELECT * FROM draft_transactions
+        WHERE status = 'POSTED'
+          AND postedVoucherId IS NOT NULL
+          AND TRIM(postedVoucherId) != ''
+          AND merchantOrParty IS NOT NULL
+          AND TRIM(merchantOrParty) != ''
+        ORDER BY updatedAt DESC
+    """)
+    suspend fun getPostedForCategoryLearning(): List<DraftTransactionEntity>
+
     @Query("""
         SELECT * FROM draft_transactions
         WHERE sourceFingerprint = :fingerprint
