@@ -68,7 +68,8 @@ fun BankTransactionMatchingScreen(
                 if (unmatchedRows.isEmpty()) {
                     emptyList()
                 } else {
-                    val dateToleranceMillis = 3L * 86_400_000L
+                    // The matcher floors day differences, so a gap just under four days can qualify.
+                    val dateToleranceMillis = 4L * 86_400_000L
                     val earliestDate = unmatchedRows.minOf { it.transactionDate }
                     val latestDate = unmatchedRows.maxOf { it.transactionDate }
                     val startDate = if (earliestDate < Long.MIN_VALUE + dateToleranceMillis) {
