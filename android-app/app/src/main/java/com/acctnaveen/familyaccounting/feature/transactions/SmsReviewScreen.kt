@@ -264,8 +264,11 @@ fun SmsReviewScreen() {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text("₹" + BigDecimal.valueOf(candidate.amountPaise, 2).toPlainString() + " • " + formatSmsDate(candidate.transactionDate))
                                     Text(candidate.merchantOrParty ?: candidate.narration)
-                                    Text("Bank: " + bankName, style = MaterialTheme.typography.bodySmall)
-                                    Text("Ledger: " + categoryName, style = MaterialTheme.typography.bodySmall)
+                                    Text(candidate.direction + " • " + (candidate.transactionReference ?: "No bank reference"))
+                                    Text("SMS bank: " + (candidate.bankName ?: "Unknown") + " • A/c XXXX" + (candidate.accountLast4 ?: "----"), style = MaterialTheme.typography.bodySmall)
+                                    Text("Posting bank ledger: " + bankName, style = MaterialTheme.typography.bodySmall)
+                                    Text("Category ledger: " + categoryName, style = MaterialTheme.typography.bodySmall)
+                                    Text(candidate.narration, style = MaterialTheme.typography.bodySmall)
                                     if (!ready) Text("Needs account/category review — cannot be posted in this group.", color = MaterialTheme.colorScheme.error)
                                 }
                             }
