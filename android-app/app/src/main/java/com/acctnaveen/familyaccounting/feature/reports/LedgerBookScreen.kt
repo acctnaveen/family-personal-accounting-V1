@@ -63,10 +63,17 @@ fun LedgerBookScreen(bookType: String, externalRefreshKey: Int = 0) {
                     if (bookType.equals("Cash", true)) name.contains("cash") || code.startsWith("cash")
                     else if (bookType.equals("Bank", true)) name.contains("bank") || code.startsWith("bank") else true
                 }
-                val candidates = if (matches.isNotEmpty()) matches else allLedgers
+                val candidates = when {
+                    bookType.equals("Ledger", true) -> allLedgers
+                    else -> matches
+                }
                 val ledger = candidates.firstOrNull { it.ledgerId == ledgerId }
                     ?: candidates.firstOrNull()
-                    ?: throw IllegalStateException("No active ledgers are available.")
+                    ?: throw IllegalStateException(
+                        if (bookType.equals("Cash", true)) "No active Cash ledger was found. Create or activate a cash ledger first."
+                        else if (bookType.equals("Bank", true)) "No active Bank ledger was found. Create or activate a bank ledger first."
+                        else "No active ledgers are available."
+                    )
                 val from = LocalDate.parse(appliedFrom).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
                 val to = LocalDate.parse(appliedTo).plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() - 1L
                 require(from <= to) { "Start date cannot be after end date." }
@@ -99,7 +106,7 @@ fun LedgerBookScreen(bookType: String, externalRefreshKey: Int = 0) {
                             voucher?.voucherType ?: "UNKNOWN", voucher?.narration.orEmpty(),
                             debit, credit, running)
                     }
-                BookReport(ledger, opening, debitTotal, creditTotal, running, rows) to allLedgers
+                BookReport(ledger, opening, debitTotal, creditTotal, running, rows) to candidates
             }
             report = loaded.first
             ledgers = loaded.second.sortedBy { it.ledgerName.lowercase(Locale.ROOT) }
