@@ -3,7 +3,7 @@ package com.acctnaveen.familyaccounting
 import android.app.KeyguardManager
 import android.os.Build
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.layout.Arrangement
@@ -28,7 +28,7 @@ import com.acctnaveen.familyaccounting.core.navigation.NavigationGraph
 import com.acctnaveen.familyaccounting.core.ui.theme.FamilyAccountingTheme
 import com.acctnaveen.familyaccounting.feature.welcome.WelcomeScreen
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
 
     private var unlockUi: ((Boolean) -> Unit)? = null
     private var isAuthenticating = false
