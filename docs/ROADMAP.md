@@ -64,7 +64,8 @@ Status snapshot: 30 November 2026. The Android project to build is `android-app/
 - Category budgets, date periods, spending calculation and configurable alert percentage.
 - Quick entry supports credit-card purchases and bill payments through liability ledgers.
 - Loan EMI calculator estimates monthly instalments, total interest and a month-by-month principal/interest amortisation schedule.
-- Pending: recurring income/expenses, subscriptions, reminders, persistent loan accounts and EMI payment schedules, credit-card statement cycles/due dates, investment performance and asset depreciation.
+- Credit-card liability balances are summarised from posted journal lines in the Loans tab.
+- Pending: recurring income/expenses, subscriptions, reminders, persistent loan accounts and EMI payment schedules, credit-card statement cycles/due dates and automatic due-date reminders, investment performance and asset depreciation.
 
 ## Phase 8 — Security and audit
 **Status: Partially implemented**
