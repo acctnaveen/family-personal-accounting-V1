@@ -6,9 +6,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -238,7 +241,10 @@ fun SmsReviewScreen() {
             onDismissRequest = { if (!similarPosting) showSimilarTransactionsDialog = false },
             title = { Text("Review similar SMS transactions") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     Text("Same merchant, direction and exact bank account. Amounts and dates may differ. Review each selected row before posting.")
                     similarDraftIds.forEach { id ->
                         val candidate = pendingDrafts.firstOrNull { it.draftId == id }
@@ -500,7 +506,7 @@ fun SmsReviewScreen() {
                                 "Existing ${result.account.bankName} account found and linked."
                             }
                             actionMessages[draft.draftId] =
-                                "$setupMessage Review the suggested category, then tap Approve and Post Voucher. Future SMS from this bank account will use the saved ledger."
+                                "$setupMessage Review the suggested category, then tap Review similar transactions to confirm posting. Future SMS from this bank account will use the saved ledger."
                         } catch (exception: CancellationException) {
                             throw exception
                         } catch (exception: Exception) {
@@ -895,9 +901,9 @@ private fun SmsDraftCard(
                     if (isProcessing) {
                         "Processing..."
                     } else if (selectedBankLedgerId.isBlank() && !draft.bankName.isNullOrBlank()) {
-                        "Create bank account and Post Voucher"
+                        "Create and link bank account"
                     } else {
-                        "Approve and Post Voucher"
+                        "Review similar transactions"
                     }
                 )
             }
