@@ -30,6 +30,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.room.InvalidationTracker
+import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.withContext
 import com.acctnaveen.familyaccounting.data.repository.FinancialReportRepository
 import com.acctnaveen.familyaccounting.domain.accounting.CashFlowReport
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialReports
@@ -112,47 +120,76 @@ fun ReportsScreen(externalRefreshKey: Int = 0) {
     }
 
     LaunchedEffect(refreshKey, appliedFromDate, appliedToDate) {
-        isLoading = true
-        cashFlowLoading = true
-        errorMessage = null
-        cashFlowError = null
+        val database = withContext(Dispatchers.IO) {
+            DatabaseProvider.getDatabase(context.applicationContext)
+        }
 
         val fromDate = appliedFromDate?.let {
             startOfSelectedDay(it)
         }
-
         val toDate = appliedToDate?.let {
             endOfSelectedDay(it)
         }
 
-        try {
-            reports = repository.getReports(
-                fromDateInclusive = fromDate,
-                toDateInclusive = toDate
-            )
-        } catch (exception: CancellationException) {
-            throw exception
-        } catch (exception: Exception) {
-            errorMessage = exception.message
-                ?: "Unable to load financial reports."
-        } finally {
-            isLoading = false
+        // Keep reports in sync with posted vouchers and ledger changes.
+        // Room notifies this observer after committed database writes.
+        callbackFlow {
+            val observer = object : InvalidationTracker.Observer(
+                "ledgers",
+                "vouchers",
+                "journal_entries",
+                "journal_lines"
+            ) {
+                override fun onInvalidated(tables: Set<String>) {
+                    trySend(Unit)
+                }
+            }
+            database.invalidationTracker.addObserver(observer)
+            trySend(Unit)
+            awaitClose {
+                database.invalidationTracker.removeObserver(observer)
+            }
         }
+            .debounce(300)
+            .collectLatest {
+                isLoading = true
+                cashFlowLoading = true
+                errorMessage = null
+                cashFlowError = null
 
-        try {
-            cashFlowReport = repository.getCashFlowReport(
-                fromDateInclusive = fromDate,
-                toDateInclusive = toDate
-            )
-        } catch (exception: CancellationException) {
-            throw exception
-        } catch (exception: Exception) {
-            cashFlowReport = null
-            cashFlowError = exception.message
-                ?: "Unable to calculate Cash Flow Statement."
-        } finally {
-            cashFlowLoading = false
-        }
+                try {
+                    reports = withContext(Dispatchers.IO) {
+                        repository.getReports(
+                            fromDateInclusive = fromDate,
+                            toDateInclusive = toDate
+                        )
+                    }
+                } catch (exception: CancellationException) {
+                    throw exception
+                } catch (exception: Exception) {
+                    errorMessage = exception.message
+                        ?: "Unable to load financial reports."
+                } finally {
+                    isLoading = false
+                }
+
+                try {
+                    cashFlowReport = withContext(Dispatchers.IO) {
+                        repository.getCashFlowReport(
+                            fromDateInclusive = fromDate,
+                            toDateInclusive = toDate
+                        )
+                    }
+                } catch (exception: CancellationException) {
+                    throw exception
+                } catch (exception: Exception) {
+                    cashFlowReport = null
+                    cashFlowError = exception.message
+                        ?: "Unable to calculate Cash Flow Statement."
+                } finally {
+                    cashFlowLoading = false
+                }
+            }
     }
 
     if (showFromDatePicker) {
