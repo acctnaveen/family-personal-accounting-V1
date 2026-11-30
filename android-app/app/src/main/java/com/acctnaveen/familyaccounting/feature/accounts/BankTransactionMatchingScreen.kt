@@ -63,11 +63,11 @@ fun BankTransactionMatchingScreen(
         isLoading = true
         message = ""
         try {
-            suggestions = withContext(Dispatchers.IO) {
+            val loaded = withContext(Dispatchers.IO) {
                 val dao = database.bankStatementTransactionDao()
                 val unmatchedRows = dao.getUnmatchedByBankLedger(bankLedgerId)
-                possibleDuplicates = dao.getPossibleDuplicatesByBankLedger(bankLedgerId)
-                if (unmatchedRows.isEmpty()) {
+                val duplicates = dao.getPossibleDuplicatesByBankLedger(bankLedgerId)
+                val matchSuggestions = if (unmatchedRows.isEmpty()) {
                     emptyList()
                 } else {
                     // The matcher floors day differences, so a gap just under four days can qualify.
@@ -106,7 +106,10 @@ fun BankTransactionMatchingScreen(
                         lines = lines
                     )
                 }
+                matchSuggestions to duplicates
             }
+            suggestions = loaded.first
+            possibleDuplicates = loaded.second
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: Exception) {
