@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.domain.accounting.BankTransactionMatchSuggestion
 import com.acctnaveen.familyaccounting.domain.accounting.BankTransactionMatcher
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -71,6 +72,8 @@ fun BankTransactionMatchingScreen(
                         suggestion.statementRow.status == "IMPORTED"
                 }
             }
+        } catch (exception: CancellationException) {
+            throw exception
         } catch (exception: Exception) {
             error = true
             message = exception.message ?: "Unable to prepare match suggestions."
@@ -153,6 +156,8 @@ fun BankTransactionMatchingScreen(
                                                     error = false
                                                     message = "Match confirmed for ${candidate.voucherNumber}."
                                                     localRefresh++
+                                                } catch (exception: CancellationException) {
+                                                    throw exception
                                                 } catch (exception: Exception) {
                                                     error = true
                                                     message = exception.message ?: "Unable to confirm match."
