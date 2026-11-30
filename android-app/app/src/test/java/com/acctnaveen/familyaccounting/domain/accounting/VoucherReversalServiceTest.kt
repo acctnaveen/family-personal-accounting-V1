@@ -1,0 +1,133 @@
+package com.acctnaveen.familyaccounting.domain.accounting
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.acctnaveen.familyaccounting.data.local.database.AppDatabase
+import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
+import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
+import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
+import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class VoucherReversalServiceTest {
+    private lateinit var context: Context
+    private lateinit var database: AppDatabase
+    private lateinit var service: VoucherReversalService
+
+    @Before
+    fun setUp() = runBlocking {
+        context = ApplicationProvider.getApplicationContext()
+        database = Room.inMemoryDatabaseBuilder(
+            context,
+            AppDatabase::class.java
+        ).allowMainThreadQueries().build()
+        service = VoucherReversalService { database }
+
+        database.ledgerDao().insert(
+            LedgerEntity(ledgerId = "bank", ledgerCode = "BANK1", ledgerName = "Bank", accountType = "ASSET")
+        )
+        database.ledgerDao().insert(
+            LedgerEntity(ledgerId = "expense", ledgerCode = "EXP1", ledgerName = "Expense", accountType = "EXPENSE")
+        )
+    }
+
+    @After
+    fun tearDown() {
+        database.close()
+    }
+
+    @Test
+    fun reverseVoucher_postsOppositeBalancedLinesAndRetainsOriginal() = runBlocking {
+        insertOriginalVoucher()
+
+        val result = service.reverseVoucher(context, "original", 1_800_000_000_000L)
+
+        assertTrue(result.message, result.success)
+        assertNotNull(result.reversalVoucherId)
+        assertEquals(2, database.voucherDao().getAll().size)
+        assertEquals(2, database.journalEntryDao().getAll().size)
+        val reversalEntry = database.journalEntryDao()
+            .getByVoucherId(result.reversalVoucherId!!)
+            .single()
+        val reversalLines = database.journalLineDao().getByEntryIds(listOf(reversalEntry.entryId))
+        assertEquals(15_000L, reversalLines.sumOf { it.debitAmountPaise })
+        assertEquals(15_000L, reversalLines.sumOf { it.creditAmountPaise })
+        assertEquals(15_000L, reversalLines.single { it.ledgerId == "bank" }.debitAmountPaise)
+        assertEquals(15_000L, reversalLines.single { it.ledgerId == "expense" }.creditAmountPaise)
+        assertEquals("PAYMENT", database.voucherDao().getById("original")?.voucherType)
+    }
+
+    @Test
+    fun reversingSameVoucherTwice_isRejectedWithoutExtraEntries() = runBlocking {
+        insertOriginalVoucher()
+
+        val first = service.reverseVoucher(context, "original", 1_800_000_000_000L)
+        val second = service.reverseVoucher(context, "original", 1_800_000_000_100L)
+
+        assertTrue(first.success)
+        assertFalse(second.success)
+        assertTrue(second.message.contains("already been reversed"))
+        assertEquals(2, database.voucherDao().getAll().size)
+        assertEquals(2, database.journalEntryDao().getAll().size)
+    }
+
+    @Test
+    fun openingBalanceVoucherCannotBeReversed() = runBlocking {
+        insertOriginalVoucher(type = "OPENING_BALANCE")
+
+        val result = service.reverseVoucher(context, "original", 1_800_000_000_000L)
+
+        assertFalse(result.success)
+        assertTrue(result.message.contains("Opening balances cannot be reversed"))
+        assertEquals(1, database.voucherDao().getAll().size)
+        assertEquals(1, database.journalEntryDao().getAll().size)
+    }
+
+    private suspend fun insertOriginalVoucher(type: String = "PAYMENT") {
+        database.voucherDao().insert(
+            VoucherEntity(
+                voucherId = "original",
+                voucherNumber = "PV-2026-00001",
+                voucherType = type,
+                voucherDate = 1_700_000_000_000L,
+                narration = "Test payment"
+            )
+        )
+        database.journalEntryDao().insert(
+            JournalEntryEntity(
+                entryId = "original-entry",
+                voucherId = "original",
+                postingDate = 1_700_000_000_000L
+            )
+        )
+        database.journalLineDao().insertAll(
+            listOf(
+                JournalLineEntity(
+                    lineId = "bank-line",
+                    entryId = "original-entry",
+                    ledgerId = "bank",
+                    debitAmountPaise = 0L,
+                    creditAmountPaise = 15_000L
+                ),
+                JournalLineEntity(
+                    lineId = "expense-line",
+                    entryId = "original-entry",
+                    ledgerId = "expense",
+                    debitAmountPaise = 15_000L,
+                    creditAmountPaise = 0L
+                )
+            )
+        )
+    }
+}
