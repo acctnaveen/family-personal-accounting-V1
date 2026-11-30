@@ -9,7 +9,7 @@ An offline-first Android application for Indian personal and household finance. 
 - Cash, bank, UPI, wallet, investment, property and loan ledgers.
 - Double-entry vouchers, account statements and financial reports.
 - Bank SMS review, statement import and transaction-level reconciliation.
-- Personal asset register and category budgets.
+- Personal asset register, category budgets and loan EMI calculator.
 - Family members and posted-expense allocation.
 - JSON backup/restore and light/dark themes.
 
