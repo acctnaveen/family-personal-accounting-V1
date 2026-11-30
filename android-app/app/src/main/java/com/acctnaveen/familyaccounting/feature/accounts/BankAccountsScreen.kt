@@ -8,29 +8,55 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.acctnaveen.familyaccounting.data.local.database.AppDatabase
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
 import com.acctnaveen.familyaccounting.domain.accounting.BankAccountBalanceCalculator
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
+import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import java.text.NumberFormat
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 @Composable
 fun BankAccountsScreen() {
 
     val context = LocalContext.current
 
-    val database = DatabaseProvider.getDatabase(context)
+    val database = remember(context) {
+        DatabaseProvider.getDatabase(context.applicationContext)
+    }
+    val scope = rememberCoroutineScope()
+    var assetLedgers by remember { mutableStateOf<List<LedgerEntity>>(emptyList()) }
+
+    LaunchedEffect(database) {
+        val allLedgers = database.ledgerDao().getAll().filter { it.isActive }
+        val groupIds = allLedgers.mapNotNull { it.parentLedgerId }.toSet()
+        assetLedgers = allLedgers.filter {
+            it.accountType.equals("ASSET", ignoreCase = true) &&
+                it.ledgerId !in groupIds
+        }.sortedBy { it.ledgerName.lowercase() }
+    }
 
     val accounts by database.bankAccountDao()
         .getActiveAccounts()
@@ -83,7 +109,8 @@ fun BankAccountsScreen() {
             accounts.forEach { account ->
                 BankAccountCard(
                     account = account,
-                    database = database
+                    database = database,
+                    assetLedgers = assetLedgers
                 )
             }
         }
@@ -93,18 +120,22 @@ fun BankAccountsScreen() {
 @Composable
 private fun BankAccountCard(
     account: BankAccountEntity,
-    database: androidx.room.RoomDatabase
+    database: AppDatabase,
+    assetLedgers: List<LedgerEntity>
 ) {
+    val scope = rememberCoroutineScope()
+    var selectedLedgerId by remember(account.accountId) {
+        mutableStateOf(account.ledgerId.orEmpty())
+    }
+    var ledgerMenuExpanded by remember { mutableStateOf(false) }
+    var isSavingLink by remember { mutableStateOf(false) }
+    var linkMessage by remember { mutableStateOf("") }
 
-    val transactions by database
-        .let {
-            (it as com.acctnaveen.familyaccounting.data.local.database.AppDatabase)
-                .draftTransactionDao()
-                .getByBankAccount(
-                    bankName = account.bankName,
-                    accountLast4 = account.accountLast4
-                )
-        }
+    val transactions by database.draftTransactionDao()
+        .getByBankAccount(
+            bankName = account.bankName,
+            accountLast4 = account.accountLast4
+        )
         .collectAsState(initial = emptyList())
 
     val result = BankAccountBalanceCalculator.calculate(
@@ -192,6 +223,60 @@ private fun BankAccountCard(
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall
                 )
+            }
+
+            Text("Accounting ledger link", style = MaterialTheme.typography.titleSmall)
+            OutlinedButton(
+                onClick = { ledgerMenuExpanded = true },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = assetLedgers.isNotEmpty() && !isSavingLink
+            ) {
+                Text(
+                    assetLedgers.firstOrNull { it.ledgerId == selectedLedgerId }?.ledgerName
+                        ?: "Select the matching bank ledger"
+                )
+            }
+            DropdownMenu(
+                expanded = ledgerMenuExpanded,
+                onDismissRequest = { ledgerMenuExpanded = false }
+            ) {
+                assetLedgers.forEach { ledger ->
+                    DropdownMenuItem(
+                        text = { Text(ledger.ledgerName) },
+                        onClick = {
+                            selectedLedgerId = ledger.ledgerId
+                            ledgerMenuExpanded = false
+                            linkMessage = ""
+                        }
+                    )
+                }
+            }
+            Button(
+                onClick = {
+                    if (selectedLedgerId.isNotBlank() && !isSavingLink) {
+                        isSavingLink = true
+                        scope.launch {
+                            try {
+                                database.bankAccountDao().linkLedger(
+                                    accountId = account.accountId,
+                                    ledgerId = selectedLedgerId
+                                )
+                                linkMessage = "Bank account linked successfully. SMS drafts can now select this ledger automatically."
+                            } catch (exception: Exception) {
+                                linkMessage = exception.message ?: "Unable to link bank ledger."
+                            } finally {
+                                isSavingLink = false
+                            }
+                        }
+                    }
+                },
+                enabled = selectedLedgerId.isNotBlank() && !isSavingLink,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (isSavingLink) "Saving link..." else "Save Bank Ledger Link")
+            }
+            if (linkMessage.isNotBlank()) {
+                Text(linkMessage, style = MaterialTheme.typography.bodySmall)
             }
         }
     }
