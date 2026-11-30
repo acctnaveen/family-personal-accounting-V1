@@ -2,7 +2,7 @@
 
 **Last updated: 30 November 2026**
 
-> **Publisher action required before publication:** Replace `[ADD SUPPORT EMAIL]` with a monitored support email address and publish this policy at a stable public HTTPS URL. Enter that same URL in Google Play Console.
+> **Before production publication:** Publish this policy at a stable public HTTPS URL and enter that URL in Google Play Console. Add a monitored developer contact email to the Play Store listing.
 
 ## 1. About this app
 
@@ -68,6 +68,8 @@ This policy may be updated when app features, permissions or legal requirements 
 
 For privacy questions or requests, contact:
 
-**Email:** [ADD SUPPORT EMAIL]
+**Support and privacy requests:** [Family Accounting GitHub support page](https://github.com/acctnaveen/family-personal-accounting-V1/issues/new)
+
+Please do not include bank account numbers, SMS text, passwords, or other sensitive financial information in a public issue. Use the Play Store developer contact email for private requests.
 
 **App:** Family Accounting
