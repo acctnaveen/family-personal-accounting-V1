@@ -243,6 +243,12 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
             )
 
             Text(
+                text = "To keep the app responsive, each import scans up to 500 recent SMS messages. Run it again to continue with older messages.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Text(
                 text = "1. Automatic New SMS Import",
                 style = MaterialTheme.typography.titleMedium
             )
