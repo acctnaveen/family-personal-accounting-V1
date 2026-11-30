@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -118,7 +120,7 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
     }
 
     Column(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text(
@@ -326,7 +328,6 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
                             .toInstant().toEpochMilli()
                         val voucherId = UUID.randomUUID().toString()
                         val entryId = UUID.randomUUID().toString()
-                        val nowSuffix = System.currentTimeMillis()
 
                         val journalLines = when (kind) {
                             QuickEntryKind.EXPENSE -> listOf(
@@ -349,12 +350,7 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
 
                         val voucher = VoucherEntity(
                             voucherId = voucherId,
-                            voucherNumber = (when (kind) {
-                                QuickEntryKind.EXPENSE -> "EXP-"
-                                QuickEntryKind.INCOME -> "INC-"
-                                QuickEntryKind.TRANSFER -> "TRF-"
-                                QuickEntryKind.CARD_PAYMENT -> "CCPAY-"
-                            }) + nowSuffix,
+                            voucherNumber = "",
                             voucherType = when (kind) {
                                 QuickEntryKind.EXPENSE -> VoucherType.PAYMENT.name
                                 QuickEntryKind.INCOME -> VoucherType.RECEIPT.name
