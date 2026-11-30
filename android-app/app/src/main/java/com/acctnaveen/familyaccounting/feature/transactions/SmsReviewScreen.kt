@@ -98,6 +98,9 @@ fun SmsReviewScreen() {
     val selectedCategoryLedgers = remember {
         mutableStateMapOf<String, String>()
     }
+    val selectedPostingPurposes = remember {
+        mutableStateMapOf<String, String>()
+    }
 
     val actionMessages = remember {
         mutableStateMapOf<String, String>()
@@ -166,6 +169,10 @@ fun SmsReviewScreen() {
             .toSet()
 
         pendingDrafts.forEach { draft ->
+            if (selectedPostingPurposes[draft.draftId].isNullOrBlank()) {
+                selectedPostingPurposes[draft.draftId] =
+                    if (draft.direction.equals("DEBIT", true)) "EXPENSE" else "INCOME"
+            }
             if (selectedCategoryLedgers[draft.draftId].isNullOrBlank()) {
                 val merchantKey = draft.merchantOrParty?.trim()?.lowercase(Locale.ROOT).orEmpty()
                 val categoryType = when (draft.direction.uppercase(Locale.ROOT)) {
@@ -306,7 +313,12 @@ fun SmsReviewScreen() {
                             val failures = mutableListOf<String>()
                             try {
                                 selectedCandidates.forEach { draft ->
-                                    val result = postingService.postDraft(context, draft.draftId, selectedBankLedgers[draft.draftId].orEmpty(), selectedCategoryLedgers[draft.draftId].orEmpty())
+                                    val result = postingService.postDraft(
+                                        context, draft.draftId,
+                                        selectedBankLedgers[draft.draftId].orEmpty(),
+                                        selectedCategoryLedgers[draft.draftId].orEmpty(),
+                                        selectedPostingPurposes[draft.draftId].orEmpty()
+                                    )
                                     if (result.success) {
                                         posted++
                                         selectedSimilarDraftIds.remove(draft.draftId)
@@ -413,17 +425,25 @@ fun SmsReviewScreen() {
                 it.accountType.equals("ASSET", ignoreCase = true)
             }
 
-            val expectedCategoryType = when (direction) {
-                "DEBIT" -> "EXPENSE"
-                "CREDIT" -> "INCOME"
-                else -> ""
-            }
-
-            val categoryLedgers = ledgers.filter {
-                it.accountType.equals(
-                    expectedCategoryType,
-                    ignoreCase = true
-                )
+            val selectedPurpose = selectedPostingPurposes[draft.draftId]
+                ?: if (direction == "DEBIT") "EXPENSE" else "INCOME"
+            val categoryLedgers = ledgers.filter { ledger ->
+                val type = ledger.accountType.uppercase(Locale.ROOT)
+                when (selectedPurpose) {
+                    "EXPENSE" -> direction == "DEBIT" && type == "EXPENSE"
+                    "INCOME" -> direction == "CREDIT" && type == "INCOME"
+                    "LOAN_REPAYMENT" -> direction == "DEBIT" && type == "LIABILITY" &&
+                        !ledger.ledgerName.contains("credit card", true) &&
+                        !ledger.ledgerCode.startsWith("CC", true)
+                    "CREDIT_CARD_PAYMENT" -> direction == "DEBIT" && type == "LIABILITY" &&
+                        (ledger.ledgerName.contains("credit card", true) ||
+                         ledger.ledgerCode.startsWith("CC", true))
+                    "OTHER_PAYABLE" -> direction == "DEBIT" && type == "LIABILITY" &&
+                        !ledger.ledgerName.contains("credit card", true) &&
+                        !ledger.ledgerCode.startsWith("CC", true)
+                    "LOAN_RECEIVED" -> direction == "CREDIT" && type == "LIABILITY"
+                    else -> false
+                }
             }
 
             val selectedBank =
@@ -441,6 +461,12 @@ fun SmsReviewScreen() {
                 categoryLedgers = categoryLedgers,
                 selectedBankLedgerId = selectedBank,
                 selectedCategoryLedgerId = selectedCategory,
+                selectedPostingPurpose = selectedPurpose,
+                onPostingPurposeSelected = { purpose ->
+                    selectedPostingPurposes[draft.draftId] = purpose
+                    selectedCategoryLedgers.remove(draft.draftId)
+                    actionMessages.remove(draft.draftId)
+                },
                 isProcessing = isProcessing,
                 actionMessage = actionMessages[draft.draftId].orEmpty(),
                 onSaveDraft = { amountPaise, party, narration ->
@@ -539,7 +565,7 @@ fun SmsReviewScreen() {
                 },
                 onPost = {
                     if (selectedBank.isBlank()) { actionMessages[draft.draftId] = "Please select or create the bank account first."; return@SmsDraftCard }
-                    if (selectedCategory.isBlank()) { actionMessages[draft.draftId] = "Please select an income or expense category."; return@SmsDraftCard }
+                    if (selectedCategory.isBlank()) { actionMessages[draft.draftId] = "Please select a ledger for the selected transaction purpose."; return@SmsDraftCard }
                     if (direction != "DEBIT" && direction != "CREDIT") { actionMessages[draft.draftId] = "This transaction type requires manual accounting review."; return@SmsDraftCard }
                     val group = com.acctnaveen.familyaccounting.domain.accounting.SmsTransactionGrouping
                         .findSimilarPendingDrafts(draft, pendingDrafts)
@@ -549,6 +575,7 @@ fun SmsReviewScreen() {
                         val id = candidate.draftId
                         if (selectedBankLedgers[id].isNullOrBlank() && id != draft.draftId) selectedBankLedgers[id] = selectedBank
                         if (selectedCategoryLedgers[id].isNullOrBlank()) selectedCategoryLedgers[id] = selectedCategory
+                        if (selectedPostingPurposes[id].isNullOrBlank()) selectedPostingPurposes[id] = selectedPostingPurposes[draft.draftId].orEmpty()
                         if (selectedBankLedgers[id].orEmpty().isNotBlank() && selectedCategoryLedgers[id].orEmpty().isNotBlank() &&
                             (candidate.direction.equals("DEBIT", true) || candidate.direction.equals("CREDIT", true))) selectedSimilarDraftIds[id] = true
                     }
@@ -591,6 +618,8 @@ private fun SmsDraftCard(
     categoryLedgers: List<LedgerEntity>,
     selectedBankLedgerId: String,
     selectedCategoryLedgerId: String,
+    selectedPostingPurpose: String,
+    onPostingPurposeSelected: (String) -> Unit,
     isProcessing: Boolean,
     actionMessage: String,
     onSaveDraft: (Long, String, String) -> Unit,
@@ -818,12 +847,14 @@ private fun SmsDraftCard(
             }
 
             if (direction == "DEBIT" || direction == "CREDIT") {
+                Text("Transaction purpose", style = MaterialTheme.typography.titleSmall)
+                PostingPurposeDropdown(
+                    direction = direction,
+                    selectedPurpose = selectedPostingPurpose,
+                    onSelected = onPostingPurposeSelected
+                )
                 Text(
-                    text = if (direction == "DEBIT") {
-                        "Select Expense Category"
-                    } else {
-                        "Select Income Category"
-                    },
+                    text = "Select ledger for " + postingPurposeLabel(selectedPostingPurpose),
                     style = MaterialTheme.typography.titleSmall
                 )
             } else {
@@ -840,20 +871,22 @@ private fun SmsDraftCard(
                     placeholder = "Select category",
                     onSelected = onCategorySelected
                 )
-                OutlinedButton(
-                    onClick = onSaveCategoryRule,
-                    enabled = !isProcessing &&
-                        selectedCategoryLedgerId.isNotBlank() &&
-                        !draft.merchantOrParty.isNullOrBlank(),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Remember this category for this merchant")
+                if (selectedPostingPurpose == "EXPENSE" || selectedPostingPurpose == "INCOME") {
+                    OutlinedButton(
+                        onClick = onSaveCategoryRule,
+                        enabled = !isProcessing &&
+                            selectedCategoryLedgerId.isNotBlank() &&
+                            !draft.merchantOrParty.isNullOrBlank(),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Remember this category for this merchant")
+                    }
+                    Text(
+                        "Saved merchant rules apply to expense/income classifications. Other GL types are always reviewed manually.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
-                Text(
-                    "Saved rules will preselect this category for future matching SMS. Posting still requires your approval.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
 
             Text(
@@ -862,11 +895,11 @@ private fun SmsDraftCard(
             )
 
             if (direction == "DEBIT") {
-                Text("Debit: Selected Expense Ledger  ₹$amount")
+                Text("Debit: Selected " + postingPurposeLabel(selectedPostingPurpose) + " GL  ₹$amount")
                 Text("Credit: Selected Bank Ledger  ₹$amount")
             } else if (direction == "CREDIT") {
                 Text("Debit: Selected Bank Ledger  ₹$amount")
-                Text("Credit: Selected Income Ledger  ₹$amount")
+                Text("Credit: Selected " + postingPurposeLabel(selectedPostingPurpose) + " GL  ₹$amount")
             } else {
                 Text(
                     text = "This transaction cannot be posted automatically. Review its classification first.",
