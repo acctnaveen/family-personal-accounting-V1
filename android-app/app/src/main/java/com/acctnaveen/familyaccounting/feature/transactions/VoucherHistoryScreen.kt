@@ -7,8 +7,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -25,12 +25,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
-import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.ZoneId
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun VoucherHistoryScreen(externalRefreshKey: Int = 0) {
@@ -41,12 +43,8 @@ fun VoucherHistoryScreen(externalRefreshKey: Int = 0) {
         mutableStateOf<List<VoucherEntity>>(emptyList())
     }
 
-    var journalEntries by remember {
-        mutableStateOf<List<JournalEntryEntity>>(emptyList())
-    }
-
-    var journalLines by remember {
-        mutableStateOf<List<JournalLineEntity>>(emptyList())
+    var linesByVoucher by remember {
+        mutableStateOf<Map<String, List<JournalLineEntity>>>(emptyMap())
     }
 
     var loading by remember { mutableStateOf(true) }
@@ -62,20 +60,35 @@ fun VoucherHistoryScreen(externalRefreshKey: Int = 0) {
         errorMessage = ""
 
         try {
-            val database = DatabaseProvider.getDatabase(
-                context.applicationContext
-            )
+            val loaded = withContext(Dispatchers.IO) {
+                val database = DatabaseProvider.getDatabase(
+                    context.applicationContext
+                )
+                val loadedVouchers = database.voucherDao()
+                    .getAll()
+                    .sortedByDescending { it.voucherDate }
+                val entriesByVoucher = database.journalEntryDao()
+                    .getAll()
+                    .groupBy { it.voucherId }
+                val linesByEntry = database.journalLineDao()
+                    .getAll()
+                    .groupBy { it.entryId }
 
-            vouchers = database.voucherDao()
-                .getAll()
-                .sortedByDescending { it.voucherDate }
+                val groupedLines = loadedVouchers.associate { voucher ->
+                    val entryIds = entriesByVoucher[voucher.voucherId]
+                        .orEmpty()
+                        .map { it.entryId }
+                    voucher.voucherId to entryIds.flatMap { entryId ->
+                        linesByEntry[entryId].orEmpty()
+                    }
+                }
+                loadedVouchers to groupedLines
+            }
 
-            journalEntries = database.journalEntryDao()
-                .getAll()
-
-            journalLines = database.journalLineDao()
-                .getAll()
-
+            vouchers = loaded.first
+            linesByVoucher = loaded.second
+        } catch (exception: CancellationException) {
+            throw exception
         } catch (exception: Exception) {
             errorMessage = exception.message
                 ?: "Unable to load voucher history."
@@ -84,79 +97,80 @@ fun VoucherHistoryScreen(externalRefreshKey: Int = 0) {
         }
     }
 
-    Column(
+    LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = "Voucher History",
-                style = MaterialTheme.typography.headlineMedium
-            )
-
-            Button(
-                onClick = { refreshKey++ },
-                enabled = !loading
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text("Refresh")
+                Text(
+                    text = "Voucher History",
+                    style = MaterialTheme.typography.headlineMedium
+                )
+                Button(
+                    onClick = { refreshKey++ },
+                    enabled = !loading
+                ) {
+                    Text("Refresh")
+                }
             }
         }
 
-        Text(
-            text = "Previously posted accounting vouchers.",
-            style = MaterialTheme.typography.bodyMedium
-        )
-
-        if (loading) {
-            CircularProgressIndicator()
-            Text("Loading voucher records...")
-        }
-
-        if (errorMessage.isNotBlank()) {
+        item {
             Text(
-                text = errorMessage,
-                color = MaterialTheme.colorScheme.error
+                text = "Previously posted accounting vouchers.",
+                style = MaterialTheme.typography.bodyMedium
             )
         }
 
-        if (!loading && errorMessage.isBlank() && vouchers.isEmpty()) {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = "No vouchers found",
-                        style = MaterialTheme.typography.titleMedium
-                    )
+        if (loading) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CircularProgressIndicator()
+                    Text("Loading voucher records...")
+                }
+            }
+        }
 
-                    Text("Posted vouchers will appear here.")
+        if (errorMessage.isNotBlank()) {
+            item {
+                Text(
+                    text = errorMessage,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+        }
+
+        if (!loading && errorMessage.isBlank() && vouchers.isEmpty()) {
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "No vouchers found",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text("Posted vouchers will appear here.")
+                    }
                 }
             }
         }
 
         if (!loading && errorMessage.isBlank()) {
-            vouchers.forEach { voucher ->
-
-                val entryIds = journalEntries
-                    .filter { it.voucherId == voucher.voucherId }
-                    .map { it.entryId }
-                    .toSet()
-
-                val voucherLines = journalLines.filter {
-                    it.entryId in entryIds
-                }
-
+            items(
+                items = vouchers,
+                key = { it.voucherId }
+            ) { voucher ->
                 VoucherHistoryCard(
                     voucher = voucher,
-                    voucherLines = voucherLines
+                    voucherLines = linesByVoucher[voucher.voucherId].orEmpty()
                 )
             }
         }
