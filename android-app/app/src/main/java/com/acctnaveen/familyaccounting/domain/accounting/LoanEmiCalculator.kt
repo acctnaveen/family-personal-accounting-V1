@@ -62,7 +62,7 @@ object LoanEmiCalculator {
                 .setScale(0, RoundingMode.HALF_UP)
                 .longValueExact()
             val scheduledPrincipal = (monthlyEmi - interest).coerceAtLeast(0L)
-            val principalPaid = minOf(opening, scheduledPrincipal)
+            val principalPaid = if (month == tenureMonths) opening else minOf(opening, scheduledPrincipal)
             val actualEmi = Math.addExact(principalPaid, interest)
             balance = Math.subtractExact(opening, principalPaid)
             totalInterest = Math.addExact(totalInterest, interest)
