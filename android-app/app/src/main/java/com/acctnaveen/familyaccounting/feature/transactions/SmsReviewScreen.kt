@@ -590,8 +590,13 @@ fun SmsReviewScreen() {
                         if (selectedBankLedgers[id].isNullOrBlank() && id != draft.draftId) selectedBankLedgers[id] = selectedBank
                         if (selectedCategoryLedgers[id].isNullOrBlank()) selectedCategoryLedgers[id] = selectedCategory
                         if (selectedPostingPurposes[id].isNullOrBlank()) selectedPostingPurposes[id] = selectedPostingPurposes[draft.draftId].orEmpty()
-                        if (selectedBankLedgers[id].orEmpty().isNotBlank() && selectedCategoryLedgers[id].orEmpty().isNotBlank() &&
-                            (candidate.direction.equals("DEBIT", true) || candidate.direction.equals("CREDIT", true))) selectedSimilarDraftIds[id] = true
+                        val candidatePurpose = selectedPostingPurposes[id].orEmpty()
+                        val candidateLedger = ledgers.firstOrNull { it.ledgerId == selectedCategoryLedgers[id].orEmpty() }
+                        if (
+                            selectedBankLedgers[id].orEmpty().isNotBlank() &&
+                            candidatePurpose == selectedPostingPurposes[draft.draftId].orEmpty() &&
+                            isSmsPurposeCompatible(candidatePurpose, candidate.direction, candidateLedger)
+                        ) selectedSimilarDraftIds[id] = true
                     }
                     showSimilarTransactionsDialog = true
                 },
