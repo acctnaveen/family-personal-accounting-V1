@@ -73,8 +73,9 @@ fun ReportDrillDownDialog(
     var pendingReverse by remember { mutableStateOf<VoucherEntity?>(null) }
     var workingVoucherId by remember { mutableStateOf<String?>(null) }
     var resultMessage by remember { mutableStateOf<String?>(null) }
+    var reloadKey by remember { mutableStateOf(0) }
 
-    LaunchedEffect(request) {
+    LaunchedEffect(request, reloadKey) {
         loading = true
         error = null
         try {
@@ -224,8 +225,7 @@ fun ReportDrillDownDialog(
                             resultMessage = result.message
                             if (result.success) {
                                 onDataChanged()
-                                // Refresh this dialog from the committed Room data.
-                                rows = rows
+                                reloadKey++
                             }
                         }
                     }
