@@ -6,12 +6,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -70,6 +73,9 @@ fun CreateLedgerScreen() {
         mutableStateOf<List<LedgerEntity>>(emptyList())
     }
 
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedLedgerFilter by remember { mutableStateOf("ALL") }
+
     var editingLedgerId by remember { mutableStateOf<String?>(null) }
     var editingUsageCount by remember { mutableStateOf(0) }
 
@@ -97,6 +103,12 @@ fun CreateLedgerScreen() {
         editingLedgerId = null
         editingUsageCount = 0
     }
+
+    val filteredLedgers = ledgers.filter { ledger ->
+        (selectedLedgerFilter == "ALL" || ledger.accountType == selectedLedgerFilter) &&
+            (searchQuery.isBlank() || ledger.ledgerName.contains(searchQuery, true) || ledger.ledgerCode.contains(searchQuery, true))
+    }
+    val parentLedgerIds = ledgers.mapNotNull { it.parentLedgerId }.toSet()
 
     Column(
         modifier = Modifier
@@ -378,7 +390,7 @@ fun CreateLedgerScreen() {
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = "Saved Ledgers (${ledgers.size})",
+                text = "Chart of Accounts (${filteredLedgers.size})",
                 style = MaterialTheme.typography.titleMedium
             )
 
@@ -389,10 +401,30 @@ fun CreateLedgerScreen() {
             }
         }
 
-        if (ledgers.isEmpty()) {
-            Text("No ledgers created yet.")
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Search account name or code") },
+            singleLine = true
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf("ALL", "ASSET", "LIABILITY", "EQUITY", "INCOME", "EXPENSE").forEach { type ->
+                FilterChip(
+                    selected = selectedLedgerFilter == type,
+                    onClick = { selectedLedgerFilter = type },
+                    label = { Text(if (type == "ALL") "All" else type.lowercase().replaceFirstChar { it.uppercase() }) }
+                )
+            }
+        }
+
+        if (filteredLedgers.isEmpty()) {
+            Text(if (ledgers.isEmpty()) "No ledgers created yet." else "No accounts match this search or filter.")
         } else {
-            ledgers.forEach { ledger ->
+            filteredLedgers.forEach { ledger ->
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors()
@@ -408,6 +440,11 @@ fun CreateLedgerScreen() {
 
                         Text("Code: ${ledger.ledgerCode}")
                         Text("Type: ${ledger.accountType}")
+                        Text(
+                            if (ledger.ledgerId in parentLedgerIds) "Group • cannot be posted directly" else "Postable ledger",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                         if (ledger.parentLedgerId != null) {
                             val parentName = ledgers.firstOrNull {
                                 it.ledgerId == ledger.parentLedgerId
