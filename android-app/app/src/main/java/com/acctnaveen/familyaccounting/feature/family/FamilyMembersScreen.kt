@@ -36,6 +36,8 @@ import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.ExpenseAllocationEntity
 import com.acctnaveen.familyaccounting.data.local.entity.FamilyMemberEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
+import com.acctnaveen.familyaccounting.domain.accounting.FamilyExpenseAllocationValidator
+import com.acctnaveen.familyaccounting.domain.accounting.FamilyExpenseShare
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
@@ -280,9 +282,15 @@ fun FamilyMembersScreen() {
                                                 if (amount == 0L) null else Pair(member, amount)
                                             }
                                         }
-                                        require(parts.isNotEmpty()) { "Enter at least one allocation." }
-                                        val sum = parts.fold(0L) { total, part -> Math.addExact(total, part.second) }
-                                        require(sum == selectedExpense.amountPaise) { "Member allocations must equal the full expense amount." }
+                                        FamilyExpenseAllocationValidator.validate(
+                                            expenseAmountPaise = selectedExpense.amountPaise,
+                                            shares = parts.map { part ->
+                                                FamilyExpenseShare(
+                                                    memberId = part.first.memberId,
+                                                    amountPaise = part.second
+                                                )
+                                            }
+                                        )
                                         val now = System.currentTimeMillis()
                                         val records = parts.map { part ->
                                             ExpenseAllocationEntity(
