@@ -261,6 +261,36 @@ class FinancialReportCalculatorTest {
     }
 
     @Test
+    fun expenseRefundReducesNetExpenseAndKeepsBalanceSheetBalanced() {
+        val bank = cash.copy(ledgerId = "bank", ledgerName = "Bank")
+        val entries = listOf(
+            entry("opening", "v1", 100L),
+            entry("purchase", "v2", 200L),
+            entry("refund", "v3", 300L)
+        )
+        val lines = listOf(
+            line("l1", "opening", "bank", debit = 10000L),
+            line("l2", "opening", "capital", credit = 10000L),
+            line("l3", "purchase", "expense", debit = 3000L),
+            line("l4", "purchase", "bank", credit = 3000L),
+            line("l5", "refund", "bank", debit = 500L),
+            line("l6", "refund", "expense", credit = 500L)
+        )
+
+        val result = calculator.calculate(
+            ledgers = listOf(bank, expense, capital),
+            vouchers = emptyList(),
+            entries = entries,
+            lines = lines
+        )
+
+        assertEquals(2500L, result.profitLoss.totalExpensePaise)
+        assertEquals(7500L, result.balanceSheet.totalAssetsPaise)
+        assertTrue(result.balanceSheet.isBalanced)
+        assertTrue(result.trialBalance.isBalanced)
+    }
+
+    @Test
     fun calculate_rejectsInvalidDateRange() {
         var exceptionThrown = false
 
