@@ -44,8 +44,10 @@ fun NavigationGraph(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     var dashboardRefreshKey by remember { mutableIntStateOf(0) }
+    var reportsRefreshKey by remember { mutableIntStateOf(0) }
     LaunchedEffect(currentRoute) {
         if (currentRoute == NavRoute.Dashboard.route) dashboardRefreshKey++
+        if (currentRoute == NavRoute.Reports.route) reportsRefreshKey++
     }
 
     val pageTitle = when (currentRoute) {
@@ -131,7 +133,7 @@ fun NavigationGraph(
             composable(NavRoute.Dashboard.route) { DashboardScreen(refreshKey = dashboardRefreshKey) }
             composable(NavRoute.Transactions.route) { TransactionsScreen() }
             composable(NavRoute.Accounts.route) { AccountsScreen() }
-            composable(NavRoute.Reports.route) { ReportsHubScreen() }
+            composable(NavRoute.Reports.route) { ReportsHubScreen(refreshKey = reportsRefreshKey) }
             composable(NavRoute.Settings.route) {
                 SettingsScreen(
                     isDarkTheme = isDarkTheme,
