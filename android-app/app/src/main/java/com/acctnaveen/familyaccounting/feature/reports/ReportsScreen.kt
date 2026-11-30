@@ -44,7 +44,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @Composable
-fun ReportsScreen() {
+fun ReportsScreen(externalRefreshKey: Int = 0) {
     val context = LocalContext.current
 
     val repository = remember(context) {
@@ -61,6 +61,10 @@ fun ReportsScreen() {
     var cashFlowError by remember { mutableStateOf<String?>(null) }
 
     var refreshKey by remember { mutableStateOf(0) }
+
+    LaunchedEffect(externalRefreshKey) {
+        refreshKey++
+    }
 
     var selectedFromDate by remember { mutableStateOf<Long?>(null) }
     var selectedToDate by remember { mutableStateOf<Long?>(null) }
