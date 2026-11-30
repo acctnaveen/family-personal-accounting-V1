@@ -1,4 +1,3 @@
- 
 package com.acctnaveen.familyaccounting.data.local.dao
 
 import androidx.room.Dao
@@ -16,6 +15,11 @@ interface VoucherDao {
 
     @Query("SELECT * FROM vouchers ORDER BY voucherDate DESC")
     suspend fun getAll(): List<VoucherEntity>
+
+    @Query("SELECT * FROM vouchers WHERE voucherId IN (:voucherIds)")
+    suspend fun getByIds(
+        voucherIds: List<String>
+    ): List<VoucherEntity>
 
     @Query(
         "SELECT * FROM vouchers " +
