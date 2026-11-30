@@ -10,6 +10,12 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+data class ParsedBankBalanceAlert(
+    val bankName: String,
+    val accountLast4: String,
+    val balancePaise: Long
+)
+
 data class ParsedSmsTransaction(
     val amountPaise: Long,
     val direction: String,
@@ -138,6 +144,26 @@ object SmsTransactionParser {
         "INDUS" to "IndusInd Bank",
         "PAYTM" to "Paytm Payments Bank"
     )
+
+    /**
+     * Recognises a bank balance-only alert. It is not a voucher transaction:
+     * it can update the latest bank-reported balance for an already known
+     * exact bank/account mapping, but must never create a transaction draft.
+     */
+    fun parseBalanceAlert(
+        message: String,
+        senderAddress: String? = null
+    ): ParsedBankBalanceAlert? {
+        if (message.isBlank() || message.length > 5000) return null
+        val balance = BankSmsBalanceParser.extractBalancePaise(message) ?: return null
+        val bank = detectBankName(message, senderAddress) ?: return null
+        val last4 = extractAccountLast4(message) ?: return null
+        return ParsedBankBalanceAlert(
+            bankName = bank,
+            accountLast4 = last4,
+            balancePaise = balance
+        )
+    }
 
     fun parse(
         message: String,
