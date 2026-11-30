@@ -35,8 +35,18 @@ import kotlinx.coroutines.withContext
 import java.math.BigDecimal
 import java.text.NumberFormat
 import java.time.LocalDate
+import java.time.Instant
+import java.time.format.DateTimeFormatter
 import java.time.ZoneId
 import java.util.Locale
+
+private data class DashboardActivity(
+    val voucherNumber: String,
+    val narration: String,
+    val voucherType: String,
+    val dateMillis: Long,
+    val amountPaise: Long
+)
 
 private data class DashboardData(
     val activeLedgers: Int = 0,
@@ -46,7 +56,8 @@ private data class DashboardData(
     val totalAssetsPaise: Long = 0L,
     val totalLiabilitiesPaise: Long = 0L,
     val isBalanceSheetBalanced: Boolean = true,
-    val hasTransactionsThisMonth: Boolean = false
+    val hasTransactionsThisMonth: Boolean = false,
+    val recentActivities: List<DashboardActivity> = emptyList()
 ) {
     val monthlySurplusPaise: Long
         get() = monthlyIncomePaise - monthlyExpensePaise
@@ -81,6 +92,26 @@ fun DashboardScreen(refreshKey: Int = 0) {
 
                 val ledgers = database.ledgerDao().getAll()
                 val vouchers = database.voucherDao().getAll()
+                val entries = database.journalEntryDao().getAll()
+                val journalLines = database.journalLineDao().getAll()
+                val vouchersById = vouchers.associateBy { it.voucherId }
+                val recentActivities = entries
+                    .sortedByDescending { it.postingDate }
+                    .mapNotNull { entry ->
+                        val voucher = vouchersById[entry.voucherId] ?: return@mapNotNull null
+                        val amount = journalLines
+                            .filter { it.entryId == entry.entryId }
+                            .sumOf { it.debitAmountPaise }
+                        if (amount <= 0L) return@mapNotNull null
+                        DashboardActivity(
+                            voucherNumber = voucher.voucherNumber,
+                            narration = voucher.narration,
+                            voucherType = voucher.voucherType,
+                            dateMillis = entry.postingDate,
+                            amountPaise = amount
+                        )
+                    }
+                    .take(5)
 
                 DashboardData(
                     activeLedgers = ledgers.count { it.isActive },
@@ -90,7 +121,8 @@ fun DashboardScreen(refreshKey: Int = 0) {
                     totalAssetsPaise = reports.balanceSheet.totalAssetsPaise,
                     totalLiabilitiesPaise = reports.balanceSheet.totalLiabilitiesPaise,
                     isBalanceSheetBalanced = reports.balanceSheet.isBalanced,
-                    hasTransactionsThisMonth = reports.dayBook.isNotEmpty()
+                    hasTransactionsThisMonth = reports.dayBook.isNotEmpty(),
+                    recentActivities = recentActivities
                 )
             }
             dashboardData = result
@@ -235,6 +267,36 @@ fun DashboardScreen(refreshKey: Int = 0) {
                 )
             }
 
+            Text("Recent activity", style = MaterialTheme.typography.titleLarge)
+            if (data.recentActivities.isEmpty()) {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        "Your latest income, expenses and transfers will appear here after you post them.",
+                        modifier = Modifier.padding(16.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else {
+                data.recentActivities.forEach { activity ->
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(activity.narration, style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    activity.voucherNumber + " • " + activity.voucherType + " • " + formatActivityDate(activity.dateMillis),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Text(formatRupees(activity.amountPaise), style = MaterialTheme.typography.titleSmall)
+                        }
+                    }
+                }
+            }
+
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(
@@ -304,6 +366,11 @@ private fun MetricCard(
         }
     }
 }
+
+private fun formatActivityDate(value: Long): String =
+    DateTimeFormatter.ofPattern("dd MMM yyyy", Locale("en", "IN"))
+        .withZone(ZoneId.systemDefault())
+        .format(Instant.ofEpochMilli(value))
 
 private fun formatRupees(amountPaise: Long): String {
     val amount = BigDecimal.valueOf(amountPaise, 2)
