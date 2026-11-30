@@ -61,6 +61,9 @@ interface BackupDao {
     @Query("SELECT * FROM merchant_category_rules")
     suspend fun getMerchantCategoryRules(): List<MerchantCategoryRuleEntity>
 
+    @Query("SELECT COUNT(*) FROM merchant_category_rules")
+    suspend fun countMerchantCategoryRules(): Int
+
     @Query("SELECT * FROM financial_schedules")
     suspend fun getFinancialSchedules(): List<FinancialScheduleEntity>
 
