@@ -38,10 +38,16 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Gradle 8.9
+      - name: Set up Android SDK 36
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android 16 SDK and Build Tools
+        run: sdkmanager --install "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Set up Gradle 8.11.1
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.11.1'
 
       - name: Validate Android manifest and resources
         working-directory: android-app
@@ -173,7 +179,9 @@ jobs:
           test -s "$AAB"
 
           # Verify both outputs are signed with the configured upload key.
-          apksigner verify --verbose "$APK"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -n "$APKSIGNER"
+          "$APKSIGNER" verify --verbose "$APK"
           jarsigner -verify -verbose -certs "$AAB" >/dev/null
 
           VERSION="1.0.${GITHUB_RUN_NUMBER}"
