@@ -395,6 +395,41 @@ class SmsTransactionParserTest {
     }
 
     @Test
+    fun fingerprintIgnoresChangingBalanceAndSecurityFooterWithoutReference() {
+        val first = SmsTransactionParser.parse(
+            message = "Rs 140 debited on 29-11-2026 to SHOP. Bal INR 500.00 Not You? Call bank.",
+            senderAddress = "HDFCBK"
+        )
+
+        val repeated = SmsTransactionParser.parse(
+            message = "Rs 140 debited on 29-11-2026 to SHOP. Bal INR 360.00 Not You? Call 1800.",
+            senderAddress = "HDFCBK"
+        )
+
+        assertNotNull(first)
+        assertNotNull(repeated)
+        assertEquals(first!!.sourceFingerprint, repeated!!.sourceFingerprint)
+        assertFalse(first.originalMessage == repeated.originalMessage)
+    }
+
+    @Test
+    fun fingerprintStillChangesWhenMerchantChanges() {
+        val first = SmsTransactionParser.parse(
+            message = "Rs 140 debited on 29-11-2026 to SHOP A.",
+            senderAddress = "HDFCBK"
+        )
+
+        val second = SmsTransactionParser.parse(
+            message = "Rs 140 debited on 29-11-2026 to SHOP B.",
+            senderAddress = "HDFCBK"
+        )
+
+        assertNotNull(first)
+        assertNotNull(second)
+        assertFalse(first!!.sourceFingerprint == second!!.sourceFingerprint)
+    }
+
+    @Test
     fun fingerprintChangesWhenReferenceChanges() {
         val first = SmsTransactionParser.parse(
             message = "Rs 500 debited. UPI Ref No 123456789012.",
