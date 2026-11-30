@@ -448,10 +448,22 @@ fun SmsReviewScreen() {
                                 .filter { it.isActive }
                                 .sortedBy { it.ledgerName.lowercase() }
                             selectedBankLedgers[draft.draftId] = result.ledger.ledgerId
-                            actionMessages[draft.draftId] = if (result.createdAccount || result.createdLedger) {
-                                "${result.account.bankName} account ending ${result.account.accountLast4} created and linked. Future SMS from this account will select this ledger automatically."
+                            val setupMessage = if (result.createdAccount || result.createdLedger) {
+                                "${result.account.bankName} account ending ${result.account.accountLast4} created and linked."
                             } else {
                                 "Existing ${result.account.bankName} account found and linked."
+                            }
+                            val categoryId = selectedCategoryLedgers[draft.draftId].orEmpty()
+                            if (categoryId.isNotBlank()) {
+                                val posted = postingService.postDraft(
+                                    context = context,
+                                    draftId = draft.draftId,
+                                    bankLedgerId = result.ledger.ledgerId,
+                                    categoryLedgerId = categoryId
+                                )
+                                actionMessages[draft.draftId] = "$setupMessage ${posted.message} Future SMS from this bank account will use the saved ledger."
+                            } else {
+                                actionMessages[draft.draftId] = "$setupMessage Select an income/expense category and post the voucher. Future SMS from this bank account will select this ledger automatically."
                             }
                         } catch (exception: CancellationException) {
                             throw exception
@@ -839,18 +851,27 @@ private fun SmsDraftCard(
             }
 
             Button(
-                onClick = onPost,
+                onClick = {
+                    if (selectedBankLedgerId.isBlank() && !draft.bankName.isNullOrBlank()) {
+                        accountLast4Input = draft.accountLast4.orEmpty()
+                        showCreateBankDialog = true
+                    } else {
+                        onPost()
+                    }
+                },
                 enabled = !isProcessing &&
                     canPost &&
                     bankLedgers.isNotEmpty() &&
                     categoryLedgers.isNotEmpty() &&
-                    selectedBankLedgerId.isNotBlank() &&
+                    (selectedBankLedgerId.isNotBlank() || !draft.bankName.isNullOrBlank()) &&
                     selectedCategoryLedgerId.isNotBlank(),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
                     if (isProcessing) {
                         "Processing..."
+                    } else if (selectedBankLedgerId.isBlank() && !draft.bankName.isNullOrBlank()) {
+                        "Create bank account and Post Voucher"
                     } else {
                         "Approve and Post Voucher"
                     }
