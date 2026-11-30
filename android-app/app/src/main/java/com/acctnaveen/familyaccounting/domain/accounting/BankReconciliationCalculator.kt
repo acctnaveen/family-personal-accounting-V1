@@ -29,27 +29,17 @@ data class BankReconciliationResult(
 
 class BankReconciliationCalculator {
 
+    private val accountingValidator = AccountingValidator()
+
     /**
      * Calculates the bank ledger balance up to the statement date.
      *
-     * All monetary values are stored in paise.
-     * All dates are epoch milliseconds.
+     * Asset ledger balance: Debit - Credit.
+     * Difference: bank statement balance - book balance.
      *
-     * Asset ledger balance:
-     * Debit - Credit
-     *
-     * Difference:
-     * Bank statement balance - Book balance
-     *
-     * A positive difference means the bank statement balance
-     * is higher than the accounting book balance.
-     *
-     * OPENING_BALANCE vouchers are included separately,
-     * irrespective of their posting date, to follow the
-     * application's existing ledger statement convention.
-     *
-     * This calculator compares balances only. It does not
-     * perform transaction matching or post adjustments.
+     * Opening balance vouchers are included separately irrespective of
+     * posting date, following the application's ledger statement convention.
+     * This calculator compares balances only; it never posts adjustments.
      */
     fun calculate(
         ledger: LedgerEntity,
@@ -59,27 +49,18 @@ class BankReconciliationCalculator {
         statementDate: Long,
         statementBalancePaise: Long
     ): BankReconciliationResult {
-
         require(statementDate >= 0L) {
             "Statement date is invalid."
         }
-
-        require(
-            ledger.accountType.equals(
-                "ASSET",
-                ignoreCase = true
-            )
-        ) {
+        require(ledger.accountType.equals("ASSET", ignoreCase = true)) {
             "Bank reconciliation is available only for Asset ledgers."
         }
-
-        val voucherMap = vouchers.associateBy {
-            it.voucherId
+        require(statementBalancePaise >= 0L) {
+            "Statement balance cannot be negative."
         }
 
-        val linesByEntry = lines.groupBy {
-            it.entryId
-        }
+        val voucherMap = vouchers.associateBy { it.voucherId }
+        val linesByEntry = lines.groupBy { it.entryId }
 
         var openingBalance = 0L
         var transactionMovement = 0L
@@ -87,41 +68,28 @@ class BankReconciliationCalculator {
         var openingVoucherCount = 0
 
         for (entry in entries) {
-
-            val entryLines = linesByEntry[entry.entryId]
-                .orEmpty()
-
+            val entryLines = linesByEntry[entry.entryId].orEmpty()
             val selectedLedgerLines = entryLines.filter {
                 it.ledgerId == ledger.ledgerId
             }
-
-            if (selectedLedgerLines.isEmpty()) {
-                continue
-            }
+            if (selectedLedgerLines.isEmpty()) continue
 
             val voucher = voucherMap[entry.voucherId]
-
-            val isOpeningBalance =
-                voucher?.voucherType.equals(
-                    "OPENING_BALANCE",
-                    ignoreCase = true
-                )
-
-            // Opening balance vouchers are handled separately.
-            // Normal transactions after the statement date are ignored.
-            if (!isOpeningBalance && entry.postingDate > statementDate) {
-                continue
-            }
-
-            validateJournalEntry(
-                entryId = entry.entryId,
-                entryLines = entryLines
+            val isOpeningBalance = voucher?.voucherType.equals(
+                "OPENING_BALANCE",
+                ignoreCase = true
             )
 
-            val ledgerMovement = selectedLedgerLines.fold(0L) {
-                total,
-                line ->
+            if (!isOpeningBalance && entry.postingDate > statementDate) continue
 
+            // Reconciliation must reject the same malformed journals as
+            // voucher posting and reports. A partial or malformed entry must
+            // never silently distort the bank book balance.
+            require(accountingValidator.validate(entryLines)) {
+                "Journal entry ${entry.entryId} is invalid or unbalanced."
+            }
+
+            val ledgerMovement = selectedLedgerLines.fold(0L) { total, line ->
                 Math.addExact(
                     total,
                     Math.subtractExact(
@@ -132,35 +100,19 @@ class BankReconciliationCalculator {
             }
 
             if (isOpeningBalance) {
-
-                openingBalance = Math.addExact(
-                    openingBalance,
-                    ledgerMovement
-                )
-
+                openingBalance = Math.addExact(openingBalance, ledgerMovement)
                 openingVoucherCount++
-
             } else {
-
-                transactionMovement = Math.addExact(
-                    transactionMovement,
-                    ledgerMovement
-                )
-
+                transactionMovement = Math.addExact(transactionMovement, ledgerMovement)
                 transactionCount++
             }
         }
 
-        val bookBalance = Math.addExact(
-            openingBalance,
-            transactionMovement
-        )
-
-        val difference = Math.subtractExact(
-            statementBalancePaise,
-            bookBalance
-        )
-
+        val bookBalance = Math.addExact(openingBalance, transactionMovement)
+        require(bookBalance >= 0L) {
+            "Calculated bank book balance is negative. Check opening balance and postings."
+        }
+        val difference = Math.subtractExact(statementBalancePaise, bookBalance)
         val status = if (difference == 0L) {
             BankReconciliationStatus.MATCHED
         } else {
@@ -180,49 +132,5 @@ class BankReconciliationCalculator {
             openingVoucherCount = openingVoucherCount,
             status = status
         )
-    }
-
-    private fun validateJournalEntry(
-        entryId: String,
-        entryLines: List<JournalLineEntity>
-    ) {
-
-        require(entryLines.size >= 2) {
-            "Journal entry $entryId must contain at least two lines."
-        }
-
-        var totalDebit = 0L
-        var totalCredit = 0L
-
-        for (line in entryLines) {
-
-            require(
-                line.debitAmountPaise >= 0L &&
-                    line.creditAmountPaise >= 0L
-            ) {
-                "Negative amount found in journal entry $entryId."
-            }
-
-            require(
-                (line.debitAmountPaise > 0L) !=
-                    (line.creditAmountPaise > 0L)
-            ) {
-                "Each journal line must contain exactly one positive debit or credit amount."
-            }
-
-            totalDebit = Math.addExact(
-                totalDebit,
-                line.debitAmountPaise
-            )
-
-            totalCredit = Math.addExact(
-                totalCredit,
-                line.creditAmountPaise
-            )
-        }
-
-        require(totalDebit == totalCredit) {
-            "Journal entry $entryId is not balanced."
-        }
     }
 }
