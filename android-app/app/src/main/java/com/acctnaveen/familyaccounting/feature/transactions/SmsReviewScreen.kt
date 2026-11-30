@@ -442,6 +442,9 @@ fun SmsReviewScreen() {
             val selectedPurpose = selectedPostingPurposes[draft.draftId]
                 ?: if (direction == "DEBIT") "EXPENSE" else "INCOME"
             val categoryLedgers = postableLedgers.filter { ledger ->
+                if (selectedPurpose == "OTHER_GL" && ledger.ledgerId == selectedBankLedgers[draft.draftId]) {
+                    return@filter false
+                }
                 val type = ledger.accountType.uppercase(Locale.ROOT)
                 when (selectedPurpose) {
                     "EXPENSE" -> direction == "DEBIT" && type == "EXPENSE"
@@ -458,6 +461,7 @@ fun SmsReviewScreen() {
                     "LOAN_RECEIVED" -> direction == "CREDIT" && type == "LIABILITY" &&
                         !ledger.ledgerName.contains("credit card", true) &&
                         !ledger.ledgerCode.startsWith("CC", true)
+                    "OTHER_GL" -> true
                     else -> false
                 }
             }
@@ -1011,6 +1015,7 @@ private fun isSmsPurposeCompatible(
         "LOAN_RECEIVED" -> !debit && type == "LIABILITY" &&
             !ledger.ledgerName.contains("credit card", true) &&
             !ledger.ledgerCode.startsWith("CC", true)
+        "OTHER_GL" -> true
         else -> false
     }
 }
@@ -1033,10 +1038,10 @@ private fun PostingPurposeDropdown(
 ) {
     val options = if (direction == "DEBIT") {
         listOf(
-            "EXPENSE", "LOAN_REPAYMENT", "CREDIT_CARD_PAYMENT", "OTHER_PAYABLE"
+            "EXPENSE", "LOAN_REPAYMENT", "CREDIT_CARD_PAYMENT", "OTHER_PAYABLE", "OTHER_GL"
         )
     } else {
-        listOf("INCOME", "LOAN_RECEIVED")
+        listOf("INCOME", "LOAN_RECEIVED", "OTHER_GL")
     }
     var expanded by remember { mutableStateOf(false) }
     Column {
