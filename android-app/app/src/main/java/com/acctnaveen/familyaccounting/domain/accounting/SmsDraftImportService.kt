@@ -14,7 +14,8 @@ data class SmsDraftImportResult(
     val duplicate: Boolean,
     val message: String,
     val draftId: String? = null,
-    val failed: Boolean = false
+    val failed: Boolean = false,
+    val balanceUpdated: Boolean = false
 )
 
 class SmsDraftImportService {
@@ -30,11 +31,58 @@ class SmsDraftImportService {
             message = message,
             senderAddress = senderAddress,
             receivedAtMillis = receivedAtMillis
-        ) ?: return SmsDraftImportResult(
-            imported = false,
-            duplicate = false,
-            message = "This SMS is not a valid transaction message."
         )
+
+        if (parsed == null) {
+            val balanceAlert = SmsTransactionParser.parseBalanceAlert(
+                message = message,
+                senderAddress = senderAddress
+            ) ?: return SmsDraftImportResult(
+                imported = false,
+                duplicate = false,
+                message = "Non-transaction notification ignored."
+            )
+
+            val database = DatabaseProvider.getDatabase(context.applicationContext)
+            return try {
+                val account = database.bankAccountDao().findByBankAndLast4(
+                    bankName = balanceAlert.bankName,
+                    accountLast4 = balanceAlert.accountLast4
+                )
+                if (account == null) {
+                    SmsDraftImportResult(
+                        imported = false,
+                        duplicate = false,
+                        message = "Recognised bank balance alert, but no saved account matches these last four digits."
+                    )
+                } else {
+                    val updated = database.bankAccountDao().updateSmsBalance(
+                        accountId = account.accountId,
+                        balancePaise = balanceAlert.balancePaise,
+                        balanceDate = receivedAtMillis
+                    )
+                    SmsDraftImportResult(
+                        imported = false,
+                        duplicate = false,
+                        message = if (updated > 0) {
+                            "Bank balance updated from a balance-only SMS. No voucher draft created."
+                        } else {
+                            "Older bank balance alert ignored; a newer balance is already saved."
+                        },
+                        balanceUpdated = updated > 0
+                    )
+                }
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (exception: Exception) {
+                SmsDraftImportResult(
+                    imported = false,
+                    duplicate = false,
+                    message = exception.message ?: "Unable to update bank balance from SMS.",
+                    failed = true
+                )
+            }
+        }
 
         val database = DatabaseProvider.getDatabase(
             context.applicationContext
