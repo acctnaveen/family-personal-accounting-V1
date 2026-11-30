@@ -1,5 +1,6 @@
 package com.acctnaveen.familyaccounting.feature.dashboard
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -95,7 +96,7 @@ private data class DashboardData(
 }
 
 @Composable
-fun DashboardScreen(refreshKey: Int = 0) {
+fun DashboardScreen(refreshKey: Int = 0, onOpenExpenses: () -> Unit = {}) {
     val context = LocalContext.current
     var dashboardData by remember { mutableStateOf<DashboardData?>(null) }
     var isLoading by remember { mutableStateOf(true) }
@@ -361,7 +362,8 @@ fun DashboardScreen(refreshKey: Int = 0) {
                     title = "Expenses",
                     value = formatRupees(data.monthlyExpensePaise),
                     accent = DebitColor,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    onClick = onOpenExpenses
                 )
             }
             MetricCard(
@@ -634,10 +636,11 @@ private fun MetricCard(
     title: String,
     value: String,
     modifier: Modifier = Modifier,
-    accent: Color = MaterialTheme.colorScheme.primary
+    accent: Color = MaterialTheme.colorScheme.primary,
+    onClick: (() -> Unit)? = null
 ) {
     Card(
-        modifier = modifier,
+        modifier = modifier.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
