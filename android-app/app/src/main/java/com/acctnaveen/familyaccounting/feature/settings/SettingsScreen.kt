@@ -2,6 +2,7 @@
 package com.acctnaveen.familyaccounting.feature.settings
 
 import android.net.Uri
+import android.app.KeyguardManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -53,6 +54,10 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val preferences = remember(context) { context.getSharedPreferences("family_accounting_preferences", android.content.Context.MODE_PRIVATE) }
+    val keyguardManager = remember(context) { context.getSystemService(KeyguardManager::class.java) }
+    var appLockEnabled by remember { mutableStateOf(preferences.getBoolean("app_lock_enabled", false)) }
+    val deviceSecure = keyguardManager?.isDeviceSecure == true
 
     val repository = remember(context) {
         BackupRepository(context)
@@ -162,6 +167,31 @@ fun SettingsScreen(
                 Switch(
                     checked = isDarkTheme,
                     onCheckedChange = onThemeChanged
+                )
+            }
+        }
+
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("App lock", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        if (deviceSecure) "Uses your device biometrics or screen-lock PIN, pattern or password."
+                        else "Set a screen lock on your phone before enabling app lock.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = appLockEnabled,
+                    enabled = deviceSecure,
+                    onCheckedChange = { enabled ->
+                        appLockEnabled = enabled
+                        preferences.edit().putBoolean("app_lock_enabled", enabled).apply()
+                    }
                 )
             }
         }
