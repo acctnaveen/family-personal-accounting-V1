@@ -159,10 +159,10 @@ class DraftTransactionPostingServiceTest {
     @Test
     fun duplicateFingerprint_blocksPostingWithoutCreatingVoucher() = runBlocking {
         database.draftTransactionDao().insert(
-            draft("original", "READY", fingerprint = "same-fingerprint")
+            draft("original", "DEBIT", fingerprint = "same-fingerprint")
         )
         database.draftTransactionDao().insert(
-            draft("second", "READY", fingerprint = "same-fingerprint")
+            draft("second", "DEBIT", fingerprint = "same-fingerprint")
         )
 
         val result = service.postDraft(
