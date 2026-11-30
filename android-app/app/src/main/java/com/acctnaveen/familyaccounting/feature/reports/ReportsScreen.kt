@@ -413,25 +413,30 @@ fun ReportsScreen(externalRefreshKey: Int = 0) {
                 ReportSection(title = "Balance Sheet") {
                     ReportValue(
                         "Total Assets",
-                        formatAmount(data.balanceSheet.totalAssetsPaise)
+                        formatAmount(data.balanceSheet.totalAssetsPaise),
+                        onClick = { drillDownRequest = ReportDrillDownRequest("Asset transactions", data.ledgerRows.filter { it.accountType.uppercase() in setOf("ASSET", "ASSETS") }.map { it.ledgerId }.toSet(), toDateInclusive = appliedToDate?.let(::endOfSelectedDay)) }
                     )
                     ReportValue(
                         "Total Liabilities",
-                        formatAmount(data.balanceSheet.totalLiabilitiesPaise)
+                        formatAmount(data.balanceSheet.totalLiabilitiesPaise),
+                        onClick = { drillDownRequest = ReportDrillDownRequest("Liability transactions", data.ledgerRows.filter { it.accountType.uppercase() in setOf("LIABILITY", "LIABILITIES") }.map { it.ledgerId }.toSet(), toDateInclusive = appliedToDate?.let(::endOfSelectedDay)) }
                     )
                     ReportValue(
                         "Owner's Equity",
-                        formatAmount(data.balanceSheet.totalEquityPaise)
+                        formatAmount(data.balanceSheet.totalEquityPaise),
+                        onClick = { drillDownRequest = ReportDrillDownRequest("Equity transactions", data.ledgerRows.filter { it.accountType.uppercase() in setOf("EQUITY", "CAPITAL", "OWNER'S EQUITY") }.map { it.ledgerId }.toSet(), toDateInclusive = appliedToDate?.let(::endOfSelectedDay)) }
                     )
                     ReportValue(
                         "Accumulated Profit / Loss",
-                        formatAmount(data.balanceSheet.accumulatedProfitPaise)
+                        formatAmount(data.balanceSheet.accumulatedProfitPaise),
+                        onClick = { drillDownRequest = ReportDrillDownRequest("Accumulated profit and loss transactions", data.ledgerRows.filter { it.accountType.uppercase() in setOf("INCOME", "REVENUE", "SALES", "EXPENSE", "EXPENSES", "COST") }.map { it.ledgerId }.toSet(), toDateInclusive = appliedToDate?.let(::endOfSelectedDay)) }
                     )
                     ReportValue(
                         "Total Liabilities + Equity",
                         formatAmount(
                             data.balanceSheet.totalLiabilitiesAndEquityPaise
-                        )
+                        ),
+                        onClick = { drillDownRequest = ReportDrillDownRequest("Liabilities and equity transactions", data.ledgerRows.filter { it.accountType.uppercase() in setOf("LIABILITY", "LIABILITIES", "EQUITY", "CAPITAL", "OWNER'S EQUITY", "INCOME", "REVENUE", "SALES", "EXPENSE", "EXPENSES", "COST") }.map { it.ledgerId }.toSet(), toDateInclusive = appliedToDate?.let(::endOfSelectedDay)) }
                     )
                     Text(
                         text = if (data.balanceSheet.isBalanced) {
@@ -467,11 +472,13 @@ fun ReportsScreen(externalRefreshKey: Int = 0) {
                                 )
                                 ReportValue(
                                     "Debit Balance",
-                                    formatAmount(ledger.closingDebitPaise)
+                                    formatAmount(ledger.closingDebitPaise),
+                                    onClick = { drillDownRequest = ReportDrillDownRequest(ledger.ledgerName + " debit transactions", setOf(ledger.ledgerId), toDateInclusive = appliedToDate?.let(::endOfSelectedDay)) }
                                 )
                                 ReportValue(
                                     "Credit Balance",
-                                    formatAmount(ledger.closingCreditPaise)
+                                    formatAmount(ledger.closingCreditPaise),
+                                    onClick = { drillDownRequest = ReportDrillDownRequest(ledger.ledgerName + " credit transactions", setOf(ledger.ledgerId), toDateInclusive = appliedToDate?.let(::endOfSelectedDay)) }
                                 )
                             }
                         }
@@ -501,11 +508,13 @@ fun ReportsScreen(externalRefreshKey: Int = 0) {
                                 }
                                 ReportValue(
                                     "Debit",
-                                    formatAmount(entry.totalDebitPaise)
+                                    formatAmount(entry.totalDebitPaise),
+                                    onClick = { drillDownRequest = ReportDrillDownRequest(entry.voucherNumber + " transaction details", emptySet(), appliedFromDate?.let(::startOfSelectedDay), appliedToDate?.let(::endOfSelectedDay), setOf(entry.entryId)) }
                                 )
                                 ReportValue(
                                     "Credit",
-                                    formatAmount(entry.totalCreditPaise)
+                                    formatAmount(entry.totalCreditPaise),
+                                    onClick = { drillDownRequest = ReportDrillDownRequest(entry.voucherNumber + " transaction details", emptySet(), appliedFromDate?.let(::startOfSelectedDay), appliedToDate?.let(::endOfSelectedDay), setOf(entry.entryId)) }
                                 )
                             }
                         }
@@ -638,6 +647,14 @@ fun ReportsScreen(externalRefreshKey: Int = 0) {
             }
         }
     }
+
+    drillDownRequest?.let { request ->
+        ReportDrillDownDialog(
+            request = request,
+            onDismiss = { drillDownRequest = null },
+            onDataChanged = { refreshKey++ }
+        )
+    }
 }
 
 @Composable
@@ -731,7 +748,8 @@ private fun ReportSection(
 @Composable
 private fun ReportValue(
     label: String,
-    value: String
+    value: String,
+    onClick: (() -> Unit)? = null
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -744,6 +762,8 @@ private fun ReportValue(
         )
         Text(
             text = value,
+            modifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier,
+            color = if (onClick != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             style = MaterialTheme.typography.bodyMedium
         )
     }
