@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-Status snapshot: 29 November 2026. The Android project to build is `android-app/` at the repository root.
+Status snapshot: 30 November 2026. The Android project to build is `android-app/` at the repository root.
 
 ## Phase 1 — Project foundation
 **Status: Complete**
@@ -13,7 +13,8 @@ Status snapshot: 29 November 2026. The Android project to build is `android-app/
 **Status: Implemented; accounting acceptance tests pending**
 - Five core account types: assets, liabilities, equity, income and expenses.
 - Idempotent starter chart of accounts for Indian personal finance, including bank, cash, UPI, deposits, investments, property, vehicles, loans, salary and household expense categories.
-- Parent ledger grouping and group-ledger posting protection.
+- Multi-level parent-ledger grouping for current assets, investments, property, current liabilities, long-term loans, income streams and expense categories.
+- Ledger editor supports selecting valid parent groups, shows hierarchy and protects groups with children from account-type changes.
 - Receipt, payment, contra and journal vouchers.
 - Double-entry validation and atomic voucher posting.
 - Voucher history and account statements.
@@ -35,21 +36,24 @@ Status snapshot: 29 November 2026. The Android project to build is `android-app/
 - CSV bank-statement import and duplicate checks.
 - Bank balance reconciliation.
 - Transaction-level match suggestions using amount, direction, date and description.
+- Matching suggestions are exposed per linked bank account from the Banking tab.
 - User confirmation required; atomic one-to-one matching prevents reusing a journal entry.
 - Pending: real-device CSV variations, ambiguous matches, statement import assignment UX and full bank-specific SMS testing.
 
 ## Phase 5 — Backup and restore
 **Status: Implemented; CI verified, real-device restore test pending**
 - JSON backup/restore uses Android document picker and atomic Room transactions.
-- Database version 6; includes ledgers, vouchers, journal entries/lines, SMS drafts, bank statement rows, bank-account metadata, personal assets and budgets.
-- Backup format accepts database versions 1–6 with compatibility checks.
+- Database version 7; includes ledgers, vouchers, journal entries/lines, SMS drafts, bank statement rows, bank-account metadata, personal assets, budgets, family members and expense allocations.
+- Backup format accepts database versions 1–7 with compatibility checks.
 - Pending: verify export/restore on a real device with populated data and compare counts, balances and asset/budget records.
 
 ## Phase 6 — Family accounting
-**Status: Not started**
-- Family profile and member records.
-- Individual account ownership and member-wise balances.
-- Shared household expenses, allocation and member-wise settlement.
+**Status: Partially implemented**
+- Family member creation, editing, archive/restore and household-member classification.
+- Allocate a posted expense voucher across family members; total allocations must exactly equal the voucher's expense debit.
+- Allocation replacement is atomic and does not duplicate or alter accounting entries.
+- Family members and expense allocations are included in version 7 backups.
+- Pending: individual ledger ownership, member-wise income/assets/liabilities, family settlement and member-level reports.
 
 ## Phase 7 — Personal finance planning
 **Status: Partially implemented**
@@ -59,7 +63,8 @@ Status snapshot: 29 November 2026. The Android project to build is `android-app/
 
 ## Phase 8 — Security and audit
 **Status: Partially implemented**
-- Local light/dark appearance preference.
+- Local light/dark appearance preference and consistent Material 3 navy/teal themes.
+- Accounts are organised into Chart, Banking, Assets and Family tabs.
 - Automatic Android cloud backup disabled for financial data.
 - Pending: PIN/biometric app lock, encrypted backup/database, audit history, safe correction/reversal, and data privacy review.
 
