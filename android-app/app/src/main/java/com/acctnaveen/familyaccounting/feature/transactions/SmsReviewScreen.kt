@@ -374,7 +374,9 @@ private fun SmsDraftCard(
     val directionLabel = when (direction) {
         "DEBIT" -> "Money Out / Expense"
         "CREDIT" -> "Money In / Income"
-        "TRANSFER" -> "Transfer - Manual Review Required"
+        "REFUND" -> "Refund - Manual Review Required"
+        "REVERSAL" -> "Reversal - Manual Review Required"
+        "TRANSFER" -> "Own Account Transfer - Manual Review Required"
         else -> "Unknown - Manual Review Required"
     }
 
@@ -532,14 +534,21 @@ private fun SmsDraftCard(
                 onSelected = onBankSelected
             )
 
-            Text(
-                text = if (direction == "DEBIT") {
-                    "Select Expense Category"
-                } else {
-                    "Select Income Category"
-                },
-                style = MaterialTheme.typography.titleSmall
-            )
+            if (direction == "DEBIT" || direction == "CREDIT") {
+                Text(
+                    text = if (direction == "DEBIT") {
+                        "Select Expense Category"
+                    } else {
+                        "Select Income Category"
+                    },
+                    style = MaterialTheme.typography.titleSmall
+                )
+            } else {
+                Text(
+                    text = "Category selection is disabled for this transaction type. Verify it manually before posting.",
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
 
             LedgerDropdown(
                 ledgers = categoryLedgers,
