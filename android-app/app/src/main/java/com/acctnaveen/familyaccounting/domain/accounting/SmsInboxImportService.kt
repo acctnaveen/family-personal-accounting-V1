@@ -27,6 +27,9 @@ class SmsInboxImportService {
     companion object {
         // Keep manual imports responsive on devices with large SMS histories.
         const val MAX_MESSAGES_PER_IMPORT = 500
+        private const val PREFS_NAME = "sms_import_settings"
+        private const val KEY_OLDEST_SCANNED_DATE = "sms_inbox_oldest_scanned_date"
+        private const val KEY_OLDEST_SCANNED_ID = "sms_inbox_oldest_scanned_id"
     }
 
     suspend fun importInbox(
@@ -69,15 +72,33 @@ class SmsInboxImportService {
             // Use the API 26+ query-arguments overload so the provider
             // receives a real row limit instead of parsing LIMIT as sort text.
             // This prevents loading a very large SMS history into a cursor.
+            val preferences = appContext.getSharedPreferences(
+                PREFS_NAME,
+                Context.MODE_PRIVATE
+            )
+            val pageDate = preferences.getLong(KEY_OLDEST_SCANNED_DATE, -1L)
+            val pageId = preferences.getLong(KEY_OLDEST_SCANNED_ID, -1L)
+
             val queryArgs = Bundle().apply {
                 putString(
                     ContentResolver.QUERY_ARG_SQL_SORT_ORDER,
-                    "${Telephony.Sms.DATE} DESC"
+                    "${Telephony.Sms.DATE} DESC, ${Telephony.Sms._ID} DESC"
                 )
                 putInt(
                     ContentResolver.QUERY_ARG_LIMIT,
                     MAX_MESSAGES_PER_IMPORT + 1
                 )
+                if (pageDate >= 0L && pageId >= 0L) {
+                    putString(
+                        ContentResolver.QUERY_ARG_SQL_SELECTION,
+                        "(${Telephony.Sms.DATE} < ?) OR " +
+                            "(${Telephony.Sms.DATE} = ? AND ${Telephony.Sms._ID} < ?)"
+                    )
+                    putStringArray(
+                        ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS,
+                        arrayOf(pageDate.toString(), pageDate.toString(), pageId.toString())
+                    )
+                }
             }
 
             val cursor = appContext.contentResolver.query(
@@ -98,7 +119,11 @@ class SmsInboxImportService {
                 )
             }
 
+            var lastScannedDate = -1L
+            var lastScannedId = -1L
+
             cursor.use { smsCursor ->
+                val idIndex = smsCursor.getColumnIndexOrThrow(Telephony.Sms._ID)
                 val addressIndex =
                     smsCursor.getColumnIndexOrThrow(
                         Telephony.Sms.ADDRESS
@@ -127,6 +152,8 @@ class SmsInboxImportService {
                     }
 
                     scanned++
+                    lastScannedDate = smsCursor.getLong(dateIndex)
+                    lastScannedId = smsCursor.getLong(idIndex)
                     if (scanned == 1 || scanned % 20 == 0) {
                         withContext(Dispatchers.Main.immediate) { onProgress(scanned) }
                     }
@@ -167,6 +194,21 @@ class SmsInboxImportService {
                 }
             }
 
+            if (hasMoreMessages && lastScannedDate >= 0L && lastScannedId >= 0L) {
+                // Commit the cursor only after the full page finishes.
+                // If import is interrupted, the same page is safely retried.
+                preferences.edit()
+                    .putLong(KEY_OLDEST_SCANNED_DATE, lastScannedDate)
+                    .putLong(KEY_OLDEST_SCANNED_ID, lastScannedId)
+                    .apply()
+            } else {
+                // Reached the end. The next manual import starts with the newest SMS again.
+                preferences.edit()
+                    .remove(KEY_OLDEST_SCANNED_DATE)
+                    .remove(KEY_OLDEST_SCANNED_ID)
+                    .apply()
+            }
+
             SmsInboxImportSummary(
                 scanned = scanned,
                 imported = imported,
@@ -174,7 +216,7 @@ class SmsInboxImportService {
                 skipped = skipped,
                 failed = failed,
                 message = if (hasMoreMessages) {
-                    "Latest $MAX_MESSAGES_PER_IMPORT inbox messages scanned. Run import again for older messages."
+                    "Scanned this page of $MAX_MESSAGES_PER_IMPORT messages. Import again to continue with older messages."
                 } else {
                     "Inbox scan completed."
                 }
