@@ -82,6 +82,14 @@ class DraftTransactionPostingServiceTest {
                 accountType = "LIABILITY"
             )
         )
+        database.ledgerDao().insert(
+            LedgerEntity(
+                ledgerId = OTHER_ASSET_LEDGER,
+                ledgerCode = "AST001",
+                ledgerName = "Office Equipment",
+                accountType = "ASSET"
+            )
+        )
     }
 
     @After
@@ -251,6 +259,18 @@ class DraftTransactionPostingServiceTest {
     }
 
     @Test
+    fun otherGlPayment_debitsSelectedAssetLedgerAndCreditsBank() = runBlocking {
+        database.draftTransactionDao().insert(draft("other-gl", "DEBIT"))
+        val result = service.postDraft(
+            context, "other-gl", BANK_LEDGER, OTHER_ASSET_LEDGER, "OTHER_GL"
+        )
+        assertTrue(result.message, result.success)
+        val lines = database.journalLineDao().getAll().associateBy { it.ledgerId }
+        assertEquals(25_000L, lines[OTHER_ASSET_LEDGER]?.debitAmountPaise)
+        assertEquals(25_000L, lines[BANK_LEDGER]?.creditAmountPaise)
+    }
+
+    @Test
     fun purposeMustMatchSmsDirection() = runBlocking {
         database.draftTransactionDao().insert(draft("wrong-purpose", "DEBIT"))
         val result = service.postDraft(
@@ -284,5 +304,6 @@ class DraftTransactionPostingServiceTest {
         private const val LOAN_LEDGER = "loan-ledger"
         private const val CARD_LEDGER = "card-ledger"
         private const val PAYABLE_LEDGER = "payable-ledger"
+        private const val OTHER_ASSET_LEDGER = "other-asset-ledger"
     }
 }
