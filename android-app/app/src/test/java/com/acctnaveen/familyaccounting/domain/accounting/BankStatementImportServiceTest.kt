@@ -96,6 +96,23 @@ class BankStatementImportServiceTest {
     }
 
     @Test
+    fun possibleDuplicatesCanBeReviewedAndMovedToMatchingOrIgnored() = runBlocking {
+        service.importPreview(database, "statement.csv", "BANK-1", preview())
+        val second = service.importPreview(database, "statement.csv", "BANK-1", preview())
+        val dao = database.bankStatementTransactionDao()
+
+        val duplicates = dao.getPossibleDuplicatesByBankLedger("BANK-1")
+        assertEquals(2, duplicates.size)
+
+        dao.updateStatus(duplicates[0].statementRowId, "IMPORTED")
+        dao.updateStatus(duplicates[1].statementRowId, "IGNORED")
+
+        assertEquals(1, dao.getUnmatchedByBankLedger("BANK-1").size)
+        assertEquals(0, dao.getPossibleDuplicatesByBankLedger("BANK-1").size)
+        assertEquals("IGNORED", dao.getById(duplicates[1].statementRowId)?.status)
+    }
+
+    @Test
     fun importPreview_rejectsPreviewWithInvalidRows() = runBlocking {
         val invalidPreview = BankStatementPreview(
             listOf(
