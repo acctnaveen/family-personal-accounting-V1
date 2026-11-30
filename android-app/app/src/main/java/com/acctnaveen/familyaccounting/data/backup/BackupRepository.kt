@@ -156,7 +156,7 @@ class BackupRepository(context: Context) {
             // Validate the complete backup before deleting existing records.
             val model = BackupJsonCodec.fromJson(json)
 
-            database.withTransaction {
+            val restoredMerchantCategoryRuleCount = database.withTransaction {
 
                 // First remove records that depend on other records.
                 backupDao.clearBankStatementTransactions()
@@ -232,6 +232,9 @@ class BackupRepository(context: Context) {
                         model.bankStatementTransactions
                     )
                 }
+
+                // Report the number actually persisted, not merely the input count.
+                backupDao.countMerchantCategoryRules()
             }
 
             BackupRestoreResult(
@@ -248,7 +251,7 @@ class BackupRepository(context: Context) {
                 budgetCount = model.budgets.size,
                 familyMemberCount = model.familyMembers.size,
                 expenseAllocationCount = model.expenseAllocations.size,
-                merchantCategoryRuleCount = model.merchantCategoryRules.size,
+                merchantCategoryRuleCount = restoredMerchantCategoryRuleCount,
                 financialScheduleCount = model.financialSchedules.size
             )
         }
