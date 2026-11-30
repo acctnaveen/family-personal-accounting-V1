@@ -107,6 +107,17 @@ fun AssetRegisterScreen() {
     val totalCurrentValue = activeAssets.fold(0L) { total, asset ->
         Math.addExact(total, asset.currentValuePaise)
     }
+    val totalPurchaseCost = activeAssets.fold(0L) { total, asset ->
+        Math.addExact(total, asset.purchaseCostPaise)
+    }
+    val unrealisedChange = Math.subtractExact(totalCurrentValue, totalPurchaseCost)
+    val unrealisedPercent = if (totalPurchaseCost > 0L) {
+        BigDecimal.valueOf(unrealisedChange)
+            .multiply(BigDecimal("100"))
+            .divide(BigDecimal.valueOf(totalPurchaseCost), 2, RoundingMode.HALF_UP)
+    } else {
+        BigDecimal.ZERO
+    }
 
     Column(
         modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
@@ -130,6 +141,21 @@ fun AssetRegisterScreen() {
                 )
                 Text(
                     "${activeAssets.size} active assets • Track purchase cost and estimated current value",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Text(
+                    "Purchase cost: ₹" + BigDecimal.valueOf(totalPurchaseCost, 2).toPlainString(),
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Text(
+                    (if (unrealisedChange >= 0L) "Estimated gain: +" else "Estimated change: ") +
+                        "₹" + BigDecimal.valueOf(unrealisedChange, 2).abs().toPlainString() +
+                        " (" + unrealisedPercent.toPlainString() + "%)",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = if (unrealisedChange >= 0L) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                )
+                Text(
+                    "Estimated valuation change only; this is not realised income or profit.",
                     style = MaterialTheme.typography.bodySmall
                 )
             }
