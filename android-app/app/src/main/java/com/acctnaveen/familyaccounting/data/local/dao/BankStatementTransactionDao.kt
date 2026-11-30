@@ -183,6 +183,12 @@ interface BankStatementTransactionDao {
 
     @Query("""
         SELECT COUNT(*) FROM bank_statement_transactions
+        WHERE status = 'IMPORTED'
+    """)
+    fun observeImportedCount(): Flow<Int>
+
+    @Query("""
+        SELECT COUNT(*) FROM bank_statement_transactions
         WHERE status = 'POSSIBLE_DUPLICATE'
     """)
     fun getPossibleDuplicateCount(): Flow<Int>
