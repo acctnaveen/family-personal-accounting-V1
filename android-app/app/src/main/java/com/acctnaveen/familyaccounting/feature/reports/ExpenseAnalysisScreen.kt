@@ -121,8 +121,8 @@ fun ExpenseAnalysisScreen(refreshKey: Int = 0) {
                                 amountPaise = expenseLines.sumOf { it.debitAmountPaise }
                             )
                         }
-                        partyLines.filter { it.debitAmountPaise > 0L }.forEach { partyLine ->
-                            val party = ledgers[partyLine.ledgerId] ?: return@forEach
+                        partyLines.filter { it.debitAmountPaise > 0L }.forEach partyLoop@ { partyLine ->
+                            val party = ledgers[partyLine.ledgerId] ?: return@partyLoop
                             payments += ExpenseActivityRow(
                                 voucherId = voucher.voucherId,
                                 voucherNumber = voucher.voucherNumber,
