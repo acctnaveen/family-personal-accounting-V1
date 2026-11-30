@@ -547,7 +547,7 @@ private fun VoucherTypePicker(
     onSelected: (String) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("VOUCHER TYPE", style = MaterialTheme.typography.labelMedium)
+        Text("VOUCHER TYPE  •  TALLY-STYLE", style = MaterialTheme.typography.labelMedium)
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -556,7 +556,12 @@ private fun VoucherTypePicker(
                 FilterChip(
                     selected = selectedType == type.name,
                     onClick = { onSelected(type.name) },
-                    label = { Text(type.name) }
+                    label = { Text(when (type) {
+                        VoucherType.CONTRA -> "F4 Contra"
+                        VoucherType.PAYMENT -> "F5 Payment"
+                        VoucherType.RECEIPT -> "F6 Receipt"
+                        VoucherType.JOURNAL -> "F7 Journal"
+                    }) }
                 )
             }
         }
