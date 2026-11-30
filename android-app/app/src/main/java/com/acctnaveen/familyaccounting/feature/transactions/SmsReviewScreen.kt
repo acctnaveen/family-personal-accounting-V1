@@ -39,6 +39,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.domain.accounting.DraftTransactionPostingService
 import com.acctnaveen.familyaccounting.domain.accounting.SmsBankAccountSetupService
+import com.acctnaveen.familyaccounting.domain.accounting.MerchantCategoryRuleService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
@@ -66,6 +67,9 @@ fun SmsReviewScreen() {
     }
     val bankAccountSetupService = remember {
         SmsBankAccountSetupService()
+    }
+    val merchantRuleService = remember {
+        MerchantCategoryRuleService()
     }
 
     val pendingDrafts by draftDao.getPendingForReview().collectAsState(
@@ -161,17 +165,25 @@ fun SmsReviewScreen() {
                     "CREDIT" -> "INCOME"
                     else -> ""
                 }
+                val savedRuleLedgerId = merchantRuleService.applyEnabledRule(
+                    database = database,
+                    merchantName = draft.merchantOrParty,
+                    direction = draft.direction
+                )
                 val learned = if (merchantKey.isBlank() || categoryType.isBlank()) null
                     else learnedCategories["$categoryType|$merchantKey"]?.singleOrNull()
-                val suggestedLedger = learned?.let { ledgerById[it] }
+                val suggestedLedger = (savedRuleLedgerId ?: learned)?.let { ledgerById[it] }
                 if (
                     suggestedLedger != null &&
                     suggestedLedger.isActive &&
                     suggestedLedger.accountType.equals(categoryType, ignoreCase = true)
                 ) {
                     selectedCategoryLedgers[draft.draftId] = suggestedLedger.ledgerId
-                    actionMessages[draft.draftId] =
+                    actionMessages[draft.draftId] = if (savedRuleLedgerId != null) {
+                        "Saved merchant rule applied. Please verify before posting."
+                    } else {
                         "Category suggested from your previous posted transactions. Please verify before posting."
+                    }
                 }
             }
 
@@ -496,6 +508,29 @@ fun SmsReviewScreen() {
                     selectedCategoryLedgers[draft.draftId] = ledgerId
                     actionMessages.remove(draft.draftId)
                 },
+                onSaveCategoryRule = {
+                    val merchant = draft.merchantOrParty.orEmpty()
+                    val categoryId = selectedCategoryLedgers[draft.draftId].orEmpty()
+                    processingDrafts[draft.draftId] = true
+                    scope.launch {
+                        try {
+                            val result = merchantRuleService.saveRule(
+                                database = database,
+                                merchantName = merchant,
+                                direction = draft.direction,
+                                categoryLedgerId = categoryId
+                            )
+                            actionMessages[draft.draftId] = result.message
+                        } catch (exception: CancellationException) {
+                            throw exception
+                        } catch (exception: Exception) {
+                            actionMessages[draft.draftId] = exception.message
+                                ?: "Unable to save merchant automation rule."
+                        } finally {
+                            processingDrafts[draft.draftId] = false
+                        }
+                    }
+                },
                 onCreateBankAccount = { accountLast4 ->
                     processingDrafts[draft.draftId] = true
                     actionMessages.remove(draft.draftId)
@@ -621,6 +656,7 @@ private fun SmsDraftCard(
     onSaveDraft: (Long, String, String) -> Unit,
     onBankSelected: (String) -> Unit,
     onCategorySelected: (String) -> Unit,
+    onSaveCategoryRule: () -> Unit,
     onCreateBankAccount: (String) -> Unit,
     onPost: () -> Unit,
     onIgnore: () -> Unit
@@ -859,6 +895,20 @@ private fun SmsDraftCard(
                     selectedLedgerId = selectedCategoryLedgerId,
                     placeholder = "Select category",
                     onSelected = onCategorySelected
+                )
+                OutlinedButton(
+                    onClick = onSaveCategoryRule,
+                    enabled = !isProcessing &&
+                        selectedCategoryLedgerId.isNotBlank() &&
+                        !draft.merchantOrParty.isNullOrBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Remember this category for this merchant")
+                }
+                Text(
+                    "Saved rules will preselect this category for future matching SMS. Posting still requires your approval.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
