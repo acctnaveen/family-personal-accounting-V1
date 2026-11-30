@@ -24,8 +24,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.feature.family.FamilyMembersScreen
+import com.acctnaveen.familyaccounting.feature.loans.LoansScreen
 
-private val accountSections = listOf("Chart", "Banking", "Assets", "Family")
+private val accountSections = listOf("Chart", "Banking", "Assets", "Family", "Loans")
 
 @Composable
 fun AccountsScreen() {
@@ -99,8 +100,11 @@ fun AccountsScreen() {
                     Text("Assets and investments", style = MaterialTheme.typography.titleLarge)
                     AssetRegisterScreen()
                 }
-                else -> {
+                3 -> {
                     FamilyMembersScreen()
+                }
+                else -> {
+                    LoansScreen()
                 }
             }
         }
