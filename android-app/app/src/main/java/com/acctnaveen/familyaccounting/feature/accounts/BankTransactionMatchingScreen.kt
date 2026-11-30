@@ -61,16 +61,13 @@ fun BankTransactionMatchingScreen(
         try {
             suggestions = withContext(Dispatchers.IO) {
                 val dao = database.bankStatementTransactionDao()
-                val allRows = dao.getAllSnapshot()
+                val unmatchedRows = dao.getUnmatchedByBankLedger(bankLedgerId)
                 matcher.suggestMatches(
-                    statementRows = allRows,
+                    statementRows = unmatchedRows,
                     vouchers = database.voucherDao().getAll(),
                     entries = database.journalEntryDao().getAll(),
                     lines = database.journalLineDao().getAll()
-                ).filter { suggestion ->
-                    suggestion.statementRow.bankLedgerId == bankLedgerId &&
-                        suggestion.statementRow.status == "IMPORTED"
-                }
+                )
             }
         } catch (exception: CancellationException) {
             throw exception
