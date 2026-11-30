@@ -33,7 +33,7 @@ import java.time.Instant
 import java.time.ZoneId
 
 @Composable
-fun VoucherHistoryScreen() {
+fun VoucherHistoryScreen(externalRefreshKey: Int = 0) {
 
     val context = LocalContext.current
 
@@ -52,6 +52,10 @@ fun VoucherHistoryScreen() {
     var loading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf("") }
     var refreshKey by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(externalRefreshKey) {
+        refreshKey++
+    }
 
     LaunchedEffect(refreshKey) {
         loading = true
