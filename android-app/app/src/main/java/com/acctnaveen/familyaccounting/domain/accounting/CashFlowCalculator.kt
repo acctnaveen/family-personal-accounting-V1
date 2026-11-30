@@ -63,7 +63,8 @@ class CashFlowCalculator {
         lines: List<JournalLineEntity>,
         fromDateInclusive: Long? = null,
         toDateInclusive: Long? = null,
-        cashLedgerIds: Set<String>? = null
+        cashLedgerIds: Set<String>? = null,
+        cashFlowClassifications: Map<String, CashFlowCategory> = emptyMap()
     ): CashFlowReport {
 
         require(
@@ -228,7 +229,8 @@ class CashFlowCalculator {
                 val category = if (ledger == null) {
                     CashFlowCategory.UNCLASSIFIED
                 } else {
-                    classifyLedger(ledger)
+                    cashFlowClassifications[ledger.ledgerId]
+                        ?: classifyLedger(ledger)
                 }
 
                 addMovement(
@@ -476,12 +478,15 @@ class CashFlowCalculator {
                 "OWNER'S EQUITY"
             ) -> CashFlowCategory.FINANCING
 
+            // Generic assets/liabilities are not enough to determine cash-flow
+            // activity reliably. Keep them visible for review instead of
+            // silently misclassifying loans, deposits or working-capital items.
             type in listOf(
                 "ASSET",
                 "ASSETS",
                 "LIABILITY",
                 "LIABILITIES"
-            ) -> CashFlowCategory.OPERATING
+            ) -> CashFlowCategory.UNCLASSIFIED
 
             else -> CashFlowCategory.UNCLASSIFIED
         }
