@@ -37,6 +37,19 @@ class ChartOfAccountsSeederTest {
     }
 
     @Test
+    fun chartHasIntermediateGroupsForAssetsLiabilitiesIncomeAndExpenses() {
+        val byCode = ChartOfAccountsSeeder.defaultChart.associateBy { it.code }
+
+        assertEquals("1000", byCode["1001"]?.parentCode)
+        assertEquals("1001", byCode["1020"]?.parentCode)
+        assertEquals("2000", byCode["2001"]?.parentCode)
+        assertEquals("2002", byCode["2020"]?.parentCode)
+        assertEquals("4001", byCode["4010"]?.parentCode)
+        assertEquals("5001", byCode["5010"]?.parentCode)
+        assertEquals("5002", byCode["5060"]?.parentCode)
+    }
+
+    @Test
     fun chartContainsUsefulPersonalFinanceLedgers() {
         val names = ChartOfAccountsSeeder.defaultChart.map { it.name }.toSet()
 
