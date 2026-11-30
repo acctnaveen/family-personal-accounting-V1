@@ -1,6 +1,7 @@
 
 package com.acctnaveen.familyaccounting.feature.reports
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -85,6 +86,7 @@ fun ReportsScreen(externalRefreshKey: Int = 0) {
     var showToDatePicker by rememberSaveable { mutableStateOf(false) }
 
     var filterError by rememberSaveable { mutableStateOf<String?>(null) }
+    var drillDownRequest by remember { mutableStateOf<ReportDrillDownRequest?>(null) }
 
     val currentFinancialYear = remember {
         FinancialYearCalculator.forDate(LocalDate.now())
@@ -368,33 +370,39 @@ fun ReportsScreen(externalRefreshKey: Int = 0) {
                 ReportSection(title = "Profit & Loss") {
                     ReportValue(
                         "Total Income",
-                        formatAmount(data.profitLoss.totalIncomePaise)
+                        formatAmount(data.profitLoss.totalIncomePaise),
+                        onClick = { drillDownRequest = ReportDrillDownRequest("Income transactions", data.ledgerRows.filter { it.accountType.uppercase() in setOf("INCOME", "REVENUE", "SALES") }.map { it.ledgerId }.toSet(), appliedFromDate?.let(::startOfSelectedDay), appliedToDate?.let(::endOfSelectedDay)) }
                     )
                     ReportValue(
                         "Total Expenses",
-                        formatAmount(data.profitLoss.totalExpensePaise)
+                        formatAmount(data.profitLoss.totalExpensePaise),
+                        onClick = { drillDownRequest = ReportDrillDownRequest("Expense transactions", data.ledgerRows.filter { it.accountType.uppercase() in setOf("EXPENSE", "EXPENSES", "COST") }.map { it.ledgerId }.toSet(), appliedFromDate?.let(::startOfSelectedDay), appliedToDate?.let(::endOfSelectedDay)) }
                     )
                     ReportValue(
                         "Net Profit / Loss",
-                        formatAmount(data.profitLoss.netProfitPaise)
+                        formatAmount(data.profitLoss.netProfitPaise),
+                        onClick = { drillDownRequest = ReportDrillDownRequest("Profit and loss transactions", data.ledgerRows.filter { it.accountType.uppercase() in setOf("INCOME", "REVENUE", "SALES", "EXPENSE", "EXPENSES", "COST") }.map { it.ledgerId }.toSet(), appliedFromDate?.let(::startOfSelectedDay), appliedToDate?.let(::endOfSelectedDay)) }
                     )
                 }
 
                 ReportSection(title = "Trial Balance") {
                     ReportValue(
                         "Total Debit",
-                        formatAmount(data.trialBalance.totalDebitPaise)
+                        formatAmount(data.trialBalance.totalDebitPaise),
+                        onClick = { drillDownRequest = ReportDrillDownRequest("Trial balance debit transactions", data.ledgerRows.filter { it.closingDebitPaise > 0L }.map { it.ledgerId }.toSet(), toDateInclusive = appliedToDate?.let(::endOfSelectedDay)) }
                     )
                     ReportValue(
                         "Total Credit",
-                        formatAmount(data.trialBalance.totalCreditPaise)
+                        formatAmount(data.trialBalance.totalCreditPaise),
+                        onClick = { drillDownRequest = ReportDrillDownRequest("Trial balance credit transactions", data.ledgerRows.filter { it.closingCreditPaise > 0L }.map { it.ledgerId }.toSet(), toDateInclusive = appliedToDate?.let(::endOfSelectedDay)) }
                     )
                     ReportValue(
                         "Difference",
                         formatAmount(
                             data.trialBalance.totalDebitPaise -
                                 data.trialBalance.totalCreditPaise
-                        )
+                        ),
+                        onClick = { drillDownRequest = ReportDrillDownRequest("Trial balance transactions", data.ledgerRows.map { it.ledgerId }.toSet(), toDateInclusive = appliedToDate?.let(::endOfSelectedDay)) }
                     )
                     Text(
                         text = if (data.trialBalance.isBalanced) {
