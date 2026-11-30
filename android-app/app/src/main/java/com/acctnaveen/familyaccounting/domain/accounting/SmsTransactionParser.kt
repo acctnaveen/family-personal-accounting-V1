@@ -447,7 +447,7 @@ object SmsTransactionParser {
             .replace(Regex("""[^A-Z0-9]"""), "")
 
         return senderBankPrefixes.firstOrNull { (prefix, _) ->
-            sender.startsWith(prefix)
+            sender.contains(prefix)
         }?.second
     }
 
