@@ -17,6 +17,14 @@ interface VoucherDao {
     @Query("SELECT * FROM vouchers ORDER BY voucherDate DESC")
     suspend fun getAll(): List<VoucherEntity>
 
+    @Query(
+        "SELECT * FROM vouchers " +
+            "WHERE voucherNumber LIKE :numberStem || '%' COLLATE NOCASE"
+    )
+    suspend fun getByVoucherNumberPrefix(
+        numberStem: String
+    ): List<VoucherEntity>
+
     // Voucher numbers are identifiers, so PV-2026-00001 and
     // pv-2026-00001 must be treated as the same number.
     @Query(
