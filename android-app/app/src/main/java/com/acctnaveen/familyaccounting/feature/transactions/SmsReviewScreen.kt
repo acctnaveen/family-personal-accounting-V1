@@ -499,18 +499,8 @@ fun SmsReviewScreen() {
                             } else {
                                 "Existing ${result.account.bankName} account found and linked."
                             }
-                            val categoryId = selectedCategoryLedgers[draft.draftId].orEmpty()
-                            if (categoryId.isNotBlank()) {
-                                val posted = postingService.postDraft(
-                                    context = context,
-                                    draftId = draft.draftId,
-                                    bankLedgerId = result.ledger.ledgerId,
-                                    categoryLedgerId = categoryId
-                                )
-                                actionMessages[draft.draftId] = "$setupMessage ${posted.message} Future SMS from this bank account will use the saved ledger."
-                            } else {
-                                actionMessages[draft.draftId] = "$setupMessage Select an income/expense category and post the voucher. Future SMS from this bank account will select this ledger automatically."
-                            }
+                            actionMessages[draft.draftId] =
+                                "$setupMessage Review the suggested category, then tap Approve and Post Voucher. Future SMS from this bank account will use the saved ledger."
                         } catch (exception: CancellationException) {
                             throw exception
                         } catch (exception: Exception) {
