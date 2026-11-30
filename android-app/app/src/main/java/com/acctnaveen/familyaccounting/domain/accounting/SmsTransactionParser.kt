@@ -568,7 +568,22 @@ object SmsTransactionParser {
             "transaction failed",
             "transaction declined",
             "payment declined",
-            "unsuccessful"
+            "unsuccessful",
+            "will be debited",
+            "will be credited",
+            "to be debited",
+            "to be credited",
+            "transaction initiated",
+            "payment initiated",
+            "transaction pending",
+            "payment pending",
+            "standing instruction",
+            "mandate for",
+            "limited time offer",
+            "special offer",
+            "promo code",
+            "discount up to",
+            "shop now"
         )
 
         if (blockedPhrases.any { lower.contains(it) }) {
@@ -583,7 +598,9 @@ object SmsTransactionParser {
             Regex("""(?is)\b(?:credit\s*card|card)\s+payment\b.{0,50}\b(?:due|upcoming|reminder|payable)\b"""),
             Regex("""(?is)\b(?:emi|install?ment|loan\s+repayment)\b.{0,80}\b(?:due|upcoming|reminder|scheduled|payable)\b"""),
             Regex("""(?is)\b(?:upcoming|reminder|due\s+date|pay\s+by)\b.{0,60}\b(?:emi|install?ment|bill|payment|credit\s*card)\b"""),
-            Regex("""(?is)\b(?:minimum|total|statement)\s+(?:amount\s+)?due\b""")
+            Regex("""(?is)\b(?:minimum|total|statement)\s+(?:amount\s+)?due\b"""),
+            Regex("""(?is)\b(?:get|earn|win|upto|up\s+to)\b.{0,60}\bcashback\b"""),
+            Regex("""(?is)\bcashback\b.{0,60}\b(?:offer|shop|purchase|spend|promo)\b""")
         )
         if (reminderPatterns.any { it.containsMatchIn(message) }) {
             return true
