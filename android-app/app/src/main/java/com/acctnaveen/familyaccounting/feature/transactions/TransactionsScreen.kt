@@ -37,6 +37,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 import com.acctnaveen.familyaccounting.domain.accounting.VoucherPostingService
+import com.acctnaveen.familyaccounting.domain.accounting.VoucherNumberGenerator
 import com.acctnaveen.familyaccounting.domain.accounting.ChartOfAccountsSeeder
 import com.acctnaveen.familyaccounting.domain.accounting.VoucherType
 import kotlinx.coroutines.CancellationException
@@ -125,7 +126,8 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
     var loadingLedgers by remember { mutableStateOf(true) }
     var ledgerError by remember { mutableStateOf("") }
 
-    var voucherNumber by remember { mutableStateOf("") }
+    var voucherNumberPreview by remember { mutableStateOf("") }
+    var previewRefreshKey by remember { mutableStateOf(0) }
 
     var voucherDate by remember {
         mutableStateOf(LocalDate.now().toString())
@@ -169,6 +171,23 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
                 ?: "Unable to load accounts."
         } finally {
             loadingLedgers = false
+        }
+    }
+
+    LaunchedEffect(selectedType, voucherDate, externalRefreshKey, previewRefreshKey) {
+        voucherNumberPreview = try {
+            val dateMillis = LocalDate.parse(voucherDate)
+                .atStartOfDay(ZoneId.systemDefault())
+                .toInstant()
+                .toEpochMilli()
+            val database = DatabaseProvider.getDatabase(context.applicationContext)
+            VoucherNumberGenerator.nextNumber(
+                voucherType = selectedType,
+                voucherDateMillis = dateMillis,
+                existingVouchers = database.voucherDao().getAll()
+            )
+        } catch (_: Exception) {
+            "Enter a valid voucher date"
         }
     }
 
@@ -216,17 +235,19 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
                     }
                 )
 
-                OutlinedTextField(
-                    value = voucherNumber,
-                    onValueChange = {
-                        voucherNumber = it
-                        resultMessage = ""
-                    },
-                    label = { Text("Voucher Number") },
-                    placeholder = { Text("Example: RV-001") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Voucher Number (Automatic)", style = MaterialTheme.typography.labelMedium)
+                    Text(
+                        text = voucherNumberPreview.ifBlank { "Generated automatically when posted" },
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        "System assigns the next unique number for this voucher type and year.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
 
                 OutlinedTextField(
                     value = voucherDate,
@@ -436,12 +457,6 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
                             )
                         }
 
-                        if (voucherNumber.isBlank()) {
-                            throw IllegalArgumentException(
-                                "Voucher number is required."
-                            )
-                        }
-
                         if (narration.isBlank()) {
                             throw IllegalArgumentException(
                                 "Narration is required."
@@ -479,7 +494,7 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
 
                         val voucher = VoucherEntity(
                             voucherId = voucherId,
-                            voucherNumber = voucherNumber.trim(),
+                            voucherNumber = "",
                             voucherType = selectedType,
                             voucherDate = dateMillis,
                             narration = narration.trim()
@@ -502,7 +517,7 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
                         resultMessage = result.message
 
                         if (result.success) {
-                            voucherNumber = ""
+                            previewRefreshKey += 1
                             narration = ""
                             lines.clear()
                             lines.add(VoucherLineInput())
