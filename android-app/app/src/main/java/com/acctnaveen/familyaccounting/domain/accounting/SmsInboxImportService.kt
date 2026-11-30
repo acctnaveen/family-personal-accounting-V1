@@ -194,9 +194,13 @@ class SmsInboxImportService {
                 }
             }
 
-            if (hasMoreMessages && lastScannedDate >= 0L && lastScannedId >= 0L) {
-                // Commit the cursor only after the full page finishes.
-                // If import is interrupted, the same page is safely retried.
+            if (failed > 0) {
+                // Do not move the paging cursor past a message that could not
+                // be saved. Retrying the same page is safe because successful
+                // drafts are fingerprint-deduplicated.
+            } else if (hasMoreMessages && lastScannedDate >= 0L && lastScannedId >= 0L) {
+                // Commit the cursor only after the full page finishes without
+                // storage failures. An interrupted or failed page is retried.
                 preferences.edit()
                     .putLong(KEY_OLDEST_SCANNED_DATE, lastScannedDate)
                     .putLong(KEY_OLDEST_SCANNED_ID, lastScannedId)
@@ -215,10 +219,10 @@ class SmsInboxImportService {
                 duplicates = duplicates,
                 skipped = skipped,
                 failed = failed,
-                message = if (hasMoreMessages) {
-                    "Scanned this page of $MAX_MESSAGES_PER_IMPORT messages. Import again to continue with older messages."
-                } else {
-                    "Inbox scan completed."
+                message = when {
+                    failed > 0 -> "Some messages could not be saved. Import again to retry this page; already imported messages will be detected as duplicates."
+                    hasMoreMessages -> "Scanned this page of $MAX_MESSAGES_PER_IMPORT messages. Import again to continue with older messages."
+                    else -> "Inbox scan completed."
                 }
             )
 
