@@ -498,10 +498,28 @@ object SmsTransactionParser {
             "emi reminder",
             "due by",
             "due on",
+            "upcoming emi",
+            "upcoming payment",
+            "upcoming bill",
+            "upcoming due",
+            "credit card bill",
+            "credit card payment",
+            "card bill",
+            "bill payment due",
+            "bill due",
+            "due date",
+            "due amount",
+            "minimum due",
             "minimum amount due",
             "total amount due",
-            "bill generated",
+            "total due",
+            "statement balance",
             "statement generated",
+            "bill generated",
+            "payment reminder",
+            "scheduled emi",
+            "emi instalment",
+            "emi installment",
             "late charges",
             "penalty charges",
             "sufficient funds",
@@ -529,6 +547,19 @@ object SmsTransactionParser {
         )
 
         if (blockedPhrases.any { lower.contains(it) }) {
+            return true
+        }
+
+        // Reminder/bill notices often contain words such as "paid" or
+        // "debited" in explanatory text. Reject the whole message when
+        // the subject is an upcoming bill/EMI rather than a completed txn.
+        val reminderPatterns = listOf(
+            Regex("""(?is)\b(?:credit\s*card|card)\b.{0,80}\b(?:bill|due|payment|statement)\b"""),
+            Regex("""(?is)\b(?:emi|install?ment|loan\s+repayment)\b.{0,80}\b(?:due|upcoming|reminder|scheduled|payable)\b"""),
+            Regex("""(?is)\b(?:upcoming|reminder|due\s+date|pay\s+by)\b.{0,60}\b(?:emi|install?ment|bill|payment|credit\s*card)\b"""),
+            Regex("""(?is)\b(?:minimum|total|statement)\s+(?:amount\s+)?due\b""")
+        )
+        if (reminderPatterns.any { it.containsMatchIn(message) }) {
             return true
         }
 
