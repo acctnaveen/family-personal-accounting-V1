@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
@@ -37,6 +38,7 @@ import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.domain.accounting.DraftTransactionPostingService
+import com.acctnaveen.familyaccounting.domain.accounting.SmsBankAccountSetupService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
@@ -60,6 +62,9 @@ fun SmsReviewScreen() {
 
     val postingService = remember {
         DraftTransactionPostingService()
+    }
+    val bankAccountSetupService = remember {
+        SmsBankAccountSetupService()
     }
 
     val pendingDrafts by draftDao.getPendingForReview().collectAsState(
@@ -440,6 +445,36 @@ fun SmsReviewScreen() {
                     selectedCategoryLedgers[draft.draftId] = ledgerId
                     actionMessages.remove(draft.draftId)
                 },
+                onCreateBankAccount = { accountLast4 ->
+                    processingDrafts[draft.draftId] = true
+                    actionMessages.remove(draft.draftId)
+                    scope.launch {
+                        try {
+                            val bankName = draft.bankName.orEmpty()
+                            val result = bankAccountSetupService.createOrLink(
+                                database = database,
+                                bankName = bankName,
+                                accountLast4 = accountLast4
+                            )
+                            ledgers = database.ledgerDao().getAll()
+                                .filter { it.isActive }
+                                .sortedBy { it.ledgerName.lowercase() }
+                            selectedBankLedgers[draft.draftId] = result.ledger.ledgerId
+                            actionMessages[draft.draftId] = if (result.createdAccount || result.createdLedger) {
+                                "${result.account.bankName} account ending ${result.account.accountLast4} created and linked. Future SMS from this account will select this ledger automatically."
+                            } else {
+                                "Existing ${result.account.bankName} account found and linked."
+                            }
+                        } catch (exception: CancellationException) {
+                            throw exception
+                        } catch (exception: Exception) {
+                            actionMessages[draft.draftId] = exception.message
+                                ?: "Unable to create or link the bank account."
+                        } finally {
+                            processingDrafts[draft.draftId] = false
+                        }
+                    }
+                },
                 onPost = {
 
                     if (selectedBank.isBlank()) {
@@ -523,6 +558,7 @@ private fun SmsDraftCard(
     onSaveDraft: (Long, String, String) -> Unit,
     onBankSelected: (String) -> Unit,
     onCategorySelected: (String) -> Unit,
+    onCreateBankAccount: (String) -> Unit,
     onPost: () -> Unit,
     onIgnore: () -> Unit
 ) {
@@ -553,6 +589,10 @@ private fun SmsDraftCard(
     }
     var editedNarration by remember(draft.draftId) {
         mutableStateOf(draft.narration)
+    }
+    var showCreateBankDialog by remember(draft.draftId) { mutableStateOf(false) }
+    var accountLast4Input by remember(draft.draftId) {
+        mutableStateOf(draft.accountLast4.orEmpty())
     }
 
     val editedAmountPaise = runCatching {
@@ -691,6 +731,61 @@ private fun SmsDraftCard(
                 placeholder = "Select bank / cash account",
                 onSelected = onBankSelected
             )
+
+            if (!draft.bankName.isNullOrBlank()) {
+                OutlinedButton(
+                    onClick = {
+                        accountLast4Input = draft.accountLast4.orEmpty()
+                        showCreateBankDialog = true
+                    },
+                    enabled = !isProcessing,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Create / link ${draft.bankName} account")
+                }
+            }
+
+            if (showCreateBankDialog) {
+                AlertDialog(
+                    onDismissRequest = { showCreateBankDialog = false },
+                    title = { Text("Create bank account?") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                "${draft.bankName} was identified from this SMS. Confirm to create a Savings Bank Account ledger and save this bank mapping for future transactions."
+                            )
+                            OutlinedTextField(
+                                value = accountLast4Input,
+                                onValueChange = { value ->
+                                    accountLast4Input = value.filter(Char::isDigit).take(4)
+                                },
+                                label = { Text("Last 4 digits of account") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Text(
+                                "Only the last four digits will be stored. No full account number is required.",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                showCreateBankDialog = false
+                                onCreateBankAccount(accountLast4Input)
+                            },
+                            enabled = accountLast4Input.length == 4 && !isProcessing
+                        ) { Text("Create and link") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showCreateBankDialog = false }) {
+                            Text("Cancel")
+                        }
+                    }
+                )
+            }
 
             if (direction == "DEBIT" || direction == "CREDIT") {
                 Text(
