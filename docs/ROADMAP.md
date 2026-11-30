@@ -5,8 +5,8 @@ Status snapshot: 30 November 2026. The Android project to build is `android-app/
 ## Phase 1 — Project foundation
 **Status: Complete**
 - Kotlin, Jetpack Compose, Material 3 and Room project.
-- Main activity, application startup and bottom navigation with icons.
-- Light/dark theme preference saved locally.
+- Main activity, branded top app bar, bottom navigation with icons and dashboard quick-add action.
+- Light/dark theme preference saved locally with consistent Material 3 colours and typography.
 - GitHub Actions debug build and unit-test pipeline.
 
 ## Phase 2 — Accounting foundation and chart of accounts
@@ -59,13 +59,13 @@ Status snapshot: 30 November 2026. The Android project to build is `android-app/
 **Status: Partially implemented**
 - Personal asset register with purchase cost, estimated current value, notes and optional ledger link.
 - Category budgets, date periods, spending calculation and configurable alert percentage.
-- Pending: recurring income/expenses, subscriptions, reminders, loans, EMI schedules, credit-card statements/payments, investment performance and asset depreciation.
+- Quick entry supports credit-card purchases and bill payments through liability ledgers.
+- Pending: recurring income/expenses, subscriptions, reminders, loan/EMI schedules, credit-card statement cycles/due dates, investment performance and asset depreciation.
 
 ## Phase 8 — Security and audit
 **Status: Partially implemented**
-- Local light/dark appearance preference and consistent Material 3 navy/teal themes.
-- Accounts are organised into Chart, Banking, Assets and Family tabs.
 - Automatic Android cloud backup disabled for financial data.
+- Pending: PIN/biometric app lock, encrypted backup/database, audit history, safe correction/reversal, and data privacy review.
 - Pending: PIN/biometric app lock, encrypted backup/database, audit history, safe correction/reversal, and data privacy review.
 
 ## Phase 9 — Release and quality
