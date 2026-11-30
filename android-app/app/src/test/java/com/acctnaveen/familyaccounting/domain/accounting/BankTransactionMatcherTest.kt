@@ -65,6 +65,21 @@ class BankTransactionMatcherTest {
     }
 
     @Test
+    fun sameAmountAndNarrationRanksSameDayAboveDateToleranceMatch() {
+        val result = matcher.suggestMatches(
+            statementRows = listOf(row()),
+            vouchers = listOf(voucher("SAME"), voucher("NEXT")),
+            entries = listOf(entry("SAME", date), entry("NEXT", date + 86_400_000L)),
+            lines = bankMovementLines("SAME", 0L, 50000L) +
+                bankMovementLines("NEXT", 0L, 50000L)
+        )
+
+        val candidates = result.single().candidates
+        assertEquals("SAME", candidates.first().journalEntryId)
+        assertTrue(candidates.first().confidenceScore > candidates.last().confidenceScore)
+    }
+
+    @Test
     fun oppositeBankMovementDirection_isNotSuggested() {
         val result = matcher.suggestMatches(
             statementRows = listOf(row(direction = "DEBIT")),
