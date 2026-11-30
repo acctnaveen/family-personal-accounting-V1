@@ -234,7 +234,7 @@ fun QuickEntryScreen() {
 
         Text(
             when (kind) {
-                QuickEntryKind.EXPENSE -> "Paid from"
+                QuickEntryKind.EXPENSE -> "Paid from / credit card"
                 QuickEntryKind.INCOME -> "Received into"
                 QuickEntryKind.TRANSFER -> "Transfer from"
                 QuickEntryKind.CARD_PAYMENT -> "Paid from bank"
@@ -271,7 +271,7 @@ fun QuickEntryScreen() {
 
         Text(
             when (kind) {
-                QuickEntryKind.EXPENSE -> "Accounting: Debit the expense category and credit the selected cash/bank account."
+                QuickEntryKind.EXPENSE -> "Accounting: Debit the expense category and credit the selected cash/bank or credit-card account."
                 QuickEntryKind.INCOME -> "Accounting: Debit the selected cash/bank account and credit the income source."
                 QuickEntryKind.TRANSFER -> "Accounting: Debit the destination account and credit the source account. This is not income or expense."
                 QuickEntryKind.CARD_PAYMENT -> "Accounting: Debit credit card outstanding and credit the bank account. The bill payment is not recorded as a new expense."
@@ -327,7 +327,6 @@ fun QuickEntryScreen() {
                         val voucherId = UUID.randomUUID().toString()
                         val entryId = UUID.randomUUID().toString()
                         val nowSuffix = System.currentTimeMillis()
-                        val expense = kind == QuickEntryKind.EXPENSE
 
                         val journalLines = when (kind) {
                             QuickEntryKind.EXPENSE -> listOf(
