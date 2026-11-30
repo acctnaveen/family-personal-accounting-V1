@@ -143,7 +143,7 @@ fun NavigationGraph(
                 DashboardScreen(
                     refreshKey = dashboardRefreshKey,
                     onOpenExpenses = {
-                        reportsInitialTab = 4
+                        reportsInitialTab = 3
                         navController.navigate(NavRoute.Reports.route) { launchSingleTop = true }
                     }
                 )
