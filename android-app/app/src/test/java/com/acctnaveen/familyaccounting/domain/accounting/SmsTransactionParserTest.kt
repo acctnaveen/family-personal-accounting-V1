@@ -54,6 +54,42 @@ class SmsTransactionParserTest {
     }
 
     @Test
+    fun classifiesRefundSeparatelyFromOrdinaryIncome() {
+        val result = SmsTransactionParser.parse(
+            message = "INR 500.00 refunded to your account on 29-11-2026.",
+            senderAddress = "HDFCBK"
+        )
+
+        assertNotNull(result)
+        assertEquals("REFUND", result!!.direction)
+        assertEquals(50000L, result.amountPaise)
+    }
+
+    @Test
+    fun classifiesReversalSeparatelyFromOrdinaryIncomeOrExpense() {
+        val result = SmsTransactionParser.parse(
+            message = "Rs 750 debited transaction reversed on 29-11-2026.",
+            senderAddress = "HDFCBK"
+        )
+
+        assertNotNull(result)
+        assertEquals("REVERSAL", result!!.direction)
+        assertEquals(75000L, result.amountPaise)
+    }
+
+    @Test
+    fun classifiesExplicitOwnAccountTransferSeparately() {
+        val result = SmsTransactionParser.parse(
+            message = "INR 2,000 transferred between your own accounts on 29-11-2026.",
+            senderAddress = "HDFCBK"
+        )
+
+        assertNotNull(result)
+        assertEquals("TRANSFER", result!!.direction)
+        assertEquals(200000L, result.amountPaise)
+    }
+
+    @Test
     fun parsesUpiDebitAndParty() {
         val message =
             "INR 500.00 debited from your account " +
