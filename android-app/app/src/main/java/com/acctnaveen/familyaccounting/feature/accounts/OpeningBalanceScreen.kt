@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -34,7 +37,10 @@ import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.domain.accounting.OpeningBalanceInput
 import com.acctnaveen.familyaccounting.domain.accounting.OpeningBalanceService
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.Instant
@@ -132,20 +138,33 @@ fun OpeningBalanceScreen() {
         it.accountType.equals("EQUITY", ignoreCase = true)
     }
 
-    LaunchedEffect(refreshKey) {
+    LaunchedEffect(refreshKey, database) {
         try {
-            ledgers = database.ledgerDao()
-                .getAll()
-                .sortedBy { it.ledgerName.lowercase() }
+            val loadedLedgers = withContext(Dispatchers.IO) {
+                database.ledgerDao()
+                    .getAll()
+                    .sortedBy { it.ledgerName.lowercase() }
+            }
+            ledgers = loadedLedgers
 
-            if (selectedLedgerId !in activeLedgers.map { it.ledgerId }) {
+            val activeIds = loadedLedgers
+                .filter { it.isActive }
+                .mapTo(hashSetOf()) { it.ledgerId }
+            val equityIds = loadedLedgers
+                .filter {
+                    it.isActive &&
+                        it.accountType.equals("EQUITY", ignoreCase = true)
+                }
+                .mapTo(hashSetOf()) { it.ledgerId }
+
+            if (selectedLedgerId !in activeIds) {
                 selectedLedgerId = ""
             }
-
-            if (selectedEquityId !in equityLedgers.map { it.ledgerId }) {
+            if (selectedEquityId !in equityIds) {
                 selectedEquityId = ""
             }
-
+        } catch (exception: CancellationException) {
+            throw exception
         } catch (exception: Exception) {
             message = exception.message ?: "Unable to load ledgers."
             isError = true
@@ -382,31 +401,40 @@ fun OpeningBalanceScreen() {
         if (rows.isEmpty()) {
             Text("No opening balances added yet.")
         } else {
-            rows.forEachIndexed { index, row ->
-
-                Card(
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 360.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(
+                    items = rows.toList(),
+                    key = { it.ledgerId }
+                ) { row ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            row.ledgerName,
-                            style = MaterialTheme.typography.titleMedium
-                        )
-
-                        Text(
-                            "${if (row.isDebitBalance) "Debit" else "Credit"}: " +
-                                "₹${BigDecimal.valueOf(row.amountPaise, 2)}"
-                        )
-
-                        TextButton(
-                            onClick = {
-                                rows.removeAt(index)
-                            }
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
-                            Text("Remove")
+                            Text(
+                                row.ledgerName,
+                                style = MaterialTheme.typography.titleMedium
+                            )
+
+                            Text(
+                                "${if (row.isDebitBalance) "Debit" else "Credit"}: " +
+                                    "₹${BigDecimal.valueOf(row.amountPaise, 2)}"
+                            )
+
+                            TextButton(
+                                onClick = {
+                                    rows.removeAll { it.ledgerId == row.ledgerId }
+                                }
+                            ) {
+                                Text("Remove")
+                            }
                         }
                     }
                 }
