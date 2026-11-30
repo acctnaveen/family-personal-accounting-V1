@@ -4,6 +4,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -96,73 +99,83 @@ fun BankTransactionMatchingScreen(
         } else if (suggestions.isEmpty()) {
             Text("No imported unmatched statement transactions for this bank ledger.")
         } else {
-            suggestions.forEach { suggestion ->
-                val row = suggestion.statementRow
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        Text(row.narration, style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            "${row.direction} • ₹${formatMatchAmount(row.amountPaise)} • ${formatMatchDate(row.transactionDate)}"
-                        )
-                        if (suggestion.candidates.isEmpty()) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 560.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(
+                    items = suggestions,
+                    key = { it.statementRow.statementRowId }
+                ) { suggestion ->
+                    val row = suggestion.statementRow
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Text(row.narration, style = MaterialTheme.typography.titleSmall)
                             Text(
-                                "No safe automatic suggestion. Review this transaction manually.",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                "${row.direction} • ₹${formatMatchAmount(row.amountPaise)} • ${formatMatchDate(row.transactionDate)}"
                             )
-                        } else {
-                            if (suggestion.isAmbiguous) {
+                            if (suggestion.candidates.isEmpty()) {
                                 Text(
-                                    "Multiple entries have the same match score. Verify the details carefully.",
-                                    color = MaterialTheme.colorScheme.error
+                                    "No safe automatic suggestion. Review this transaction manually.",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                            }
-                            suggestion.candidates.take(3).forEach { candidate ->
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            } else {
+                                if (suggestion.isAmbiguous) {
                                     Text(
-                                        "${candidate.voucherNumber} • ${formatMatchDate(candidate.postingDate)}",
-                                        style = MaterialTheme.typography.titleSmall
+                                        "Multiple entries have the same match score. Verify the details carefully.",
+                                        color = MaterialTheme.colorScheme.error
                                     )
-                                    Text(candidate.narration)
-                                    Text(
-                                        "Amount ₹${formatMatchAmount(candidate.amountPaise)} • Score ${candidate.confidenceScore}% • Date gap ${candidate.dateDifferenceDays} day(s)",
-                                        style = MaterialTheme.typography.bodySmall
-                                    )
-                                    Button(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        onClick = {
-                                            scope.launch {
-                                                try {
-                                                    withContext(Dispatchers.IO) {
-                                                        val dao = database.bankStatementTransactionDao()
-                                                        val latestRow = dao.getById(row.statementRowId)
-                                                            ?: throw IllegalStateException("Statement row no longer exists.")
-                                                        require(latestRow.status == "IMPORTED") {
-                                                            "This statement row has already been processed."
+                                }
+                                suggestion.candidates.take(3).forEach { candidate ->
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(
+                                            "${candidate.voucherNumber} • ${formatMatchDate(candidate.postingDate)}",
+                                            style = MaterialTheme.typography.titleSmall
+                                        )
+                                        Text(candidate.narration)
+                                        Text(
+                                            "Amount ₹${formatMatchAmount(candidate.amountPaise)} • Score ${candidate.confidenceScore}% • Date gap ${candidate.dateDifferenceDays} day(s)",
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                        Button(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            onClick = {
+                                                scope.launch {
+                                                    try {
+                                                        withContext(Dispatchers.IO) {
+                                                            val dao = database.bankStatementTransactionDao()
+                                                            val latestRow = dao.getById(row.statementRowId)
+                                                                ?: throw IllegalStateException("Statement row no longer exists.")
+                                                            require(latestRow.status == "IMPORTED") {
+                                                                "This statement row has already been processed."
+                                                            }
+                                                            val changed = dao.confirmMatchIfAvailable(
+                                                                row.statementRowId,
+                                                                candidate.journalEntryId
+                                                            )
+                                                            require(changed == 1) {
+                                                                "This statement row or journal entry has already been matched."
+                                                            }
                                                         }
-                                                        val changed = dao.confirmMatchIfAvailable(
-                                                            row.statementRowId,
-                                                            candidate.journalEntryId
-                                                        )
-                                                        require(changed == 1) {
-                                                            "This statement row or journal entry has already been matched."
-                                                        }
+                                                        error = false
+                                                        message = "Match confirmed for ${candidate.voucherNumber}."
+                                                        localRefresh++
+                                                    } catch (exception: CancellationException) {
+                                                        throw exception
+                                                    } catch (exception: Exception) {
+                                                        error = true
+                                                        message = exception.message ?: "Unable to confirm match."
                                                     }
-                                                    error = false
-                                                    message = "Match confirmed for ${candidate.voucherNumber}."
-                                                    localRefresh++
-                                                } catch (exception: CancellationException) {
-                                                    throw exception
-                                                } catch (exception: Exception) {
-                                                    error = true
-                                                    message = exception.message ?: "Unable to confirm match."
                                                 }
                                             }
+                                        ) {
+                                            Text("Confirm this match")
                                         }
-                                    ) {
-                                        Text("Confirm this match")
                                     }
                                 }
                             }
