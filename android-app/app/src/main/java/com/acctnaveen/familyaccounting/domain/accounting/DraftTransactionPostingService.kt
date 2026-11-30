@@ -16,7 +16,11 @@ data class DraftPostingResult(
     val voucherId: String? = null
 )
 
-class DraftTransactionPostingService {
+class DraftTransactionPostingService(
+    private val databaseProvider: (Context) -> com.acctnaveen.familyaccounting.data.local.database.AppDatabase = {
+        DatabaseProvider.getDatabase(it.applicationContext)
+    }
+) {
 
     private val validator = AccountingValidator()
 
@@ -39,9 +43,7 @@ class DraftTransactionPostingService {
             return rejected("Bank and category ledgers cannot be the same.")
         }
 
-        val database = DatabaseProvider.getDatabase(
-            context.applicationContext
-        )
+        val database = databaseProvider(context.applicationContext)
 
         return try {
             database.withTransaction {
@@ -363,9 +365,7 @@ class DraftTransactionPostingService {
             return rejected("Invalid SMS draft.")
         }
 
-        val database = DatabaseProvider.getDatabase(
-            context.applicationContext
-        )
+        val database = databaseProvider(context.applicationContext)
 
         return try {
             database.withTransaction {
