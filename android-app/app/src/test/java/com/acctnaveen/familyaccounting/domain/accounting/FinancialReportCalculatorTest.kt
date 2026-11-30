@@ -218,6 +218,49 @@ class FinancialReportCalculatorTest {
     }
 
     @Test
+    fun transfersAndCreditCardPaymentsDoNotCreateIncomeOrExpense() {
+        val bank = cash.copy(ledgerId = "bank", ledgerName = "Bank")
+        val wallet = cash.copy(ledgerId = "wallet", ledgerName = "Wallet")
+        val card = LedgerEntity(
+            ledgerId = "card",
+            ledgerCode = "CC001",
+            ledgerName = "Credit Card",
+            accountType = "LIABILITY"
+        )
+
+        val entries = listOf(
+            entry("opening", "v1", 100L),
+            entry("card-purchase", "v2", 200L),
+            entry("transfer", "v3", 300L),
+            entry("card-payment", "v4", 400L)
+        )
+        val lines = listOf(
+            line("l1", "opening", "bank", debit = 10000L),
+            line("l2", "opening", "capital", credit = 10000L),
+            line("l3", "card-purchase", "expense", debit = 3000L),
+            line("l4", "card-purchase", "card", credit = 3000L),
+            line("l5", "transfer", "wallet", debit = 2000L),
+            line("l6", "transfer", "bank", credit = 2000L),
+            line("l7", "card-payment", "card", debit = 1000L),
+            line("l8", "card-payment", "bank", credit = 1000L)
+        )
+
+        val result = calculator.calculate(
+            ledgers = listOf(bank, wallet, card, expense, capital),
+            vouchers = emptyList(),
+            entries = entries,
+            lines = lines
+        )
+
+        assertEquals(0L, result.profitLoss.totalIncomePaise)
+        assertEquals(3000L, result.profitLoss.totalExpensePaise)
+        assertEquals(9000L, result.balanceSheet.totalAssetsPaise)
+        assertEquals(2000L, result.balanceSheet.totalLiabilitiesPaise)
+        assertTrue(result.balanceSheet.isBalanced)
+        assertTrue(result.trialBalance.isBalanced)
+    }
+
+    @Test
     fun calculate_rejectsInvalidDateRange() {
         var exceptionThrown = false
 
