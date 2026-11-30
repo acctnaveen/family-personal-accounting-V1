@@ -204,7 +204,10 @@ object SmsTransactionParser {
             accountLast4 = accountLast4,
             bankName = bankName,
             upiHandle = upiHandle,
-            paymentRail = paymentRail
+            paymentRail = paymentRail,
+            hasExplicitDate = dateRegex.containsMatchIn(text),
+            hasExplicitAmount = amountRegex.containsMatchIn(text),
+            hasClearDirection = direction in setOf("DEBIT", "CREDIT")
         )
 
         val fingerprint = createFingerprint(
@@ -488,23 +491,32 @@ object SmsTransactionParser {
         return "$party ($source)"
     }
 
+    /**
+     * Extraction confidence is deliberately separate from category confidence.
+     * It measures how much corroborating transaction metadata was present in
+     * the original SMS. A high score is still a suggestion, never permission
+     * to silently post a voucher.
+     */
     private fun calculateConfidence(
         reference: String?,
         merchant: String?,
         accountLast4: String?,
         bankName: String?,
         upiHandle: String?,
-        paymentRail: String
+        paymentRail: String,
+        hasExplicitDate: Boolean,
+        hasExplicitAmount: Boolean,
+        hasClearDirection: Boolean
     ): Int {
-        var score = 40
-
+        var score = 0
+        if (hasExplicitAmount) score += 25
+        if (hasClearDirection) score += 20
         if (reference != null) score += 20
-        if (merchant != null) score += 10
+        if (!merchant.isNullOrBlank()) score += 15
         if (accountLast4 != null) score += 10
-        if (bankName != null) score += 10
-        if (upiHandle != null) score += 5
-        if (paymentRail != "BANK") score += 5
-
+        if (bankName != null) score += 5
+        if (hasExplicitDate) score += 5
+        if (upiHandle != null || paymentRail != "BANK") score += 5
         return score.coerceIn(0, 100)
     }
 
