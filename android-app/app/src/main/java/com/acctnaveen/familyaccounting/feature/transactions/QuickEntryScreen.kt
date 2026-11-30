@@ -302,7 +302,8 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
             modifier = Modifier.fillMaxWidth(),
             enabled = !isLoading && !isSaving &&
                 (kind == QuickEntryKind.TRANSFER || kind == QuickEntryKind.CARD_PAYMENT || categories.isNotEmpty()) &&
-                paymentAccounts.isNotEmpty() &&
+                fundingAccounts.isNotEmpty() &&
+                (kind != QuickEntryKind.TRANSFER || destinationAccounts.isNotEmpty()) &&
                 (kind != QuickEntryKind.CARD_PAYMENT || creditCardAccounts.isNotEmpty()),
             onClick = {
                 if (isSaving) return@Button
