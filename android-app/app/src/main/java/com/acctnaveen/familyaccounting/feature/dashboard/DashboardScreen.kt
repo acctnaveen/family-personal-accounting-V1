@@ -56,13 +56,13 @@ private data class DashboardData(
 }
 
 @Composable
-fun DashboardScreen() {
+fun DashboardScreen(refreshKey: Int = 0) {
     val context = LocalContext.current
     var dashboardData by remember { mutableStateOf<DashboardData?>(null) }
     var isLoading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(refreshKey) {
         try {
             val result = withContext(Dispatchers.IO) {
                 val database = com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
