@@ -36,6 +36,20 @@ class SmsTransactionParserTest {
     }
 
     @Test
+    fun detectsPnbFromPrefixedSmsSenderWhenBankNameIsNotInMessage() {
+        val result = SmsTransactionParser.parse(
+            message = "Rs 15.00 debited from A/c XX1234 to BISENDRE SINGH on 30-11-2026.",
+            senderAddress = "VM-PNBSMS-S"
+        )
+
+        assertNotNull(result)
+        assertEquals("Punjab National Bank", result!!.bankName)
+        assertEquals("1234", result.accountLast4)
+        assertEquals("DEBIT", result.direction)
+        assertEquals(1500L, result.amountPaise)
+    }
+
+    @Test
     fun parsesSbiCreditSms() {
         val message =
             "Your A/c XX9876 is credited with INR 25,000.00 " +
