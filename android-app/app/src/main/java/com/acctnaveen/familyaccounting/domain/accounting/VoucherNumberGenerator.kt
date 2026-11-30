@@ -1,0 +1,36 @@
+package com.acctnaveen.familyaccounting.domain.accounting
+
+import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
+import java.time.Instant
+import java.time.ZoneId
+
+/**
+ * Sequential voucher numbering, e.g. PV-2026-00001.
+ * The caller allocates the number inside a Room transaction.
+ */
+object VoucherNumberGenerator {
+    fun nextNumber(
+        voucherType: String,
+        voucherDateMillis: Long,
+        existingVouchers: List<VoucherEntity>
+    ): String {
+        val year = Instant.ofEpochMilli(voucherDateMillis)
+            .atZone(ZoneId.systemDefault())
+            .year
+        val prefix = when (voucherType.uppercase()) {
+            "RECEIPT" -> "RV"
+            "PAYMENT" -> "PV"
+            "CONTRA" -> "CV"
+            "JOURNAL" -> "JV"
+            else -> voucherType.uppercase().filter { it.isLetterOrDigit() }
+                .take(3).ifBlank { "VCH" }
+        }
+        val stem = "$prefix-$year-"
+        val lastSequence = existingVouchers.asSequence()
+            .map { it.voucherNumber.trim().uppercase() }
+            .filter { it.startsWith(stem) }
+            .mapNotNull { it.removePrefix(stem).toIntOrNull() }
+            .maxOrNull() ?: 0
+        return "$stem${(lastSequence + 1).toString().padStart(5, '0')}"
+    }
+}
