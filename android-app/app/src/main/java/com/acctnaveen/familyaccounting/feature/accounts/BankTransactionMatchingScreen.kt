@@ -65,12 +65,44 @@ fun BankTransactionMatchingScreen(
             suggestions = withContext(Dispatchers.IO) {
                 val dao = database.bankStatementTransactionDao()
                 val unmatchedRows = dao.getUnmatchedByBankLedger(bankLedgerId)
-                matcher.suggestMatches(
-                    statementRows = unmatchedRows,
-                    vouchers = database.voucherDao().getAll(),
-                    entries = database.journalEntryDao().getAll(),
-                    lines = database.journalLineDao().getAll()
-                )
+                if (unmatchedRows.isEmpty()) {
+                    emptyList()
+                } else {
+                    val dateToleranceMillis = 3L * 86_400_000L
+                    val earliestDate = unmatchedRows.minOf { it.transactionDate }
+                    val latestDate = unmatchedRows.maxOf { it.transactionDate }
+                    val startDate = if (earliestDate < Long.MIN_VALUE + dateToleranceMillis) {
+                        Long.MIN_VALUE
+                    } else {
+                        earliestDate - dateToleranceMillis
+                    }
+                    val endDate = if (latestDate > Long.MAX_VALUE - dateToleranceMillis) {
+                        Long.MAX_VALUE
+                    } else {
+                        latestDate + dateToleranceMillis
+                    }
+
+                    val entries = database.journalEntryDao()
+                        .getByBankLedgerAndDateRange(bankLedgerId, startDate, endDate)
+                    val entryIds = entries.map { it.entryId }
+                    val vouchers = if (entries.isEmpty()) {
+                        emptyList()
+                    } else {
+                        database.voucherDao().getByIds(entries.map { it.voucherId }.distinct())
+                    }
+                    val lines = if (entryIds.isEmpty()) {
+                        emptyList()
+                    } else {
+                        database.journalLineDao().getByEntryIds(entryIds)
+                    }
+
+                    matcher.suggestMatches(
+                        statementRows = unmatchedRows,
+                        vouchers = vouchers,
+                        entries = entries,
+                        lines = lines
+                    )
+                }
             }
         } catch (exception: CancellationException) {
             throw exception
