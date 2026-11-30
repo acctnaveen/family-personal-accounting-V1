@@ -25,6 +25,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.room.ExperimentalRoomApi
+import androidx.room.createFlow
 import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.core.ui.theme.CreditColor
 import com.acctnaveen.familyaccounting.core.ui.theme.DebitColor
@@ -71,6 +73,7 @@ private data class DashboardData(
         get() = totalAssetsPaise - totalLiabilitiesPaise
 }
 
+@OptIn(ExperimentalRoomApi::class)
 @Composable
 fun DashboardScreen(refreshKey: Int = 0) {
     val context = LocalContext.current
