@@ -37,4 +37,24 @@ interface JournalEntryDao {
         startDate: Long,
         endDate: Long
     ): List<JournalEntryEntity>
+    @Query(
+        """
+        SELECT DISTINCT journal_entries.*
+        FROM journal_entries
+        INNER JOIN journal_lines
+            ON journal_lines.entryId = journal_entries.entryId
+        INNER JOIN vouchers
+            ON vouchers.voucherId = journal_entries.voucherId
+        WHERE journal_lines.ledgerId = :bankLedgerId
+          AND (
+              journal_entries.postingDate <= :statementDate
+              OR UPPER(vouchers.voucherType) = 'OPENING_BALANCE'
+          )
+        """
+    )
+    suspend fun getForBankReconciliation(
+        bankLedgerId: String,
+        statementDate: Long
+    ): List<JournalEntryEntity>
+
 }
