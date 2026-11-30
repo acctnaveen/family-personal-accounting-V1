@@ -28,7 +28,8 @@ class DraftTransactionPostingService(
         context: Context,
         draftId: String,
         bankLedgerId: String,
-        categoryLedgerId: String
+        categoryLedgerId: String,
+        postingPurpose: String = ""
     ): DraftPostingResult {
 
         if (draftId.isBlank()) {
@@ -184,18 +185,41 @@ class DraftTransactionPostingService(
                     )
                 }
 
-                val expectedCategoryType = if (direction == "DEBIT") {
-                    "EXPENSE"
-                } else {
-                    "INCOME"
+                val purpose = postingPurpose.trim().uppercase().ifBlank {
+                    if (direction == "DEBIT") "EXPENSE" else "INCOME"
                 }
-
-                if (
-                    categoryLedger.accountType.uppercase() !=
-                    expectedCategoryType
+                val expectedLedgerType = when (purpose) {
+                    "EXPENSE" -> if (direction == "DEBIT") "EXPENSE" else ""
+                    "INCOME" -> if (direction == "CREDIT") "INCOME" else ""
+                    "LOAN_REPAYMENT", "CREDIT_CARD_PAYMENT", "OTHER_PAYABLE" ->
+                        if (direction == "DEBIT") "LIABILITY" else ""
+                    "LOAN_RECEIVED" -> if (direction == "CREDIT") "LIABILITY" else ""
+                    else -> ""
+                }
+                if (expectedLedgerType.isBlank()) {
+                    return@withTransaction rejected(
+                        "The selected transaction purpose does not match this SMS direction."
+                    )
+                }
+                if (!categoryLedger.accountType.equals(expectedLedgerType, ignoreCase = true)) {
+                    return@withTransaction rejected(
+                        "Selected account must have account type $expectedLedgerType for $purpose."
+                    )
+                }
+                if (purpose == "CREDIT_CARD_PAYMENT" &&
+                    !categoryLedger.ledgerName.contains("credit card", ignoreCase = true) &&
+                    !categoryLedger.ledgerCode.startsWith("CC", ignoreCase = true)
                 ) {
                     return@withTransaction rejected(
-                        "Selected category must have account type $expectedCategoryType."
+                        "Select a credit-card liability ledger for a credit-card payment."
+                    )
+                }
+                if (purpose == "OTHER_PAYABLE" &&
+                    (categoryLedger.ledgerName.contains("credit card", ignoreCase = true) ||
+                     categoryLedger.ledgerCode.startsWith("CC", ignoreCase = true))
+                ) {
+                    return@withTransaction rejected(
+                        "Use Credit Card Payment for a credit-card liability ledger."
                     )
                 }
 
@@ -258,10 +282,7 @@ class DraftTransactionPostingService(
                 val categoryLine: JournalLineEntity
 
                 if (direction == "DEBIT") {
-
-                    // Money went out:
-                    // Debit Expense and Credit Bank.
-
+                    // Money left the bank. Debit the selected expense or liability GL.
                     bankLine = JournalLineEntity(
                         lineId = UUID.randomUUID().toString(),
                         entryId = entryId,
@@ -269,7 +290,6 @@ class DraftTransactionPostingService(
                         debitAmountPaise = 0L,
                         creditAmountPaise = draft.amountPaise
                     )
-
                     categoryLine = JournalLineEntity(
                         lineId = UUID.randomUUID().toString(),
                         entryId = entryId,
@@ -277,12 +297,8 @@ class DraftTransactionPostingService(
                         debitAmountPaise = draft.amountPaise,
                         creditAmountPaise = 0L
                     )
-
                 } else {
-
-                    // Money received:
-                    // Debit Bank and Credit Income.
-
+                    // Money entered the bank. Credit income or loan liability.
                     bankLine = JournalLineEntity(
                         lineId = UUID.randomUUID().toString(),
                         entryId = entryId,
@@ -290,7 +306,6 @@ class DraftTransactionPostingService(
                         debitAmountPaise = draft.amountPaise,
                         creditAmountPaise = 0L
                     )
-
                     categoryLine = JournalLineEntity(
                         lineId = UUID.randomUUID().toString(),
                         entryId = entryId,
@@ -300,10 +315,7 @@ class DraftTransactionPostingService(
                     )
                 }
 
-                val journalLines = listOf(
-                    bankLine,
-                    categoryLine
-                )
+                val journalLines = listOf(bankLine, categoryLine)
 
                 // Apply the same double-entry validation
                 // used by the main accounting engine.
