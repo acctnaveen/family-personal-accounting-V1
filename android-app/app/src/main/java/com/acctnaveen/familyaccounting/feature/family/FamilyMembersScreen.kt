@@ -76,7 +76,7 @@ fun FamilyMembersScreen() {
             val entriesByVoucher = database.journalEntryDao().getAll().groupBy { it.voucherId }
             val lines = database.journalLineDao().getAll()
             val ledgers = database.ledgerDao().getAll().associateBy { it.ledgerId }
-            expenseOptions = vouchers.mapNotNull { voucher ->
+            expenseOptions = activeExpenseVouchers.mapNotNull { voucher ->
                 val entryIds = entriesByVoucher[voucher.voucherId].orEmpty().map { it.entryId }.toSet()
                 val amount = lines.asSequence()
                     .filter { it.entryId in entryIds }
