@@ -26,7 +26,8 @@ class SmsInboxImportService {
     }
 
     suspend fun importInbox(
-        context: Context
+        context: Context,
+        onProgress: (Int) -> Unit = {}
     ): SmsInboxImportSummary = withContext(Dispatchers.IO) {
 
         val appContext = context.applicationContext
@@ -51,6 +52,7 @@ class SmsInboxImportService {
         var duplicates = 0
         var skipped = 0
         var failed = 0
+        var hasMoreMessages = false
 
         try {
             val projection = arrayOf(
@@ -65,7 +67,7 @@ class SmsInboxImportService {
                 projection,
                 null,
                 null,
-                "${Telephony.Sms.DATE} DESC LIMIT $MAX_MESSAGES_PER_IMPORT"
+                "${Telephony.Sms.DATE} DESC LIMIT ${MAX_MESSAGES_PER_IMPORT + 1}"
             )
 
             if (cursor == null) {
@@ -80,6 +82,7 @@ class SmsInboxImportService {
             }
 
             cursor.use { smsCursor ->
+                hasMoreMessages = smsCursor.count > MAX_MESSAGES_PER_IMPORT
 
                 val addressIndex =
                     smsCursor.getColumnIndexOrThrow(
@@ -98,9 +101,12 @@ class SmsInboxImportService {
 
                 val importService = SmsDraftImportService()
 
-                while (smsCursor.moveToNext()) {
+                while (scanned < MAX_MESSAGES_PER_IMPORT && smsCursor.moveToNext()) {
 
                     scanned++
+                    if (scanned == 1 || scanned % 20 == 0) {
+                        withContext(Dispatchers.Main.immediate) { onProgress(scanned) }
+                    }
 
                     val senderAddress =
                         smsCursor.getString(addressIndex)
@@ -144,7 +150,7 @@ class SmsInboxImportService {
                 duplicates = duplicates,
                 skipped = skipped,
                 failed = failed,
-                message = if (scanned >= MAX_MESSAGES_PER_IMPORT) {
+                message = if (hasMoreMessages) {
                     "Latest $MAX_MESSAGES_PER_IMPORT inbox messages scanned. Run import again for older messages."
                 } else {
                     "Inbox scan completed."
