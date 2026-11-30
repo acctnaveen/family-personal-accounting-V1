@@ -41,6 +41,8 @@ import com.acctnaveen.familyaccounting.domain.accounting.ChartOfAccountsSeeder
 import com.acctnaveen.familyaccounting.domain.accounting.VoucherPostingService
 import com.acctnaveen.familyaccounting.domain.accounting.VoucherType
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -73,15 +75,20 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
 
     LaunchedEffect(externalRefreshKey) {
         try {
-            val dao = DatabaseProvider.getDatabase(context.applicationContext).ledgerDao()
-            ChartOfAccountsSeeder.ensureSeeded(dao)
-            allLedgers = dao.getAll().filter { it.isActive }
-            val parentIds = allLedgers.mapNotNull { it.parentLedgerId }.toSet()
-            val postable = allLedgers.filter { it.ledgerId !in parentIds }
-            categoryId = postable.firstOrNull { it.accountType == "EXPENSE" }?.ledgerId.orEmpty()
+            val loadedLedgers = withContext(Dispatchers.IO) {
+                val dao = DatabaseProvider.getDatabase(context.applicationContext).ledgerDao()
+                ChartOfAccountsSeeder.ensureSeeded(dao)
+                dao.getAll().filter { it.isActive }
+            }
+            val parentIds = loadedLedgers.mapNotNull { it.parentLedgerId }.toSet()
+            val postable = loadedLedgers.filter { it.ledgerId !in parentIds }
             val assetAccounts = postable.filter { it.accountType == "ASSET" }
+
+            allLedgers = loadedLedgers
+            categoryId = postable.firstOrNull { it.accountType == "EXPENSE" }?.ledgerId.orEmpty()
             paymentAccountId = assetAccounts.firstOrNull()?.ledgerId.orEmpty()
             transferToAccountId = assetAccounts.firstOrNull { it.ledgerId != paymentAccountId }?.ledgerId.orEmpty()
+            loadError = ""
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: Exception) {
