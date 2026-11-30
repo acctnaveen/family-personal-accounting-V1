@@ -47,7 +47,7 @@ import java.util.UUID
 private enum class QuickEntryKind { EXPENSE, INCOME, TRANSFER, CARD_PAYMENT }
 
 @Composable
-fun QuickEntryScreen() {
+fun QuickEntryScreen(externalRefreshKey: Int = 0) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val postingService = remember { VoucherPostingService() }
@@ -67,7 +67,7 @@ fun QuickEntryScreen() {
     var resultMessage by remember { mutableStateOf("") }
     var saveSucceeded by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(externalRefreshKey) {
         try {
             val dao = DatabaseProvider.getDatabase(context.applicationContext).ledgerDao()
             ChartOfAccountsSeeder.ensureSeeded(dao)
