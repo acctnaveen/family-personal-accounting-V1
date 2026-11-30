@@ -204,16 +204,19 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
         }
     }
 
-    val debitTotal = runCatching {
+    val enteredAmountTotal = runCatching {
         lines.fold(0L) { total, line ->
-            Math.addExact(total, parseAmountPaise(line.debit))
+            val amount = if (singleEntryMode && selectedType != VoucherType.JOURNAL.name) {
+                if (selectedType == VoucherType.PAYMENT.name) line.debit else line.credit
+            } else line.debit
+            Math.addExact(total, parseAmountPaise(amount))
         }
     }.getOrNull()
-
-    val creditTotal = runCatching {
-        lines.fold(0L) { total, line ->
-            Math.addExact(total, parseAmountPaise(line.credit))
-        }
+    val debitTotal = if (singleEntryMode && selectedType != VoucherType.JOURNAL.name) enteredAmountTotal else runCatching {
+        lines.fold(0L) { total, line -> Math.addExact(total, parseAmountPaise(line.debit)) }
+    }.getOrNull()
+    val creditTotal = if (singleEntryMode && selectedType != VoucherType.JOURNAL.name) enteredAmountTotal else runCatching {
+        lines.fold(0L) { total, line -> Math.addExact(total, parseAmountPaise(line.credit)) }
     }.getOrNull()
 
     Column(
