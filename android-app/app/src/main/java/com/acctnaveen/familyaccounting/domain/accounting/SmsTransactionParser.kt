@@ -237,13 +237,13 @@ object SmsTransactionParser {
         // Special transaction types must not be posted as ordinary income/expense.
         // These conservative phrases deliberately require explicit wording.
         val isReversal = Regex(
-            """\\b(?:reversed|reversal|transaction\\s+reversed|txn\\s+reversed)\\b"""
+            """\b(?:reversed|reversal|transaction\s+reversed|txn\s+reversed)\b"""
         ).containsMatchIn(lower)
 
         if (isReversal) return "REVERSAL"
 
         val isRefund = Regex(
-            """\\b(?:refund|refunded|refund\\s+credited|cashback)\\b"""
+            """\b(?:refund|refunded|refund\s+credited|cashback)\b"""
         ).containsMatchIn(lower)
 
         if (isRefund) return "REFUND"
