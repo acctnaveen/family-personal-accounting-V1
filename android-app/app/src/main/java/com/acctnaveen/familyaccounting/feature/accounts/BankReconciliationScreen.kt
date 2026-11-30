@@ -35,6 +35,7 @@ import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.domain.accounting.BankReconciliationCalculator
 import com.acctnaveen.familyaccounting.domain.accounting.BankReconciliationResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -139,6 +140,8 @@ fun BankReconciliationScreen() {
                 result = null
             }
 
+        } catch (exception: CancellationException) {
+            throw exception
         } catch (exception: Exception) {
             errorMessage = exception.message
                 ?: "Unable to load ledgers."
@@ -344,6 +347,8 @@ fun BankReconciliationScreen() {
                                     statementBalancePaise = amountPaise
                                 )
 
+                            } catch (exception: CancellationException) {
+                                throw exception
                             } catch (exception: Exception) {
                                 errorMessage = exception.message
                                     ?: "Unable to calculate reconciliation."
