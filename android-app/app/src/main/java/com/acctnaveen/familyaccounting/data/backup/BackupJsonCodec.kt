@@ -211,55 +211,7 @@ object BackupJsonCodec {
         })
 
         root.put("merchantCategoryRules", JSONArray().apply {
-            model.financialSchedules.forEach { schedule ->
-            require(schedule.scheduleType in setOf("RECURRING", "EMI", "CREDIT_CARD")) {
-                "A financial schedule has an invalid type."
-            }
-            require(schedule.title.isNotBlank()) {
-                "A financial schedule has an empty title."
-            }
-            require(schedule.amountPaise > 0L) {
-                "A financial schedule must have a positive amount."
-            }
-            require(schedule.direction in setOf("INCOME", "EXPENSE", "PAYMENT")) {
-                "A financial schedule has an invalid direction."
-            }
-            require(schedule.frequency in setOf("WEEKLY", "MONTHLY", "QUARTERLY", "YEARLY", "ONE_TIME")) {
-                "A financial schedule has an invalid frequency."
-            }
-            require(schedule.nextDueDate > 0L) {
-                "A financial schedule has an invalid due date."
-            }
-            require(schedule.endDate == null || schedule.endDate >= schedule.nextDueDate) {
-                "A financial schedule has an invalid end date."
-            }
-            require(schedule.linkedLedgerId == null || schedule.linkedLedgerId in ledgerIds) {
-                "A financial schedule refers to a missing linked ledger."
-            }
-            require(schedule.categoryLedgerId == null || schedule.categoryLedgerId in ledgerIds) {
-                "A financial schedule refers to a missing category ledger."
-            }
-            require(schedule.bankLedgerId == null || schedule.bankLedgerId in ledgerIds) {
-                "A financial schedule refers to a missing bank ledger."
-            }
-            require(schedule.principalOutstandingPaise == null || schedule.principalOutstandingPaise >= 0L) {
-                "A financial schedule has a negative outstanding principal."
-            }
-            require(schedule.annualInterestRateBps == null || schedule.annualInterestRateBps in 0..10000) {
-                "A financial schedule has an invalid annual interest rate."
-            }
-            require(schedule.statementDay == null || schedule.statementDay in 1..31) {
-                "A financial schedule has an invalid statement day."
-            }
-            require(schedule.dueDay == null || schedule.dueDay in 1..31) {
-                "A financial schedule has an invalid payment due day."
-            }
-            require(schedule.scheduleType != "CREDIT_CARD" || schedule.dueDay != null) {
-                "A credit-card schedule must include its due day."
-            }
-        }
-
-        model.merchantCategoryRules.forEach { rule ->
+            model.merchantCategoryRules.forEach { rule ->
                 put(JSONObject().apply {
                     put("ruleId", rule.ruleId)
                     put("merchantKey", rule.merchantKey)
@@ -727,6 +679,54 @@ object BackupJsonCodec {
             }
             require(member.relationship.isNotBlank()) {
                 "A family member has an empty relationship."
+            }
+        }
+
+        model.financialSchedules.forEach { schedule ->
+            require(schedule.scheduleType in setOf("RECURRING", "EMI", "CREDIT_CARD")) {
+                "A financial schedule has an invalid type."
+            }
+            require(schedule.title.isNotBlank()) {
+                "A financial schedule has an empty title."
+            }
+            require(schedule.amountPaise > 0L) {
+                "A financial schedule must have a positive amount."
+            }
+            require(schedule.direction in setOf("INCOME", "EXPENSE", "PAYMENT")) {
+                "A financial schedule has an invalid direction."
+            }
+            require(schedule.frequency in setOf("WEEKLY", "MONTHLY", "QUARTERLY", "YEARLY", "ONE_TIME")) {
+                "A financial schedule has an invalid frequency."
+            }
+            require(schedule.nextDueDate > 0L) {
+                "A financial schedule has an invalid due date."
+            }
+            require(schedule.endDate == null || schedule.endDate >= schedule.nextDueDate) {
+                "A financial schedule has an invalid end date."
+            }
+            require(schedule.linkedLedgerId == null || schedule.linkedLedgerId in ledgerIds) {
+                "A financial schedule refers to a missing linked ledger."
+            }
+            require(schedule.categoryLedgerId == null || schedule.categoryLedgerId in ledgerIds) {
+                "A financial schedule refers to a missing category ledger."
+            }
+            require(schedule.bankLedgerId == null || schedule.bankLedgerId in ledgerIds) {
+                "A financial schedule refers to a missing bank ledger."
+            }
+            require(schedule.principalOutstandingPaise == null || schedule.principalOutstandingPaise >= 0L) {
+                "A financial schedule has a negative outstanding principal."
+            }
+            require(schedule.annualInterestRateBps == null || schedule.annualInterestRateBps in 0..10000) {
+                "A financial schedule has an invalid annual interest rate."
+            }
+            require(schedule.statementDay == null || schedule.statementDay in 1..31) {
+                "A financial schedule has an invalid statement day."
+            }
+            require(schedule.dueDay == null || schedule.dueDay in 1..31) {
+                "A financial schedule has an invalid payment due day."
+            }
+            require(schedule.scheduleType != "CREDIT_CARD" || schedule.dueDay != null) {
+                "A credit-card schedule must include its due day."
             }
         }
 
