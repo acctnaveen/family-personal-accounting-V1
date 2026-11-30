@@ -17,6 +17,7 @@ import com.acctnaveen.familyaccounting.data.local.dao.DraftTransactionDao
 import com.acctnaveen.familyaccounting.data.local.dao.JournalEntryDao
 import com.acctnaveen.familyaccounting.data.local.dao.JournalLineDao
 import com.acctnaveen.familyaccounting.data.local.dao.LedgerDao
+import com.acctnaveen.familyaccounting.data.local.dao.MerchantCategoryRuleDao
 import com.acctnaveen.familyaccounting.data.local.dao.VoucherDao
 
 import com.acctnaveen.familyaccounting.data.local.entity.AssetEntity
@@ -29,6 +30,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
+import com.acctnaveen.familyaccounting.data.local.entity.MerchantCategoryRuleEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 
 @Database(
@@ -43,14 +45,17 @@ import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
         AssetEntity::class,
         BudgetEntity::class,
         FamilyMemberEntity::class,
-        ExpenseAllocationEntity::class
+        ExpenseAllocationEntity::class,
+        MerchantCategoryRuleEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
 
     abstract fun ledgerDao(): LedgerDao
+
+    abstract fun merchantCategoryRuleDao(): MerchantCategoryRuleDao
 
     abstract fun voucherDao(): VoucherDao
 
@@ -257,6 +262,29 @@ abstract class AppDatabase : RoomDatabase() {
                 )
                 database.execSQL(
                     "CREATE INDEX IF NOT EXISTS `index_budgets_periodStart_periodEnd` ON `budgets` (`periodStart`, `periodEnd`)"
+                )
+            }
+        }
+
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `merchant_category_rules` (
+                        `ruleId` TEXT NOT NULL,
+                        `merchantKey` TEXT NOT NULL,
+                        `merchantDisplayName` TEXT NOT NULL,
+                        `direction` TEXT NOT NULL,
+                        `categoryLedgerId` TEXT NOT NULL,
+                        `isEnabled` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`ruleId`)
+                    )
+                    """.trimIndent()
+                )
+                database.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_merchant_category_rules_merchantKey_direction` ON `merchant_category_rules` (`merchantKey`, `direction`)"
                 )
             }
         }
