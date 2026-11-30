@@ -57,6 +57,37 @@ interface DraftTransactionDao {
         fingerprint: String
     ): List<DraftTransactionEntity>
 
+    // Use indexed existence checks during posting instead of loading every
+    // draft sharing a fingerprint into memory.
+    @Query("""
+        SELECT EXISTS(
+            SELECT 1 FROM draft_transactions
+            WHERE sourceFingerprint = :fingerprint
+              AND draftId != :draftId
+              AND (
+                  status = 'POSTED'
+                  OR (postedVoucherId IS NOT NULL AND TRIM(postedVoucherId) != '')
+              )
+        )
+    """)
+    suspend fun hasOtherPostedFingerprint(
+        fingerprint: String,
+        draftId: String
+    ): Boolean
+
+    @Query("""
+        SELECT EXISTS(
+            SELECT 1 FROM draft_transactions
+            WHERE sourceFingerprint = :fingerprint
+              AND draftId != :draftId
+              AND status != 'IGNORED'
+        )
+    """)
+    suspend fun hasOtherNonIgnoredFingerprint(
+        fingerprint: String,
+        draftId: String
+    ): Boolean
+
     // All imported transactions for one specific bank account.
     @Query("""
         SELECT * FROM draft_transactions
