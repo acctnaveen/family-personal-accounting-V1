@@ -239,29 +239,21 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
                         resultMessage = ""
                     }
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("AUTO VOUCHER NO.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(
-                            voucherNumberPreview.ifBlank { "Generated on posting" },
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("VOUCHER DATE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        OutlinedTextField(
-                            value = voucherDate,
-                            onValueChange = { voucherDate = it; resultMessage = "" },
-                            modifier = Modifier.weight(1f, fill = false),
-                            label = { Text("YYYY-MM-DD") },
-                            singleLine = true
-                        )
-                    }
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("AUTO VOUCHER NO.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        voucherNumberPreview.ifBlank { "Generated on posting" },
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                 }
+                OutlinedTextField(
+                    value = voucherDate,
+                    onValueChange = { voucherDate = it; resultMessage = "" },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Voucher date (YYYY-MM-DD)") },
+                    singleLine = true
+                )
                 OutlinedTextField(
                     value = narration,
                     onValueChange = { narration = it; resultMessage = "" },
