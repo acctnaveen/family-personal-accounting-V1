@@ -24,11 +24,6 @@ data class SmsInboxImportSummary(
 
 class SmsInboxImportService {
 
-    companion object {
-        // The inbox is streamed row-by-row on Dispatchers.IO, so the complete
-        // history can be scanned in one run without holding all SMS in memory.
-    }
-
     suspend fun importInbox(
         context: Context,
         onProgress: (Int) -> Unit = {}
@@ -59,7 +54,6 @@ class SmsInboxImportService {
 
         try {
             val projection = arrayOf(
-                Telephony.Sms._ID,
                 Telephony.Sms.ADDRESS,
                 Telephony.Sms.BODY,
                 Telephony.Sms.DATE
@@ -94,7 +88,6 @@ class SmsInboxImportService {
             }
 
             cursor.use { smsCursor ->
-                val idIndex = smsCursor.getColumnIndexOrThrow(Telephony.Sms._ID)
                 val addressIndex =
                     smsCursor.getColumnIndexOrThrow(
                         Telephony.Sms.ADDRESS
@@ -164,7 +157,7 @@ class SmsInboxImportService {
                 skipped = skipped,
                 failed = failed,
                 message = when {
-                    failed > 0 -> "Some messages could not be saved. Import again to retry this page; already imported messages will be detected as duplicates."
+                    failed > 0 -> "Some messages could not be saved. Run the inbox import again to retry; already imported messages will be detected as duplicates."
                     else -> "Full inbox scan completed in one run."
                 }
             )
