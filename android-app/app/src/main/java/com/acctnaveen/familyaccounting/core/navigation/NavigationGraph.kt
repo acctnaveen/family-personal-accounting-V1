@@ -49,6 +49,7 @@ fun NavigationGraph(
     var transactionsRefreshKey by remember { mutableIntStateOf(0) }
     var accountsRefreshKey by remember { mutableIntStateOf(0) }
     var reportsRefreshKey by remember { mutableIntStateOf(0) }
+    var reportsInitialTab by remember { mutableIntStateOf(0) }
     var openSmsReviewRequested by remember { mutableStateOf(false) }
     LaunchedEffect(currentRoute) {
         if (currentRoute == NavRoute.Dashboard.route) dashboardRefreshKey++
@@ -138,14 +139,22 @@ fun NavigationGraph(
             startDestination = NavRoute.Dashboard.route,
             modifier = Modifier.padding(innerPadding)
         ) {
-            composable(NavRoute.Dashboard.route) { DashboardScreen(refreshKey = dashboardRefreshKey) }
+            composable(NavRoute.Dashboard.route) {
+                DashboardScreen(
+                    refreshKey = dashboardRefreshKey,
+                    onOpenExpenses = {
+                        reportsInitialTab = 4
+                        navController.navigate(NavRoute.Reports.route) { launchSingleTop = true }
+                    }
+                )
+            }
             composable(NavRoute.Transactions.route) { TransactionsScreen(
                 externalRefreshKey = transactionsRefreshKey,
                 openSmsReview = openSmsReviewRequested,
                 onSmsReviewOpened = { openSmsReviewRequested = false }
             ) }
             composable(NavRoute.Accounts.route) { AccountsScreen(externalRefreshKey = accountsRefreshKey) }
-            composable(NavRoute.Reports.route) { ReportsHubScreen(refreshKey = reportsRefreshKey) }
+            composable(NavRoute.Reports.route) { ReportsHubScreen(refreshKey = reportsRefreshKey, initialTab = reportsInitialTab) }
             composable(NavRoute.Settings.route) {
                 SettingsScreen(
                     isDarkTheme = isDarkTheme,
