@@ -14,7 +14,7 @@ Status snapshot: 30 November 2026. The Android project to build is `android-app/
 - Five core account types: assets, liabilities, equity, income and expenses.
 - Idempotent starter chart of accounts for Indian personal finance, including bank, cash, UPI, deposits, investments, property, vehicles, loans, salary and household expense categories.
 - Multi-level parent-ledger grouping for current assets, investments, property, current liabilities, long-term loans, income streams and expense categories.
-- Ledger editor supports selecting valid parent groups, shows hierarchy and protects groups with children from account-type changes.
+- Ledger editor supports selecting valid parent groups, shows hierarchy, search and account-type filters, and protects groups with children from account-type changes.
 - Receipt, payment, contra and journal vouchers.
 - Double-entry validation and atomic voucher posting.
 - Voucher history and account statements.
@@ -23,6 +23,7 @@ Status snapshot: 30 November 2026. The Android project to build is `android-app/
 ## Phase 3 — Dashboard and financial reports
 **Status: Implemented; accuracy and device review pending**
 - Dashboard shows monthly income, expenses, surplus, booked assets, liabilities, net worth and recent posted activity.
+- Dashboard refreshes when reopened; reports, budgets, voucher history and account selectors also refresh on navigation.
 - Asset-register value is shown separately so unposted register estimates are not double-counted in net worth.
 - Indian financial-year and custom date filters.
 - Trial balance, ledger/day-book style reports, profit/loss, balance sheet and cash flow.
@@ -59,6 +60,7 @@ Status snapshot: 30 November 2026. The Android project to build is `android-app/
 ## Phase 7 — Personal finance planning
 **Status: Partially implemented**
 - Personal asset register with purchase cost, estimated current value, notes and optional ledger link.
+- Asset register shows total cost basis and estimated valuation gain/loss separately from booked accounting profit.
 - Category budgets, date periods, spending calculation and configurable alert percentage.
 - Quick entry supports credit-card purchases and bill payments through liability ledgers.
 - Loan EMI calculator estimates monthly instalments, total interest and a month-by-month principal/interest amortisation schedule.
@@ -71,7 +73,7 @@ Status snapshot: 30 November 2026. The Android project to build is `android-app/
 
 ## Phase 9 — Release and quality
 **Status: Partially complete**
-- Latest verified CI debug build and unit tests pass for the completed accounting, backup, asset, budget and matching changes.
+- Latest verified CI debug build and unit tests pass for the grouped chart, family allocations, backup validation, credit-card and transfer postings, report calculations and EMI calculator.
 - Release signing configuration and APK/AAB workflow are committed.
 - Pending: add the missing `ANDROID_KEY_PASSWORD` GitHub Actions secret; then verify signed APK/AAB output.
 - Pending: real-device install, migration, backup/restore, SMS, bank matching and accounting acceptance tests.
