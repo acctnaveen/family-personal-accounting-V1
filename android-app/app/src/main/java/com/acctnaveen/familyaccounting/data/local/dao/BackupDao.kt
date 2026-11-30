@@ -15,6 +15,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
+import com.acctnaveen.familyaccounting.data.local.entity.MerchantCategoryRuleEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 
 @Dao
@@ -56,6 +57,9 @@ interface BackupDao {
     @Query("SELECT * FROM expense_allocations")
     suspend fun getExpenseAllocations(): List<ExpenseAllocationEntity>
 
+    @Query("SELECT * FROM merchant_category_rules")
+    suspend fun getMerchantCategoryRules(): List<MerchantCategoryRuleEntity>
+
 
     // -------------------- INSERT RECORDS --------------------
 
@@ -94,6 +98,9 @@ interface BackupDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertExpenseAllocations(items: List<ExpenseAllocationEntity>)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertMerchantCategoryRules(items: List<MerchantCategoryRuleEntity>)
+
 
     // -------------------- CLEAR RECORDS --------------------
 
@@ -111,6 +118,9 @@ interface BackupDao {
 
     @Query("DELETE FROM expense_allocations")
     suspend fun clearExpenseAllocations()
+
+    @Query("DELETE FROM merchant_category_rules")
+    suspend fun clearMerchantCategoryRules()
 
     @Query("DELETE FROM family_members")
     suspend fun clearFamilyMembers()
