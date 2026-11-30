@@ -29,6 +29,9 @@ import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.core.ui.theme.CreditColor
 import com.acctnaveen.familyaccounting.core.ui.theme.DebitColor
 import com.acctnaveen.familyaccounting.data.repository.FinancialReportRepository
+import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.debounce
 import com.acctnaveen.familyaccounting.domain.accounting.ChartOfAccountsSeeder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -76,67 +79,88 @@ fun DashboardScreen(refreshKey: Int = 0) {
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(refreshKey) {
-        try {
-            val result = withContext(Dispatchers.IO) {
-                val database = com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
-                    .getDatabase(context.applicationContext)
-                ChartOfAccountsSeeder.ensureSeeded(database.ledgerDao())
+        val database = withContext(Dispatchers.IO) {
+            DatabaseProvider.getDatabase(context.applicationContext)
+        }
 
-                val today = LocalDate.now()
-                val monthStart = today.withDayOfMonth(1)
-                    .atStartOfDay(ZoneId.systemDefault())
-                    .toInstant()
-                    .toEpochMilli()
-                val now = System.currentTimeMillis()
+        withContext(Dispatchers.IO) {
+            ChartOfAccountsSeeder.ensureSeeded(database.ledgerDao())
+        }
 
-                val reports = FinancialReportRepository(context.applicationContext)
-                    .getReports(monthStart, now)
+        // Room invalidation Flow emits initially and whenever any observed
+        // accounting table changes. LaunchedEffect cancels collection safely
+        // when this destination leaves composition.
+        database.invalidationTracker
+            .createFlow(
+                "ledgers",
+                "vouchers",
+                "journal_entries",
+                "journal_lines",
+                "assets"
+            )
+            .debounce(300)
+            .collectLatest {
+                try {
+                    val result = withContext(Dispatchers.IO) {
+                        val today = LocalDate.now()
+                        val monthStart = today.withDayOfMonth(1)
+                            .atStartOfDay(ZoneId.systemDefault())
+                            .toInstant()
+                            .toEpochMilli()
+                        val now = System.currentTimeMillis()
 
-                val ledgers = database.ledgerDao().getAll()
-                val vouchers = database.voucherDao().getAll()
-                val registeredAssets = database.assetDao().getActive()
-                val entries = database.journalEntryDao().getAll()
-                val journalLines = database.journalLineDao().getAll()
-                val vouchersById = vouchers.associateBy { it.voucherId }
-                val recentActivities = entries
-                    .sortedByDescending { it.postingDate }
-                    .mapNotNull { entry ->
-                        val voucher = vouchersById[entry.voucherId] ?: return@mapNotNull null
-                        val amount = journalLines
-                            .filter { it.entryId == entry.entryId }
-                            .sumOf { it.debitAmountPaise }
-                        if (amount <= 0L) return@mapNotNull null
-                        DashboardActivity(
-                            voucherNumber = voucher.voucherNumber,
-                            narration = voucher.narration,
-                            voucherType = voucher.voucherType,
-                            dateMillis = entry.postingDate,
-                            amountPaise = amount
+                        val reports = FinancialReportRepository(context.applicationContext)
+                            .getReports(monthStart, now)
+
+                        val ledgers = database.ledgerDao().getAll()
+                        val vouchers = database.voucherDao().getAll()
+                        val registeredAssets = database.assetDao().getActive()
+                        val entries = database.journalEntryDao().getAll()
+                        val journalLines = database.journalLineDao().getAll()
+                        val vouchersById = vouchers.associateBy { it.voucherId }
+                        val recentActivities = entries
+                            .sortedByDescending { it.postingDate }
+                            .mapNotNull { entry ->
+                                val voucher = vouchersById[entry.voucherId] ?: return@mapNotNull null
+                                val amount = journalLines
+                                    .filter { it.entryId == entry.entryId }
+                                    .sumOf { it.debitAmountPaise }
+                                if (amount <= 0L) return@mapNotNull null
+                                DashboardActivity(
+                                    voucherNumber = voucher.voucherNumber,
+                                    narration = voucher.narration,
+                                    voucherType = voucher.voucherType,
+                                    dateMillis = entry.postingDate,
+                                    amountPaise = amount
+                                )
+                            }
+                            .take(5)
+
+                        DashboardData(
+                            activeLedgers = ledgers.count { it.isActive },
+                            totalVouchers = vouchers.size,
+                            monthlyIncomePaise = reports.profitLoss.totalIncomePaise,
+                            monthlyExpensePaise = reports.profitLoss.totalExpensePaise,
+                            totalAssetsPaise = reports.balanceSheet.totalAssetsPaise,
+                            totalLiabilitiesPaise = reports.balanceSheet.totalLiabilitiesPaise,
+                            assetRegisterValuePaise = registeredAssets.fold(0L) { total, asset ->
+                                Math.addExact(total, asset.currentValuePaise)
+                            },
+                            assetRegisterCount = registeredAssets.size,
+                            isBalanceSheetBalanced = reports.balanceSheet.isBalanced,
+                            hasTransactionsThisMonth = reports.dayBook.isNotEmpty(),
+                            recentActivities = recentActivities
                         )
                     }
-                    .take(5)
-
-                DashboardData(
-                    activeLedgers = ledgers.count { it.isActive },
-                    totalVouchers = vouchers.size,
-                    monthlyIncomePaise = reports.profitLoss.totalIncomePaise,
-                    monthlyExpensePaise = reports.profitLoss.totalExpensePaise,
-                    totalAssetsPaise = reports.balanceSheet.totalAssetsPaise,
-                    totalLiabilitiesPaise = reports.balanceSheet.totalLiabilitiesPaise,
-                    assetRegisterValuePaise = registeredAssets.fold(0L) { total, asset -> Math.addExact(total, asset.currentValuePaise) },
-                    assetRegisterCount = registeredAssets.size,
-                    isBalanceSheetBalanced = reports.balanceSheet.isBalanced,
-                    hasTransactionsThisMonth = reports.dayBook.isNotEmpty(),
-                    recentActivities = recentActivities
-                )
+                    dashboardData = result
+                    errorMessage = null
+                } catch (exception: Exception) {
+                    errorMessage = exception.localizedMessage
+                        ?: "Unable to load accounting information."
+                } finally {
+                    isLoading = false
+                }
             }
-            dashboardData = result
-        } catch (exception: Exception) {
-            errorMessage = exception.localizedMessage
-                ?: "Unable to load accounting information."
-        } finally {
-            isLoading = false
-        }
     }
 
     Column(
