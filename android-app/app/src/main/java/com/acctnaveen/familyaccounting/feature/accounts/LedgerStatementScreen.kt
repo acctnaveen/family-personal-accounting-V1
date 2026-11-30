@@ -5,7 +5,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -33,6 +36,8 @@ import java.time.Instant
 import java.time.ZoneId
 import java.text.NumberFormat
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private data class StatementEntry(
     val voucherNumber: String,
@@ -132,158 +137,167 @@ fun LedgerStatementScreen() {
 
         try {
 
-            val database = DatabaseProvider.getDatabase(
-                context.applicationContext
-            )
-
-            val ledger = ledgers.firstOrNull {
-                it.ledgerId == selectedLedgerId
-            } ?: throw IllegalArgumentException("Selected ledger not found.")
-
-            val vouchers = database.voucherDao().getAll()
-            val journalEntries = database.journalEntryDao().getAll()
-            val journalLines = database.journalLineDao().getAll()
-
-            val voucherMap = vouchers.associateBy {
-                it.voucherId
-            }
-
-            val entryMap = journalEntries.associateBy {
-                it.entryId
-            }
-
-            val ledgerLines = journalLines.filter {
-                it.ledgerId == selectedLedgerId
-            }
-
-            val openingLines = ledgerLines.filter { line ->
-
-                val entry = entryMap[line.entryId]
-                val voucher = entry?.let {
-                    voucherMap[it.voucherId]
-                }
-
-                voucher?.voucherType == "OPENING_BALANCE"
-            }
-
-            val normalLines = ledgerLines.filterNot { line ->
-
-                val entry = entryMap[line.entryId]
-                val voucher = entry?.let {
-                    voucherMap[it.voucherId]
-                }
-
-                voucher?.voucherType == "OPENING_BALANCE"
-            }
-
-            val isDebitNormal = ledger.accountType.equals(
-                "ASSET",
-                ignoreCase = true
-            ) || ledger.accountType.equals(
-                "EXPENSE",
-                ignoreCase = true
-            )
-
-            fun signedAmount(line: JournalLineEntity): Long {
-                return if (isDebitNormal) {
-                    Math.subtractExact(
-                        line.debitAmountPaise,
-                        line.creditAmountPaise
-                    )
-                } else {
-                    Math.subtractExact(
-                        line.creditAmountPaise,
-                        line.debitAmountPaise
-                    )
-                }
-            }
-
-            var running = 0L
-
-            openingLines.forEach { line ->
-                running = Math.addExact(
-                    running,
-                    signedAmount(line)
+            val calculated = withContext(Dispatchers.Default) {
+    
+                val database = DatabaseProvider.getDatabase(
+                    context.applicationContext
                 )
-            }
-
-            val opening = running
-
-            val groupedEntries = normalLines
-                .groupBy { it.entryId }
-                .mapNotNull { (entryId, lines) ->
-
-                    val entry = entryMap[entryId]
-                        ?: return@mapNotNull null
-
-                    val voucher = voucherMap[entry.voucherId]
-                        ?: return@mapNotNull null
-
-                    val debit = lines.fold(0L) { total, line ->
-                        Math.addExact(total, line.debitAmountPaise)
+    
+                val ledger = ledgers.firstOrNull {
+                    it.ledgerId == selectedLedgerId
+                } ?: throw IllegalArgumentException("Selected ledger not found.")
+    
+                val vouchers = database.voucherDao().getAll()
+                val journalEntries = database.journalEntryDao().getAll()
+                val journalLines = database.journalLineDao().getAll()
+    
+                val voucherMap = vouchers.associateBy {
+                    it.voucherId
+                }
+    
+                val entryMap = journalEntries.associateBy {
+                    it.entryId
+                }
+    
+                val ledgerLines = journalLines.filter {
+                    it.ledgerId == selectedLedgerId
+                }
+    
+                val openingLines = ledgerLines.filter { line ->
+    
+                    val entry = entryMap[line.entryId]
+                    val voucher = entry?.let {
+                        voucherMap[it.voucherId]
                     }
-
-                    val credit = lines.fold(0L) { total, line ->
-                        Math.addExact(total, line.creditAmountPaise)
+    
+                    voucher?.voucherType == "OPENING_BALANCE"
+                }
+    
+                val normalLines = ledgerLines.filterNot { line ->
+    
+                    val entry = entryMap[line.entryId]
+                    val voucher = entry?.let {
+                        voucherMap[it.voucherId]
                     }
-
-                    Triple(
-                        voucher,
-                        Pair(debit, credit),
-                        entry.postingDate
+    
+                    voucher?.voucherType == "OPENING_BALANCE"
+                }
+    
+                val isDebitNormal = ledger.accountType.equals(
+                    "ASSET",
+                    ignoreCase = true
+                ) || ledger.accountType.equals(
+                    "EXPENSE",
+                    ignoreCase = true
+                )
+    
+                fun signedAmount(line: JournalLineEntity): Long {
+                    return if (isDebitNormal) {
+                        Math.subtractExact(
+                            line.debitAmountPaise,
+                            line.creditAmountPaise
+                        )
+                    } else {
+                        Math.subtractExact(
+                            line.creditAmountPaise,
+                            line.debitAmountPaise
+                        )
+                    }
+                }
+    
+                var running = 0L
+    
+                openingLines.forEach { line ->
+                    running = Math.addExact(
+                        running,
+                        signedAmount(line)
                     )
                 }
-                .sortedWith(
-                    compareBy<Triple<VoucherEntity, Pair<Long, Long>, Long>> {
-                        it.third
-                    }.thenBy {
-                        it.first.voucherDate
-                    }.thenBy {
-                        it.first.voucherNumber
+    
+                val opening = running
+    
+                val groupedEntries = normalLines
+                    .groupBy { it.entryId }
+                    .mapNotNull { (entryId, lines) ->
+    
+                        val entry = entryMap[entryId]
+                            ?: return@mapNotNull null
+    
+                        val voucher = voucherMap[entry.voucherId]
+                            ?: return@mapNotNull null
+    
+                        val debit = lines.fold(0L) { total, line ->
+                            Math.addExact(total, line.debitAmountPaise)
+                        }
+    
+                        val credit = lines.fold(0L) { total, line ->
+                            Math.addExact(total, line.creditAmountPaise)
+                        }
+    
+                        Triple(
+                            voucher,
+                            Pair(debit, credit),
+                            entry.postingDate
+                        )
                     }
-                )
-
-            val result = mutableListOf<StatementEntry>()
-
-            groupedEntries.forEach { item ->
-
-                val voucher = item.first
-                val debit = item.second.first
-                val credit = item.second.second
-
-                val debitEffect = if (isDebitNormal) {
-                    debit
-                } else {
-                    credit
-                }
-
-                val creditEffect = if (isDebitNormal) {
-                    credit
-                } else {
-                    debit
-                }
-
-                running = Math.addExact(
-                    running,
-                    Math.subtractExact(debitEffect, creditEffect)
-                )
-
-                result.add(
-                    StatementEntry(
-                        voucherNumber = voucher.voucherNumber,
-                        voucherType = voucher.voucherType,
-                        date = voucher.voucherDate,
-                        narration = voucher.narration,
-                        debit = debit,
-                        credit = credit,
-                        runningBalance = running
+                    .sortedWith(
+                        compareBy<Triple<VoucherEntity, Pair<Long, Long>, Long>> {
+                            it.third
+                        }.thenBy {
+                            it.first.voucherDate
+                        }.thenBy {
+                            it.first.voucherNumber
+                        }
                     )
-                )
+    
+                val result = mutableListOf<StatementEntry>()
+    
+                groupedEntries.forEach { item ->
+    
+                    val voucher = item.first
+                    val debit = item.second.first
+                    val credit = item.second.second
+    
+                    val debitEffect = if (isDebitNormal) {
+                        debit
+                    } else {
+                        credit
+                    }
+    
+                    val creditEffect = if (isDebitNormal) {
+                        credit
+                    } else {
+                        debit
+                    }
+    
+                    running = Math.addExact(
+                        running,
+                        Math.subtractExact(debitEffect, creditEffect)
+                    )
+    
+                    result.add(
+                        StatementEntry(
+                            voucherNumber = voucher.voucherNumber,
+                            voucherType = voucher.voucherType,
+                            date = voucher.voucherDate,
+                            narration = voucher.narration,
+                            debit = debit,
+                            credit = credit,
+                            runningBalance = running
+                        )
+                    )
+                }
+    
+                openingBalance = opening
+                closingBalance = running
+                statementEntries = result
+    
+    
+                Triple(opening, running, result)
             }
-
-            openingBalance = opening
-            closingBalance = running
-            statementEntries = result
+            openingBalance = calculated.first
+            closingBalance = calculated.second
+            statementEntries = calculated.third
 
         } catch (exception: Exception) {
 
@@ -427,7 +441,13 @@ fun LedgerStatementScreen() {
 
             } else {
 
-                statementEntries.forEach { item ->
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 560.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(statementEntries, key = { it.voucherNumber }) { item ->
 
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Column(
@@ -486,6 +506,7 @@ fun LedgerStatementScreen() {
                                 )
                             }
                         }
+                    }
                     }
                 }
             }
