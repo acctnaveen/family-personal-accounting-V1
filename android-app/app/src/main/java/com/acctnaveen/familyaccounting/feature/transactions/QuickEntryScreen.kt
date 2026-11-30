@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -419,10 +420,26 @@ private fun LedgerDropdown(
     onSelected: (String) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
     val selected = items.firstOrNull { it.ledgerId == selectedId }
+    val matchingItems = remember(items, searchQuery) {
+        if (searchQuery.isBlank()) {
+            items
+        } else {
+            items.filter { ledger ->
+                ledger.ledgerName.contains(searchQuery, ignoreCase = true) ||
+                    ledger.ledgerCode.contains(searchQuery, ignoreCase = true) ||
+                    ledger.accountType.contains(searchQuery, ignoreCase = true)
+            }
+        }
+    }
+
     Column {
         OutlinedButton(
-            onClick = { expanded = true },
+            onClick = {
+                searchQuery = ""
+                expanded = true
+            },
             enabled = enabled && items.isNotEmpty(),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -430,16 +447,53 @@ private fun LedgerDropdown(
         }
         DropdownMenu(
             expanded = expanded,
-            onDismissRequest = { expanded = false }
+            onDismissRequest = {
+                expanded = false
+                searchQuery = ""
+            }
         ) {
-            items.forEach { ledger ->
-                DropdownMenuItem(
-                    text = { Text(ledger.ledgerName) },
-                    onClick = {
-                        onSelected(ledger.ledgerId)
-                        expanded = false
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                label = { Text("Search account") },
+                placeholder = { Text("Name, code or account type") },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            )
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 320.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                if (matchingItems.isEmpty()) {
+                    Text(
+                        "No matching accounts",
+                        modifier = Modifier.padding(12.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    matchingItems.forEach { ledger ->
+                        DropdownMenuItem(
+                            text = {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(ledger.ledgerName)
+                                    Text(
+                                        "${ledger.ledgerCode} • ${ledger.accountType}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            },
+                            onClick = {
+                                onSelected(ledger.ledgerId)
+                                expanded = false
+                                searchQuery = ""
+                            }
+                        )
                     }
-                )
+                }
             }
         }
     }
