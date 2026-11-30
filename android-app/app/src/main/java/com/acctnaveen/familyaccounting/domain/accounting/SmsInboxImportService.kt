@@ -20,6 +20,11 @@ data class SmsInboxImportSummary(
 
 class SmsInboxImportService {
 
+    companion object {
+        // Keep manual imports responsive on devices with large SMS histories.
+        const val MAX_MESSAGES_PER_IMPORT = 500
+    }
+
     suspend fun importInbox(
         context: Context
     ): SmsInboxImportSummary = withContext(Dispatchers.IO) {
@@ -60,7 +65,7 @@ class SmsInboxImportService {
                 projection,
                 null,
                 null,
-                "${Telephony.Sms.DATE} ASC"
+                "${Telephony.Sms.DATE} DESC LIMIT $MAX_MESSAGES_PER_IMPORT"
             )
 
             if (cursor == null) {
@@ -139,7 +144,11 @@ class SmsInboxImportService {
                 duplicates = duplicates,
                 skipped = skipped,
                 failed = failed,
-                message = "Inbox scan completed."
+                message = if (scanned >= MAX_MESSAGES_PER_IMPORT) {
+                    "Latest $MAX_MESSAGES_PER_IMPORT inbox messages scanned. Run import again for older messages."
+                } else {
+                    "Inbox scan completed."
+                }
             )
 
         } catch (exception: CancellationException) {
