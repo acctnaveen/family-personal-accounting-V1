@@ -44,7 +44,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
 
-private enum class QuickEntryKind { EXPENSE, INCOME }
+private enum class QuickEntryKind { EXPENSE, INCOME, TRANSFER }
 
 @Composable
 fun QuickEntryScreen() {
@@ -58,6 +58,7 @@ fun QuickEntryScreen() {
     var kind by remember { mutableStateOf(QuickEntryKind.EXPENSE) }
     var categoryId by remember { mutableStateOf("") }
     var paymentAccountId by remember { mutableStateOf("") }
+    var transferToAccountId by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf("") }
     var transactionDate by remember { mutableStateOf(LocalDate.now().toString()) }
     var narration by remember { mutableStateOf("") }
@@ -73,7 +74,9 @@ fun QuickEntryScreen() {
             val parentIds = allLedgers.mapNotNull { it.parentLedgerId }.toSet()
             val postable = allLedgers.filter { it.ledgerId !in parentIds }
             categoryId = postable.firstOrNull { it.accountType == "EXPENSE" }?.ledgerId.orEmpty()
-            paymentAccountId = postable.firstOrNull { it.accountType == "ASSET" }?.ledgerId.orEmpty()
+            val assetAccounts = postable.filter { it.accountType == "ASSET" }
+            paymentAccountId = assetAccounts.firstOrNull()?.ledgerId.orEmpty()
+            transferToAccountId = assetAccounts.firstOrNull { it.ledgerId != paymentAccountId }?.ledgerId.orEmpty()
         } catch (exception: Exception) {
             loadError = exception.message ?: "Unable to load your accounts."
         } finally {
@@ -83,16 +86,21 @@ fun QuickEntryScreen() {
 
     val parentIds = allLedgers.mapNotNull { it.parentLedgerId }.toSet()
     val postableLedgers = allLedgers.filter { it.ledgerId !in parentIds }
-    val categories = postableLedgers.filter {
+    val categories = if (kind == QuickEntryKind.TRANSFER) emptyList() else postableLedgers.filter {
         it.accountType == if (kind == QuickEntryKind.EXPENSE) "EXPENSE" else "INCOME"
     }
     val paymentAccounts = postableLedgers.filter { it.accountType == "ASSET" }
+    val destinationAccounts = paymentAccounts.filter { it.ledgerId != paymentAccountId }
     val selectedCategory = categories.firstOrNull { it.ledgerId == categoryId }
     val selectedPaymentAccount = paymentAccounts.firstOrNull { it.ledgerId == paymentAccountId }
+    val selectedDestinationAccount = paymentAccounts.firstOrNull { it.ledgerId == transferToAccountId }
 
     LaunchedEffect(kind, allLedgers) {
         if (categories.none { it.ledgerId == categoryId }) {
             categoryId = categories.firstOrNull()?.ledgerId.orEmpty()
+        }
+        if (destinationAccounts.none { it.ledgerId == transferToAccountId }) {
+            transferToAccountId = destinationAccounts.firstOrNull()?.ledgerId.orEmpty()
         }
     }
 
@@ -127,6 +135,14 @@ fun QuickEntryScreen() {
                 },
                 label = { Text("Income") }
             )
+            FilterChip(
+                selected = kind == QuickEntryKind.TRANSFER,
+                onClick = {
+                    kind = QuickEntryKind.TRANSFER
+                    resultMessage = ""
+                },
+                label = { Text("Transfer") }
+            )
         }
 
         Card(
@@ -141,7 +157,11 @@ fun QuickEntryScreen() {
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    if (kind == QuickEntryKind.EXPENSE) "Money spent" else "Money received",
+                    when (kind) {
+                        QuickEntryKind.EXPENSE -> "Money spent"
+                        QuickEntryKind.INCOME -> "Money received"
+                        QuickEntryKind.TRANSFER -> "Move money between accounts"
+                    },
                     style = MaterialTheme.typography.titleMedium
                 )
                 OutlinedTextField(
@@ -165,49 +185,66 @@ fun QuickEntryScreen() {
                     onValueChange = { narration = it; resultMessage = "" },
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("Description") },
-                    placeholder = { Text(if (kind == QuickEntryKind.EXPENSE) "e.g. Monthly groceries" else "e.g. November salary") },
+                    placeholder = { Text(when (kind) {
+                        QuickEntryKind.EXPENSE -> "e.g. Monthly groceries"
+                        QuickEntryKind.INCOME -> "e.g. November salary"
+                        QuickEntryKind.TRANSFER -> "e.g. Transfer to savings"
+                    }) },
                     minLines = 2
                 )
             }
         }
 
-        Text(
-            if (kind == QuickEntryKind.EXPENSE) "Expense category" else "Income source",
-            style = MaterialTheme.typography.titleSmall
-        )
-        LedgerDropdown(
-            label = if (kind == QuickEntryKind.EXPENSE) "Select expense category" else "Select income source",
-            items = categories,
-            selectedId = categoryId,
-            enabled = !isLoading,
-            onSelected = { categoryId = it; resultMessage = "" }
-        )
+        if (kind != QuickEntryKind.TRANSFER) {
+            Text(
+                if (kind == QuickEntryKind.EXPENSE) "Expense category" else "Income source",
+                style = MaterialTheme.typography.titleSmall
+            )
+            LedgerDropdown(
+                label = if (kind == QuickEntryKind.EXPENSE) "Select expense category" else "Select income source",
+                items = categories,
+                selectedId = categoryId,
+                enabled = !isLoading,
+                onSelected = { categoryId = it; resultMessage = "" }
+            )
+        }
 
         Text(
-            if (kind == QuickEntryKind.EXPENSE) "Paid from" else "Received into",
+            when (kind) {
+                QuickEntryKind.EXPENSE -> "Paid from"
+                QuickEntryKind.INCOME -> "Received into"
+                QuickEntryKind.TRANSFER -> "Transfer from"
+            },
             style = MaterialTheme.typography.titleSmall
         )
         LedgerDropdown(
-            label = "Select cash, bank or wallet account",
+            label = "Select source cash, bank or wallet account",
             items = paymentAccounts,
             selectedId = paymentAccountId,
             enabled = !isLoading,
             onSelected = { paymentAccountId = it; resultMessage = "" }
         )
 
-        if (kind == QuickEntryKind.EXPENSE) {
-            Text(
-                "Accounting: Debit the expense category and credit the selected cash/bank account.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        } else {
-            Text(
-                "Accounting: Debit the selected cash/bank account and credit the income source.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+        if (kind == QuickEntryKind.TRANSFER) {
+            Text("Transfer to", style = MaterialTheme.typography.titleSmall)
+            LedgerDropdown(
+                label = "Select destination account",
+                items = destinationAccounts,
+                selectedId = transferToAccountId,
+                enabled = !isLoading && destinationAccounts.isNotEmpty(),
+                onSelected = { transferToAccountId = it; resultMessage = "" }
             )
         }
+
+        Text(
+            when (kind) {
+                QuickEntryKind.EXPENSE -> "Accounting: Debit the expense category and credit the selected cash/bank account."
+                QuickEntryKind.INCOME -> "Accounting: Debit the selected cash/bank account and credit the income source."
+                QuickEntryKind.TRANSFER -> "Accounting: Debit the destination account and credit the source account. This is not income or expense."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
 
         if (isLoading) Text("Loading your chart of accounts...")
         if (loadError.isNotBlank()) {
@@ -223,7 +260,7 @@ fun QuickEntryScreen() {
         Button(
             modifier = Modifier.fillMaxWidth(),
             enabled = !isLoading && !isSaving &&
-                categories.isNotEmpty() && paymentAccounts.isNotEmpty(),
+                (kind == QuickEntryKind.TRANSFER || categories.isNotEmpty()) && paymentAccounts.isNotEmpty(),
             onClick = {
                 if (isSaving) return@Button
                 isSaving = true
@@ -235,8 +272,14 @@ fun QuickEntryScreen() {
                             .movePointRight(2)
                             .longValueExact()
                         require(amountPaise > 0L) { "Enter an amount greater than zero." }
-                        require(selectedCategory != null) { "Select a valid category." }
                         require(selectedPaymentAccount != null) { "Select a valid cash or bank account." }
+                        if (kind != QuickEntryKind.TRANSFER) {
+                            require(selectedCategory != null) { "Select a valid category." }
+                        }
+                        if (kind == QuickEntryKind.TRANSFER) {
+                            require(selectedDestinationAccount != null) { "Select a destination account." }
+                            require(selectedDestinationAccount.ledgerId != selectedPaymentAccount.ledgerId) { "Source and destination accounts must be different." }
+                        }
                         require(narration.isNotBlank()) { "Enter a short description." }
 
                         val date = LocalDate.parse(transactionDate)
@@ -247,22 +290,33 @@ fun QuickEntryScreen() {
                         val nowSuffix = System.currentTimeMillis()
                         val expense = kind == QuickEntryKind.EXPENSE
 
-                        val journalLines = if (expense) {
-                            listOf(
-                                JournalLineEntity(UUID.randomUUID().toString(), entryId, selectedCategory.ledgerId, amountPaise, 0L),
+                        val journalLines = when (kind) {
+                            QuickEntryKind.EXPENSE -> listOf(
+                                JournalLineEntity(UUID.randomUUID().toString(), entryId, selectedCategory!!.ledgerId, amountPaise, 0L),
                                 JournalLineEntity(UUID.randomUUID().toString(), entryId, selectedPaymentAccount.ledgerId, 0L, amountPaise)
                             )
-                        } else {
-                            listOf(
+                            QuickEntryKind.INCOME -> listOf(
                                 JournalLineEntity(UUID.randomUUID().toString(), entryId, selectedPaymentAccount.ledgerId, amountPaise, 0L),
-                                JournalLineEntity(UUID.randomUUID().toString(), entryId, selectedCategory.ledgerId, 0L, amountPaise)
+                                JournalLineEntity(UUID.randomUUID().toString(), entryId, selectedCategory!!.ledgerId, 0L, amountPaise)
+                            )
+                            QuickEntryKind.TRANSFER -> listOf(
+                                JournalLineEntity(UUID.randomUUID().toString(), entryId, selectedDestinationAccount!!.ledgerId, amountPaise, 0L),
+                                JournalLineEntity(UUID.randomUUID().toString(), entryId, selectedPaymentAccount.ledgerId, 0L, amountPaise)
                             )
                         }
 
                         val voucher = VoucherEntity(
                             voucherId = voucherId,
-                            voucherNumber = (if (expense) "EXP-" else "INC-") + nowSuffix,
-                            voucherType = if (expense) VoucherType.PAYMENT.name else VoucherType.RECEIPT.name,
+                            voucherNumber = (when (kind) {
+                                QuickEntryKind.EXPENSE -> "EXP-"
+                                QuickEntryKind.INCOME -> "INC-"
+                                QuickEntryKind.TRANSFER -> "TRF-"
+                            }) + nowSuffix,
+                            voucherType = when (kind) {
+                                QuickEntryKind.EXPENSE -> VoucherType.PAYMENT.name
+                                QuickEntryKind.INCOME -> VoucherType.RECEIPT.name
+                                QuickEntryKind.TRANSFER -> VoucherType.CONTRA.name
+                            },
                             voucherDate = dateMillis,
                             narration = narration.trim()
                         )
@@ -298,7 +352,8 @@ fun QuickEntryScreen() {
                 when {
                     isSaving -> "Saving..."
                     kind == QuickEntryKind.EXPENSE -> "Save Expense"
-                    else -> "Save Income"
+                    kind == QuickEntryKind.INCOME -> "Save Income"
+                    else -> "Save Transfer"
                 }
             )
         }
