@@ -44,7 +44,8 @@ import java.util.Locale
 @Composable
 fun SettingsScreen(
     isDarkTheme: Boolean,
-    onThemeChanged: (Boolean) -> Unit
+    onThemeChanged: (Boolean) -> Unit,
+    onOpenSmsReview: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -157,7 +158,7 @@ fun SettingsScreen(
         }
 
         // Automatic bank and UPI SMS import configuration.
-        SmsImportSettingsCard()
+        SmsImportSettingsCard(onOpenReview = onOpenSmsReview)
 
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(
