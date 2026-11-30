@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import com.acctnaveen.familyaccounting.feature.loans.LoansScreen
 import androidx.compose.ui.Modifier
 
 @Composable
@@ -36,6 +37,11 @@ fun ReportsHubScreen(refreshKey: Int = 0) {
                 onClick = { selectedTab = 2 },
                 text = { Text("Trial Balance") }
             )
+            Tab(
+                selected = selectedTab == 3,
+                onClick = { selectedTab = 3 },
+                text = { Text("Loans & dues") }
+            )
         }
 
         Box(
@@ -46,7 +52,8 @@ fun ReportsHubScreen(refreshKey: Int = 0) {
             when (selectedTab) {
                 0 -> ReportsScreen(externalRefreshKey = refreshKey)
                 1 -> BudgetScreen(externalRefreshKey = refreshKey)
-                else -> DetailedTrialBalanceScreen(externalRefreshKey = refreshKey)
+                2 -> DetailedTrialBalanceScreen(externalRefreshKey = refreshKey)
+                else -> LoansScreen(externalRefreshKey = refreshKey)
             }
         }
     }
