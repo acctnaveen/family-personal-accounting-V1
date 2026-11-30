@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import com.acctnaveen.familyaccounting.data.local.database.AppDatabase
 import com.acctnaveen.familyaccounting.data.local.entity.MerchantCategoryRuleEntity
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import java.util.UUID
 
 data class MerchantRuleResult(
@@ -61,6 +62,8 @@ class MerchantCategoryRuleService {
                 dao.insert(rule)
                 MerchantRuleResult(true, "Automation rule saved for $merchantName.", rule)
             }
+        } catch (exception: CancellationException) {
+            throw exception
         } catch (exception: Exception) {
             MerchantRuleResult(false, exception.message ?: "Unable to save merchant rule.")
         }
