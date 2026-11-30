@@ -29,8 +29,11 @@ object VoucherNumberGenerator {
         val lastSequence = existingVouchers.asSequence()
             .map { it.voucherNumber.trim().uppercase() }
             .filter { it.startsWith(stem) }
-            .mapNotNull { it.removePrefix(stem).toIntOrNull() }
-            .maxOrNull() ?: 0
-        return "$stem${(lastSequence + 1).toString().padStart(5, '0')}"
+            .mapNotNull { it.removePrefix(stem).toLongOrNull() }
+            .maxOrNull() ?: 0L
+        check(lastSequence < Long.MAX_VALUE) {
+            "Voucher number sequence is exhausted for $stem"
+        }
+        return "$stem${(lastSequence + 1L).toString().padStart(5, '0')}"
     }
 }
