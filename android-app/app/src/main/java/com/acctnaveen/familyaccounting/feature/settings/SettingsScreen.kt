@@ -100,8 +100,6 @@ fun SettingsScreen(
                         Budgets: ${result.budgetCount}
                         Family members: ${result.familyMemberCount}
                         Expense allocations: ${result.expenseAllocationCount}
-                        Merchant rules: ${result.merchantCategoryRuleCount}
-                        Financial schedules: ${result.financialScheduleCount}
                         Merchant auto-categorisation rules: ${result.merchantCategoryRuleCount}
                         Recurring / EMI / card schedules: ${result.financialScheduleCount}
 
@@ -387,6 +385,7 @@ fun SettingsScreen(
                                         Family members: ${result.familyMemberCount}
                                         Expense allocations: ${result.expenseAllocationCount}
                                         Merchant auto-categorisation rules: ${result.merchantCategoryRuleCount}
+                                        Recurring / EMI / card schedules: ${result.financialScheduleCount}
 
                                         Please verify your accounting records.
                                     """.trimIndent()
