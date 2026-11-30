@@ -137,7 +137,11 @@ fun NavigationGraph(
             modifier = Modifier.padding(innerPadding)
         ) {
             composable(NavRoute.Dashboard.route) { DashboardScreen(refreshKey = dashboardRefreshKey) }
-            composable(NavRoute.Transactions.route) { TransactionsScreen(externalRefreshKey = transactionsRefreshKey, openSmsReview = openSmsReviewRequested) }
+            composable(NavRoute.Transactions.route) { TransactionsScreen(
+                externalRefreshKey = transactionsRefreshKey,
+                openSmsReview = openSmsReviewRequested,
+                onSmsReviewOpened = { openSmsReviewRequested = false }
+            ) }
             composable(NavRoute.Accounts.route) { AccountsScreen(externalRefreshKey = accountsRefreshKey) }
             composable(NavRoute.Reports.route) { ReportsHubScreen(refreshKey = reportsRefreshKey) }
             composable(NavRoute.Settings.route) {
