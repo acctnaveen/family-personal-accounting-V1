@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.item
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
@@ -61,52 +63,50 @@ fun AccountsScreen(externalRefreshKey: Int = 0) {
             }
         }
 
-        Column(
+        LazyColumn(
             modifier = Modifier
                 .weight(1f)
-                .verticalScroll(rememberScrollState())
+                .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             when (selectedSection) {
                 0 -> {
-                    Text("Chart of Accounts", style = MaterialTheme.typography.titleLarge)
-                    Text(
-                        "Five account groups: Assets, Liabilities, Equity, Income and Expenses. Create personal ledgers under the correct group; group headings cannot receive postings.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    CreateLedgerScreen()
-                    SectionDivider()
-                    Text("Opening balances", style = MaterialTheme.typography.titleLarge)
-                    OpeningBalanceScreen()
-                    SectionDivider()
-                    Text("Account statements", style = MaterialTheme.typography.titleLarge)
-                    LedgerStatementScreen()
+                    item {
+                        Text("Chart of Accounts", style = MaterialTheme.typography.titleLarge)
+                        Text(
+                            "Five account groups: Assets, Liabilities, Equity, Income and Expenses. Create personal ledgers under the correct group; group headings cannot receive postings.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    item { CreateLedgerScreen() }
+                    item { SectionDivider() }
+                    item { Text("Opening balances", style = MaterialTheme.typography.titleLarge) }
+                    item { OpeningBalanceScreen() }
+                    item { SectionDivider() }
+                    item { Text("Account statements", style = MaterialTheme.typography.titleLarge) }
+                    item { LedgerStatementScreen() }
                 }
                 1 -> {
-                    Text("Banking", style = MaterialTheme.typography.titleLarge)
-                    BankAccountsScreen()
-                    SectionDivider()
-                    Text("Reconciliation", style = MaterialTheme.typography.titleLarge)
-                    BankReconciliationScreen()
-                    SectionDivider()
-                    Text("Match statement transactions", style = MaterialTheme.typography.titleLarge)
-                    BankTransactionMatchingHub()
-                    SectionDivider()
-                    Text("Import bank statement", style = MaterialTheme.typography.titleLarge)
-                    BankStatementImportScreen()
+                    item { Text("Banking", style = MaterialTheme.typography.titleLarge) }
+                    item { BankAccountsScreen() }
+                    item { SectionDivider() }
+                    item { Text("Reconciliation", style = MaterialTheme.typography.titleLarge) }
+                    item { BankReconciliationScreen() }
+                    item { SectionDivider() }
+                    item { Text("Match statement transactions", style = MaterialTheme.typography.titleLarge) }
+                    item { BankTransactionMatchingHub() }
+                    item { SectionDivider() }
+                    item { Text("Import bank statement", style = MaterialTheme.typography.titleLarge) }
+                    item { BankStatementImportScreen() }
                 }
                 2 -> {
-                    Text("Assets and investments", style = MaterialTheme.typography.titleLarge)
-                    AssetRegisterScreen()
+                    item { Text("Assets and investments", style = MaterialTheme.typography.titleLarge) }
+                    item { AssetRegisterScreen() }
                 }
-                3 -> {
-                    FamilyMembersScreen()
-                }
-                else -> {
-                    LoansScreen(externalRefreshKey = externalRefreshKey)
-                }
+                3 -> item { FamilyMembersScreen() }
+                else -> item { LoansScreen(externalRefreshKey = externalRefreshKey) }
             }
         }
     }
