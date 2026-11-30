@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -18,7 +16,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -32,10 +29,10 @@ import com.acctnaveen.familyaccounting.data.local.database.AppDatabase
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
 import com.acctnaveen.familyaccounting.domain.accounting.BankAccountBalanceCalculator
-import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import java.text.NumberFormat
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @Composable
@@ -46,16 +43,23 @@ fun BankAccountsScreen() {
     val database = remember(context) {
         DatabaseProvider.getDatabase(context.applicationContext)
     }
-    val scope = rememberCoroutineScope()
     var assetLedgers by remember { mutableStateOf<List<LedgerEntity>>(emptyList()) }
+    var ledgerLoadError by remember { mutableStateOf("") }
 
     LaunchedEffect(database) {
-        val allLedgers = database.ledgerDao().getAll().filter { it.isActive }
-        val groupIds = allLedgers.mapNotNull { it.parentLedgerId }.toSet()
-        assetLedgers = allLedgers.filter {
-            it.accountType.equals("ASSET", ignoreCase = true) &&
-                it.ledgerId !in groupIds
-        }.sortedBy { it.ledgerName.lowercase() }
+        try {
+            val allLedgers = database.ledgerDao().getAll().filter { it.isActive }
+            val groupIds = allLedgers.mapNotNull { it.parentLedgerId }.toSet()
+            assetLedgers = allLedgers.filter {
+                it.accountType.equals("ASSET", ignoreCase = true) &&
+                    it.ledgerId !in groupIds
+            }.sortedBy { it.ledgerName.lowercase() }
+            ledgerLoadError = ""
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: Exception) {
+            ledgerLoadError = exception.message ?: "Unable to load bank ledgers."
+        }
     }
 
     val accounts by database.bankAccountDao()
@@ -79,6 +83,14 @@ fun BankAccountsScreen() {
                 "Only the last four account digits are stored.",
             style = MaterialTheme.typography.bodySmall
         )
+
+        if (ledgerLoadError.isNotBlank()) {
+            Text(
+                text = ledgerLoadError,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
 
         if (accounts.isEmpty()) {
 
