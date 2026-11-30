@@ -25,6 +25,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -60,22 +61,22 @@ fun ReportsScreen(externalRefreshKey: Int = 0) {
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var cashFlowError by remember { mutableStateOf<String?>(null) }
 
-    var refreshKey by remember { mutableStateOf(0) }
+    var refreshKey by rememberSaveable { mutableStateOf(0) }
 
     LaunchedEffect(externalRefreshKey) {
         refreshKey++
     }
 
-    var selectedFromDate by remember { mutableStateOf<Long?>(null) }
-    var selectedToDate by remember { mutableStateOf<Long?>(null) }
+    var selectedFromDate by rememberSaveable { mutableStateOf<Long?>(null) }
+    var selectedToDate by rememberSaveable { mutableStateOf<Long?>(null) }
 
-    var appliedFromDate by remember { mutableStateOf<Long?>(null) }
-    var appliedToDate by remember { mutableStateOf<Long?>(null) }
+    var appliedFromDate by rememberSaveable { mutableStateOf<Long?>(null) }
+    var appliedToDate by rememberSaveable { mutableStateOf<Long?>(null) }
 
-    var showFromDatePicker by remember { mutableStateOf(false) }
-    var showToDatePicker by remember { mutableStateOf(false) }
+    var showFromDatePicker by rememberSaveable { mutableStateOf(false) }
+    var showToDatePicker by rememberSaveable { mutableStateOf(false) }
 
-    var filterError by remember { mutableStateOf<String?>(null) }
+    var filterError by rememberSaveable { mutableStateOf<String?>(null) }
 
     val currentFinancialYear = remember {
         FinancialYearCalculator.forDate(LocalDate.now())
