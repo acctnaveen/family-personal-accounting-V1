@@ -55,9 +55,6 @@ class BankReconciliationCalculator {
         require(ledger.accountType.equals("ASSET", ignoreCase = true)) {
             "Bank reconciliation is available only for Asset ledgers."
         }
-        require(statementBalancePaise >= 0L) {
-            "Statement balance cannot be negative."
-        }
 
         val voucherMap = vouchers.associateBy { it.voucherId }
         val linesByEntry = lines.groupBy { it.entryId }
@@ -109,9 +106,6 @@ class BankReconciliationCalculator {
         }
 
         val bookBalance = Math.addExact(openingBalance, transactionMovement)
-        require(bookBalance >= 0L) {
-            "Calculated bank book balance is negative. Check opening balance and postings."
-        }
         val difference = Math.subtractExact(statementBalancePaise, bookBalance)
         val status = if (difference == 0L) {
             BankReconciliationStatus.MATCHED
