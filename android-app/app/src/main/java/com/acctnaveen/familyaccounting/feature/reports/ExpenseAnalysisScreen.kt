@@ -92,8 +92,8 @@ fun ExpenseAnalysisScreen(refreshKey: Int = 0) {
                     .filter { it.voucherType != "REVERSAL" && it.voucherId !in reversedIds }
                     .forEach { voucher ->
                         val voucherEntries = entriesByVoucher[voucher.voucherId].orEmpty()
-                        val inPeriod = voucherEntries.any { it.postingDate in start..end }
-                        if (!inPeriod) return@forEach
+                            .filter { it.postingDate in start..end }
+                        if (voucherEntries.isEmpty()) return@forEach
                         val lines = voucherEntries.flatMap { allLines[it.entryId].orEmpty() }
                         val expenseLines = lines.filter { line ->
                             val type = ledgers[line.ledgerId]?.accountType?.uppercase(Locale.ROOT)
