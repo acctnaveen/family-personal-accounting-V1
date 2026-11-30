@@ -3,9 +3,13 @@ package com.acctnaveen.familyaccounting.domain.accounting
 
 import android.Manifest
 import android.content.Context
+import android.content.ContentResolver
+import android.os.Bundle
 import android.content.pm.PackageManager
 import android.provider.Telephony
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -62,12 +66,25 @@ class SmsInboxImportService {
                 Telephony.Sms.DATE
             )
 
+            // Use the API 26+ query-arguments overload so the provider
+            // receives a real row limit instead of parsing LIMIT as sort text.
+            // This prevents loading a very large SMS history into a cursor.
+            val queryArgs = Bundle().apply {
+                putString(
+                    ContentResolver.QUERY_ARG_SQL_SORT_ORDER,
+                    "${Telephony.Sms.DATE} DESC"
+                )
+                putInt(
+                    ContentResolver.QUERY_ARG_LIMIT,
+                    MAX_MESSAGES_PER_IMPORT + 1
+                )
+            }
+
             val cursor = appContext.contentResolver.query(
                 Telephony.Sms.Inbox.CONTENT_URI,
                 projection,
-                null,
-                null,
-                "${Telephony.Sms.DATE} DESC LIMIT ${MAX_MESSAGES_PER_IMPORT + 1}"
+                queryArgs,
+                null
             )
 
             if (cursor == null) {
@@ -82,8 +99,6 @@ class SmsInboxImportService {
             }
 
             cursor.use { smsCursor ->
-                hasMoreMessages = smsCursor.count > MAX_MESSAGES_PER_IMPORT
-
                 val addressIndex =
                     smsCursor.getColumnIndexOrThrow(
                         Telephony.Sms.ADDRESS
@@ -101,7 +116,15 @@ class SmsInboxImportService {
 
                 val importService = SmsDraftImportService()
 
-                while (scanned < MAX_MESSAGES_PER_IMPORT && smsCursor.moveToNext()) {
+                while (smsCursor.moveToNext()) {
+                    currentCoroutineContext().ensureActive()
+
+                    // Read one extra row only to determine whether older
+                    // messages remain. Never process more than the batch limit.
+                    if (scanned >= MAX_MESSAGES_PER_IMPORT) {
+                        hasMoreMessages = true
+                        break
+                    }
 
                     scanned++
                     if (scanned == 1 || scanned % 20 == 0) {
