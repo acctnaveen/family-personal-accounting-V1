@@ -11,6 +11,12 @@ interface ExpenseAllocationDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(allocation: ExpenseAllocationEntity)
 
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAll(allocations: List<ExpenseAllocationEntity>)
+
+    @Query("DELETE FROM expense_allocations WHERE voucherId = :voucherId")
+    suspend fun deleteByVoucher(voucherId: String)
+
     @Query("SELECT * FROM expense_allocations ORDER BY createdAt DESC")
     suspend fun getAll(): List<ExpenseAllocationEntity>
 
