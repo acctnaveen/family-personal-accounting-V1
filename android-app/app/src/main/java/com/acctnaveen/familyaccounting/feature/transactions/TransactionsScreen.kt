@@ -150,6 +150,17 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
         mutableStateListOf(VoucherLineInput())
     }
 
+    LaunchedEffect(selectedType, singleEntryMode) {
+        val requiresTwoLines = selectedType == VoucherType.JOURNAL.name || !singleEntryMode
+        if (requiresTwoLines && lines.size < 2) {
+            lines.add(VoucherLineInput())
+        } else if (!requiresTwoLines && lines.size > 1) {
+            val firstLine = lines.firstOrNull() ?: VoucherLineInput()
+            lines.clear()
+            lines.add(firstLine)
+        }
+    }
+
     var isPosting by remember { mutableStateOf(false) }
     var resultMessage by remember { mutableStateOf("") }
     var postingSucceeded by remember { mutableStateOf(false) }
@@ -577,6 +588,9 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
                             selectedAccountId = ""
                             lines.clear()
                             lines.add(VoucherLineInput())
+                            if (selectedType == VoucherType.JOURNAL.name || !singleEntryMode) {
+                                lines.add(VoucherLineInput())
+                            }
                         }
 
                     } catch (exception: CancellationException) {
