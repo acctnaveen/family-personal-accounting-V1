@@ -11,7 +11,7 @@ An offline-first Android application for Indian personal and household finance. 
 - Bank SMS review, statement import and transaction-level reconciliation.
 - Personal asset register with valuation change, category budgets, loan EMI planner and credit-card outstanding summary.
 - Family members and posted-expense allocation.
-- JSON backup/restore and light/dark themes.
+- JSON backup/restore (including learned merchant auto-categorisation rules) and light/dark themes.
 
 This is not business accounting software. Sales/purchase invoicing, inventory, GST, payroll and supplier/customer management are intentionally excluded.
 
@@ -63,6 +63,8 @@ The workflow builds a signed release APK and AAB when these GitHub Actions secre
 Never commit a keystore, password or signing backup to the repository. Keep the signing backup in a secure offline location.
 
 ## Project documents
+
+- docs/PLAY_STORE_RELEASE_CHECKLIST.md — signing, SMS permissions, privacy and production acceptance checks
 
 - docs/PRODUCT_REQUIREMENTS.md — product scope and accounting rules
 - docs/ROADMAP.md — implementation status and remaining work
