@@ -9,6 +9,8 @@ import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
+import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
+import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -82,6 +84,29 @@ class BackupJsonCodecTest {
                     voucherType = "PAYMENT",
                     voucherDate = 1735776000000L,
                     narration = "Family grocery expense"
+                )
+            ),
+            journalEntries = listOf(
+                JournalEntryEntity(
+                    entryId = "ENTRY-001",
+                    voucherId = "VOUCHER-001",
+                    postingDate = 1735776000000L
+                )
+            ),
+            journalLines = listOf(
+                JournalLineEntity(
+                    lineId = "LINE-001",
+                    entryId = "ENTRY-001",
+                    ledgerId = "EXPENSE-001",
+                    debitAmountPaise = 50000L,
+                    creditAmountPaise = 0L
+                ),
+                JournalLineEntity(
+                    lineId = "LINE-002",
+                    entryId = "ENTRY-001",
+                    ledgerId = "LEDGER-001",
+                    debitAmountPaise = 0L,
+                    creditAmountPaise = 50000L
                 )
             ),
             familyMembers = listOf(
