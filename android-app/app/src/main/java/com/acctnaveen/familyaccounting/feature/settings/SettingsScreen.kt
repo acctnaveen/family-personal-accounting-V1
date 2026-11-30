@@ -368,8 +368,8 @@ fun SettingsScreen(
                                         Please verify your accounting records.
                                     """.trimIndent()
                                 } catch (exception: CancellationException) {
-                    throw exception
-                } catch (exception: Exception) {
+                                    throw exception
+                                } catch (exception: Exception) {
                                     statusMessage =
                                         "Restore failed: ${exception.message ?: "Unknown error"}"
                                 } finally {
