@@ -1,6 +1,7 @@
 
 package com.acctnaveen.familyaccounting.feature.reports
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -92,6 +93,8 @@ fun DetailedTrialBalanceScreen(externalRefreshKey: Int = 0) {
     var showDatePicker by remember {
         mutableStateOf(false)
     }
+
+    var drillDownRequest by remember { mutableStateOf<ReportDrillDownRequest?>(null) }
 
     LaunchedEffect(refreshKey, selectedDate) {
 
@@ -338,12 +341,26 @@ fun DetailedTrialBalanceScreen(externalRefreshKey: Int = 0) {
 
                     SummaryRow(
                         "Total Debit Balance",
-                        formatTrialMoney(totalDebit)
+                        formatTrialMoney(totalDebit),
+                        onClick = {
+                            drillDownRequest = ReportDrillDownRequest(
+                                title = "Trial balance debit transactions",
+                                ledgerIds = rows.filter { it.debitBalance > 0L }.map { it.ledgerId }.toSet(),
+                                toDateInclusive = selectedDate?.let(::endOfSelectedDay)
+                            )
+                        }
                     )
 
                     SummaryRow(
                         "Total Credit Balance",
-                        formatTrialMoney(totalCredit)
+                        formatTrialMoney(totalCredit),
+                        onClick = {
+                            drillDownRequest = ReportDrillDownRequest(
+                                title = "Trial balance credit transactions",
+                                ledgerIds = rows.filter { it.creditBalance > 0L }.map { it.ledgerId }.toSet(),
+                                toDateInclusive = selectedDate?.let(::endOfSelectedDay)
+                            )
+                        }
                     )
 
                     SummaryRow(
@@ -353,7 +370,14 @@ fun DetailedTrialBalanceScreen(externalRefreshKey: Int = 0) {
                                 totalDebit,
                                 totalCredit
                             )
-                        )
+                        ),
+                        onClick = {
+                            drillDownRequest = ReportDrillDownRequest(
+                                title = "Trial balance transactions",
+                                ledgerIds = rows.map { it.ledgerId }.toSet(),
+                                toDateInclusive = selectedDate?.let(::endOfSelectedDay)
+                            )
+                        }
                     )
 
                     Text(
@@ -416,11 +440,25 @@ fun DetailedTrialBalanceScreen(externalRefreshKey: Int = 0) {
                                 )
                                 SummaryRow(
                                     "Closing Debit",
-                                    formatTrialMoney(row.debitBalance)
+                                    formatTrialMoney(row.debitBalance),
+                                    onClick = {
+                                        drillDownRequest = ReportDrillDownRequest(
+                                            title = row.ledgerName + " debit transactions",
+                                            ledgerIds = setOf(row.ledgerId),
+                                            toDateInclusive = selectedDate?.let(::endOfSelectedDay)
+                                        )
+                                    }
                                 )
                                 SummaryRow(
                                     "Closing Credit",
-                                    formatTrialMoney(row.creditBalance)
+                                    formatTrialMoney(row.creditBalance),
+                                    onClick = {
+                                        drillDownRequest = ReportDrillDownRequest(
+                                            title = row.ledgerName + " credit transactions",
+                                            ledgerIds = setOf(row.ledgerId),
+                                            toDateInclusive = selectedDate?.let(::endOfSelectedDay)
+                                        )
+                                    }
                                 )
                             }
                         }
@@ -428,6 +466,14 @@ fun DetailedTrialBalanceScreen(externalRefreshKey: Int = 0) {
                 }
             }
         }
+    }
+
+    drillDownRequest?.let { request ->
+        ReportDrillDownDialog(
+            request = request,
+            onDismiss = { drillDownRequest = null },
+            onDataChanged = { refreshKey++ }
+        )
     }
 
     if (showDatePicker) {
@@ -448,7 +494,8 @@ fun DetailedTrialBalanceScreen(externalRefreshKey: Int = 0) {
 @Composable
 private fun SummaryRow(
     label: String,
-    value: String
+    value: String,
+    onClick: (() -> Unit)? = null
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -460,7 +507,11 @@ private fun SummaryRow(
             modifier = Modifier.weight(1f)
         )
 
-        Text(value)
+        Text(
+            value,
+            modifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier,
+            color = if (onClick != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+        )
     }
 }
 
