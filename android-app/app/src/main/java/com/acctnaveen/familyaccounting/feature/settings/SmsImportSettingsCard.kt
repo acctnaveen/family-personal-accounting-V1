@@ -116,7 +116,8 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
                     appendLine("Messages scanned: ${result.scanned}")
                     appendLine("Drafts imported: ${result.imported}")
                     appendLine("Duplicates skipped: ${result.duplicates}")
-                    appendLine("Other messages skipped: ${result.skipped}")
+                    appendLine("Bank balance alerts updated: ${result.balanceUpdates}")
+                    appendLine("Non-transaction notifications ignored: ${result.skipped}")
                     append("Failed: ${result.failed}")
                 }
 
@@ -241,12 +242,11 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
             )
 
             Text(
-                text = "Import bank and UPI transaction messages " +
-                    "and save matching transactions as drafts."
+                text = "Import only recognised bank/UPI transaction SMS as drafts. OTPs, offers, reminders, service alerts and other non-transaction messages are ignored. Explicit bank balance-only SMS can update a saved bank account balance but never create a voucher."
             )
 
             Text(
-                text = "The inbox is scanned in one background run. Messages are read and checked one at a time, so a large SMS history does not need to be loaded into memory. New incoming messages are handled separately when automatic import is enabled.",
+                text = "Android inbox access is streamed one message at a time. The app classifies each message locally and saves only recognised completed transactions; it does not upload or store unrelated notifications. New incoming messages are handled separately when automatic import is enabled.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
