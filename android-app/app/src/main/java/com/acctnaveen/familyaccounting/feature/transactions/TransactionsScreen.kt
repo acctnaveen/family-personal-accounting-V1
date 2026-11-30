@@ -185,10 +185,16 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
                 .toInstant()
                 .toEpochMilli()
             val database = DatabaseProvider.getDatabase(context.applicationContext)
+            val numberStem = VoucherNumberGenerator.numberStem(
+                voucherType = selectedType,
+                voucherDateMillis = dateMillis
+            )
+            val matchingVouchers = database.voucherDao()
+                .getByVoucherNumberPrefix(numberStem)
             VoucherNumberGenerator.nextNumber(
                 voucherType = selectedType,
                 voucherDateMillis = dateMillis,
-                existingVouchers = database.voucherDao().getAll()
+                existingVouchers = matchingVouchers
             )
         } catch (_: Exception) {
             "Enter a valid voucher date"
