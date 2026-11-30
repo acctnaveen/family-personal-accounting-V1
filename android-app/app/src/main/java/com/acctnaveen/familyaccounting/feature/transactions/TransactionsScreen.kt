@@ -11,6 +11,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
@@ -31,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
@@ -212,21 +215,23 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
     ) {
 
         Text(
-            text = "Create and post accounting vouchers.",
-            style = MaterialTheme.typography.bodyMedium
+            text = "Manual voucher entry",
+            style = MaterialTheme.typography.titleLarge
+        )
+        Text(
+            text = "Enter each ledger on the correct Dr or Cr side, just like a traditional accounting voucher.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        Card(modifier = Modifier.fillMaxWidth()) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+        ) {
             Column(
-                modifier = Modifier.padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-
-                Text(
-                    text = "Voucher Details",
-                    style = MaterialTheme.typography.titleMedium
-                )
-
                 VoucherTypePicker(
                     selectedType = selectedType,
                     onSelected = {
@@ -234,40 +239,34 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
                         resultMessage = ""
                     }
                 )
-
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Voucher Number (Automatic)", style = MaterialTheme.typography.labelMedium)
-                    Text(
-                        text = voucherNumberPreview.ifBlank { "Generated automatically when posted" },
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
-                        "System assigns the next unique number for this voucher type and year.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                OutlinedTextField(
-                    value = voucherDate,
-                    onValueChange = {
-                        voucherDate = it
-                        resultMessage = ""
-                    },
-                    label = { Text("Voucher Date (YYYY-MM-DD)") },
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
-
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("AUTO VOUCHER NO.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            voucherNumberPreview.ifBlank { "Generated on posting" },
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("VOUCHER DATE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        OutlinedTextField(
+                            value = voucherDate,
+                            onValueChange = { voucherDate = it; resultMessage = "" },
+                            modifier = Modifier.weight(1f, fill = false),
+                            label = { Text("YYYY-MM-DD") },
+                            singleLine = true
+                        )
+                    }
+                }
                 OutlinedTextField(
                     value = narration,
-                    onValueChange = {
-                        narration = it
-                        resultMessage = ""
-                    },
-                    label = { Text("Narration / Description") },
-                    placeholder = { Text("Enter transaction details") },
+                    onValueChange = { narration = it; resultMessage = "" },
+                    label = { Text("Narration / Particulars") },
+                    placeholder = { Text("What is this voucher for?") },
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 2
                 )
@@ -292,86 +291,72 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
 
         lines.forEachIndexed { index, line ->
 
-            Card(modifier = Modifier.fillMaxWidth()) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
                 Column(
                     modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(
-                            text = "Entry ${index + 1}",
-                            style = MaterialTheme.typography.titleSmall
-                        )
-
+                        Text("Particulars ${index + 1}", style = MaterialTheme.typography.titleSmall)
                         if (lines.size > 2) {
-                            TextButton(
-                                onClick = {
-                                    lines.removeAt(index)
-                                    resultMessage = ""
-                                }
-                            ) {
+                            TextButton(onClick = { lines.removeAt(index); resultMessage = "" }) {
                                 Text("Remove")
                             }
                         }
                     }
-
                     LedgerPicker(
                         ledgers = ledgers,
                         selectedLedgerId = line.ledgerId,
                         enabled = !loadingLedgers && ledgers.isNotEmpty(),
                         onSelected = { ledgerId ->
-                            lines[index] = line.copy(
-                                ledgerId = ledgerId
-                            )
+                            lines[index] = line.copy(ledgerId = ledgerId)
                             resultMessage = ""
                         }
                     )
-
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-
-                        OutlinedTextField(
-                            value = line.debit,
-                            onValueChange = { value ->
-                                lines[index] = line.copy(
-                                    debit = value,
-                                    credit = if (value.isNotBlank()) {
-                                        ""
-                                    } else {
-                                        line.credit
-                                    }
-                                )
-                                resultMessage = ""
-                            },
-                            label = { Text("Debit (₹)") },
-                            modifier = Modifier.weight(1f),
-                            singleLine = true
-                        )
-
-                        OutlinedTextField(
-                            value = line.credit,
-                            onValueChange = { value ->
-                                lines[index] = line.copy(
-                                    credit = value,
-                                    debit = if (value.isNotBlank()) {
-                                        ""
-                                    } else {
-                                        line.debit
-                                    }
-                                )
-                                resultMessage = ""
-                            },
-                            label = { Text("Credit (₹)") },
-                            modifier = Modifier.weight(1f),
-                            singleLine = true
-                        )
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("DEBIT  Dr", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            OutlinedTextField(
+                                value = line.debit,
+                                onValueChange = { value ->
+                                    lines[index] = line.copy(debit = value, credit = if (value.isNotBlank()) "" else line.credit)
+                                    resultMessage = ""
+                                },
+                                label = { Text("Amount ₹") },
+                                placeholder = { Text("0.00") },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("CREDIT  Cr", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.tertiary)
+                            OutlinedTextField(
+                                value = line.credit,
+                                onValueChange = { value ->
+                                    lines[index] = line.copy(credit = value, debit = if (value.isNotBlank()) "" else line.debit)
+                                    resultMessage = ""
+                                },
+                                label = { Text("Amount ₹") },
+                                placeholder = { Text("0.00") },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true
+                            )
+                        }
                     }
+                    Text(
+                        text = if (line.debit.isNotBlank()) "This ledger is debited" else if (line.credit.isNotBlank()) "This ledger is credited" else "Choose one side: Dr or Cr",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }
@@ -561,32 +546,17 @@ private fun VoucherTypePicker(
     selectedType: String,
     onSelected: (String) -> Unit
 ) {
-    var expanded by remember { mutableStateOf(false) }
-
-    Column {
-        Text(
-            text = "Voucher Type",
-            style = MaterialTheme.typography.labelMedium
-        )
-
-        OutlinedButton(
-            onClick = { expanded = true },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(selectedType.replace("_", " "))
-        }
-
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("VOUCHER TYPE", style = MaterialTheme.typography.labelMedium)
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             VoucherType.values().forEach { type ->
-                DropdownMenuItem(
-                    text = { Text(type.name) },
-                    onClick = {
-                        onSelected(type.name)
-                        expanded = false
-                    }
+                FilterChip(
+                    selected = selectedType == type.name,
+                    onClick = { onSelected(type.name) },
+                    label = { Text(type.name) }
                 )
             }
         }
