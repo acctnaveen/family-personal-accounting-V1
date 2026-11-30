@@ -134,7 +134,10 @@ fun SmsReviewScreen() {
         val postedLines = if (postedEntryIds.isEmpty()) emptyList()
             else database.journalLineDao().getByEntryIds(postedEntryIds)
         val ledgerById = ledgers.associateBy { it.ledgerId }
-        val learnedCategories = mutableMapOf<String, MutableSet<String>>()
+        // Count only previously posted, unambiguous category outcomes.
+        // A learned suggestion is shown only with at least two examples and
+        // an 80%+ winning category; ties and weak patterns are left for review.
+        val learnedCategories = mutableMapOf<String, MutableMap<String, Int>>()
 
         postedDrafts.forEach { posted ->
             val merchantKey = posted.merchantOrParty?.trim()?.lowercase(Locale.ROOT).orEmpty()
@@ -152,7 +155,9 @@ fun SmsReviewScreen() {
                 .toSet()
             if (categoryIds.size == 1) {
                 val key = "$categoryType|$merchantKey"
-                learnedCategories.getOrPut(key) { mutableSetOf() }.add(categoryIds.single())
+                val counts = learnedCategories.getOrPut(key) { mutableMapOf() }
+                val ledgerId = categoryIds.single()
+                counts[ledgerId] = (counts[ledgerId] ?: 0) + 1
             }
         }
         val activeAssetLedgerIds = ledgers.asSequence()
@@ -173,8 +178,16 @@ fun SmsReviewScreen() {
                     merchantName = draft.merchantOrParty,
                     direction = draft.direction
                 )
-                val learned = if (merchantKey.isBlank() || categoryType.isBlank()) null
-                    else learnedCategories["$categoryType|$merchantKey"]?.singleOrNull()
+                val learnedCounts = if (merchantKey.isBlank() || categoryType.isBlank()) emptyMap()
+                    else learnedCategories["$categoryType|$merchantKey"].orEmpty()
+                val learnedTotal = learnedCounts.values.sum()
+                val learnedWinner = learnedCounts.maxByOrNull { it.value }
+                val learnedConfidence = if (learnedTotal == 0) 0
+                    else (learnedWinner!!.value * 100 / learnedTotal)
+                val learned = learnedWinner?.key?.takeIf {
+                    learnedTotal >= 2 && learnedConfidence >= 80 &&
+                        learnedCounts.values.count { count -> count == learnedWinner.value } == 1
+                }
                 val suggestedLedger = (savedRuleLedgerId ?: learned)?.let { ledgerById[it] }
                 if (
                     suggestedLedger != null &&
@@ -183,10 +196,12 @@ fun SmsReviewScreen() {
                 ) {
                     selectedCategoryLedgers[draft.draftId] = suggestedLedger.ledgerId
                     actionMessages[draft.draftId] = if (savedRuleLedgerId != null) {
-                        "Saved merchant rule applied. Please verify before posting."
+                        "Exact saved merchant rule applied (high confidence). Verify before posting."
                     } else {
-                        "Category suggested from your previous posted transactions. Please verify before posting."
+                        "Learned from $learnedTotal previous postings ($learnedConfidence% category agreement). Verify before posting."
                     }
+                } else if (learnedTotal > 0) {
+                    actionMessages[draft.draftId] = "Previous merchant postings use multiple categories. Select the correct category manually."
                 }
             }
 
@@ -681,8 +696,12 @@ private fun SmsDraftCard(
             )
 
             DraftDetailRow(
-                label = "Confidence",
-                value = "${draft.confidenceScore}%"
+                label = "SMS extraction confidence",
+                value = "${draft.confidenceScore}% • " + when {
+                    draft.confidenceScore >= 85 -> "High"
+                    draft.confidenceScore >= 60 -> "Medium"
+                    else -> "Low — check details"
+                }
             )
 
             if (!draft.accountLast4.isNullOrBlank()) {
