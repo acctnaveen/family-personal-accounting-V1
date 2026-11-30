@@ -7,8 +7,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
@@ -138,75 +138,78 @@ fun SmsReviewScreen() {
         }
     }
 
-    Column(
+    LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-
-        Text(
-            text = "SMS Transaction Review",
-            style = MaterialTheme.typography.headlineSmall
-        )
-
-        Text(
-            text = "Review imported bank SMS transactions before adding them to your accounts.",
-            style = MaterialTheme.typography.bodyMedium
-        )
-
-        Card(
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(
-                    text = "Pending Review",
-                    style = MaterialTheme.typography.titleMedium
-                )
-
-                Text(
-                    text = pendingDrafts.size.toString(),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-        }
-
-        if (loadingLedgers) {
-            Text("Loading accounts...")
-        }
-
-        if (loadingError.isNotBlank()) {
+        item {
             Text(
-                text = loadingError,
-                color = MaterialTheme.colorScheme.error
+                text = "SMS Transaction Review",
+                style = MaterialTheme.typography.headlineSmall
             )
         }
 
-        if (!loadingLedgers && pendingDrafts.isEmpty()) {
-            Card(
-                modifier = Modifier.fillMaxWidth()
-            ) {
+        item {
+            Text(
+                text = "Review imported bank SMS transactions before adding them to your accounts.",
+                style = MaterialTheme.typography.bodyMedium
+            )
+        }
+
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
-                    modifier = Modifier.padding(16.dp)
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = "No pending SMS transactions",
+                        text = "Pending Review",
                         style = MaterialTheme.typography.titleMedium
                     )
-
                     Text(
-                        text = "New imported SMS transactions will appear here for review."
+                        text = pendingDrafts.size.toString(),
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
             }
         }
 
-        pendingDrafts.forEach { draft ->
+        if (loadingLedgers) {
+            item { Text("Loading accounts...") }
+        }
+
+        if (loadingError.isNotBlank()) {
+            item {
+                Text(
+                    text = loadingError,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+        }
+
+        if (!loadingLedgers && pendingDrafts.isEmpty()) {
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = "No pending SMS transactions",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            text = "New imported SMS transactions will appear here for review."
+                        )
+                    }
+                }
+            }
+        }
+
+        items(
+            items = pendingDrafts,
+            key = { it.draftId }
+        ) { draft ->
 
             val direction = draft.direction.uppercase()
 
