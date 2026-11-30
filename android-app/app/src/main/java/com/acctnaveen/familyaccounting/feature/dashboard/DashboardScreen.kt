@@ -456,6 +456,23 @@ fun DashboardScreen(refreshKey: Int = 0) {
                                     ?: "No labelled bank balance SMS received yet",
                                 style = MaterialTheme.typography.bodyMedium
                             )
+                            if (account.ledgerBalancePaise != null && account.lastSmsBalancePaise != null) {
+                                val currentVsLatest = try {
+                                    Math.subtractExact(account.ledgerBalancePaise, account.lastSmsBalancePaise)
+                                } catch (_: ArithmeticException) {
+                                    null
+                                }
+                                Text(
+                                    currentVsLatest?.let { "Current ledger minus latest bank SMS: " + formatRupees(it) }
+                                        ?: "Current balance comparison unavailable",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                                Text(
+                                    "This current comparison may include transactions posted after the bank SMS. Use the date-aligned comparison below to investigate a real gap.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                             account.lastSmsBalanceDate?.let { balanceDate ->
                                 Text(
                                     "Bank balance message date: " + formatActivityDate(balanceDate),
