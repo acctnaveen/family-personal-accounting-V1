@@ -44,7 +44,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
 
-private enum class QuickEntryKind { EXPENSE, INCOME, TRANSFER }
+private enum class QuickEntryKind { EXPENSE, INCOME, TRANSFER, CARD_PAYMENT }
 
 @Composable
 fun QuickEntryScreen() {
@@ -59,6 +59,7 @@ fun QuickEntryScreen() {
     var categoryId by remember { mutableStateOf("") }
     var paymentAccountId by remember { mutableStateOf("") }
     var transferToAccountId by remember { mutableStateOf("") }
+    var creditCardAccountId by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf("") }
     var transactionDate by remember { mutableStateOf(LocalDate.now().toString()) }
     var narration by remember { mutableStateOf("") }
@@ -86,14 +87,23 @@ fun QuickEntryScreen() {
 
     val parentIds = allLedgers.mapNotNull { it.parentLedgerId }.toSet()
     val postableLedgers = allLedgers.filter { it.ledgerId !in parentIds }
-    val categories = if (kind == QuickEntryKind.TRANSFER) emptyList() else postableLedgers.filter {
+    val categories = if (kind == QuickEntryKind.TRANSFER || kind == QuickEntryKind.CARD_PAYMENT) emptyList() else postableLedgers.filter {
         it.accountType == if (kind == QuickEntryKind.EXPENSE) "EXPENSE" else "INCOME"
     }
     val paymentAccounts = postableLedgers.filter { it.accountType == "ASSET" }
+    val creditCardAccounts = postableLedgers.filter {
+        it.accountType == "LIABILITY" &&
+            (it.ledgerName.contains("credit card", ignoreCase = true) || it.ledgerCode.startsWith("CC", ignoreCase = true))
+    }
+    val expenseFundingAccounts = postableLedgers.filter {
+        it.accountType == "ASSET" || it in creditCardAccounts
+    }
+    val fundingAccounts = if (kind == QuickEntryKind.EXPENSE) expenseFundingAccounts else paymentAccounts
     val destinationAccounts = paymentAccounts.filter { it.ledgerId != paymentAccountId }
     val selectedCategory = categories.firstOrNull { it.ledgerId == categoryId }
-    val selectedPaymentAccount = paymentAccounts.firstOrNull { it.ledgerId == paymentAccountId }
+    val selectedPaymentAccount = fundingAccounts.firstOrNull { it.ledgerId == paymentAccountId }
     val selectedDestinationAccount = paymentAccounts.firstOrNull { it.ledgerId == transferToAccountId }
+    val selectedCreditCardAccount = creditCardAccounts.firstOrNull { it.ledgerId == creditCardAccountId }
 
     LaunchedEffect(kind, allLedgers) {
         if (categories.none { it.ledgerId == categoryId }) {
@@ -101,6 +111,9 @@ fun QuickEntryScreen() {
         }
         if (destinationAccounts.none { it.ledgerId == transferToAccountId }) {
             transferToAccountId = destinationAccounts.firstOrNull()?.ledgerId.orEmpty()
+        }
+        if (creditCardAccounts.none { it.ledgerId == creditCardAccountId }) {
+            creditCardAccountId = creditCardAccounts.firstOrNull()?.ledgerId.orEmpty()
         }
     }
 
@@ -143,6 +156,14 @@ fun QuickEntryScreen() {
                 },
                 label = { Text("Transfer") }
             )
+            FilterChip(
+                selected = kind == QuickEntryKind.CARD_PAYMENT,
+                onClick = {
+                    kind = QuickEntryKind.CARD_PAYMENT
+                    resultMessage = ""
+                },
+                label = { Text("Card payment") }
+            )
         }
 
         Card(
@@ -161,6 +182,7 @@ fun QuickEntryScreen() {
                         QuickEntryKind.EXPENSE -> "Money spent"
                         QuickEntryKind.INCOME -> "Money received"
                         QuickEntryKind.TRANSFER -> "Move money between accounts"
+                        QuickEntryKind.CARD_PAYMENT -> "Pay credit card bill"
                     },
                     style = MaterialTheme.typography.titleMedium
                 )
@@ -189,13 +211,14 @@ fun QuickEntryScreen() {
                         QuickEntryKind.EXPENSE -> "e.g. Monthly groceries"
                         QuickEntryKind.INCOME -> "e.g. November salary"
                         QuickEntryKind.TRANSFER -> "e.g. Transfer to savings"
+                        QuickEntryKind.CARD_PAYMENT -> "e.g. November card bill"
                     }) },
                     minLines = 2
                 )
             }
         }
 
-        if (kind != QuickEntryKind.TRANSFER) {
+        if (kind == QuickEntryKind.EXPENSE || kind == QuickEntryKind.INCOME) {
             Text(
                 if (kind == QuickEntryKind.EXPENSE) "Expense category" else "Income source",
                 style = MaterialTheme.typography.titleSmall
@@ -214,12 +237,13 @@ fun QuickEntryScreen() {
                 QuickEntryKind.EXPENSE -> "Paid from"
                 QuickEntryKind.INCOME -> "Received into"
                 QuickEntryKind.TRANSFER -> "Transfer from"
+                QuickEntryKind.CARD_PAYMENT -> "Paid from bank"
             },
             style = MaterialTheme.typography.titleSmall
         )
         LedgerDropdown(
             label = "Select source cash, bank or wallet account",
-            items = paymentAccounts,
+            items = fundingAccounts,
             selectedId = paymentAccountId,
             enabled = !isLoading,
             onSelected = { paymentAccountId = it; resultMessage = "" }
@@ -234,6 +258,15 @@ fun QuickEntryScreen() {
                 enabled = !isLoading && destinationAccounts.isNotEmpty(),
                 onSelected = { transferToAccountId = it; resultMessage = "" }
             )
+        } else if (kind == QuickEntryKind.CARD_PAYMENT) {
+            Text("Credit card account", style = MaterialTheme.typography.titleSmall)
+            LedgerDropdown(
+                label = "Select credit card liability ledger",
+                items = creditCardAccounts,
+                selectedId = creditCardAccountId,
+                enabled = !isLoading && creditCardAccounts.isNotEmpty(),
+                onSelected = { creditCardAccountId = it; resultMessage = "" }
+            )
         }
 
         Text(
@@ -241,6 +274,7 @@ fun QuickEntryScreen() {
                 QuickEntryKind.EXPENSE -> "Accounting: Debit the expense category and credit the selected cash/bank account."
                 QuickEntryKind.INCOME -> "Accounting: Debit the selected cash/bank account and credit the income source."
                 QuickEntryKind.TRANSFER -> "Accounting: Debit the destination account and credit the source account. This is not income or expense."
+                QuickEntryKind.CARD_PAYMENT -> "Accounting: Debit credit card outstanding and credit the bank account. The bill payment is not recorded as a new expense."
             },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -260,7 +294,9 @@ fun QuickEntryScreen() {
         Button(
             modifier = Modifier.fillMaxWidth(),
             enabled = !isLoading && !isSaving &&
-                (kind == QuickEntryKind.TRANSFER || categories.isNotEmpty()) && paymentAccounts.isNotEmpty(),
+                (kind == QuickEntryKind.TRANSFER || kind == QuickEntryKind.CARD_PAYMENT || categories.isNotEmpty()) &&
+                paymentAccounts.isNotEmpty() &&
+                (kind != QuickEntryKind.CARD_PAYMENT || creditCardAccounts.isNotEmpty()),
             onClick = {
                 if (isSaving) return@Button
                 isSaving = true
@@ -273,8 +309,11 @@ fun QuickEntryScreen() {
                             .longValueExact()
                         require(amountPaise > 0L) { "Enter an amount greater than zero." }
                         require(selectedPaymentAccount != null) { "Select a valid cash or bank account." }
-                        if (kind != QuickEntryKind.TRANSFER) {
+                        if (kind == QuickEntryKind.EXPENSE || kind == QuickEntryKind.INCOME) {
                             require(selectedCategory != null) { "Select a valid category." }
+                        }
+                        if (kind == QuickEntryKind.CARD_PAYMENT) {
+                            require(selectedCreditCardAccount != null) { "Create or select a credit card liability ledger first." }
                         }
                         if (kind == QuickEntryKind.TRANSFER) {
                             require(selectedDestinationAccount != null) { "Select a destination account." }
@@ -303,6 +342,10 @@ fun QuickEntryScreen() {
                                 JournalLineEntity(UUID.randomUUID().toString(), entryId, selectedDestinationAccount!!.ledgerId, amountPaise, 0L),
                                 JournalLineEntity(UUID.randomUUID().toString(), entryId, selectedPaymentAccount.ledgerId, 0L, amountPaise)
                             )
+                            QuickEntryKind.CARD_PAYMENT -> listOf(
+                                JournalLineEntity(UUID.randomUUID().toString(), entryId, selectedCreditCardAccount!!.ledgerId, amountPaise, 0L),
+                                JournalLineEntity(UUID.randomUUID().toString(), entryId, selectedPaymentAccount.ledgerId, 0L, amountPaise)
+                            )
                         }
 
                         val voucher = VoucherEntity(
@@ -311,11 +354,13 @@ fun QuickEntryScreen() {
                                 QuickEntryKind.EXPENSE -> "EXP-"
                                 QuickEntryKind.INCOME -> "INC-"
                                 QuickEntryKind.TRANSFER -> "TRF-"
+                                QuickEntryKind.CARD_PAYMENT -> "CCPAY-"
                             }) + nowSuffix,
                             voucherType = when (kind) {
                                 QuickEntryKind.EXPENSE -> VoucherType.PAYMENT.name
                                 QuickEntryKind.INCOME -> VoucherType.RECEIPT.name
                                 QuickEntryKind.TRANSFER -> VoucherType.CONTRA.name
+                                QuickEntryKind.CARD_PAYMENT -> VoucherType.PAYMENT.name
                             },
                             voucherDate = dateMillis,
                             narration = narration.trim()
@@ -353,7 +398,8 @@ fun QuickEntryScreen() {
                     isSaving -> "Saving..."
                     kind == QuickEntryKind.EXPENSE -> "Save Expense"
                     kind == QuickEntryKind.INCOME -> "Save Income"
-                    else -> "Save Transfer"
+                    kind == QuickEntryKind.TRANSFER -> "Save Transfer"
+                    else -> "Record Card Payment"
                 }
             )
         }
