@@ -13,7 +13,8 @@ data class SmsDraftImportResult(
     val imported: Boolean,
     val duplicate: Boolean,
     val message: String,
-    val draftId: String? = null
+    val draftId: String? = null,
+    val failed: Boolean = false
 )
 
 class SmsDraftImportService {
@@ -168,7 +169,8 @@ class SmsDraftImportService {
                 imported = false,
                 duplicate = false,
                 message = exception.message
-                    ?: "Unable to save SMS draft."
+                    ?: "Unable to save SMS draft.",
+                failed = true
             )
         }
     }
