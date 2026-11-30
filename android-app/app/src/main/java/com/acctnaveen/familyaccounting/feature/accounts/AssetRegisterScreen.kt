@@ -4,7 +4,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -322,54 +325,59 @@ fun AssetRegisterScreen() {
         if (assets.isEmpty()) {
             Text("No assets recorded yet.")
         } else {
-            assets.forEach { asset ->
-                val assetChange = Math.subtractExact(asset.currentValuePaise, asset.purchaseCostPaise)
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Text(asset.assetName, style = MaterialTheme.typography.titleMedium)
-                        Text(asset.assetCategory, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("Purchase cost: ₹${BigDecimal.valueOf(asset.purchaseCostPaise, 2).toPlainString()}")
-                        Text("Current value: ₹${BigDecimal.valueOf(asset.currentValuePaise, 2).toPlainString()}")
-                        Text(
-                            (if (assetChange >= 0L) "Estimated gain: +₹" else "Estimated loss: -₹") +
-                                BigDecimal.valueOf(assetChange, 2).abs().toPlainString(),
-                            color = if (assetChange >= 0L) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
-                        )
-                        Text(if (asset.isActive) "Active" else "Inactive")
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = {
-                                name = asset.assetName
-                                category = asset.assetCategory
-                                purchaseDate = LocalDate.ofInstant(
-                                    java.time.Instant.ofEpochMilli(asset.purchaseDate),
-                                    ZoneId.systemDefault()
-                                ).toString()
-                                purchaseCost = BigDecimal.valueOf(asset.purchaseCostPaise, 2).toPlainString()
-                                currentValue = BigDecimal.valueOf(asset.currentValuePaise, 2).toPlainString()
-                                notes = asset.notes.orEmpty()
-                                linkedLedgerId = asset.linkedLedgerId.orEmpty()
-                                editingId = asset.assetId
-                                message = ""
-                            }) {
-                                Text("Edit")
-                            }
-                            OutlinedButton(onClick = {
-                                scope.launch {
-                                    try {
-                                        database.assetDao().update(
-                                            asset.copy(isActive = !asset.isActive, updatedAt = System.currentTimeMillis())
-                                        )
-                                        refreshKey++
-                                    } catch (exception: Exception) {
-                                        message = exception.message ?: "Unable to update asset."
-                                        isError = true
-                                    }
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(items = assets, key = { it.assetId }) { asset ->
+                    val assetChange = Math.subtractExact(asset.currentValuePaise, asset.purchaseCostPaise)
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Text(asset.assetName, style = MaterialTheme.typography.titleMedium)
+                            Text(asset.assetCategory, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Purchase cost: ₹${BigDecimal.valueOf(asset.purchaseCostPaise, 2).toPlainString()}")
+                            Text("Current value: ₹${BigDecimal.valueOf(asset.currentValuePaise, 2).toPlainString()}")
+                            Text(
+                                (if (assetChange >= 0L) "Estimated gain: +₹" else "Estimated loss: -₹") +
+                                    BigDecimal.valueOf(assetChange, 2).abs().toPlainString(),
+                                color = if (assetChange >= 0L) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                            )
+                            Text(if (asset.isActive) "Active" else "Inactive")
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = {
+                                    name = asset.assetName
+                                    category = asset.assetCategory
+                                    purchaseDate = LocalDate.ofInstant(
+                                        java.time.Instant.ofEpochMilli(asset.purchaseDate),
+                                        ZoneId.systemDefault()
+                                    ).toString()
+                                    purchaseCost = BigDecimal.valueOf(asset.purchaseCostPaise, 2).toPlainString()
+                                    currentValue = BigDecimal.valueOf(asset.currentValuePaise, 2).toPlainString()
+                                    notes = asset.notes.orEmpty()
+                                    linkedLedgerId = asset.linkedLedgerId.orEmpty()
+                                    editingId = asset.assetId
+                                    message = ""
+                                }) {
+                                    Text("Edit")
                                 }
-                            }) {
-                                Text(if (asset.isActive) "Archive" else "Restore")
+                                OutlinedButton(onClick = {
+                                    scope.launch {
+                                        try {
+                                            database.assetDao().update(
+                                                asset.copy(isActive = !asset.isActive, updatedAt = System.currentTimeMillis())
+                                            )
+                                            refreshKey++
+                                        } catch (exception: Exception) {
+                                            message = exception.message ?: "Unable to update asset."
+                                            isError = true
+                                        }
+                                    }
+                                }) {
+                                    Text(if (asset.isActive) "Archive" else "Restore")
+                                }
                             }
                         }
                     }
