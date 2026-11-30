@@ -19,7 +19,8 @@ data class SmsInboxImportSummary(
     val duplicates: Int,
     val skipped: Int,
     val failed: Int,
-    val message: String
+    val message: String,
+    val balanceUpdates: Int = 0
 )
 
 class SmsInboxImportService {
@@ -51,6 +52,7 @@ class SmsInboxImportService {
         var duplicates = 0
         var skipped = 0
         var failed = 0
+        var balanceUpdates = 0
 
         try {
             val projection = arrayOf(
@@ -138,6 +140,7 @@ class SmsInboxImportService {
                         when {
                             result.imported -> imported++
                             result.duplicate -> duplicates++
+                            result.balanceUpdated -> balanceUpdates++
                             result.failed -> failed++
                             else -> skipped++
                         }
@@ -158,8 +161,9 @@ class SmsInboxImportService {
                 failed = failed,
                 message = when {
                     failed > 0 -> "Some messages could not be saved. Run the inbox import again to retry; already imported messages will be detected as duplicates."
-                    else -> "Full inbox scan completed in one run."
-                }
+                    else -> "Completed: transaction SMS imported for review; non-transaction notifications ignored; $balanceUpdates saved bank balance alert(s) updated. No vouchers were posted."
+                },
+                balanceUpdates = balanceUpdates
             )
 
         } catch (exception: CancellationException) {
