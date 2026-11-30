@@ -1,0 +1,202 @@
+package com.acctnaveen.familyaccounting.domain.accounting
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.acctnaveen.familyaccounting.data.local.database.AppDatabase
+import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
+import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class DraftTransactionPostingServiceTest {
+
+    private lateinit var context: Context
+    private lateinit var database: AppDatabase
+    private lateinit var service: DraftTransactionPostingService
+
+    @Before
+    fun setUp() = runBlocking {
+        context = ApplicationProvider.getApplicationContext()
+        database = Room.inMemoryDatabaseBuilder(
+            context,
+            AppDatabase::class.java
+        ).allowMainThreadQueries().build()
+        service = DraftTransactionPostingService { database }
+
+        database.ledgerDao().insert(
+            LedgerEntity(
+                ledgerId = BANK_LEDGER,
+                ledgerCode = "BANK001",
+                ledgerName = "Test Bank",
+                accountType = "ASSET"
+            )
+        )
+        database.ledgerDao().insert(
+            LedgerEntity(
+                ledgerId = EXPENSE_LEDGER,
+                ledgerCode = "EXP001",
+                ledgerName = "Test Expense",
+                accountType = "EXPENSE"
+            )
+        )
+        database.ledgerDao().insert(
+            LedgerEntity(
+                ledgerId = INCOME_LEDGER,
+                ledgerCode = "INC001",
+                ledgerName = "Test Income",
+                accountType = "INCOME"
+            )
+        )
+    }
+
+    @After
+    fun tearDown() {
+        database.close()
+    }
+
+    @Test
+    fun debitDraft_postsPaymentWithBalancedJournalLines() = runBlocking {
+        database.draftTransactionDao().insert(draft("debit", "DEBIT"))
+
+        val result = service.postDraft(
+            context,
+            "debit",
+            BANK_LEDGER,
+            EXPENSE_LEDGER
+        )
+
+        assertTrue(result.message, result.success)
+        assertNotNull(result.voucherId)
+        val vouchers = database.voucherDao().getAll()
+        val entries = database.journalEntryDao().getAll()
+        val lines = database.journalLineDao().getAll()
+
+        assertEquals(1, vouchers.size)
+        assertEquals("PAYMENT", vouchers.single().voucherType)
+        assertEquals(1, entries.size)
+        assertEquals(2, lines.size)
+        assertEquals(25_000L, lines.sumOf { it.debitAmountPaise })
+        assertEquals(25_000L, lines.sumOf { it.creditAmountPaise })
+        assertEquals("POSTED", database.draftTransactionDao().getById("debit")?.status)
+        assertEquals(result.voucherId, database.draftTransactionDao().getById("debit")?.postedVoucherId)
+    }
+
+    @Test
+    fun creditDraft_postsReceiptWithBalancedJournalLines() = runBlocking {
+        database.draftTransactionDao().insert(draft("credit", "CREDIT"))
+
+        val result = service.postDraft(
+            context,
+            "credit",
+            BANK_LEDGER,
+            INCOME_LEDGER
+        )
+
+        assertTrue(result.message, result.success)
+        val voucher = database.voucherDao().getAll().single()
+        val lines = database.journalLineDao().getAll()
+
+        assertEquals("RECEIPT", voucher.voucherType)
+        assertEquals(25_000L, lines.sumOf { it.debitAmountPaise })
+        assertEquals(25_000L, lines.sumOf { it.creditAmountPaise })
+        assertEquals(2, lines.size)
+    }
+
+    @Test
+    fun postingSameDraftTwice_doesNotCreateSecondVoucher() = runBlocking {
+        database.draftTransactionDao().insert(draft("once", "DEBIT"))
+
+        val first = service.postDraft(context, "once", BANK_LEDGER, EXPENSE_LEDGER)
+        val second = service.postDraft(context, "once", BANK_LEDGER, EXPENSE_LEDGER)
+
+        assertTrue(first.success)
+        assertFalse(second.success)
+        assertEquals(first.voucherId, second.voucherId)
+        assertEquals(1, database.voucherDao().getAll().size)
+        assertEquals(1, database.journalEntryDao().getAll().size)
+        assertEquals(2, database.journalLineDao().getAll().size)
+    }
+
+    @Test
+    fun journalInsertFailure_rollsBackVoucherEntryAndDraftStatus() = runBlocking {
+        database.draftTransactionDao().insert(draft("rollback", "DEBIT"))
+        database.openHelper.writableDatabase.execSQL(
+            """
+            CREATE TRIGGER fail_journal_line_insert
+            BEFORE INSERT ON journal_lines
+            BEGIN
+                SELECT RAISE(ABORT, 'forced journal line failure');
+            END
+            """.trimIndent()
+        )
+
+        val result = service.postDraft(
+            context,
+            "rollback",
+            BANK_LEDGER,
+            EXPENSE_LEDGER
+        )
+
+        assertFalse(result.success)
+        assertTrue(database.voucherDao().getAll().isEmpty())
+        assertTrue(database.journalEntryDao().getAll().isEmpty())
+        assertTrue(database.journalLineDao().getAll().isEmpty())
+        assertEquals("READY", database.draftTransactionDao().getById("rollback")?.status)
+        assertNull(database.draftTransactionDao().getById("rollback")?.postedVoucherId)
+    }
+
+    @Test
+    fun duplicateFingerprint_blocksPostingWithoutCreatingVoucher() = runBlocking {
+        database.draftTransactionDao().insert(
+            draft("original", "READY", fingerprint = "same-fingerprint")
+        )
+        database.draftTransactionDao().insert(
+            draft("second", "READY", fingerprint = "same-fingerprint")
+        )
+
+        val result = service.postDraft(
+            context,
+            "second",
+            BANK_LEDGER,
+            EXPENSE_LEDGER
+        )
+
+        assertFalse(result.success)
+        assertTrue(result.message.contains("matching SMS draft"))
+        assertTrue(database.voucherDao().getAll().isEmpty())
+        assertEquals("READY", database.draftTransactionDao().getById("second")?.status)
+    }
+
+    private fun draft(
+        id: String,
+        direction: String,
+        fingerprint: String? = null
+    ) = DraftTransactionEntity(
+        draftId = id,
+        sourceType = "SMS",
+        sourceFingerprint = fingerprint,
+        transactionDate = 1_700_000_000_000L,
+        amountPaise = 25_000L,
+        currencyCode = "INR",
+        direction = direction,
+        narration = "Test transaction",
+        status = "READY"
+    )
+
+    companion object {
+        private const val BANK_LEDGER = "bank-ledger"
+        private const val EXPENSE_LEDGER = "expense-ledger"
+        private const val INCOME_LEDGER = "income-ledger"
+    }
+}
