@@ -330,4 +330,35 @@ class FinancialReportCalculatorTest {
 
         assertTrue(exceptionThrown)
     }
+    @Test
+    fun reversalVoucherOffsetsOriginalExpenseInFinancialTotals() {
+        val original = entry("expense-entry", "expense-voucher", 100L)
+        val reversal = entry("reversal-entry", "reversal-voucher", 200L)
+        val vouchers = listOf(
+            VoucherEntity("expense-voucher", "PAY-001", "PAYMENT", 100L, "Office expense"),
+            VoucherEntity("reversal-voucher", "REV-001", "REVERSAL", 200L, "Reversal of PAY-001 | Office expense")
+        )
+        val lines = listOf(
+            line("l1", "expense-entry", "expense", debit = 5000L),
+            line("l2", "expense-entry", "cash", credit = 5000L),
+            line("l3", "reversal-entry", "expense", credit = 5000L),
+            line("l4", "reversal-entry", "cash", debit = 5000L)
+        )
+
+        val result = calculator.calculate(
+            ledgers = listOf(cash, expense),
+            vouchers = vouchers,
+            entries = listOf(original, reversal),
+            lines = lines,
+            fromDateInclusive = 0L,
+            toDateInclusive = 300L
+        )
+
+        assertEquals(0L, result.profitLoss.totalExpensePaise)
+        assertEquals(0L, result.ledgerRows.first { it.ledgerId == "expense" }.closingDebitPaise)
+        assertEquals(0L, result.ledgerRows.first { it.ledgerId == "cash" }.closingDebitPaise)
+        assertEquals(2, result.dayBook.size)
+        assertTrue(result.trialBalance.isBalanced)
+    }
+
 }
