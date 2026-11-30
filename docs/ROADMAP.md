@@ -46,7 +46,7 @@ Status snapshot: 30 November 2026. The Android project to build is `android-app/
 **Status: Implemented; CI verified, real-device restore test pending**
 - JSON backup/restore uses Android document picker and atomic Room transactions.
 - Version 8 backup/restore includes learned merchant auto-categorisation rules; older version 1–7 backup files remain readable.
-- Database version 8; includes ledgers, vouchers, journal entries/lines, SMS drafts, bank statement rows, bank-account metadata, personal assets, budgets, family members, expense allocations and merchant auto-categorisation rules.
+- database version 9; includes ledgers, vouchers, journal entries/lines, SMS drafts, bank statement rows, bank-account metadata, personal assets, budgets, family members, expense allocations and merchant auto-categorisation rules.
 - Backup format accepts database versions 1–7 with compatibility checks.
 - Pending: verify export/restore on a real device with populated data and compare counts, balances and asset/budget records.
 
@@ -92,3 +92,16 @@ Status snapshot: 30 November 2026. The Android project to build is `android-app/
 
 ## Scope guard
 Keep this product for personal and family accounting. Do not introduce sales, purchases, inventory, GST/e-invoicing/e-way bills, suppliers/customers, payroll or business operations.
+
+
+## V1.2 financial automation work (in progress)
+
+- SMS extraction confidence now weighs explicit amount, direction, reference, merchant, account suffix, bank, date and payment rail.
+- SMS merchant grouping normalises punctuation and uses a strict fuzzy threshold only for long merchant names; bank, account suffix and direction must still match.
+- Merchant category learning now requires at least two prior posted examples and at least 80% agreement; ambiguous patterns are not auto-suggested.
+- Bank match suggestions rank same-day matches above date-tolerant matches; amount and direction remain hard matching gates.
+- Generic asset/liability counterpart ledgers are left unclassified in cash-flow reporting unless a caller supplies an explicit classification, avoiding false operating classification.
+- Added Room database migration 8→9 and persistent financial schedule records for recurring income/expenses, loan EMI reminders and credit-card due dates.
+- Financial schedules are included in backup/restore and legacy backup versions 1–8 remain readable.
+- Schedules are reminders/templates only: they do not silently post vouchers or mark payments as paid.
+- Remaining verification: migration tests from every prior Room version, device-level notification/reminder behaviour, and end-to-end schedule/voucher workflows.
