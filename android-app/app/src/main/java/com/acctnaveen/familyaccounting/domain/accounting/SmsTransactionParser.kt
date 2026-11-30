@@ -232,16 +232,41 @@ object SmsTransactionParser {
      * Reject ambiguous messages. Never guess the transaction direction.
      */
     private fun detectDirection(message: String): String? {
+        val lower = message.lowercase(Locale.ROOT)
+
+        // Special transaction types must not be posted as ordinary income/expense.
+        // These conservative phrases deliberately require explicit wording.
+        val isReversal = Regex(
+            """\\b(?:reversed|reversal|transaction\\s+reversed|txn\\s+reversed)\\b"""
+        ).containsMatchIn(lower)
+
+        if (isReversal) return "REVERSAL"
+
+        val isRefund = Regex(
+            """\\b(?:refund|refunded|refund\\s+credited|cashback)\\b"""
+        ).containsMatchIn(lower)
+
+        if (isRefund) return "REFUND"
+
+        val isOwnAccountTransfer = listOf(
+            "self transfer",
+            "self-transfer",
+            "between your accounts",
+            "between own accounts",
+            "between your own accounts",
+            "own account transfer",
+            "transfer to your own account",
+            "transferred to your own account",
+            "transfer from your own account"
+        ).any { lower.contains(it) }
+
+        if (isOwnAccountTransfer) return "TRANSFER"
+
         val hasDebit = debitRegex.containsMatchIn(message)
         val hasCredit = creditRegex.containsMatchIn(message)
 
-        if (hasDebit && hasCredit) {
-            return null
-        }
-
-        if (!hasDebit && !hasCredit) {
-            return null
-        }
+        if (hasDebit && hasCredit) return null
+        if (!hasDebit && !hasCredit) return null
 
         return when {
             hasDebit -> "DEBIT"
