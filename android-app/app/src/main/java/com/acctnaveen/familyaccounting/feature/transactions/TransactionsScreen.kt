@@ -247,10 +247,17 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
             ) {
                 VoucherTypePicker(
                     selectedType = selectedType,
-                    onSelected = {
-                        selectedType = it
-                        if (it == VoucherType.JOURNAL.name) singleEntryMode = false
-                        resultMessage = ""
+                    onSelected = { newType ->
+                        if (newType != selectedType) {
+                            selectedType = newType
+                            singleEntryMode = newType != VoucherType.JOURNAL.name
+                            selectedAccountId = ""
+                            lines.clear()
+                            lines.add(VoucherLineInput())
+                            lines.add(VoucherLineInput())
+                            resultMessage = ""
+                            postingSucceeded = false
+                        }
                     }
                 )
                 if (selectedType != VoucherType.JOURNAL.name) {
@@ -559,6 +566,7 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
                         if (result.success) {
                             previewRefreshKey += 1
                             narration = ""
+                            selectedAccountId = ""
                             lines.clear()
                             lines.add(VoucherLineInput())
                             lines.add(VoucherLineInput())
