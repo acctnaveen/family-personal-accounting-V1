@@ -49,10 +49,15 @@ jobs:
           path: android-app/app/schemas/
           if-no-files-found: error
 
+      - name: Install ImageMagick
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y imagemagick
+
       - name: Generate 512x512 Play Store icon
         run: |
           mkdir -p android-app/app/build/outputs/store-assets
-          convert -background '#123B5D' -density 192 artwork/family-accounting-play-store-icon.svg -resize 512x512 android-app/app/build/outputs/store-assets/family-accounting-play-store-icon-512.png
+          magick -background '#123B5D' -density 192 artwork/family-accounting-play-store-icon.svg -resize 512x512 android-app/app/build/outputs/store-assets/family-accounting-play-store-icon-512.png
 
       - name: Upload Debug APK and Play Store icon
         uses: actions/upload-artifact@v4
