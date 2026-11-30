@@ -93,6 +93,14 @@ class MainActivity : FragmentActivity() {
         val enabled = getSharedPreferences("family_accounting_preferences", MODE_PRIVATE)
             .getBoolean("app_lock_enabled", false)
         if (enabled) {
+            val keyguard = getSystemService(android.app.KeyguardManager::class.java)
+            if (keyguard?.isDeviceSecure != true) {
+                // Avoid permanently locking the owner out if the device screen lock is removed.
+                getSharedPreferences("family_accounting_preferences", MODE_PRIVATE)
+                    .edit().putBoolean("app_lock_enabled", false).apply()
+                unlockUi?.invoke(true)
+                return
+            }
             unlockUi?.invoke(false)
             if (!isAuthenticating) authenticateUser()
         } else {
