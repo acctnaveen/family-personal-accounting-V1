@@ -91,6 +91,8 @@ fun BankStatementImportScreen() {
                 all.filter { it.isActive && it.ledgerId !in parentIds && it.accountType.equals("ASSET", true) }
                     .sortedBy { it.ledgerName.lowercase() }
             }
+        } catch (exception: CancellationException) {
+            throw exception
         } catch (exception: Exception) {
             errorMessage = exception.message ?: "Unable to load bank ledgers."
         }
