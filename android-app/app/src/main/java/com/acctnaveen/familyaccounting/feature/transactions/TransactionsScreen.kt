@@ -63,12 +63,19 @@ private data class VoucherLineInput(
 )
 
 @Composable
-fun TransactionsScreen(externalRefreshKey: Int = 0, openSmsReview: Boolean = false) {
+fun TransactionsScreen(
+    externalRefreshKey: Int = 0,
+    openSmsReview: Boolean = false,
+    onSmsReviewOpened: () -> Unit = {}
+) {
     var selectedTab by remember { mutableStateOf(0) }
     var childRefreshKey by remember { mutableStateOf(0) }
 
     LaunchedEffect(openSmsReview) {
-        if (openSmsReview) selectedTab = 3
+        if (openSmsReview) {
+            selectedTab = 3
+            onSmsReviewOpened()
+        }
     }
 
     LaunchedEffect(externalRefreshKey, selectedTab) {
