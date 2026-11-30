@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -66,59 +68,59 @@ fun BankAccountsScreen() {
         .getActiveAccounts()
         .collectAsState(initial = emptyList())
 
-    Column(
+    LazyColumn(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-
-        Text(
-            text = "Bank Accounts",
-            style = MaterialTheme.typography.titleLarge
-        )
-
-        Text(
-            text = "Accounts are identified from imported bank SMS. " +
-                "Only the last four account digits are stored.",
-            style = MaterialTheme.typography.bodySmall
-        )
-
-        if (ledgerLoadError.isNotBlank()) {
-            Text(
-                text = ledgerLoadError,
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall
-            )
-        }
-
-        if (accounts.isEmpty()) {
-
-            Card(
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Bank Accounts",
+                    style = MaterialTheme.typography.titleLarge
+                )
+                Text(
+                    text = "Accounts are identified from imported bank SMS. " +
+                        "Only the last four account digits are stored.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                if (ledgerLoadError.isNotBlank()) {
                     Text(
-                        text = "No bank accounts found",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-
-                    Text(
-                        text = "Import existing bank SMS from Settings. " +
-                            "An account will appear here when the SMS " +
-                            "contains both a recognised bank name and " +
-                            "the last four account digits.",
-                        style = MaterialTheme.typography.bodyMedium
+                        text = ledgerLoadError,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
                     )
                 }
             }
+        }
 
+        if (accounts.isEmpty()) {
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "No bank accounts found",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            text = "Import existing bank SMS from Settings. " +
+                                "An account will appear here when the SMS " +
+                                "contains both a recognised bank name and " +
+                                "the last four account digits.",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                }
+            }
         } else {
-
-            accounts.forEach { account ->
+            items(
+                items = accounts,
+                key = { it.accountId }
+            ) { account ->
                 BankAccountCard(
                     account = account,
                     database = database,
