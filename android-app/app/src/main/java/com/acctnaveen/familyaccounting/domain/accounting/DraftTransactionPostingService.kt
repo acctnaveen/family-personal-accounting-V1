@@ -247,7 +247,10 @@ class DraftTransactionPostingService {
                 val entry = JournalEntryEntity(
                     entryId = entryId,
                     voucherId = voucherId,
-                    postingDate = now
+                    // Use the bank transaction date so Day Book and
+                    // date-filtered reports show imported SMS activity
+                    // in the period in which it actually occurred.
+                    postingDate = draft.transactionDate
                 )
 
                 val bankLine: JournalLineEntity
