@@ -246,7 +246,7 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
             )
 
             Text(
-                text = "To keep the app responsive, each import scans up to 500 SMS messages. If older messages remain, the next import continues from the previous page. New incoming messages are handled separately when automatic import is enabled.",
+                text = "The inbox is scanned in one background run. Messages are read and checked one at a time, so a large SMS history does not need to be loaded into memory. New incoming messages are handled separately when automatic import is enabled.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
