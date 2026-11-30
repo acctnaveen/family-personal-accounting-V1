@@ -55,8 +55,13 @@ private data class VoucherLineInput(
 )
 
 @Composable
-fun TransactionsScreen() {
+fun TransactionsScreen(externalRefreshKey: Int = 0) {
     var selectedTab by remember { mutableStateOf(0) }
+    var childRefreshKey by remember { mutableStateOf(0) }
+
+    LaunchedEffect(externalRefreshKey, selectedTab) {
+        childRefreshKey++
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
 
@@ -94,16 +99,16 @@ fun TransactionsScreen() {
         }
 
         when (selectedTab) {
-            0 -> QuickEntryScreen()
-            1 -> NewVoucherScreen()
-            2 -> VoucherHistoryScreen()
+            0 -> QuickEntryScreen(externalRefreshKey = childRefreshKey)
+            1 -> NewVoucherScreen(externalRefreshKey = childRefreshKey)
+            2 -> VoucherHistoryScreen(externalRefreshKey = childRefreshKey)
             3 -> SmsReviewScreen()
         }
     }
 }
 
 @Composable
-private fun NewVoucherScreen() {
+private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -139,7 +144,7 @@ private fun NewVoucherScreen() {
     var resultMessage by remember { mutableStateOf("") }
     var postingSucceeded by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(externalRefreshKey) {
         try {
             val ledgerDao = DatabaseProvider
                 .getDatabase(context.applicationContext)
