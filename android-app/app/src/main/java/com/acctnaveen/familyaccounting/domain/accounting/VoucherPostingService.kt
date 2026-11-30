@@ -77,18 +77,30 @@ class VoucherPostingService {
             context.applicationContext
         )
 
+        var postedVoucherNumber = ""
         return try {
             database.withTransaction {
 
-                // Prevent duplicate voucher numbers.
-                val duplicateExists = database.voucherDao()
-                    .getAll()
-                    .any {
-                        it.voucherNumber.trim().equals(
-                            voucher.voucherNumber.trim(),
-                            ignoreCase = true
+                // Allocate a sequential number inside this DB transaction.
+                // This prevents simultaneous posts from receiving the same number.
+                val existingVouchers = database.voucherDao().getAll()
+                val finalVoucher = if (voucher.voucherNumber.isBlank()) {
+                    voucher.copy(
+                        voucherNumber = VoucherNumberGenerator.nextNumber(
+                            voucherType = voucher.voucherType,
+                            voucherDateMillis = voucher.voucherDate,
+                            existingVouchers = existingVouchers
                         )
-                    }
+                    )
+                } else {
+                    voucher
+                }
+                val duplicateExists = existingVouchers.any {
+                    it.voucherNumber.trim().equals(
+                        finalVoucher.voucherNumber.trim(),
+                        ignoreCase = true
+                    )
+                }
 
                 if (duplicateExists) {
                     throw IllegalArgumentException(
@@ -118,14 +130,15 @@ class VoucherPostingService {
                 }
 
                 // Save all accounting records atomically.
-                database.voucherDao().insert(voucher)
+                postedVoucherNumber = finalVoucher.voucherNumber
+                database.voucherDao().insert(finalVoucher)
                 database.journalEntryDao().insert(entry)
                 database.journalLineDao().insertAll(lines)
             }
 
             VoucherPostingResult(
                 success = true,
-                message = "Voucher posted successfully."
+                message = "Voucher $postedVoucherNumber posted successfully."
             )
 
         } catch (exception: CancellationException) {
