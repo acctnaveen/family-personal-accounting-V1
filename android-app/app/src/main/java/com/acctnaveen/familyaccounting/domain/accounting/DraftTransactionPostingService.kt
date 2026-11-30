@@ -106,29 +106,23 @@ class DraftTransactionPostingService {
                 val fingerprint = draft.sourceFingerprint
 
                 if (!fingerprint.isNullOrBlank()) {
-                    val matchingDrafts =
-                        draftDao.findByFingerprint(fingerprint)
-
-                    val otherDraft = matchingDrafts.firstOrNull {
-                        it.draftId != draft.draftId &&
-                            (
-                                it.status == "POSTED" ||
-                                !it.postedVoucherId.isNullOrBlank()
-                            )
-                    }
-
-                    if (otherDraft != null) {
+                    if (
+                        draftDao.hasOtherPostedFingerprint(
+                            fingerprint = fingerprint,
+                            draftId = draft.draftId
+                        )
+                    ) {
                         return@withTransaction rejected(
                             "A matching transaction has already been posted."
                         )
                     }
 
-                    val pendingDuplicate = matchingDrafts.firstOrNull {
-                        it.draftId != draft.draftId &&
-                            it.status != "IGNORED"
-                    }
-
-                    if (pendingDuplicate != null) {
+                    if (
+                        draftDao.hasOtherNonIgnoredFingerprint(
+                            fingerprint = fingerprint,
+                            draftId = draft.draftId
+                        )
+                    ) {
                         return@withTransaction rejected(
                             "A matching SMS draft already exists. Review the original draft."
                         )
