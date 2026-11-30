@@ -113,7 +113,7 @@ class CashFlowCalculatorTest {
         )
         val explicitlyClassified = calculator.calculate(
             ledgers = listOf(cash, fixedDeposit),
-            entries = listOf(entry),
+            entries = listOf(fdEntry),
             lines = lines,
             fromDateInclusive = 100L,
             toDateInclusive = 200L,
