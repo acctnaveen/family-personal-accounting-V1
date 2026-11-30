@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-Status snapshot: 30 November 2026. The Android project to build is `android-app/` at the repository root.
+Status snapshot: 30 November 2026. The Android project to build is `android-app/` at the repository root. Room database schema version: 8.
 
 ## Phase 1 — Project foundation
 **Status: Build foundation complete; end-to-end device acceptance remains open**
@@ -45,7 +45,8 @@ Status snapshot: 30 November 2026. The Android project to build is `android-app/
 ## Phase 5 — Backup and restore
 **Status: Implemented; CI verified, real-device restore test pending**
 - JSON backup/restore uses Android document picker and atomic Room transactions.
-- Database version 7; includes ledgers, vouchers, journal entries/lines, SMS drafts, bank statement rows, bank-account metadata, personal assets, budgets, family members and expense allocations.
+- Version 8 backup/restore includes learned merchant auto-categorisation rules; older version 1–7 backup files remain readable.
+- Database version 8; includes ledgers, vouchers, journal entries/lines, SMS drafts, bank statement rows, bank-account metadata, personal assets, budgets, family members, expense allocations and merchant auto-categorisation rules.
 - Backup format accepts database versions 1–7 with compatibility checks.
 - Pending: verify export/restore on a real device with populated data and compare counts, balances and asset/budget records.
 
@@ -74,10 +75,12 @@ Status snapshot: 30 November 2026. The Android project to build is `android-app/
 
 ## Phase 9 — Release and quality
 **Status: Partially complete**
-- Latest verified CI debug build and unit tests pass for the grouped chart, family allocations, backup validation, credit-card and transfer postings, report calculations and EMI calculator.
+- Latest verified CI run #551 on 30 November 2026 passed unit tests, debug APK build, signed release APK build, Play Store AAB build, APK signature verification and AAB signature verification.
+- Merchant-rule backup round-trip, legacy version-7 compatibility and missing-ledger validation tests added after the previous release build; rerun CI after these changes.
 - Release signing configuration and APK/AAB workflow are committed.
-- Pending: add the missing `ANDROID_KEY_PASSWORD` GitHub Actions secret; then verify signed APK/AAB output.
-- Pending: add Compose navigation/UI regression tests and Room migration tests; current CI covers JVM unit tests and debug APK compilation, not full device UI behaviour.
+- Permanent release signing secrets are now configured and verified by CI; keep the upload keystore and recovery copy offline and private.
+- Pending: add Compose navigation/UI regression tests and Room migration tests; current CI covers JVM unit tests and Android compilation, not full device UI behaviour.
+- Pending: complete Google Play SMS-based money-management permission declaration and policy review before production publication.
 - Pending: real-device install, migration, backup/restore, SMS, bank matching and accounting acceptance tests.
 - Do not uninstall an existing app until its data has been backed up and restore verified.
 
