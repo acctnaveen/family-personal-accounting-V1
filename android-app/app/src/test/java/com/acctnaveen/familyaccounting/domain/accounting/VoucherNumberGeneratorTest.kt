@@ -62,6 +62,48 @@ class VoucherNumberGeneratorTest {
         )
     }
 
+
+    @Test
+    fun ignoresMalformedAndOtherYearVoucherNumbers() {
+        val existing = listOf(
+            voucher(" PV-2026-00004 ", "PAYMENT"),
+            voucher("pv-2026-00008", "PAYMENT"),
+            voucher("PV-2026-00009X", "PAYMENT"),
+            voucher("PV-2025-99999", "PAYMENT"),
+            voucher("RV-2026-00099", "RECEIPT")
+        )
+
+        assertEquals(
+            "PV-2026-00009",
+            VoucherNumberGenerator.nextNumber("PAYMENT", voucherDate, existing)
+        )
+    }
+
+    @Test
+    fun throwsWhenVoucherSequenceIsExhausted() {
+        val existing = listOf(
+            voucher("PV-2026-${Long.MAX_VALUE}", "PAYMENT")
+        )
+
+        try {
+            VoucherNumberGenerator.nextNumber("PAYMENT", voucherDate, existing)
+            throw AssertionError("Expected exhausted sequence to be rejected")
+        } catch (expected: IllegalStateException) {
+            assertEquals(
+                "Voucher number sequence is exhausted for PV-2026-",
+                expected.message
+            )
+        }
+    }
+
+    @Test
+    fun usesSafeFallbackForUnknownVoucherType() {
+        assertEquals(
+            "VCH-2026-00001",
+            VoucherNumberGenerator.nextNumber(" !!! ", voucherDate, emptyList())
+        )
+    }
+
     private fun voucher(number: String, type: String) = VoucherEntity(
         voucherId = number,
         voucherNumber = number,
