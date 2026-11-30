@@ -11,6 +11,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
+import com.acctnaveen.familyaccounting.data.local.entity.MerchantCategoryRuleEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 
 /**
@@ -26,7 +27,7 @@ data class BackupFileModel(
     val backupFormatVersion: Int = 1,
 
     // Room database version at the time of export.
-    val databaseVersion: Int = 7,
+    val databaseVersion: Int = 8,
 
     // Backup creation time in Unix milliseconds.
     val exportedAt: Long = System.currentTimeMillis(),
@@ -58,5 +59,6 @@ data class BackupFileModel(
 
     // Family member records and expense ownership allocations.
     val familyMembers: List<FamilyMemberEntity> = emptyList(),
-    val expenseAllocations: List<ExpenseAllocationEntity> = emptyList()
+    val expenseAllocations: List<ExpenseAllocationEntity> = emptyList(),
+    val merchantCategoryRules: List<MerchantCategoryRuleEntity> = emptyList()
 )
