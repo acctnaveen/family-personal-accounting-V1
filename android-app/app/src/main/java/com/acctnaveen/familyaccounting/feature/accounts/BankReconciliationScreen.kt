@@ -36,7 +36,9 @@ import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.domain.accounting.BankReconciliationCalculator
 import com.acctnaveen.familyaccounting.domain.accounting.BankReconciliationResult
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.Instant
@@ -122,8 +124,10 @@ fun BankReconciliationScreen() {
         errorMessage = ""
 
         try {
-            val refreshedLedgers = database.ledgerDao().getAll()
-                .sortedBy { it.ledgerName.lowercase() }
+            val refreshedLedgers = withContext(Dispatchers.IO) {
+                database.ledgerDao().getAll()
+                    .sortedBy { it.ledgerName.lowercase() }
+            }
             val refreshedParentIds = refreshedLedgers.mapNotNull { it.parentLedgerId }.toSet()
             val refreshedAssetLedgers = refreshedLedgers.filter {
                 it.isActive &&
@@ -323,29 +327,27 @@ fun BankReconciliationScreen() {
 
                         scope.launch {
                             try {
-                                val ledger = database.ledgerDao()
-                                    .getById(selectedLedgerId)
-                                    ?: throw IllegalArgumentException(
-                                        "Selected ledger was not found."
+                                val reconciliation = withContext(Dispatchers.IO) {
+                                    val ledger = database.ledgerDao()
+                                        .getById(selectedLedgerId)
+                                        ?: throw IllegalArgumentException(
+                                            "Selected ledger was not found."
+                                        )
+
+                                    val vouchers = database.voucherDao().getAll()
+                                    val entries = database.journalEntryDao().getAll()
+                                    val lines = database.journalLineDao().getAll()
+
+                                    calculator.calculate(
+                                        ledger = ledger,
+                                        vouchers = vouchers,
+                                        entries = entries,
+                                        lines = lines,
+                                        statementDate = statementDate,
+                                        statementBalancePaise = amountPaise
                                     )
-
-                                val vouchers = database.voucherDao()
-                                    .getAll()
-
-                                val entries = database.journalEntryDao()
-                                    .getAll()
-
-                                val lines = database.journalLineDao()
-                                    .getAll()
-
-                                result = calculator.calculate(
-                                    ledger = ledger,
-                                    vouchers = vouchers,
-                                    entries = entries,
-                                    lines = lines,
-                                    statementDate = statementDate,
-                                    statementBalancePaise = amountPaise
-                                )
+                                }
+                                result = reconciliation
 
                             } catch (exception: CancellationException) {
                                 throw exception
