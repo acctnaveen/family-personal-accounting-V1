@@ -83,7 +83,12 @@ fun FamilyMembersScreen() {
                 val amount = lines.asSequence()
                     .filter { it.entryId in entryIds }
                     .filter { ledgers[it.ledgerId]?.accountType == "EXPENSE" }
-                    .sumOf { it.debitAmountPaise }
+                    .fold(0L) { total, line ->
+                        Math.addExact(
+                            total,
+                            Math.subtractExact(line.debitAmountPaise, line.creditAmountPaise)
+                        )
+                    }
                 if (amount > 0L) FamilyExpenseOption(voucher, amount) else null
             }.sortedByDescending { it.voucher.voucherDate }
             if (expenseOptions.none { it.voucher.voucherId == selectedVoucherId }) {
