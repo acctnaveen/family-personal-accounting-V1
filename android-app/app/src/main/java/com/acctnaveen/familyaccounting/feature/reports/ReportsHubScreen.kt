@@ -13,7 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 
 @Composable
-fun ReportsHubScreen() {
+fun ReportsHubScreen(refreshKey: Int = 0) {
     var selectedTab by remember { mutableIntStateOf(0) }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -36,9 +36,9 @@ fun ReportsHubScreen() {
         }
 
         when (selectedTab) {
-            0 -> ReportsScreen()
-            1 -> BudgetScreen()
-            else -> DetailedTrialBalanceScreen()
+            0 -> ReportsScreen(externalRefreshKey = refreshKey)
+            1 -> BudgetScreen(externalRefreshKey = refreshKey)
+            else -> DetailedTrialBalanceScreen(externalRefreshKey = refreshKey)
         }
     }
 }
