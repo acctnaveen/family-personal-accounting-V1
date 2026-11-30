@@ -14,12 +14,15 @@ import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
+import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.feature.family.FamilyMembersScreen
 
 private val accountSections = listOf("Chart", "Banking", "Assets", "Family")
@@ -87,7 +90,7 @@ fun AccountsScreen() {
                     BankReconciliationScreen()
                     SectionDivider()
                     Text("Match statement transactions", style = MaterialTheme.typography.titleLarge)
-                    BankTransactionMatchingScreen()
+                    BankTransactionMatchingHub()
                     SectionDivider()
                     Text("Import bank statement", style = MaterialTheme.typography.titleLarge)
                     BankStatementImportScreen()
@@ -107,4 +110,35 @@ fun AccountsScreen() {
 @Composable
 private fun SectionDivider() {
     androidx.compose.material3.HorizontalDivider()
+}
+
+@Composable
+private fun BankTransactionMatchingHub() {
+    val context = LocalContext.current
+    val database = remember(context) {
+        DatabaseProvider.getDatabase(context.applicationContext)
+    }
+    val accounts by remember(database) {
+        database.bankAccountDao().getActiveAccounts()
+    }.collectAsState(initial = emptyList())
+
+    val linkedAccounts = accounts.filter { !it.ledgerId.isNullOrBlank() }
+    if (linkedAccounts.isEmpty()) {
+        Text(
+            "Link a bank account to its ledger in Banking before transaction matching can be shown.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    } else {
+        linkedAccounts.forEach { account ->
+            Text(
+                account.bankName + " •••• " + account.accountLast4,
+                style = MaterialTheme.typography.titleSmall
+            )
+            BankTransactionMatchingScreen(
+                bankLedgerId = account.ledgerId.orEmpty(),
+                refreshKey = account.updatedAt.toInt()
+            )
+            SectionDivider()
+        }
+    }
 }
