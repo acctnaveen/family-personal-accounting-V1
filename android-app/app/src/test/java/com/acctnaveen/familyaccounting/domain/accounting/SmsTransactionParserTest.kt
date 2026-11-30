@@ -14,6 +14,24 @@ import java.time.ZoneId
 class SmsTransactionParserTest {
 
     @Test
+    fun ignoresFutureScheduledDebitNotification() {
+        val result = SmsTransactionParser.parse(
+            "Your account will be debited Rs. 499 on 01-12-2026 for scheduled payment.",
+            "HDFCBK"
+        )
+        assertNull(result)
+    }
+
+    @Test
+    fun ignoresPromotionalCashbackMessage() {
+        val result = SmsTransactionParser.parse(
+            "Special offer: Get cashback up to Rs. 500 when you shop today.",
+            "HDFCBK"
+        )
+        assertNull(result)
+    }
+
+    @Test
     fun parsesBalanceOnlySmsWithoutTreatingItAsVoucherTransaction() {
         val message = "Your A/c XX2708 available balance is INR 1,234.56."
 
