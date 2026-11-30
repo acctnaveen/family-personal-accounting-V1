@@ -213,8 +213,11 @@ class DraftTransactionPostingService {
                     VoucherType.RECEIPT.name
                 }
 
-                val voucherNumber =
-                    "SMS-$now-${UUID.randomUUID().toString().take(8)}"
+                val voucherNumber = VoucherNumberGenerator.nextNumber(
+                    voucherType = voucherType,
+                    voucherDateMillis = draft.transactionDate,
+                    existingVouchers = database.voucherDao().getAll()
+                )
 
                 val narration = buildString {
                     append(draft.narration.trim())
