@@ -732,19 +732,6 @@ private fun SmsDraftCard(
                 onSelected = onBankSelected
             )
 
-            if (!draft.bankName.isNullOrBlank()) {
-                OutlinedButton(
-                    onClick = {
-                        accountLast4Input = draft.accountLast4.orEmpty()
-                        showCreateBankDialog = true
-                    },
-                    enabled = !isProcessing,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Create / link ${draft.bankName} account")
-                }
-            }
-
             if (showCreateBankDialog) {
                 AlertDialog(
                     onDismissRequest = { showCreateBankDialog = false },
