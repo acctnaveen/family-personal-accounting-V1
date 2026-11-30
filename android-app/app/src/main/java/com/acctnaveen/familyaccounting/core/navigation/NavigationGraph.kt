@@ -44,9 +44,11 @@ fun NavigationGraph(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     var dashboardRefreshKey by remember { mutableIntStateOf(0) }
+    var transactionsRefreshKey by remember { mutableIntStateOf(0) }
     var reportsRefreshKey by remember { mutableIntStateOf(0) }
     LaunchedEffect(currentRoute) {
         if (currentRoute == NavRoute.Dashboard.route) dashboardRefreshKey++
+        if (currentRoute == NavRoute.Transactions.route) transactionsRefreshKey++
         if (currentRoute == NavRoute.Reports.route) reportsRefreshKey++
     }
 
@@ -131,7 +133,7 @@ fun NavigationGraph(
             modifier = Modifier.padding(innerPadding)
         ) {
             composable(NavRoute.Dashboard.route) { DashboardScreen(refreshKey = dashboardRefreshKey) }
-            composable(NavRoute.Transactions.route) { TransactionsScreen() }
+            composable(NavRoute.Transactions.route) { TransactionsScreen(externalRefreshKey = transactionsRefreshKey) }
             composable(NavRoute.Accounts.route) { AccountsScreen() }
             composable(NavRoute.Reports.route) { ReportsHubScreen(refreshKey = reportsRefreshKey) }
             composable(NavRoute.Settings.route) {
