@@ -25,12 +25,12 @@ ksp {
 
 android {
     namespace = "com.acctnaveen.familyaccounting"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.acctnaveen.familyaccounting"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 1000 + ciBuildNumber
         versionName = "1.0.$ciBuildNumber"
     }
