@@ -36,6 +36,13 @@ interface DraftTransactionDao {
 
     @Query("""
         SELECT * FROM draft_transactions
+        WHERE status IN ('PENDING_REVIEW', 'READY')
+        ORDER BY transactionDate DESC
+    """)
+    fun getPendingForReview(): Flow<List<DraftTransactionEntity>>
+
+    @Query("""
+        SELECT * FROM draft_transactions
         WHERE draftId = :draftId
         LIMIT 1
     """)
