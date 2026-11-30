@@ -35,10 +35,6 @@ class VoucherPostingService {
             return rejected("Voucher ID is required.")
         }
 
-        if (voucher.voucherNumber.isBlank()) {
-            return rejected("Voucher number is required.")
-        }
-
         if (voucher.voucherNumber != voucher.voucherNumber.trim()) {
             return rejected("Voucher number cannot have leading or trailing spaces.")
         }
