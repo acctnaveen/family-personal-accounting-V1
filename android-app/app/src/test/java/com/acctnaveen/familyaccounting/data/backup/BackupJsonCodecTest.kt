@@ -201,6 +201,9 @@ class BackupJsonCodecTest {
         val restored = BackupJsonCodec.fromJson(json)
 
         assertEquals(original.ledgers, restored.ledgers)
+        assertEquals(original.vouchers, restored.vouchers)
+        assertEquals(original.journalEntries, restored.journalEntries)
+        assertEquals(original.journalLines, restored.journalLines)
         assertEquals(original.bankAccounts, restored.bankAccounts)
         assertEquals(original.assets, restored.assets)
         assertEquals(original.budgets, restored.budgets)
