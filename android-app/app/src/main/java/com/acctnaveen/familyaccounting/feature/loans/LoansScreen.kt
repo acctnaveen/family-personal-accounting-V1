@@ -14,13 +14,16 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.domain.accounting.LoanEmiCalculator
 import com.acctnaveen.familyaccounting.domain.accounting.LoanEmiResult
 import java.math.BigDecimal
@@ -28,14 +31,48 @@ import java.math.RoundingMode
 import java.text.NumberFormat
 import java.util.Locale
 
+private data class CreditCardBalance(val name: String, val balancePaise: Long)
+
 @Composable
 fun LoansScreen() {
+    val context = LocalContext.current
+    var cardBalances by remember { mutableStateOf<List<CreditCardBalance>>(emptyList()) }
+    var cardLoading by remember { mutableStateOf(true) }
     var principal by remember { mutableStateOf("") }
     var annualRate by remember { mutableStateOf("") }
     var tenureMonths by remember { mutableStateOf("") }
     var result by remember { mutableStateOf<LoanEmiResult?>(null) }
     var errorMessage by remember { mutableStateOf("") }
     var showFullSchedule by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        try {
+            val database = DatabaseProvider.getDatabase(context.applicationContext)
+            val ledgers = database.ledgerDao().getAll()
+            val lines = database.journalLineDao().getAll()
+            val parentIds = ledgers.mapNotNull { it.parentLedgerId }.toSet()
+            val cards = ledgers.filter {
+                it.isActive &&
+                    it.accountType == "LIABILITY" &&
+                    it.ledgerId !in parentIds &&
+                    (it.ledgerName.contains("credit card", ignoreCase = true) ||
+                        it.ledgerCode.startsWith("CC", ignoreCase = true))
+            }
+            cardBalances = cards.map { ledger ->
+                val balance = lines.asSequence()
+                    .filter { it.ledgerId == ledger.ledgerId }
+                    .fold(0L) { total, line ->
+                        Math.addExact(
+                            total,
+                            Math.subtractExact(line.creditAmountPaise, line.debitAmountPaise)
+                        )
+                    }
+                CreditCardBalance(ledger.ledgerName, balance)
+            }
+        } finally {
+            cardLoading = false
+        }
+    }
 
     Column(
         modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
@@ -158,6 +195,35 @@ fun LoansScreen() {
             if (calculation.schedule.size > 12) {
                 TextButton(onClick = { showFullSchedule = !showFullSchedule }) {
                     Text(if (showFullSchedule) "Show first 12 months" else "Show all " + calculation.schedule.size + " months")
+                }
+            }
+        }
+
+        Text("Credit card outstanding", style = MaterialTheme.typography.titleMedium)
+        if (cardLoading) {
+            Text("Loading card balances...")
+        } else if (cardBalances.isEmpty()) {
+            Text(
+                "No credit-card liability ledgers found. Create a liability ledger with Credit Card in its name or a code beginning with CC.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            val totalCardOutstanding = cardBalances.fold(0L) { total, card ->
+                Math.addExact(total, card.balancePaise)
+            }
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Total outstanding", style = MaterialTheme.typography.labelLarge)
+                    Text(formatLoanCurrency(totalCardOutstanding), style = MaterialTheme.typography.headlineSmall)
+                    cardBalances.forEach { card ->
+                        LoanSummaryRow(card.name, card.balancePaise)
+                    }
+                    Text(
+                        "Balances are calculated from posted journal entries. Use Quick Entry → Card payment to record a bill payment.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }
