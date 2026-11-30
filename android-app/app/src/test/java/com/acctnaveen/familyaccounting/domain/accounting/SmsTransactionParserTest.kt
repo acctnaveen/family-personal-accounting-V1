@@ -449,6 +449,44 @@ class SmsTransactionParserTest {
     }
 
     @Test
+    fun fingerprintIgnoresDifferentDeliveryTimesOnSameReceivedDayWithoutReference() {
+        val message = "Rs 500 debited from account XX1234 to SHOP."
+        val first = SmsTransactionParser.parse(
+            message = message,
+            senderAddress = "HDFCBK",
+            receivedAtMillis = 1776250000000L
+        )
+        val redelivered = SmsTransactionParser.parse(
+            message = message,
+            senderAddress = "HDFCBK",
+            receivedAtMillis = 1776250000000L + 3_600_000L
+        )
+
+        assertNotNull(first)
+        assertNotNull(redelivered)
+        assertEquals(first!!.sourceFingerprint, redelivered!!.sourceFingerprint)
+    }
+
+    @Test
+    fun fingerprintChangesForIdenticalNoReferenceSmsReceivedOnDifferentDays() {
+        val message = "Rs 500 debited from account XX1234 to SHOP."
+        val first = SmsTransactionParser.parse(
+            message = message,
+            senderAddress = "HDFCBK",
+            receivedAtMillis = 1776250000000L
+        )
+        val nextDay = SmsTransactionParser.parse(
+            message = message,
+            senderAddress = "HDFCBK",
+            receivedAtMillis = 1776250000000L + 86_400_000L
+        )
+
+        assertNotNull(first)
+        assertNotNull(nextDay)
+        assertFalse(first!!.sourceFingerprint == nextDay!!.sourceFingerprint)
+    }
+
+    @Test
     fun fingerprintStillChangesWhenMerchantChanges() {
         val first = SmsTransactionParser.parse(
             message = "Rs 140 debited on 29-11-2026 to SHOP A.",
