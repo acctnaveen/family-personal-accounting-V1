@@ -33,6 +33,7 @@ import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.BudgetEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.domain.accounting.ChartOfAccountsSeeder
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -120,6 +121,8 @@ fun BudgetScreen(externalRefreshKey: Int = 0) {
             if (categoryLedgerId.isBlank()) {
                 categoryLedgerId = expenseLedgers.firstOrNull()?.ledgerId.orEmpty()
             }
+        } catch (exception: CancellationException) {
+            throw exception
         } catch (exception: Exception) {
             message = exception.message ?: "Unable to load budgets."
             isError = true
@@ -257,6 +260,8 @@ fun BudgetScreen(externalRefreshKey: Int = 0) {
                                 isError = false
                                 resetForm()
                                 refreshKey++
+                            } catch (exception: CancellationException) {
+                                throw exception
                             } catch (exception: Exception) {
                                 message = exception.message ?: "Unable to save budget."
                                 isError = true
