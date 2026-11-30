@@ -31,6 +31,7 @@ import com.acctnaveen.familyaccounting.feature.welcome.WelcomeScreen
 class MainActivity : ComponentActivity() {
 
     private var unlockUi: ((Boolean) -> Unit)? = null
+    private var isAuthenticating = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -93,7 +94,7 @@ class MainActivity : ComponentActivity() {
             .getBoolean("app_lock_enabled", false)
         if (enabled) {
             unlockUi?.invoke(false)
-            authenticateUser()
+            if (!isAuthenticating) authenticateUser()
         } else {
             unlockUi?.invoke(true)
         }
@@ -110,13 +111,20 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun authenticateUser() {
+        if (isAuthenticating) return
+        isAuthenticating = true
         val executor = ContextCompat.getMainExecutor(this)
         val prompt = BiometricPrompt(
             this,
             executor,
             object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    isAuthenticating = false
                     unlockUi?.invoke(true)
+                }
+
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    isAuthenticating = false
                 }
             }
         )
