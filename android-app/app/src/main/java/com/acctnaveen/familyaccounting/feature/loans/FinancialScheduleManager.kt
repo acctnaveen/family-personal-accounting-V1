@@ -120,7 +120,6 @@ fun FinancialScheduleManager() {
             }
         } else {
             Text("Frequency: Monthly", style = MaterialTheme.typography.bodySmall)
-            frequency = "MONTHLY"
         }
 
         if (type == "EMI") {
@@ -169,7 +168,7 @@ fun FinancialScheduleManager() {
                             title = title.trim(),
                             amountPaise = amountPaise,
                             direction = if (type == "RECURRING") direction else "PAYMENT",
-                            frequency = frequency,
+                            frequency = if (type == "RECURRING") frequency else "MONTHLY",
                             nextDueDate = dueDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli(),
                             principalOutstandingPaise = outstandingPaise,
                             annualInterestRateBps = rateBps,
@@ -238,7 +237,7 @@ fun FinancialScheduleManager() {
                                         message = error.message ?: "Unable to advance schedule."
                                     }
                                 }
-                            }) { Text("Mark handled / next due") }
+                            }) { Text("Advance reminder") }
                             OutlinedButton(onClick = { scope.launch { dao.deactivate(item.scheduleId) } }) { Text("Pause") }
                         }
                     }
