@@ -226,6 +226,8 @@ fun SmsReviewScreen() {
                 loadingError =
                     "No active ledgers found. Create accounts first."
             }
+        } catch (exception: CancellationException) {
+            throw exception
         } catch (exception: Exception) {
             loadingError = exception.message
                 ?: "Unable to load accounts."
