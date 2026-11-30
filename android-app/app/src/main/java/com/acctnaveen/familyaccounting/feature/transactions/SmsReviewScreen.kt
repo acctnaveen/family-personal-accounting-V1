@@ -112,6 +112,7 @@ fun SmsReviewScreen() {
 
     var showSimilarTransactionsDialog by remember { mutableStateOf(false) }
     var similarDraftIds by remember { mutableStateOf<List<String>>(emptyList()) }
+    var similarPrimaryDraftId by remember { mutableStateOf("") }
     val selectedSimilarDraftIds = remember { mutableStateMapOf<String, Boolean>() }
     var similarPosting by remember { mutableStateOf(false) }
     var similarPostingMessage by remember { mutableStateOf("") }
@@ -281,7 +282,7 @@ fun SmsReviewScreen() {
                                 ?: if (candidate.direction.equals("DEBIT", true)) "EXPENSE" else "INCOME"
                             val categoryLedger = ledgers.firstOrNull { it.ledgerId == categoryId }
                             val ready = bankId.isNotBlank() && categoryId.isNotBlank() &&
-                                candidatePurpose == selectedPostingPurposes[similarDraftIds.firstOrNull()].orEmpty() &&
+                                candidatePurpose == selectedPostingPurposes[similarPrimaryDraftId].orEmpty() &&
                                 isSmsPurposeCompatible(candidatePurpose, candidate.direction, categoryLedger)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Checkbox(
@@ -582,6 +583,7 @@ fun SmsReviewScreen() {
                     val group = com.acctnaveen.familyaccounting.domain.accounting.SmsTransactionGrouping
                         .findSimilarPendingDrafts(draft, pendingDrafts)
                     similarDraftIds = group.map { it.draftId }.distinct()
+                    similarPrimaryDraftId = draft.draftId
                     selectedSimilarDraftIds.clear()
                     group.forEach { candidate ->
                         val id = candidate.draftId
