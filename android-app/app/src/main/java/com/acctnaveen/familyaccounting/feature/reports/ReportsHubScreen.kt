@@ -1,7 +1,10 @@
 package com.acctnaveen.familyaccounting.feature.reports
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.weight
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -35,10 +38,16 @@ fun ReportsHubScreen(refreshKey: Int = 0) {
             )
         }
 
-        when (selectedTab) {
-            0 -> ReportsScreen(externalRefreshKey = refreshKey)
-            1 -> BudgetScreen(externalRefreshKey = refreshKey)
-            else -> DetailedTrialBalanceScreen(externalRefreshKey = refreshKey)
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+        ) {
+            when (selectedTab) {
+                0 -> ReportsScreen(externalRefreshKey = refreshKey)
+                1 -> BudgetScreen(externalRefreshKey = refreshKey)
+                else -> DetailedTrialBalanceScreen(externalRefreshKey = refreshKey)
+            }
         }
     }
 }
