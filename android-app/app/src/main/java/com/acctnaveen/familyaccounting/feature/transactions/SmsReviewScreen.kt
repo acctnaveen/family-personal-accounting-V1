@@ -259,6 +259,9 @@ fun SmsReviewScreen() {
         }
     }
 
+    val parentLedgerIds = ledgers.mapNotNull { it.parentLedgerId }.toSet()
+    val postableLedgers = ledgers.filter { it.ledgerId !in parentLedgerIds }
+
     if (showSimilarTransactionsDialog) {
         val selectedCandidates = similarDraftIds.filter { selectedSimilarDraftIds[it] == true }
             .mapNotNull { id -> pendingDrafts.firstOrNull { it.draftId == id } }
@@ -432,13 +435,13 @@ fun SmsReviewScreen() {
 
             val direction = draft.direction.uppercase()
 
-            val bankLedgers = ledgers.filter {
+            val bankLedgers = postableLedgers.filter {
                 it.accountType.equals("ASSET", ignoreCase = true)
             }
 
             val selectedPurpose = selectedPostingPurposes[draft.draftId]
                 ?: if (direction == "DEBIT") "EXPENSE" else "INCOME"
-            val categoryLedgers = ledgers.filter { ledger ->
+            val categoryLedgers = postableLedgers.filter { ledger ->
                 val type = ledger.accountType.uppercase(Locale.ROOT)
                 when (selectedPurpose) {
                     "EXPENSE" -> direction == "DEBIT" && type == "EXPENSE"
