@@ -25,15 +25,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.room.ExperimentalRoomApi
-import androidx.room.createFlow
 import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.core.ui.theme.CreditColor
 import com.acctnaveen.familyaccounting.core.ui.theme.DebitColor
 import com.acctnaveen.familyaccounting.data.repository.FinancialReportRepository
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.flow
 import com.acctnaveen.familyaccounting.domain.accounting.ChartOfAccountsSeeder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -73,7 +72,6 @@ private data class DashboardData(
         get() = totalAssetsPaise - totalLiabilitiesPaise
 }
 
-@OptIn(ExperimentalRoomApi::class)
 @Composable
 fun DashboardScreen(refreshKey: Int = 0) {
     val context = LocalContext.current
@@ -90,19 +88,16 @@ fun DashboardScreen(refreshKey: Int = 0) {
             ChartOfAccountsSeeder.ensureSeeded(database.ledgerDao())
         }
 
-        // Room invalidation Flow emits initially and whenever any observed
-        // accounting table changes. LaunchedEffect cancels collection safely
-        // when this destination leaves composition.
-        database.invalidationTracker
-            .createFlow(
-                "ledgers",
-                "vouchers",
-                "journal_entries",
-                "journal_lines",
-                "assets"
-            )
-            .debounce(300)
-            .collectLatest {
+        // Refresh periodically while this screen is visible. LaunchedEffect
+        // cancels the loop automatically when the destination leaves composition.
+        // This works with the Room version currently used by the project.
+        flow {
+            emit(Unit)
+            while (true) {
+                delay(3_000)
+                emit(Unit)
+            }
+        }.collectLatest {
                 try {
                     val result = withContext(Dispatchers.IO) {
                         val today = LocalDate.now()
