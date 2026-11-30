@@ -91,17 +91,24 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
         mutableStateOf("")
     }
 
+    var importProgress by remember {
+        mutableStateOf("")
+    }
+
     fun runInboxImport() {
         if (isImporting) return
 
         scope.launch {
             isImporting = true
             importSummary = ""
+            importProgress = "Preparing SMS inbox..."
             permissionMessage = ""
 
             try {
                 val result = SmsInboxImportService()
-                    .importInbox(context)
+                    .importInbox(context) { scanned ->
+                        importProgress = "Scanned $scanned messages. Checking transaction details..."
+                    }
 
                 importSummary = buildString {
                     appendLine(result.message)
@@ -116,6 +123,7 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
                 importSummary = exception.message
                     ?: "Unable to import SMS inbox."
             } finally {
+                importProgress = ""
                 isImporting = false
             }
         }
@@ -351,7 +359,7 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
                 ) {
                     CircularProgressIndicator()
                     Text(
-                        text = "Scanning your SMS inbox...",
+                        text = importProgress.ifBlank { "Scanning your SMS inbox..." },
                         modifier = Modifier.padding(start = 12.dp)
                     )
                 }
