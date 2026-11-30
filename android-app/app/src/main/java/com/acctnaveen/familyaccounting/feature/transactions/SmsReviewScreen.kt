@@ -15,6 +15,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -27,6 +28,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
@@ -241,6 +244,37 @@ fun SmsReviewScreen() {
                 selectedCategoryLedgerId = selectedCategory,
                 isProcessing = isProcessing,
                 actionMessage = actionMessages[draft.draftId].orEmpty(),
+                onSaveDraft = { amountPaise, party, narration ->
+                    if (amountPaise <= 0L || narration.isBlank()) {
+                        actionMessages[draft.draftId] = "Enter a valid amount and narration."
+                    } else {
+                        processingDrafts[draft.draftId] = true
+                        scope.launch {
+                            try {
+                                val current = draftDao.getById(draft.draftId)
+                                if (current == null || current.status == "POSTED") {
+                                    actionMessages[draft.draftId] = "This draft can no longer be edited."
+                                } else {
+                                    draftDao.update(
+                                        current.copy(
+                                            amountPaise = amountPaise,
+                                            merchantOrParty = party.trim().ifBlank { null },
+                                            narration = narration.trim(),
+                                            updatedAt = System.currentTimeMillis()
+                                        )
+                                    )
+                                    actionMessages[draft.draftId] = "Draft details saved. Original SMS is unchanged."
+                                }
+                            } catch (exception: CancellationException) {
+                                throw exception
+                            } catch (exception: Exception) {
+                                actionMessages[draft.draftId] = exception.message ?: "Unable to update draft."
+                            } finally {
+                                processingDrafts[draft.draftId] = false
+                            }
+                        }
+                    }
+                },
                 onBankSelected = { ledgerId ->
                     selectedBankLedgers[draft.draftId] = ledgerId
                     actionMessages.remove(draft.draftId)
@@ -328,6 +362,7 @@ private fun SmsDraftCard(
     selectedCategoryLedgerId: String,
     isProcessing: Boolean,
     actionMessage: String,
+    onSaveDraft: (Long, String, String) -> Unit,
     onBankSelected: (String) -> Unit,
     onCategorySelected: (String) -> Unit,
     onPost: () -> Unit,
@@ -349,6 +384,23 @@ private fun SmsDraftCard(
     }
 
     val canPost = direction == "DEBIT" || direction == "CREDIT"
+
+    var editedAmount by remember(draft.draftId) {
+        mutableStateOf(BigDecimal.valueOf(draft.amountPaise, 2).toPlainString())
+    }
+    var editedParty by remember(draft.draftId) {
+        mutableStateOf(draft.merchantOrParty.orEmpty())
+    }
+    var editedNarration by remember(draft.draftId) {
+        mutableStateOf(draft.narration)
+    }
+
+    val editedAmountPaise = runCatching {
+        BigDecimal(editedAmount.trim())
+            .setScale(2, java.math.RoundingMode.UNNECESSARY)
+            .movePointRight(2)
+            .longValueExact()
+    }.getOrNull()
 
     val amount = BigDecimal.valueOf(
         draft.amountPaise,
@@ -430,6 +482,42 @@ private fun SmsDraftCard(
                     modifier = Modifier.padding(12.dp),
                     style = MaterialTheme.typography.bodySmall
                 )
+            }
+
+            Text("Correct extracted details before posting", style = MaterialTheme.typography.titleSmall)
+            OutlinedTextField(
+                value = editedAmount,
+                onValueChange = { editedAmount = it },
+                label = { Text("Transaction amount (₹)") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = editedParty,
+                onValueChange = { editedParty = it },
+                label = { Text("Party / Merchant") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = editedNarration,
+                onValueChange = { editedNarration = it },
+                label = { Text("Narration") },
+                minLines = 2,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedButton(
+                onClick = {
+                    editedAmountPaise?.let {
+                        onSaveDraft(it, editedParty, editedNarration)
+                    }
+                },
+                enabled = !isProcessing && editedAmountPaise != null &&
+                    editedAmountPaise > 0L && editedNarration.isNotBlank(),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Save Draft Corrections")
             }
 
             Text(
