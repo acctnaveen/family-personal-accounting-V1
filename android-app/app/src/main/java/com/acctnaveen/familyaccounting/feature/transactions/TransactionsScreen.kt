@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -570,38 +571,88 @@ private fun LedgerPicker(
     onSelected: (String) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
 
     val selectedLedger = ledgers.firstOrNull {
         it.ledgerId == selectedLedgerId
     }
+    val matchingLedgers = remember(ledgers, searchQuery) {
+        if (searchQuery.isBlank()) {
+            ledgers
+        } else {
+            ledgers.filter { ledger ->
+                ledger.ledgerName.contains(searchQuery, ignoreCase = true) ||
+                    ledger.ledgerCode.contains(searchQuery, ignoreCase = true) ||
+                    ledger.accountType.contains(searchQuery, ignoreCase = true)
+            }
+        }
+    }
 
     Column {
         OutlinedButton(
-            onClick = { expanded = true },
+            onClick = {
+                searchQuery = ""
+                expanded = true
+            },
             enabled = enabled,
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(
                 selectedLedger?.let {
                     "${it.ledgerName} (${it.accountType})"
-                } ?: "Select Account"
+                } ?: "Search and select account"
             )
         }
 
         DropdownMenu(
             expanded = expanded,
-            onDismissRequest = { expanded = false }
+            onDismissRequest = {
+                expanded = false
+                searchQuery = ""
+            }
         ) {
-            ledgers.forEach { ledger ->
-                DropdownMenuItem(
-                    text = {
-                        Text("${ledger.ledgerName} (${ledger.accountType})")
-                    },
-                    onClick = {
-                        onSelected(ledger.ledgerId)
-                        expanded = false
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                label = { Text("Search account") },
+                placeholder = { Text("Name, code or account type") },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            )
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 320.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                if (matchingLedgers.isEmpty()) {
+                    Text(
+                        "No matching accounts",
+                        modifier = Modifier.padding(12.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    matchingLedgers.forEach { ledger ->
+                        DropdownMenuItem(
+                            text = {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(ledger.ledgerName)
+                                    Text(
+                                        "${ledger.ledgerCode} • ${ledger.accountType}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            },
+                            onClick = {
+                                onSelected(ledger.ledgerId)
+                                expanded = false
+                                searchQuery = ""
+                            }
+                        )
                     }
-                )
+                }
             }
         }
     }
