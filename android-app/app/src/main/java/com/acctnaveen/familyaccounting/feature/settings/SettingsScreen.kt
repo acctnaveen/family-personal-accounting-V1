@@ -20,6 +20,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Switch
@@ -31,6 +32,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.data.backup.BackupRepository
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialYearCalculator
@@ -58,6 +60,7 @@ fun SettingsScreen(
 
     var isWorking by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf("") }
+    var backupPassphrase by remember { mutableStateOf("") }
     var selectedRestoreUri by remember { mutableStateOf<Uri?>(null) }
     var showRestoreConfirmation by remember { mutableStateOf(false) }
 
@@ -74,7 +77,7 @@ fun SettingsScreen(
     }
 
     val exportLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/json")
+        contract = ActivityResultContracts.CreateDocument("application/octet-stream")
     ) { uri ->
         if (uri != null) {
             scope.launch {
@@ -82,7 +85,7 @@ fun SettingsScreen(
                 statusMessage = "Creating backup..."
 
                 try {
-                    val result = repository.exportToUri(uri)
+                    val result = repository.exportToUri(uri, backupPassphrase)
 
                     statusMessage = """
                         Backup created successfully.
@@ -176,7 +179,7 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.titleLarge
                 )
 
-                Text("Create a JSON backup containing your accounting records:")
+                Text("Create a password-encrypted backup containing your accounting records:")
                 Text("• Ledgers and opening balances")
                 Text("• Vouchers and journal entries")
                 Text("• Journal lines")
@@ -188,6 +191,22 @@ fun SettingsScreen(
                 Text("• Family members and expense allocations")
                 Text("• Learned merchant auto-categorisation rules")
 
+                OutlinedTextField(
+                    value = backupPassphrase,
+                    onValueChange = { backupPassphrase = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Backup passphrase (minimum 8 characters)") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true
+                )
+
+                Text(
+                    text = "Encrypted backups can only be restored with the same passphrase. " +
+                        "Keep it separate from the backup file; it cannot be recovered if lost.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+
                 Text(
                     text = "Backup files contain sensitive financial information. " +
                         "Store them securely.",
@@ -198,14 +217,14 @@ fun SettingsScreen(
                 Button(
                     onClick = {
                         val fileName = "FamilyAccountingBackup_" +
-                            dateFormat.format(Date()) + ".json"
+                            dateFormat.format(Date()) + ".fpa"
 
                         exportLauncher.launch(fileName)
                     },
-                    enabled = !isWorking,
+                    enabled = !isWorking && backupPassphrase.length >= 8,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Create Backup")
+                    Text("Create Encrypted Backup")
                 }
 
                 OutlinedButton(
@@ -366,7 +385,7 @@ fun SettingsScreen(
 
                                 try {
                                     val result =
-                                        repository.restoreFromUri(uri)
+                                        repository.restoreFromUri(uri, backupPassphrase.takeIf { it.isNotBlank() })
 
                                     statusMessage = """
                                         Backup restored successfully.
