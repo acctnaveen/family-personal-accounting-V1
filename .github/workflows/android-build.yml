@@ -57,7 +57,7 @@ jobs:
       - name: Generate 512x512 Play Store icon
         run: |
           mkdir -p android-app/app/build/outputs/store-assets
-          magick -background '#123B5D' -density 192 artwork/family-accounting-play-store-icon.svg -resize 512x512 android-app/app/build/outputs/store-assets/family-accounting-play-store-icon-512.png
+          convert -background '#123B5D' -density 192 artwork/family-accounting-play-store-icon.svg -resize 512x512 android-app/app/build/outputs/store-assets/family-accounting-play-store-icon-512.png
 
       - name: Upload Debug APK and Play Store icon
         uses: actions/upload-artifact@v4
