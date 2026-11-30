@@ -303,7 +303,7 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
 
 
         if (singleEntryMode && selectedType != VoucherType.JOURNAL.name) {
-            val cashBankLedgers = ledgers.filter { it.accountType == "ASSET" }
+            val cashBankLedgers = ledgers.filter { ledger -> ledger.accountType == "ASSET" && (ledger.ledgerCode in setOf("1010", "1020", "1030", "1040") || ledger.ledgerName.contains("cash", true) || ledger.ledgerName.contains("bank", true) || ledger.ledgerName.contains("wallet", true) || ledger.ledgerName.contains("upi", true)) }
             Text(if (selectedType == VoucherType.PAYMENT.name) "Account (Credit)" else "Account (Debit)", style = MaterialTheme.typography.titleSmall)
             LedgerPicker(cashBankLedgers, selectedAccountId, !loadingLedgers && cashBankLedgers.isNotEmpty()) {
                 selectedAccountId = it
@@ -317,7 +317,7 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
                             Text("Particulars ${index + 1}", style = MaterialTheme.typography.titleSmall)
                             if (lines.size > 1) TextButton(onClick = { lines.removeAt(index) }) { Text("Remove") }
                         }
-                        LedgerPicker(ledgers.filter { it.ledgerId != selectedAccountId }, line.ledgerId, !loadingLedgers) {
+                        LedgerPicker((if (selectedType == VoucherType.CONTRA.name) cashBankLedgers else ledgers).filter { it.ledgerId != selectedAccountId }, line.ledgerId, !loadingLedgers) {
                             lines[index] = line.copy(ledgerId = it)
                         }
                         OutlinedTextField(
