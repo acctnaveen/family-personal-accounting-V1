@@ -29,7 +29,7 @@ import com.acctnaveen.familyaccounting.feature.loans.LoansScreen
 private val accountSections = listOf("Chart", "Banking", "Assets", "Family", "Loans")
 
 @Composable
-fun AccountsScreen() {
+fun AccountsScreen(externalRefreshKey: Int = 0) {
     var selectedSection by remember { mutableIntStateOf(0) }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -104,7 +104,7 @@ fun AccountsScreen() {
                     FamilyMembersScreen()
                 }
                 else -> {
-                    LoansScreen()
+                    LoansScreen(externalRefreshKey = externalRefreshKey)
                 }
             }
         }
