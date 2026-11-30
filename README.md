@@ -33,9 +33,10 @@ The Android application lives in the android-app directory.
 - UI: Jetpack Compose + Material 3
 - Database: Room / SQLite
 - Minimum Android version: API 26
-- Compile / target SDK: 35
+- Compile / target SDK: 36
 - JDK: 17
-- Gradle: 8.9
+- Android Gradle Plugin: 8.9.1
+- Gradle: 8.11.1
 
 ## Build locally
 
@@ -59,7 +60,19 @@ The workflow can build a signed release APK and AAB when these GitHub Actions se
 - ANDROID_KEY_ALIAS
 - ANDROID_KEY_PASSWORD
 
-Never commit a keystore, password or signing backup to the repository. Keep the signing backup in a secure offline location.
+Never commit a keystore, password or signing backup to the repository. Keep the signing backup in a secure offline location. Release signing is deliberately disabled for pull-request builds so signing secrets are never exposed to PR code.
+
+## Google Play release notes
+
+Before production submission:
+
+- Complete the SMS-based money-management permission declaration in Play Console. Approval is subject to Google's review; do not assume that declaring the use case guarantees approval.
+- Publish a public privacy policy and enter its URL in Play Console.
+- Complete the Data safety form accurately, including on-device financial data and user-initiated backup/export behavior.
+- Complete the store listing, 512 × 512 app icon, screenshots, support contact and content rating.
+- Upload the signed Android App Bundle (.aab), not the debug APK.
+
+See [docs/PLAY_STORE_RELEASE_CHECKLIST.md](docs/PLAY_STORE_RELEASE_CHECKLIST.md).
 
 ## Project documents
 
