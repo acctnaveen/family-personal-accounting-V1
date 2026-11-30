@@ -33,9 +33,10 @@ The Android application lives in the android-app directory.
 - UI: Jetpack Compose + Material 3
 - Database: Room / SQLite
 - Minimum Android version: API 26
-- Compile / target SDK: 35
+- Compile / target SDK: 36 (Android 16)
 - JDK: 17
-- Gradle: 8.9
+- Android Gradle Plugin: 8.10.1
+- Gradle: 8.11.1
 
 ## Build locally
 
@@ -48,11 +49,11 @@ The debug APK is generated at:
 
     android-app/app/build/outputs/apk/debug/app-debug.apk
 
-GitHub Actions runs unit tests and builds the debug APK on pushes and pull requests to main.
+GitHub Actions validates Android XML resources, runs unit tests, builds the debug APK, and (when permanent signing secrets are configured) builds and verifies a signed release APK and Play Store AAB on pushes to main or manual release runs.
 
 ## Release signing
 
-The workflow can build a signed release APK and AAB when these GitHub Actions secrets are configured:
+The workflow builds a signed release APK and AAB when these GitHub Actions secrets are configured:
 
 - ANDROID_KEYSTORE_BASE64
 - ANDROID_KEYSTORE_PASSWORD
