@@ -82,7 +82,7 @@ fun CreateLedgerScreen() {
         try {
             ChartOfAccountsSeeder.ensureSeeded(database.ledgerDao())
             ledgers = repository.getAllLedgers()
-                .sortedBy { it.ledgerName.lowercase() }
+                .sortedBy { it.ledgerCode }
         } catch (exception: Exception) {
             message = exception.message ?: "Unable to load ledgers."
             isError = true
@@ -167,11 +167,24 @@ fun CreateLedgerScreen() {
                 text = "Parent group (optional)",
                 style = MaterialTheme.typography.labelLarge
             )
-            val parentOptions = ledgers.filter {
-                it.accountType == selectedAccountType &&
-                    it.parentLedgerId == null &&
-                    it.ledgerId != editingLedgerId
+            val currentDescendants = mutableSetOf<String>()
+            var frontier = setOfNotNull(editingLedgerId)
+            while (frontier.isNotEmpty()) {
+                val children = ledgers
+                    .filter { it.parentLedgerId in frontier }
+                    .map { it.ledgerId }
+                    .filter { it !in currentDescendants }
+                currentDescendants.addAll(children)
+                frontier = children.toSet()
             }
+            val existingParentIds = ledgers.mapNotNull { it.parentLedgerId }.toSet()
+            val parentOptions = ledgers.filter {
+                it.isActive &&
+                    it.accountType == selectedAccountType &&
+                    (it.parentLedgerId == null || it.ledgerId in existingParentIds) &&
+                    it.ledgerId != editingLedgerId &&
+                    it.ledgerId !in currentDescendants
+            }.sortedBy { it.ledgerCode }
             OutlinedButton(
                 onClick = { parentDropdownExpanded = true },
                 modifier = Modifier.fillMaxWidth()
@@ -285,11 +298,14 @@ fun CreateLedgerScreen() {
                                             val usageCount =
                                                 repository.getLedgerUsageCount(currentId)
 
+                                            val hasChildLedgers = existingLedgers.any {
+                                                it.parentLedgerId == currentId
+                                            }
                                             if (
-                                                usageCount > 0 &&
+                                                (usageCount > 0 || hasChildLedgers) &&
                                                 selectedAccountType != existing.accountType
                                             ) {
-                                                message = "Account type cannot be changed because this ledger has existing journal entries."
+                                                message = "Account type cannot be changed because this ledger has journal entries or child accounts."
                                                 isError = true
                                             } else {
                                                 repository.updateLedger(
@@ -392,6 +408,16 @@ fun CreateLedgerScreen() {
 
                         Text("Code: ${ledger.ledgerCode}")
                         Text("Type: ${ledger.accountType}")
+                        if (ledger.parentLedgerId != null) {
+                            val parentName = ledgers.firstOrNull {
+                                it.ledgerId == ledger.parentLedgerId
+                            }?.ledgerName
+                            Text(
+                                "Under: " + (parentName ?: "Parent group"),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
 
                         Text(
                             text = if (ledger.isActive) "Active" else "Inactive",
