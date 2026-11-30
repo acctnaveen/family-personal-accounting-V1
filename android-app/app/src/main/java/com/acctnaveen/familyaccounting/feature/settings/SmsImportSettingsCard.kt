@@ -32,6 +32,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.acctnaveen.familyaccounting.domain.accounting.SmsInboxImportService
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 internal object SmsImportPreferences {
@@ -119,6 +120,8 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
                     append("Failed: ${result.failed}")
                 }
 
+            } catch (exception: CancellationException) {
+                throw exception
             } catch (exception: Exception) {
                 importSummary = exception.message
                     ?: "Unable to import SMS inbox."
