@@ -31,6 +31,10 @@ import com.acctnaveen.familyaccounting.core.ui.theme.CreditColor
 import com.acctnaveen.familyaccounting.core.ui.theme.DebitColor
 import com.acctnaveen.familyaccounting.data.repository.FinancialReportRepository
 import com.acctnaveen.familyaccounting.domain.accounting.BankLedgerBalanceCalculator
+import com.acctnaveen.familyaccounting.domain.accounting.BankBalanceGapAnalyzer
+import com.acctnaveen.familyaccounting.domain.accounting.BankGapAnalysis
+import com.acctnaveen.familyaccounting.domain.accounting.BankGapAnalysisStatus
+import com.acctnaveen.familyaccounting.domain.accounting.BankReconciliationCalculator
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
@@ -62,7 +66,9 @@ private data class DashboardBankAccount(
     val ledgerBalancePaise: Long?,
     val lastSmsBalancePaise: Long?,
     val lastSmsBalanceDate: Long?,
-    val ledgerLinked: Boolean
+    val ledgerLinked: Boolean,
+    val comparisonBookBalancePaise: Long?,
+    val gapAnalysis: BankGapAnalysis?
 )
 
 private data class DashboardData(
@@ -148,7 +154,10 @@ fun DashboardScreen(refreshKey: Int = 0) {
                         val journalLines = database.journalLineDao().getAll()
                         val bankAccounts = database.bankAccountDao().getAllForLookup()
                             .filter { it.isActive }
+                        val pendingDrafts = database.draftTransactionDao()
+                            .getPendingForReview().first()
                         val parentLedgerIds = ledgers.mapNotNull { it.parentLedgerId }.toSet()
+                        val vouchersByIdForReconciliation = vouchers.associateBy { it.voucherId }
                         val bankAccountSummaries = bankAccounts.map { account ->
                             val linkedLedger = account.ledgerId?.let { ledgerId ->
                                 ledgers.firstOrNull { it.ledgerId == ledgerId }
@@ -158,19 +167,53 @@ fun DashboardScreen(refreshKey: Int = 0) {
                                     it.accountType.equals("ASSET", ignoreCase = true) &&
                                     it.ledgerId !in parentLedgerIds
                             }
+                            val currentLedgerBalance = validBankLedger?.let {
+                                BankLedgerBalanceCalculator.calculate(it, journalLines)
+                            }
+                            val comparisonBookBalance = if (
+                                validBankLedger != null &&
+                                account.lastSmsBalanceDate != null &&
+                                account.lastSmsBalancePaise != null
+                            ) {
+                                try {
+                                    val statementDate = account.lastSmsBalanceDate
+                                    val bankEntryIds = journalLines.asSequence()
+                                        .filter { it.ledgerId == validBankLedger.ledgerId }
+                                        .map { it.entryId }
+                                        .toSet()
+                                    val bankEntries = entries.filter { entry ->
+                                        entry.entryId in bankEntryIds &&
+                                            (entry.postingDate <= statementDate ||
+                                                vouchersByIdForReconciliation[entry.voucherId]?.voucherType.equals("OPENING_BALANCE", true))
+                                    }
+                                    val relevantEntryIds = bankEntries.map { it.entryId }.toSet()
+                                    val relevantVoucherIds = bankEntries.map { it.voucherId }.toSet()
+                                    BankReconciliationCalculator().calculate(
+                                        ledger = validBankLedger,
+                                        vouchers = relevantVoucherIds.mapNotNull(vouchersByIdForReconciliation::get),
+                                        entries = bankEntries,
+                                        lines = journalLines.filter { it.entryId in relevantEntryIds },
+                                        statementDate = statementDate,
+                                        statementBalancePaise = account.lastSmsBalancePaise
+                                    ).bookBalancePaise
+                                } catch (_: Exception) {
+                                    null
+                                }
+                            } else null
                             DashboardBankAccount(
                                 bankName = account.bankName,
                                 accountLast4 = account.accountLast4,
-                                ledgerBalancePaise = validBankLedger?.let {
-                                    BankLedgerBalanceCalculator.calculate(it, journalLines)
-                                },
+                                ledgerBalancePaise = currentLedgerBalance,
                                 lastSmsBalancePaise = account.lastSmsBalancePaise,
                                 lastSmsBalanceDate = account.lastSmsBalanceDate,
-                                ledgerLinked = validBankLedger != null
+                                ledgerLinked = validBankLedger != null,
+                                comparisonBookBalancePaise = comparisonBookBalance,
+                                gapAnalysis = if (comparisonBookBalance != null) {
+                                    BankBalanceGapAnalyzer.analyze(account, comparisonBookBalance, pendingDrafts)
+                                } else null
                             )
                         }.sortedWith(compareBy<DashboardBankAccount> { it.bankName.lowercase() }.thenBy { it.accountLast4 })
-                        val draftsAwaitingReview = database.draftTransactionDao()
-                            .getPendingForReview().first().size
+                        val draftsAwaitingReview = pendingDrafts.size
                         val possibleDuplicateDrafts = database.draftTransactionDao()
                             .getByStatus("DUPLICATE").first().size
                         val vouchersById = vouchers.associateBy { it.voucherId }
@@ -395,9 +438,9 @@ fun DashboardScreen(refreshKey: Int = 0) {
                                 style = MaterialTheme.typography.titleMedium
                             )
                             if (account.ledgerLinked) {
-                                Text("Posted accounting balance")
+                                Text("Current posted accounting balance")
                                 Text(
-                                    account.ledgerBalancePaise?.let(::formatRupees) ?: "Balance overflow — review ledger",
+                                    account.ledgerBalancePaise?.let(::formatRupees) ?: "Balance unavailable — review ledger",
                                     style = MaterialTheme.typography.titleLarge,
                                     color = MaterialTheme.colorScheme.primary
                                 )
@@ -409,29 +452,69 @@ fun DashboardScreen(refreshKey: Int = 0) {
                                 )
                             }
                             Text(
-                                account.lastSmsBalancePaise?.let { "Latest bank SMS balance: " + formatRupees(it) }
+                                account.lastSmsBalancePaise?.let { "Latest bank-reported balance: " + formatRupees(it) }
                                     ?: "No labelled bank balance SMS received yet",
                                 style = MaterialTheme.typography.bodyMedium
                             )
                             account.lastSmsBalanceDate?.let { balanceDate ->
                                 Text(
-                                    "Bank SMS date: " + formatActivityDate(balanceDate),
+                                    "Bank balance message date: " + formatActivityDate(balanceDate),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            if (account.ledgerBalancePaise != null && account.lastSmsBalancePaise != null) {
+                            if (account.comparisonBookBalancePaise != null && account.lastSmsBalancePaise != null) {
                                 val difference = try {
-                                    Math.subtractExact(account.ledgerBalancePaise, account.lastSmsBalancePaise)
+                                    Math.subtractExact(account.lastSmsBalancePaise, account.comparisonBookBalancePaise)
                                 } catch (_: ArithmeticException) {
                                     null
                                 }
+                                Text("Accounting balance at bank SMS date: " + formatRupees(account.comparisonBookBalancePaise))
                                 Text(
-                                    difference?.let { "Difference (ledger minus bank SMS): " + formatRupees(it) }
-                                        ?: "Difference unavailable due to amount overflow",
-                                    style = MaterialTheme.typography.bodySmall,
+                                    difference?.let { "Bank minus books at same date: " + formatRupees(it) }
+                                        ?: "Date-aligned difference unavailable",
+                                    style = MaterialTheme.typography.bodyMedium,
                                     color = if (difference == 0L) CreditColor else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                                when (account.gapAnalysis?.status) {
+                                    BankGapAnalysisStatus.NO_GAP -> Text(
+                                        "Reconciliation assistant: balances match at this date.",
+                                        color = CreditColor,
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                    BankGapAnalysisStatus.EXACT_PENDING_MATCH -> {
+                                        Text(
+                                            "Possible gap explanation: pending SMS transactions exactly match the difference.",
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                        account.gapAnalysis.matchedDrafts.forEach { draft ->
+                                            Text(
+                                                "• " + (draft.merchantOrParty ?: draft.narration) +
+                                                    " — " + formatRupees(draft.amountPaise) +
+                                                    " (" + draft.direction + ")",
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
+                                        }
+                                        Text(
+                                            "Review these original SMS drafts before posting; no voucher was created automatically.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    BankGapAnalysisStatus.MULTIPLE_POSSIBLE_MATCHES -> Text(
+                                        "Reconciliation assistant: several combinations could explain the gap. Manual review required; no guess was made.",
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                    BankGapAnalysisStatus.NO_PENDING_MATCH -> Text(
+                                        "Reconciliation assistant: no exact pending SMS match. Check missing SMS, bank charges, cash withdrawals, opening balance and date differences.",
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                    BankGapAnalysisStatus.TOO_MANY_CANDIDATES -> Text(
+                                        "Reconciliation assistant: too many candidates for a safe automatic match. Review the bank statement.",
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                    else -> Unit
+                                }
                             }
                         }
                     }
