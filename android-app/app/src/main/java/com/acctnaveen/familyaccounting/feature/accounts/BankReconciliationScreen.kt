@@ -334,9 +334,23 @@ fun BankReconciliationScreen() {
                                             "Selected ledger was not found."
                                         )
 
-                                    val vouchers = database.voucherDao().getAll()
-                                    val entries = database.journalEntryDao().getAll()
-                                    val lines = database.journalLineDao().getAll()
+                                    val entries = database.journalEntryDao()
+                                        .getForBankReconciliation(
+                                            bankLedgerId = selectedLedgerId,
+                                            statementDate = statementDate
+                                        )
+                                    val entryIds = entries.map { it.entryId }
+                                    val voucherIds = entries.map { it.voucherId }.distinct()
+                                    val lines = if (entryIds.isEmpty()) {
+                                        emptyList()
+                                    } else {
+                                        database.journalLineDao().getByEntryIds(entryIds)
+                                    }
+                                    val vouchers = if (voucherIds.isEmpty()) {
+                                        emptyList()
+                                    } else {
+                                        database.voucherDao().getByIds(voucherIds)
+                                    }
 
                                     calculator.calculate(
                                         ledger = ledger,
