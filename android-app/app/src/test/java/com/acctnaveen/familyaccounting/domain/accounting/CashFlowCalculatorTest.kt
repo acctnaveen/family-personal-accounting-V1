@@ -91,6 +91,40 @@ class CashFlowCalculatorTest {
     }
 
     @Test
+    fun genericAssetIsLeftUnclassifiedUnlessUserProvidesActivityOverride() {
+        val fixedDeposit = LedgerEntity(
+            ledgerId = "fd",
+            ledgerCode = "1200",
+            ledgerName = "Fixed Deposit",
+            accountType = "ASSET"
+        )
+        val entry = entry("fd-investment", 100L)
+        val lines = listOf(
+            line("fd-debit", entry.entryId, "fd", debit = 10000L),
+            line("fd-bank", entry.entryId, "cash", credit = 10000L)
+        )
+
+        val conservative = calculator.calculate(
+            ledgers = listOf(cash, fixedDeposit),
+            entries = listOf(entry),
+            lines = lines,
+            fromDateInclusive = 100L,
+            toDateInclusive = 200L
+        )
+        val explicitlyClassified = calculator.calculate(
+            ledgers = listOf(cash, fixedDeposit),
+            entries = listOf(entry),
+            lines = lines,
+            fromDateInclusive = 100L,
+            toDateInclusive = 200L,
+            cashFlowClassifications = mapOf("fd" to CashFlowCategory.INVESTING)
+        )
+
+        assertEquals(10000L, conservative.unclassified.totalOutflowPaise)
+        assertEquals(10000L, explicitlyClassified.investing.totalOutflowPaise)
+    }
+
+    @Test
     fun transferBetweenCashAndBankIsExcludedFromCashFlow() {
 
         val result = calculator.calculate(
