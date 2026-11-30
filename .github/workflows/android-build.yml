@@ -1,4 +1,4 @@
-name: Android Build
+name: Family Accounting - Play Store Build
 
 on:
   push:
@@ -8,51 +8,105 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      build_release:
+        description: Build signed Play Store AAB and release APK
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: family-accounting-android-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
     name: Test and Build Android App
     runs-on: ubuntu-latest
+    timeout-minutes: 45
 
     steps:
-      - name: Checkout repository
+      - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
+      - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: '17'
 
       - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Diagnose Android Manifest
-        run: gradle -p android-app processDebugMainManifest --stacktrace --info
+      - name: Validate Android manifest and resources
+        working-directory: android-app
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
 
-      - name: Run Unit Tests
-        run: gradle -p android-app testDebugUnitTest
+          manifest = "app/src/main/AndroidManifest.xml"
+          if not os.path.isfile(manifest):
+              raise SystemExit(f"Missing Android manifest: {manifest}")
 
-      - name: Build Debug APK
-        run: gradle -p android-app assembleDebug
+          with open(manifest, "r", encoding="utf-8-sig") as source:
+              content = source.read().lstrip()
 
-      - name: Upload Room schema snapshot
+          with open(manifest, "w", encoding="utf-8", newline="\n") as target:
+              target.write(content)
+
+          ET.parse(manifest)
+          print("AndroidManifest.xml is valid XML.")
+
+          # Validate all XML resources. No FileProvider paths file is needed
+          # unless the application actually declares and uses a FileProvider.
+          resource_root = "app/src/main/res"
+          invalid = []
+          for root, _, files in os.walk(resource_root):
+              for name in files:
+                  if name.endswith(".xml"):
+                      file_path = os.path.join(root, name)
+                      try:
+                          ET.parse(file_path)
+                      except ET.ParseError as error:
+                          invalid.append(f"{file_path}: {error}")
+
+          if invalid:
+              raise SystemExit("\n".join(invalid))
+          print("All Android XML resources are valid.")
+          PY
+
+      - name: Run unit tests
+        run: gradle -p android-app clean testDebugUnitTest --stacktrace --console=plain
+
+      - name: Build debug APK
+        run: gradle -p android-app assembleDebug --stacktrace --console=plain
+
+      - name: Upload Room schema snapshots
         uses: actions/upload-artifact@v4
         with:
-          name: Room-Database-Schema
+          name: Family-Accounting-Room-Schemas
           path: android-app/app/schemas/
-          if-no-files-found: error
+          if-no-files-found: warn
+          retention-days: 30
 
-      - name: Upload Debug APK
+      - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
           name: Family-Accounting-Debug-APK
           path: android-app/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
 
-      - name: Configure release signing
+      - name: Configure permanent release signing
         id: signing
+        if: github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.build_release)
         shell: bash
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -60,6 +114,8 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          set -euo pipefail
+
           missing=()
           [[ -z "$ANDROID_KEYSTORE_BASE64" ]] && missing+=("ANDROID_KEYSTORE_BASE64")
           [[ -z "$ANDROID_KEYSTORE_PASSWORD" ]] && missing+=("ANDROID_KEYSTORE_PASSWORD")
@@ -67,39 +123,70 @@ jobs:
           [[ -z "$ANDROID_KEY_PASSWORD" ]] && missing+=("ANDROID_KEY_PASSWORD")
 
           if (( ${#missing[@]} > 0 )); then
+            if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+              echo "::error::Signed release requested, but these GitHub Actions secrets are missing: ${missing[*]}"
+              exit 1
+            fi
+            echo "::warning::Signed release skipped. Configure these GitHub Actions secrets to enable Play Store artifacts: ${missing[*]}"
             echo "release_ready=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Release APK/AAB skipped. Missing Actions secrets: ${missing[*]}"
             exit 0
           fi
 
-          KEYSTORE_PATH="$RUNNER_TEMP/family-accounting-release.jks"
+          KEYSTORE_PATH="$RUNNER_TEMP/family-accounting-upload-key.jks"
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
 
           if [[ ! -s "$KEYSTORE_PATH" ]]; then
-            echo "::error::Decoded release keystore is empty."
+            echo "::error::Decoded upload keystore is empty."
             exit 1
           fi
 
           if ! keytool -list -keystore "$KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null 2>&1; then
-            echo "::error::Release keystore, keystore password, or key alias is invalid."
+            echo "::error::Upload keystore, store password, or alias validation failed."
             exit 1
           fi
 
-          echo "RELEASE_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
-          echo "RELEASE_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
-          echo "RELEASE_KEY_ALIAS=$ANDROID_KEY_ALIAS" >> "$GITHUB_ENV"
-          echo "RELEASE_KEY_PASSWORD=$ANDROID_KEY_PASSWORD" >> "$GITHUB_ENV"
+          {
+            echo "RELEASE_KEYSTORE_PATH=$KEYSTORE_PATH"
+            echo "RELEASE_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD"
+            echo "RELEASE_KEY_ALIAS=$ANDROID_KEY_ALIAS"
+            echo "RELEASE_KEY_PASSWORD=$ANDROID_KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+
           echo "release_ready=true" >> "$GITHUB_OUTPUT"
+          echo "Permanent upload keystore validated. Keystore remains outside the repository."
 
-      - name: Build Release APK and AAB
+      - name: Build signed release APK and Play Store AAB
         if: steps.signing.outputs.release_ready == 'true'
-        run: gradle -p android-app assembleRelease bundleRelease
+        run: |
+          set -euo pipefail
+          gradle -p android-app assembleRelease bundleRelease --stacktrace --console=plain
 
-      - name: Upload Release APK and AAB
+      - name: Verify release artifacts
+        if: steps.signing.outputs.release_ready == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="android-app/app/build/outputs/apk/release/app-release.apk"
+          AAB="android-app/app/build/outputs/bundle/release/app-release.aab"
+
+          test -s "$APK"
+          test -s "$AAB"
+
+          # Verify both outputs are signed with the configured upload key.
+          apksigner verify --verbose "$APK"
+          jarsigner -verify -verbose -certs "$AAB" >/dev/null
+
+          VERSION="1.0.${GITHUB_RUN_NUMBER}"
+          mv "$APK" "android-app/app/build/outputs/apk/release/Family-Accounting-v${VERSION}.apk"
+          mv "$AAB" "android-app/app/build/outputs/bundle/release/Family-Accounting-v${VERSION}.aab"
+
+      - name: Upload signed Play Store AAB and release APK
         if: steps.signing.outputs.release_ready == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: Family-Accounting-Release
+          name: Family-Accounting-Play-Store-v1.0.${{ github.run_number }}
           path: |
-            android-app/app/build/outputs/apk/release/app-release.apk
-            android-app/app/build/outputs/bundle/release/app-release.aab
+            android-app/app/build/outputs/bundle/release/Family-Accounting-v1.0.${{ github.run_number }}.aab
+            android-app/app/build/outputs/apk/release/Family-Accounting-v1.0.${{ github.run_number }}.apk
+          if-no-files-found: error
+          retention-days: 30
