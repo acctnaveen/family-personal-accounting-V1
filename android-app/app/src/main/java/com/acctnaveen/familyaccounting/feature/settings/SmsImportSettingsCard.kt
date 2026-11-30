@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.Card
@@ -48,6 +49,7 @@ internal object SmsImportPreferences {
     const val KEY_ENABLED = "sms_import_enabled"
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
 
