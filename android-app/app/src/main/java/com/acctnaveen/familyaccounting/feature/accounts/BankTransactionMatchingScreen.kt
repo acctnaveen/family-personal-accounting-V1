@@ -49,6 +49,7 @@ fun BankTransactionMatchingScreen(
     val matcher = remember { BankTransactionMatcher() }
 
     var suggestions by remember { mutableStateOf<List<BankTransactionMatchSuggestion>>(emptyList()) }
+    var possibleDuplicates by remember { mutableStateOf<List<com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactionEntity>>(emptyList()) }
     var isLoading by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var error by remember { mutableStateOf(false) }
@@ -65,6 +66,7 @@ fun BankTransactionMatchingScreen(
             suggestions = withContext(Dispatchers.IO) {
                 val dao = database.bankStatementTransactionDao()
                 val unmatchedRows = dao.getUnmatchedByBankLedger(bankLedgerId)
+                possibleDuplicates = dao.getPossibleDuplicatesByBankLedger(bankLedgerId)
                 if (unmatchedRows.isEmpty()) {
                     emptyList()
                 } else {
@@ -209,6 +211,85 @@ fun BankTransactionMatchingScreen(
                                         ) {
                                             Text("Confirm this match")
                                         }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (possibleDuplicates.isNotEmpty()) {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("Possible duplicate review (${possibleDuplicates.size})", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "These rows were not added to normal matching suggestions. Review each one before deciding.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(
+                            items = possibleDuplicates,
+                            key = { it.statementRowId }
+                        ) { duplicate ->
+                            Card(modifier = Modifier.fillMaxWidth()) {
+                                Column(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Text(duplicate.narration, style = MaterialTheme.typography.titleSmall)
+                                    Text(
+                                        "${duplicate.direction} • ₹${formatMatchAmount(duplicate.amountPaise)} • ${formatMatchDate(duplicate.transactionDate)}",
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                    Text("CSV row ${duplicate.sourceRowNumber} • ${duplicate.sourceFileName}", style = MaterialTheme.typography.bodySmall)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedButton(
+                                            modifier = Modifier.weight(1f),
+                                            onClick = {
+                                                scope.launch {
+                                                    try {
+                                                        withContext(Dispatchers.IO) {
+                                                            database.bankStatementTransactionDao()
+                                                                .updateStatus(duplicate.statementRowId, "IMPORTED")
+                                                        }
+                                                        message = "Transaction retained for matching."
+                                                        error = false
+                                                        localRefresh++
+                                                    } catch (exception: Exception) {
+                                                        error = true
+                                                        message = exception.message ?: "Unable to update duplicate status."
+                                                    }
+                                                }
+                                            }
+                                        ) { Text("Not a duplicate") }
+                                        OutlinedButton(
+                                            modifier = Modifier.weight(1f),
+                                            onClick = {
+                                                scope.launch {
+                                                    try {
+                                                        withContext(Dispatchers.IO) {
+                                                            database.bankStatementTransactionDao()
+                                                                .updateStatus(duplicate.statementRowId, "IGNORED")
+                                                        }
+                                                        message = "Possible duplicate ignored."
+                                                        error = false
+                                                        localRefresh++
+                                                    } catch (exception: Exception) {
+                                                        error = true
+                                                        message = exception.message ?: "Unable to ignore duplicate."
+                                                    }
+                                                }
+                                            }
+                                        ) { Text("Ignore") }
                                     }
                                 }
                             }
