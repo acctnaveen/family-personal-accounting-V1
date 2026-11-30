@@ -79,4 +79,43 @@ class JournalEntryDaoTest {
 
         assertEquals(listOf("ENTRY-AVAILABLE"), result.map { it.entryId })
     }
+    @Test
+    fun getForBankReconciliation_includesOpeningBalancesAndExcludesFutureAndOtherLedgers() = runBlocking {
+        val date = 1_735_689_600_000L
+        val futureDate = date + 10L * 86_400_000L
+        database.voucherDao().insert(
+            VoucherEntity("V-OPEN", "OB-001", "OPENING_BALANCE", date - 100L, "Opening")
+        )
+        database.voucherDao().insert(
+            VoucherEntity("V-NORMAL", "PV-001", "PAYMENT", date, "Normal")
+        )
+        database.voucherDao().insert(
+            VoucherEntity("V-FUTURE", "PV-002", "PAYMENT", futureDate, "Future")
+        )
+        entryDao.insert(JournalEntryEntity("ENTRY-OPEN", "V-OPEN", date - 100L))
+        entryDao.insert(JournalEntryEntity("ENTRY-NORMAL", "V-NORMAL", date))
+        entryDao.insert(JournalEntryEntity("ENTRY-FUTURE", "V-FUTURE", futureDate))
+        database.journalLineDao().insertAll(
+            listOf(
+                JournalLineEntity("L-OPEN-BANK", "ENTRY-OPEN", "BANK", 100000L, 0L),
+                JournalLineEntity("L-OPEN-OTHER", "ENTRY-OPEN", "CAPITAL", 0L, 100000L),
+                JournalLineEntity("L-NORMAL-BANK", "ENTRY-NORMAL", "BANK", 0L, 25000L),
+                JournalLineEntity("L-NORMAL-OTHER", "ENTRY-NORMAL", "EXPENSE", 25000L, 0L),
+                JournalLineEntity("L-FUTURE-BANK", "ENTRY-FUTURE", "BANK", 0L, 5000L),
+                JournalLineEntity("L-FUTURE-OTHER", "ENTRY-FUTURE", "EXPENSE", 5000L, 0L),
+                JournalLineEntity("L-OTHER-BANK", "ENTRY-NORMAL", "CASH", 0L, 1L)
+            )
+        )
+
+        val result = entryDao.getForBankReconciliation(
+            bankLedgerId = "BANK",
+            statementDate = date
+        )
+
+        assertEquals(
+            setOf("ENTRY-OPEN", "ENTRY-NORMAL"),
+            result.map { it.entryId }.toSet()
+        )
+    }
+
 }
