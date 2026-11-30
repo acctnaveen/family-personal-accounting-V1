@@ -274,6 +274,8 @@ private fun BankAccountCard(
                                     ledgerId = selectedLedgerId
                                 )
                                 linkMessage = "Bank account linked successfully. SMS drafts can now select this ledger automatically."
+                            } catch (exception: CancellationException) {
+                                throw exception
                             } catch (exception: Exception) {
                                 linkMessage = exception.message ?: "Unable to link bank ledger."
                             } finally {
