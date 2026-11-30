@@ -107,6 +107,7 @@ fun ExpenseAnalysisScreen(refreshKey: Int = 0) {
                                 (line.debitAmountPaise > 0L || line.creditAmountPaise > 0L)
                         }
                         val merchant = partyLines.firstNotNullOfOrNull { ledgers[it.ledgerId]?.ledgerName }
+                            ?: voucher.narration.takeIf { it.isNotBlank() }
                             ?: "Not specified"
                         val date = voucherEntries.maxOfOrNull { it.postingDate } ?: voucher.voucherDate
                         if (expenseLines.isNotEmpty()) {
