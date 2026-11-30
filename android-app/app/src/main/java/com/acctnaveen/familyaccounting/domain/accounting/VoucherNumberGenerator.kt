@@ -14,6 +14,19 @@ object VoucherNumberGenerator {
         voucherDateMillis: Long,
         existingVouchers: List<VoucherEntity>
     ): String {
+        val stem = numberStem(voucherType, voucherDateMillis)
+        val lastSequence = existingVouchers.asSequence()
+            .map { it.voucherNumber.trim().uppercase() }
+            .filter { it.startsWith(stem) }
+            .mapNotNull { it.removePrefix(stem).toLongOrNull() }
+            .maxOrNull() ?: 0L
+        check(lastSequence < Long.MAX_VALUE) {
+            "Voucher number sequence is exhausted for $stem"
+        }
+        return "$stem${(lastSequence + 1L).toString().padStart(5, '0')}"
+    }
+
+    fun numberStem(voucherType: String, voucherDateMillis: Long): String {
         val year = Instant.ofEpochMilli(voucherDateMillis)
             .atZone(ZoneId.systemDefault())
             .year
@@ -25,15 +38,6 @@ object VoucherNumberGenerator {
             else -> voucherType.uppercase().filter { it.isLetterOrDigit() }
                 .take(3).ifBlank { "VCH" }
         }
-        val stem = "$prefix-$year-"
-        val lastSequence = existingVouchers.asSequence()
-            .map { it.voucherNumber.trim().uppercase() }
-            .filter { it.startsWith(stem) }
-            .mapNotNull { it.removePrefix(stem).toLongOrNull() }
-            .maxOrNull() ?: 0L
-        check(lastSequence < Long.MAX_VALUE) {
-            "Voucher number sequence is exhausted for $stem"
-        }
-        return "$stem${(lastSequence + 1L).toString().padStart(5, '0')}"
+        return "$prefix-$year-"
     }
 }
