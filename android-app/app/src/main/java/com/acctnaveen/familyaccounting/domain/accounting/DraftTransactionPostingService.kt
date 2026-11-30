@@ -194,6 +194,7 @@ class DraftTransactionPostingService(
                     "LOAN_REPAYMENT", "CREDIT_CARD_PAYMENT", "OTHER_PAYABLE" ->
                         if (direction == "DEBIT") "LIABILITY" else ""
                     "LOAN_RECEIVED" -> if (direction == "CREDIT") "LIABILITY" else ""
+                    "OTHER_GL" -> categoryLedger.accountType.uppercase()
                     else -> ""
                 }
                 if (expectedLedgerType.isBlank()) {
