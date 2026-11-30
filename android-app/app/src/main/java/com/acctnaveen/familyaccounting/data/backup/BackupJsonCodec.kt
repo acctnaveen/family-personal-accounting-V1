@@ -11,6 +11,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
+import com.acctnaveen.familyaccounting.data.local.entity.MerchantCategoryRuleEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 import com.acctnaveen.familyaccounting.domain.accounting.FamilyExpenseAllocationValidator
 import com.acctnaveen.familyaccounting.domain.accounting.FamilyExpenseShare
@@ -20,7 +21,7 @@ import org.json.JSONObject
 object BackupJsonCodec {
 
     private const val CURRENT_BACKUP_FORMAT_VERSION = 1
-    private const val CURRENT_DATABASE_VERSION = 7
+    private const val CURRENT_DATABASE_VERSION = 8
 
     fun toJson(model: BackupFileModel): String {
         validateModel(model)
@@ -204,6 +205,21 @@ object BackupJsonCodec {
                     put("allocationType", allocation.allocationType)
                     putNullable("notes", allocation.notes)
                     put("createdAt", allocation.createdAt)
+                })
+            }
+        })
+
+        root.put("merchantCategoryRules", JSONArray().apply {
+            model.merchantCategoryRules.forEach { rule ->
+                put(JSONObject().apply {
+                    put("ruleId", rule.ruleId)
+                    put("merchantKey", rule.merchantKey)
+                    put("merchantDisplayName", rule.merchantDisplayName)
+                    put("direction", rule.direction)
+                    put("categoryLedgerId", rule.categoryLedgerId)
+                    put("isEnabled", rule.isEnabled)
+                    put("createdAt", rule.createdAt)
+                    put("updatedAt", rule.updatedAt)
                 })
             }
         })
@@ -409,6 +425,27 @@ object BackupJsonCodec {
                 emptyList()
             }
 
+        val merchantCategoryRules =
+            if (root.has("merchantCategoryRules")) {
+                root.requiredArray("merchantCategoryRules").toList { item ->
+                    MerchantCategoryRuleEntity(
+                        ruleId = item.requiredString("ruleId"),
+                        merchantKey = item.requiredString("merchantKey"),
+                        merchantDisplayName = item.requiredString("merchantDisplayName"),
+                        direction = item.requiredString("direction"),
+                        categoryLedgerId = item.requiredString("categoryLedgerId"),
+                        isEnabled = item.getBoolean("isEnabled"),
+                        createdAt = item.getLong("createdAt"),
+                        updatedAt = item.getLong("updatedAt")
+                    )
+                }
+            } else {
+                require(databaseVersion < 8) {
+                    "The version 8 backup is missing its merchant category rules section."
+                }
+                emptyList()
+            }
+
         val model = BackupFileModel(
             backupFormatVersion = formatVersion,
             databaseVersion = databaseVersion,
@@ -459,7 +496,8 @@ object BackupJsonCodec {
             assets = assets,
             budgets = budgets,
             familyMembers = familyMembers,
-            expenseAllocations = expenseAllocations
+            expenseAllocations = expenseAllocations,
+            merchantCategoryRules = merchantCategoryRules
         )
 
         validateModel(model)
@@ -493,11 +531,19 @@ object BackupJsonCodec {
         requireUniqueIds(model.budgets.map { it.budgetId }, "budget")
         requireUniqueIds(model.familyMembers.map { it.memberId }, "family member")
         requireUniqueIds(model.expenseAllocations.map { it.allocationId }, "expense allocation")
+        requireUniqueIds(model.merchantCategoryRules.map { it.ruleId }, "merchant category rule")
 
         val ledgerIds = model.ledgers.map { it.ledgerId }.toSet()
         val voucherIds = model.vouchers.map { it.voucherId }.toSet()
         val entryIds = model.journalEntries.map { it.entryId }.toSet()
         val draftIds = model.draftTransactions.map { it.draftId }.toSet()
+
+        val merchantRuleKeys = model.merchantCategoryRules.map {
+            it.merchantKey.trim().lowercase() + "|" + it.direction.trim().uppercase()
+        }
+        require(merchantRuleKeys.size == merchantRuleKeys.toSet().size) {
+            "The backup contains duplicate merchant category rules."
+        }
 
         model.ledgers.forEach { ledger ->
             require(ledger.ledgerId.isNotBlank()) {
@@ -572,6 +618,21 @@ object BackupJsonCodec {
             }
             require(member.relationship.isNotBlank()) {
                 "A family member has an empty relationship."
+            }
+        }
+
+        model.merchantCategoryRules.forEach { rule ->
+            require(rule.merchantKey.isNotBlank()) {
+                "A merchant category rule has an empty merchant key."
+            }
+            require(rule.merchantDisplayName.isNotBlank()) {
+                "A merchant category rule has an empty display name."
+            }
+            require(rule.direction in setOf("DEBIT", "CREDIT")) {
+                "A merchant category rule has an invalid transaction direction."
+            }
+            require(rule.categoryLedgerId in ledgerIds) {
+                "A merchant category rule refers to a missing category ledger."
             }
         }
 
