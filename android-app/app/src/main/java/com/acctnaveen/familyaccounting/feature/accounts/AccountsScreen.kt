@@ -125,9 +125,9 @@ private fun BankTransactionMatchingHub() {
     val accounts by remember(database) {
         database.bankAccountDao().getActiveAccounts()
     }.collectAsState(initial = emptyList())
-    val statementRows by remember(database) {
-        database.bankStatementTransactionDao().getAll()
-    }.collectAsState(initial = emptyList())
+    val importedStatementCount by remember(database) {
+        database.bankStatementTransactionDao().observeImportedCount()
+    }.collectAsState(initial = 0)
 
     val linkedAccounts = accounts.filter { !it.ledgerId.isNullOrBlank() }
     if (linkedAccounts.isEmpty()) {
@@ -143,7 +143,7 @@ private fun BankTransactionMatchingHub() {
             )
             BankTransactionMatchingScreen(
                 bankLedgerId = account.ledgerId.orEmpty(),
-                refreshKey = statementRows.hashCode() + account.updatedAt.toInt()
+                refreshKey = importedStatementCount + account.updatedAt.toInt()
             )
             SectionDivider()
         }
