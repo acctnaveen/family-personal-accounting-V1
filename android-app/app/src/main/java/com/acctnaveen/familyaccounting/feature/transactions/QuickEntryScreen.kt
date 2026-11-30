@@ -63,6 +63,8 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
     var loadError by remember { mutableStateOf("") }
     var kind by rememberSaveable { mutableStateOf(QuickEntryKind.EXPENSE) }
     var categoryId by rememberSaveable { mutableStateOf("") }
+    var partyLedgerId by rememberSaveable { mutableStateOf("") }
+    var settleExistingPayable by rememberSaveable { mutableStateOf(false) }
     var paymentAccountId by rememberSaveable { mutableStateOf("") }
     var transferToAccountId by rememberSaveable { mutableStateOf("") }
     var creditCardAccountId by rememberSaveable { mutableStateOf("") }
@@ -108,6 +110,12 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
         it.accountType == "LIABILITY" &&
             (it.ledgerName.contains("credit card", ignoreCase = true) || it.ledgerCode.startsWith("CC", ignoreCase = true))
     }
+    val partyLedgers = postableLedgers.filter {
+        it.accountType.equals("LIABILITY", ignoreCase = true) &&
+            it !in creditCardAccounts &&
+            !it.ledgerName.contains("credit card", ignoreCase = true)
+    }
+    val selectedPartyLedger = partyLedgers.firstOrNull { it.ledgerId == partyLedgerId }
     val expenseFundingAccounts = postableLedgers.filter {
         it.accountType == "ASSET" || it in creditCardAccounts
     }
@@ -127,6 +135,10 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
         }
         if (creditCardAccounts.none { it.ledgerId == creditCardAccountId }) {
             creditCardAccountId = creditCardAccounts.firstOrNull()?.ledgerId.orEmpty()
+        }
+        if (partyLedgers.none { it.ledgerId == partyLedgerId }) {
+            partyLedgerId = ""
+            settleExistingPayable = false
         }
     }
 
@@ -231,7 +243,41 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
             }
         }
 
-        if (kind == QuickEntryKind.EXPENSE || kind == QuickEntryKind.INCOME) {
+        if (kind == QuickEntryKind.EXPENSE) {
+            Text("Paid to / Merchant (optional)", style = MaterialTheme.typography.titleSmall)
+            LedgerDropdown(
+                label = "Select vendor / party ledger",
+                items = partyLedgers,
+                selectedId = partyLedgerId,
+                enabled = !isLoading,
+                onSelected = {
+                    partyLedgerId = it
+                    settleExistingPayable = false
+                    resultMessage = ""
+                }
+            )
+            if (selectedPartyLedger != null) {
+                Text(
+                    "Party ledger: ${selectedPartyLedger.ledgerName}. Choose whether this is a new expense paid now or settlement of an existing payable.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = !settleExistingPayable,
+                        onClick = { settleExistingPayable = false; resultMessage = "" },
+                        label = { Text("New expense") }
+                    )
+                    FilterChip(
+                        selected = settleExistingPayable,
+                        onClick = { settleExistingPayable = true; resultMessage = "" },
+                        label = { Text("Settle payable") }
+                    )
+                }
+            }
+        }
+
+        if ((kind == QuickEntryKind.EXPENSE && !settleExistingPayable) || kind == QuickEntryKind.INCOME) {
             Text(
                 if (kind == QuickEntryKind.EXPENSE) "Expense category" else "Income source",
                 style = MaterialTheme.typography.titleSmall
@@ -289,7 +335,13 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
 
         Text(
             when (kind) {
-                QuickEntryKind.EXPENSE -> "Accounting: Debit the expense category and credit the selected cash/bank or credit-card account."
+                QuickEntryKind.EXPENSE -> if (selectedPartyLedger == null) {
+                    "Accounting: Debit the expense category and credit the selected cash/bank or credit-card account."
+                } else if (settleExistingPayable) {
+                    "Accounting: Debit the selected vendor liability and credit the bank/cash account. This reduces an existing payable and does not create a new expense."
+                } else {
+                    "Accounting: Record the expense and vendor payable, then clear the payable against the selected bank/cash account. The vendor ledger records the payment for merchant-wise reporting."
+                }
                 QuickEntryKind.INCOME -> "Accounting: Debit the selected cash/bank account and credit the income source."
                 QuickEntryKind.TRANSFER -> "Accounting: Debit the destination account and credit the source account. This is not income or expense."
                 QuickEntryKind.CARD_PAYMENT -> "Accounting: Debit credit card outstanding and credit the bank account. The bill payment is not recorded as a new expense."
@@ -312,7 +364,10 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
         Button(
             modifier = Modifier.fillMaxWidth(),
             enabled = !isLoading && !isSaving &&
-                (kind == QuickEntryKind.TRANSFER || kind == QuickEntryKind.CARD_PAYMENT || categories.isNotEmpty()) &&
+                (kind == QuickEntryKind.TRANSFER || kind == QuickEntryKind.CARD_PAYMENT ||
+                    (kind == QuickEntryKind.EXPENSE && settleExistingPayable && selectedPartyLedger != null) ||
+                    (kind == QuickEntryKind.EXPENSE && !settleExistingPayable && categories.isNotEmpty()) ||
+                    (kind == QuickEntryKind.INCOME && categories.isNotEmpty())) &&
                 fundingAccounts.isNotEmpty() &&
                 (kind != QuickEntryKind.TRANSFER || destinationAccounts.isNotEmpty()) &&
                 (kind != QuickEntryKind.CARD_PAYMENT || creditCardAccounts.isNotEmpty()),
@@ -328,8 +383,13 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
                             .longValueExact()
                         require(amountPaise > 0L) { "Enter an amount greater than zero." }
                         require(selectedPaymentAccount != null) { "Select a valid cash or bank account." }
-                        if (kind == QuickEntryKind.EXPENSE || kind == QuickEntryKind.INCOME) {
+                        if (kind == QuickEntryKind.INCOME ||
+                            (kind == QuickEntryKind.EXPENSE && !settleExistingPayable)
+                        ) {
                             require(selectedCategory != null) { "Select a valid category." }
+                        }
+                        if (kind == QuickEntryKind.EXPENSE && settleExistingPayable) {
+                            require(selectedPartyLedger != null) { "Select the vendor liability ledger to settle." }
                         }
                         if (kind == QuickEntryKind.CARD_PAYMENT) {
                             require(selectedCreditCardAccount != null) { "Create or select a credit card liability ledger first." }
@@ -347,10 +407,22 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
                         val entryId = UUID.randomUUID().toString()
 
                         val journalLines = when (kind) {
-                            QuickEntryKind.EXPENSE -> listOf(
-                                JournalLineEntity(UUID.randomUUID().toString(), entryId, selectedCategory!!.ledgerId, amountPaise, 0L),
-                                JournalLineEntity(UUID.randomUUID().toString(), entryId, selectedPaymentAccount.ledgerId, 0L, amountPaise)
-                            )
+                            QuickEntryKind.EXPENSE -> when {
+                                selectedPartyLedger != null && settleExistingPayable -> listOf(
+                                    JournalLineEntity(UUID.randomUUID().toString(), entryId, selectedPartyLedger.ledgerId, amountPaise, 0L),
+                                    JournalLineEntity(UUID.randomUUID().toString(), entryId, selectedPaymentAccount.ledgerId, 0L, amountPaise)
+                                )
+                                selectedPartyLedger != null -> listOf(
+                                    JournalLineEntity(UUID.randomUUID().toString(), entryId, selectedCategory!!.ledgerId, amountPaise, 0L),
+                                    JournalLineEntity(UUID.randomUUID().toString(), entryId, selectedPartyLedger.ledgerId, 0L, amountPaise),
+                                    JournalLineEntity(UUID.randomUUID().toString(), entryId, selectedPartyLedger.ledgerId, amountPaise, 0L),
+                                    JournalLineEntity(UUID.randomUUID().toString(), entryId, selectedPaymentAccount.ledgerId, 0L, amountPaise)
+                                )
+                                else -> listOf(
+                                    JournalLineEntity(UUID.randomUUID().toString(), entryId, selectedCategory!!.ledgerId, amountPaise, 0L),
+                                    JournalLineEntity(UUID.randomUUID().toString(), entryId, selectedPaymentAccount.ledgerId, 0L, amountPaise)
+                                )
+                            }
                             QuickEntryKind.INCOME -> listOf(
                                 JournalLineEntity(UUID.randomUUID().toString(), entryId, selectedPaymentAccount.ledgerId, amountPaise, 0L),
                                 JournalLineEntity(UUID.randomUUID().toString(), entryId, selectedCategory!!.ledgerId, 0L, amountPaise)
