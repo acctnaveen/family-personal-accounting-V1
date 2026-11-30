@@ -360,6 +360,38 @@ class SmsTransactionParserTest {
     }
 
     @Test
+    fun rejectsUpcomingCreditCardBillReminder() {
+        val message = "Your HDFC credit card bill of Rs. 18,450 is due on 05-Dec-2026. Please pay the total amount due before the due date."
+
+        assertNull(SmsTransactionParser.parse(message, senderAddress = "HDFCBK"))
+    }
+
+    @Test
+    fun rejectsUpcomingEmiDueReminderWithDebitWording() {
+        val message = "Reminder: Your loan EMI of Rs. 8,223 will be due on 05-Dec-2026 and will be automatically debited from your account."
+
+        assertNull(SmsTransactionParser.parse(message, senderAddress = "KBNBFC"))
+    }
+
+    @Test
+    fun rejectsCreditCardStatementMinimumDueAlert() {
+        val message = "Your credit card statement is generated. Minimum amount due Rs. 2,500 and total amount due Rs. 12,500."
+
+        assertNull(SmsTransactionParser.parse(message, senderAddress = "HDFCBK"))
+    }
+
+    @Test
+    fun stillParsesCompletedCreditCardPaymentTransaction() {
+        val message = "Payment of Rs. 2,500.00 received for your credit card ending 1234 on 29-11-2026. Ref No 123456789012."
+
+        val result = SmsTransactionParser.parse(message, senderAddress = "HDFCBK")
+
+        assertNotNull(result)
+        assertEquals("CREDIT", result!!.direction)
+        assertEquals(250000L, result.amountPaise)
+    }
+
+    @Test
     fun rejectsOtpMessages() {
         val messages = listOf(
             "Your OTP is 123456. Do not share it.",
