@@ -3,7 +3,7 @@
 Status snapshot: 30 November 2026. The Android project to build is `android-app/` at the repository root.
 
 ## Phase 1 — Project foundation
-**Status: Complete**
+**Status: Build foundation complete; end-to-end device acceptance remains open**
 - Kotlin, Jetpack Compose, Material 3 and Room project.
 - Main activity, branded top app bar, bottom navigation with icons and dashboard quick-add action.
 - Light/dark theme preference saved locally with consistent Material 3 colours and typography.
@@ -40,7 +40,7 @@ Status snapshot: 30 November 2026. The Android project to build is `android-app/
 - Transaction-level match suggestions using amount, direction, date and description.
 - Matching suggestions are exposed per linked bank account from the Banking tab.
 - User confirmation required; atomic one-to-one matching prevents reusing a journal entry.
-- Pending: real-device CSV variations, ambiguous matches, statement import assignment UX and full bank-specific SMS testing.
+- Pending: real-device CSV variations, ambiguous matches, statement import assignment UX, full bank-specific SMS testing, and validation of bank-balance gap suggestions against real statements.
 
 ## Phase 5 — Backup and restore
 **Status: Implemented; CI verified, real-device restore test pending**
@@ -77,6 +77,7 @@ Status snapshot: 30 November 2026. The Android project to build is `android-app/
 - Latest verified CI debug build and unit tests pass for the grouped chart, family allocations, backup validation, credit-card and transfer postings, report calculations and EMI calculator.
 - Release signing configuration and APK/AAB workflow are committed.
 - Pending: add the missing `ANDROID_KEY_PASSWORD` GitHub Actions secret; then verify signed APK/AAB output.
+- Pending: add Compose navigation/UI regression tests and Room migration tests; current CI covers JVM unit tests and debug APK compilation, not full device UI behaviour.
 - Pending: real-device install, migration, backup/restore, SMS, bank matching and accounting acceptance tests.
 - Do not uninstall an existing app until its data has been backed up and restore verified.
 
