@@ -18,9 +18,9 @@ Build a polished, offline-first Android application for Indian personal and hous
 - App lock, biometric/PIN protection, secure local data handling and audit trail for corrections.
 
 ## Current implementation snapshot
-Implemented: offline Android foundation, grouped Indian personal chart of accounts, ledger creation/editing, income/expense/transfer quick entry, credit-card purchase and bill-payment entries, loan EMI planner, dashboard with recent activity, reports, SMS and bank statement import foundations, bank balance reconciliation, user-confirmed transaction match suggestions, asset register, category budgets, family member management and expense allocation, JSON backup/restore, and light/dark themes.
+Implemented: offline Android foundation, grouped Indian personal chart of accounts, ledger creation/editing, income/expense/transfer quick entry, credit-card purchase and bill-payment entries, loan EMI planner and credit-card outstanding summary, dashboard with recent activity, reports, SMS and bank statement import foundations, bank balance reconciliation, user-confirmed transaction match suggestions, asset register, category budgets, family member management and expense allocation, JSON backup/restore, and light/dark themes.
 
-Still required: individual member ledger ownership and settlement, recurring transactions and reminders, persistent loan accounts and EMI payment schedules, credit-card statement cycles and due-date tracking, investment performance, app lock/encryption, audit/reversal workflow, and full real-device acceptance testing.
+Still required: individual member ledger ownership and settlement, recurring transactions and reminders, persistent loan accounts and EMI payment schedules, credit-card statement cycles, due-date tracking and reminders, investment performance, app lock/encryption, audit/reversal workflow, and full real-device acceptance testing.
 
 ## Core accounting rules
 - Use double-entry accounting for posted transactions. Total debit must equal total credit for every journal entry.
