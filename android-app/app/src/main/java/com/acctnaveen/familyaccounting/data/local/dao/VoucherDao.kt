@@ -9,34 +9,30 @@ import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 interface VoucherDao {
 
     @Insert
-    suspend fun insert(
-        voucher: VoucherEntity
-    )
+    suspend fun insert(voucher: VoucherEntity)
 
     @Query("SELECT * FROM vouchers ORDER BY voucherDate DESC")
     suspend fun getAll(): List<VoucherEntity>
 
+    @Query("SELECT * FROM vouchers WHERE voucherId = :voucherId LIMIT 1")
+    suspend fun getById(voucherId: String): VoucherEntity?
+
     @Query("SELECT * FROM vouchers WHERE voucherId IN (:voucherIds)")
-    suspend fun getByIds(
-        voucherIds: List<String>
-    ): List<VoucherEntity>
+    suspend fun getByIds(voucherIds: List<String>): List<VoucherEntity>
 
-    @Query(
-        "SELECT * FROM vouchers " +
-            "WHERE voucherNumber LIKE :numberStem || '%' COLLATE NOCASE"
-    )
-    suspend fun getByVoucherNumberPrefix(
-        numberStem: String
-    ): List<VoucherEntity>
+    @Query("SELECT * FROM vouchers WHERE voucherNumber LIKE :numberStem || '%' COLLATE NOCASE")
+    suspend fun getByVoucherNumberPrefix(numberStem: String): List<VoucherEntity>
 
-    // Voucher numbers are identifiers, so PV-2026-00001 and
-    // pv-2026-00001 must be treated as the same number.
-    @Query(
-        "SELECT * FROM vouchers " +
-            "WHERE voucherNumber = :voucherNumber COLLATE NOCASE " +
-            "LIMIT 1"
-    )
-    suspend fun getByVoucherNumber(
-        voucherNumber: String
+    @Query("SELECT * FROM vouchers WHERE voucherNumber = :voucherNumber COLLATE NOCASE LIMIT 1")
+    suspend fun getByVoucherNumber(voucherNumber: String): VoucherEntity?
+
+    @Query("""
+        SELECT * FROM vouchers
+        WHERE voucherType = 'REVERSAL'
+          AND narration LIKE :reversalNarrationPrefix || '%'
+        LIMIT 1
+    """)
+    suspend fun getReversalForOriginalVoucher(
+        reversalNarrationPrefix: String
     ): VoucherEntity?
 }
