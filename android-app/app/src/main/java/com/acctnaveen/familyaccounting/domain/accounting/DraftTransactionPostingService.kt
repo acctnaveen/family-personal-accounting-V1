@@ -213,10 +213,15 @@ class DraftTransactionPostingService {
                     VoucherType.RECEIPT.name
                 }
 
+                val voucherDao = database.voucherDao()
+                val numberStem = VoucherNumberGenerator.numberStem(
+                    voucherType = voucherType,
+                    voucherDateMillis = draft.transactionDate
+                )
                 val voucherNumber = VoucherNumberGenerator.nextNumber(
                     voucherType = voucherType,
                     voucherDateMillis = draft.transactionDate,
-                    existingVouchers = database.voucherDao().getAll()
+                    existingVouchers = voucherDao.getByVoucherNumberPrefix(numberStem)
                 )
 
                 val narration = buildString {
