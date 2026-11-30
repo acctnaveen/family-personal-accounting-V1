@@ -98,15 +98,15 @@ class CashFlowCalculatorTest {
             ledgerName = "Fixed Deposit",
             accountType = "ASSET"
         )
-        val entry = entry("fd-investment", 100L)
+        val fdEntry = entry("fd-investment", 100L)
         val lines = listOf(
-            line("fd-debit", entry.entryId, "fd", debit = 10000L),
-            line("fd-bank", entry.entryId, "cash", credit = 10000L)
+            line("fd-debit", fdEntry.entryId, "fd", debit = 10000L),
+            line("fd-bank", fdEntry.entryId, "cash", credit = 10000L)
         )
 
         val conservative = calculator.calculate(
             ledgers = listOf(cash, fixedDeposit),
-            entries = listOf(entry),
+            entries = listOf(fdEntry),
             lines = lines,
             fromDateInclusive = 100L,
             toDateInclusive = 200L
