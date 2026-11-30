@@ -40,7 +40,7 @@ internal object SmsImportPreferences {
 }
 
 @Composable
-fun SmsImportSettingsCard() {
+fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
 
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -375,6 +375,13 @@ fun SmsImportSettingsCard() {
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }
+            }
+
+            Button(
+                onClick = onOpenReview,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Open SMS Draft Review")
             }
 
             Text(
