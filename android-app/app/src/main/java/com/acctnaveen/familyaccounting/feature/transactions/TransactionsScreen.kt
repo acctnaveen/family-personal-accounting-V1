@@ -143,6 +143,8 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
     var selectedType by remember {
         mutableStateOf(VoucherType.RECEIPT.name)
     }
+    var singleEntryMode by remember { mutableStateOf(true) }
+    var selectedAccountId by remember { mutableStateOf("") }
 
     val lines = remember {
         mutableStateListOf(
@@ -244,9 +246,16 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
                     selectedType = selectedType,
                     onSelected = {
                         selectedType = it
+                        if (it == VoucherType.JOURNAL.name) singleEntryMode = false
                         resultMessage = ""
                     }
                 )
+                if (selectedType != VoucherType.JOURNAL.name) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = singleEntryMode, onClick = { singleEntryMode = true }, label = { Text("Single Entry") })
+                        FilterChip(selected = !singleEntryMode, onClick = { singleEntryMode = false }, label = { Text("Double Entry") })
+                    }
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text("AUTO VOUCHER NO.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
@@ -289,86 +298,67 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
             )
         }
 
-        lines.forEachIndexed { index, line ->
 
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column(
-                    modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("Particulars ${index + 1}", style = MaterialTheme.typography.titleSmall)
-                        if (lines.size > 2) {
-                            TextButton(onClick = { lines.removeAt(index); resultMessage = "" }) {
-                                Text("Remove")
-                            }
+        if (singleEntryMode && selectedType != VoucherType.JOURNAL.name) {
+            val cashBankLedgers = ledgers.filter { it.accountType == "ASSET" }
+            Text(if (selectedType == VoucherType.PAYMENT.name) "Account (Credit)" else "Account (Debit)", style = MaterialTheme.typography.titleSmall)
+            LedgerPicker(cashBankLedgers, selectedAccountId, !loadingLedgers && cashBankLedgers.isNotEmpty()) {
+                selectedAccountId = it
+                resultMessage = ""
+            }
+            Text("Particulars", style = MaterialTheme.typography.titleSmall)
+            lines.forEachIndexed { index, line ->
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Particulars ${index + 1}", style = MaterialTheme.typography.titleSmall)
+                            if (lines.size > 1) TextButton(onClick = { lines.removeAt(index) }) { Text("Remove") }
                         }
+                        LedgerPicker(ledgers.filter { it.ledgerId != selectedAccountId }, line.ledgerId, !loadingLedgers) {
+                            lines[index] = line.copy(ledgerId = it)
+                        }
+                        OutlinedTextField(
+                            value = if (selectedType == VoucherType.PAYMENT.name) line.debit else line.credit,
+                            onValueChange = { amount ->
+                                lines[index] = if (selectedType == VoucherType.PAYMENT.name) line.copy(debit = amount, credit = "") else line.copy(credit = amount, debit = "")
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Amount (₹)") },
+                            singleLine = true
+                        )
                     }
-                    LedgerPicker(
-                        ledgers = ledgers,
-                        selectedLedgerId = line.ledgerId,
-                        enabled = !loadingLedgers && ledgers.isNotEmpty(),
-                        onSelected = { ledgerId ->
-                            lines[index] = line.copy(ledgerId = ledgerId)
-                            resultMessage = ""
-                        }
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("DEBIT  Dr", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                            OutlinedTextField(
-                                value = line.debit,
-                                onValueChange = { value ->
-                                    lines[index] = line.copy(debit = value, credit = if (value.isNotBlank()) "" else line.credit)
-                                    resultMessage = ""
-                                },
-                                label = { Text("Amount ₹") },
-                                placeholder = { Text("0.00") },
-                                modifier = Modifier.fillMaxWidth(),
-                                singleLine = true
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("CREDIT  Cr", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.tertiary)
-                            OutlinedTextField(
-                                value = line.credit,
-                                onValueChange = { value ->
-                                    lines[index] = line.copy(credit = value, debit = if (value.isNotBlank()) "" else line.debit)
-                                    resultMessage = ""
-                                },
-                                label = { Text("Amount ₹") },
-                                placeholder = { Text("0.00") },
-                                modifier = Modifier.fillMaxWidth(),
-                                singleLine = true
-                            )
-                        }
-                    }
-                    Text(
-                        text = if (line.debit.isNotBlank()) "This ledger is debited" else if (line.credit.isNotBlank()) "This ledger is credited" else "Choose one side: Dr or Cr",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             }
-        }
-
-        OutlinedButton(
-            onClick = {
-                lines.add(VoucherLineInput())
-                resultMessage = ""
-            },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Add Another Entry")
+            OutlinedButton(onClick = { lines.add(VoucherLineInput()) }, modifier = Modifier.fillMaxWidth()) {
+                Text("Add Another Particular")
+            }
+            Text(
+                when (selectedType) {
+                    VoucherType.PAYMENT.name -> "Payment: debit the particulars and credit the selected cash/bank account."
+                    VoucherType.RECEIPT.name -> "Receipt: debit the selected cash/bank account and credit the particulars."
+                    else -> "Contra: debit the receiving cash/bank account and credit the source account."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            Text("Accounting Entries (Dr / Cr)", style = MaterialTheme.typography.titleSmall)
+            lines.forEachIndexed { index, line ->
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Entry ${index + 1}", style = MaterialTheme.typography.titleSmall)
+                            if (lines.size > 2) TextButton(onClick = { lines.removeAt(index) }) { Text("Remove") }
+                        }
+                        LedgerPicker(ledgers, line.ledgerId, !loadingLedgers && ledgers.isNotEmpty()) { lines[index] = line.copy(ledgerId = it) }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(value = line.debit, onValueChange = { value -> lines[index] = line.copy(debit = value, credit = if (value.isNotBlank()) "" else line.credit) }, label = { Text("Debit ₹") }, modifier = Modifier.weight(1f), singleLine = true)
+                            OutlinedTextField(value = line.credit, onValueChange = { value -> lines[index] = line.copy(credit = value, debit = if (value.isNotBlank()) "" else line.debit) }, label = { Text("Credit ₹") }, modifier = Modifier.weight(1f), singleLine = true)
+                        }
+                    }
+                }
+            }
+            OutlinedButton(onClick = { lines.add(VoucherLineInput()) }, modifier = Modifier.fillMaxWidth()) { Text("Add Another Entry") }
         }
 
         Card(modifier = Modifier.fillMaxWidth()) {
@@ -458,23 +448,40 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
                         val voucherId = UUID.randomUUID().toString()
                         val entryId = UUID.randomUUID().toString()
 
-                        val journalLines = lines.map { line ->
-
-                            if (line.ledgerId.isBlank()) {
-                                throw IllegalArgumentException(
-                                    "Select an account for every entry."
+                        val journalLines = if (singleEntryMode && selectedType != VoucherType.JOURNAL.name) {
+                            require(selectedAccountId.isNotBlank()) { "Select the cash or bank account." }
+                            val particulars = lines.map { line ->
+                                require(line.ledgerId.isNotBlank()) { "Select a ledger for every particular." }
+                                val amount = parseAmountPaise(if (selectedType == VoucherType.PAYMENT.name) line.debit else line.credit)
+                                require(amount > 0L) { "Enter an amount greater than zero for every particular." }
+                                JournalLineEntity(
+                                    lineId = UUID.randomUUID().toString(),
+                                    entryId = entryId,
+                                    ledgerId = line.ledgerId,
+                                    debitAmountPaise = if (selectedType == VoucherType.PAYMENT.name) amount else 0L,
+                                    creditAmountPaise = if (selectedType == VoucherType.PAYMENT.name) 0L else amount
                                 )
                             }
-
-                            JournalLineEntity(
+                            val total = particulars.fold(0L) { sum, item -> Math.addExact(sum, Math.addExact(item.debitAmountPaise, item.creditAmountPaise)) }
+                            val accountLine = JournalLineEntity(
                                 lineId = UUID.randomUUID().toString(),
                                 entryId = entryId,
-                                ledgerId = line.ledgerId,
-                                debitAmountPaise =
-                                    parseAmountPaise(line.debit),
-                                creditAmountPaise =
-                                    parseAmountPaise(line.credit)
+                                ledgerId = selectedAccountId,
+                                debitAmountPaise = if (selectedType == VoucherType.PAYMENT.name) 0L else total,
+                                creditAmountPaise = if (selectedType == VoucherType.PAYMENT.name) total else 0L
                             )
+                            particulars + accountLine
+                        } else {
+                            lines.map { line ->
+                                require(line.ledgerId.isNotBlank()) { "Select an account for every entry." }
+                                JournalLineEntity(
+                                    lineId = UUID.randomUUID().toString(),
+                                    entryId = entryId,
+                                    ledgerId = line.ledgerId,
+                                    debitAmountPaise = parseAmountPaise(line.debit),
+                                    creditAmountPaise = parseAmountPaise(line.credit)
+                                )
+                            }
                         }
 
                         val voucher = VoucherEntity(
