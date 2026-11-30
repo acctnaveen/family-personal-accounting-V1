@@ -42,7 +42,8 @@ data class ReportDrillDownRequest(
     val title: String,
     val ledgerIds: Set<String>,
     val fromDateInclusive: Long? = null,
-    val toDateInclusive: Long? = null
+    val toDateInclusive: Long? = null,
+    val entryIds: Set<String>? = null
 )
 
 private data class DrillDownVoucher(
@@ -87,7 +88,8 @@ fun ReportDrillDownDialog(
                 val lines = db.journalLineDao().getAll()
                 val entriesByVoucher = entries
                     .filter { entry ->
-                        (request.fromDateInclusive == null || entry.postingDate >= request.fromDateInclusive) &&
+                        (request.entryIds == null || entry.entryId in request.entryIds) &&
+                            (request.fromDateInclusive == null || entry.postingDate >= request.fromDateInclusive) &&
                             (request.toDateInclusive == null || entry.postingDate <= request.toDateInclusive)
                     }
                     .groupBy { it.voucherId }
@@ -97,7 +99,7 @@ fun ReportDrillDownDialog(
                     val voucher = vouchers[voucherId] ?: return@mapNotNull null
                     val entryIds = matchingEntries.map { it.entryId }.toSet()
                     val voucherLines = entryIds.flatMap { linesByEntry[it].orEmpty() }
-                    val reportLines = voucherLines.filter { it.ledgerId in request.ledgerIds }
+                    val reportLines = if (request.ledgerIds.isEmpty()) voucherLines else voucherLines.filter { it.ledgerId in request.ledgerIds }
                     if (reportLines.isEmpty()) return@mapNotNull null
 
                     val reportDebit = reportLines.fold(0L) { total, line ->
