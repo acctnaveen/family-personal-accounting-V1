@@ -23,6 +23,21 @@ interface LedgerDao {
     @Query("SELECT * FROM ledgers")
     suspend fun getAll(): List<LedgerEntity>
 
+    @Query(
+        """
+        SELECT ledgerId FROM ledgers
+        WHERE isActive = 1
+          AND ledgerId IN (:ledgerIds)
+          AND ledgerId NOT IN (
+              SELECT parentLedgerId FROM ledgers
+              WHERE parentLedgerId IS NOT NULL
+          )
+        """
+    )
+    suspend fun getActivePostableLedgerIds(
+        ledgerIds: List<String>
+    ): List<String>
+
     @Query("SELECT * FROM ledgers WHERE ledgerId = :ledgerId LIMIT 1")
     suspend fun getById(
         ledgerId: String
