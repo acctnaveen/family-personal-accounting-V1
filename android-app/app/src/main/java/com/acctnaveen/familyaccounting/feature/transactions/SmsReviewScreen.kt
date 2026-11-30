@@ -94,24 +94,29 @@ fun SmsReviewScreen() {
     }
 
     LaunchedEffect(pendingDrafts, ledgers) {
+        if (pendingDrafts.isEmpty() || ledgers.isEmpty()) return@LaunchedEffect
+
+        // Load bank accounts once for the whole review list instead of
+        // issuing one database query for every pending SMS draft.
+        val bankAccounts = database.bankAccountDao().getAllForLookup()
+            .associateBy { it.bankName to it.accountLast4 }
+        val activeAssetLedgerIds = ledgers.asSequence()
+            .filter { it.accountType.equals("ASSET", ignoreCase = true) }
+            .map { it.ledgerId }
+            .toSet()
+
         pendingDrafts.forEach { draft ->
             if (
                 selectedBankLedgers[draft.draftId].isNullOrBlank() &&
                 !draft.bankName.isNullOrBlank() &&
                 !draft.accountLast4.isNullOrBlank()
             ) {
-                val matchedAccount = database.bankAccountDao()
-                    .findByBankAndLast4(
-                        bankName = draft.bankName,
-                        accountLast4 = draft.accountLast4
-                    )
-                val linkedLedgerId = matchedAccount?.ledgerId
+                val linkedLedgerId = bankAccounts[
+                    draft.bankName to draft.accountLast4
+                ]?.ledgerId
                 if (
                     !linkedLedgerId.isNullOrBlank() &&
-                    ledgers.any {
-                        it.ledgerId == linkedLedgerId &&
-                            it.accountType.equals("ASSET", ignoreCase = true)
-                    }
+                    linkedLedgerId in activeAssetLedgerIds
                 ) {
                     selectedBankLedgers[draft.draftId] = linkedLedgerId
                 }
