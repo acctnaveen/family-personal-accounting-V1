@@ -148,8 +148,8 @@ fun AssetRegisterScreen() {
                     style = MaterialTheme.typography.bodySmall
                 )
                 Text(
-                    (if (unrealisedChange >= 0L) "Estimated gain: +" else "Estimated change: ") +
-                        "₹" + BigDecimal.valueOf(unrealisedChange, 2).abs().toPlainString() +
+                    (if (unrealisedChange >= 0L) "Estimated gain: +₹" else "Estimated loss: -₹") +
+                        "" + BigDecimal.valueOf(unrealisedChange, 2).abs().toPlainString() +
                         " (" + unrealisedPercent.toPlainString() + "%)",
                     style = MaterialTheme.typography.titleSmall,
                     color = if (unrealisedChange >= 0L) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
