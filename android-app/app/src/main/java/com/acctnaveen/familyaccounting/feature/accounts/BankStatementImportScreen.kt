@@ -133,6 +133,8 @@ fun BankStatementImportScreen() {
                     mapping = suggestMapping(parsed.headers)
                     fileName = uri.lastPathSegment ?: "Bank statement"
 
+                } catch (exception: CancellationException) {
+                    throw exception
                 } catch (exception: Exception) {
                     errorMessage = exception.message
                         ?: "Unable to read bank statement."
