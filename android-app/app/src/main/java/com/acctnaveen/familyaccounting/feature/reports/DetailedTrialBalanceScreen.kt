@@ -47,7 +47,7 @@ private data class TrialBalanceRow(
 )
 
 @Composable
-fun DetailedTrialBalanceScreen() {
+fun DetailedTrialBalanceScreen(externalRefreshKey: Int = 0) {
 
     val context = LocalContext.current
 
@@ -73,6 +73,10 @@ fun DetailedTrialBalanceScreen() {
 
     var refreshKey by remember {
         mutableIntStateOf(0)
+    }
+
+    LaunchedEffect(externalRefreshKey) {
+        refreshKey++
     }
 
     var selectedDate by remember {
