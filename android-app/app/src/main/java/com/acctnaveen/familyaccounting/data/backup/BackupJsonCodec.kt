@@ -12,6 +12,8 @@ import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
+import com.acctnaveen.familyaccounting.domain.accounting.FamilyExpenseAllocationValidator
+import com.acctnaveen.familyaccounting.domain.accounting.FamilyExpenseShare
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -624,6 +626,38 @@ object BackupJsonCodec {
             ) {
                 "A journal line cannot contain both debit and credit."
             }
+        }
+
+        val expenseLedgerIds = model.ledgers
+            .filter { it.accountType.trim().uppercase() in setOf("EXPENSE", "EXPENSES") }
+            .map { it.ledgerId }
+            .toSet()
+        val entryIdsByVoucher = model.journalEntries.groupBy { it.voucherId }
+        val expenseTotalsByVoucher = model.vouchers.associate { voucher ->
+            val voucherEntryIds = entryIdsByVoucher[voucher.voucherId]
+                .orEmpty()
+                .map { it.entryId }
+                .toSet()
+            val netExpense = model.journalLines.asSequence()
+                .filter { it.entryId in voucherEntryIds && it.ledgerId in expenseLedgerIds }
+                .fold(0L) { total, line ->
+                    Math.addExact(
+                        total,
+                        Math.subtractExact(line.debitAmountPaise, line.creditAmountPaise)
+                    )
+                }
+            voucher.voucherId to netExpense
+        }
+        model.expenseAllocations.groupBy { it.voucherId }.forEach { (voucherId, records) ->
+            FamilyExpenseAllocationValidator.validate(
+                expenseAmountPaise = expenseTotalsByVoucher[voucherId] ?: 0L,
+                shares = records.map { record ->
+                    FamilyExpenseShare(
+                        memberId = record.memberId,
+                        amountPaise = record.allocatedAmountPaise
+                    )
+                }
+            )
         }
 
         model.draftTransactions.forEach { draft ->
