@@ -244,7 +244,12 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
             style = MaterialTheme.typography.titleSmall
         )
         LedgerDropdown(
-            label = "Select source cash, bank or wallet account",
+            label = when (kind) {
+                QuickEntryKind.EXPENSE -> "Select payment mode / paid from account"
+                QuickEntryKind.INCOME -> "Select receiving cash or bank account"
+                QuickEntryKind.TRANSFER -> "Select source account"
+                QuickEntryKind.CARD_PAYMENT -> "Select bank account"
+            },
             items = fundingAccounts,
             selectedId = paymentAccountId,
             enabled = !isLoading,
