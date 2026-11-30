@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,6 +27,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
+import com.acctnaveen.familyaccounting.domain.accounting.BankStatementImportService
 import com.acctnaveen.familyaccounting.domain.accounting.BankStatementColumnMapping
 import com.acctnaveen.familyaccounting.domain.accounting.BankStatementCsv
 import com.acctnaveen.familyaccounting.domain.accounting.BankStatementCsvParser
@@ -49,6 +53,8 @@ fun BankStatementImportScreen() {
 
     val parser = remember { BankStatementCsvParser() }
     val mapper = remember { BankStatementMapper() }
+    val importService = remember { BankStatementImportService() }
+    val database = remember(context) { DatabaseProvider.getDatabase(context.applicationContext) }
 
     var csv by remember {
         mutableStateOf<BankStatementCsv?>(null)
@@ -71,6 +77,24 @@ fun BankStatementImportScreen() {
     var errorMessage by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     var previewLoading by remember { mutableStateOf(false) }
+    var bankLedgers by remember { mutableStateOf<List<LedgerEntity>>(emptyList()) }
+    var selectedBankLedgerId by remember { mutableStateOf("") }
+    var bankLedgerMenuExpanded by remember { mutableStateOf(false) }
+    var importing by remember { mutableStateOf(false) }
+    var importMessage by remember { mutableStateOf("") }
+
+    LaunchedEffect(Unit) {
+        try {
+            bankLedgers = withContext(Dispatchers.IO) {
+                val all = database.ledgerDao().getAll()
+                val parentIds = all.mapNotNull { it.parentLedgerId }.toSet()
+                all.filter { it.isActive && it.ledgerId !in parentIds && it.accountType.equals("ASSET", true) }
+                    .sortedBy { it.ledgerName.lowercase() }
+            }
+        } catch (exception: Exception) {
+            errorMessage = exception.message ?: "Unable to load bank ledgers."
+        }
+    }
 
     val filePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -390,6 +414,73 @@ fun BankStatementImportScreen() {
 
             preview?.let { result ->
 
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("Save validated transactions", style = MaterialTheme.typography.titleMedium)
+                        Text("Choose the bank ledger that this statement belongs to.")
+                        OutlinedButton(
+                            onClick = { bankLedgerMenuExpanded = true },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !importing
+                        ) {
+                            Text(bankLedgers.firstOrNull { it.ledgerId == selectedBankLedgerId }?.ledgerName ?: "Select Bank Ledger")
+                        }
+                        DropdownMenu(
+                            expanded = bankLedgerMenuExpanded,
+                            onDismissRequest = { bankLedgerMenuExpanded = false }
+                        ) {
+                            bankLedgers.forEach { ledger ->
+                                DropdownMenuItem(
+                                    text = { Text(ledger.ledgerName) },
+                                    onClick = {
+                                        selectedBankLedgerId = ledger.ledgerId
+                                        bankLedgerMenuExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                        Button(
+                            onClick = {
+                                importing = true
+                                importMessage = ""
+                                scope.launch {
+                                    try {
+                                        val imported = withContext(Dispatchers.IO) {
+                                            importService.importPreview(
+                                                database = database,
+                                                fileName = fileName.ifBlank { "Bank statement" },
+                                                bankLedgerId = selectedBankLedgerId,
+                                                preview = result
+                                            )
+                                        }
+                                        importMessage = "Imported ${imported.importedCount} rows. Possible duplicates: ${imported.possibleDuplicateCount}. Batch: ${imported.batchId.take(8)}"
+                                    } catch (exception: CancellationException) {
+                                        throw exception
+                                    } catch (exception: Exception) {
+                                        importMessage = exception.message ?: "Unable to import statement."
+                                    } finally {
+                                        importing = false
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !importing && !previewLoading && result.invalidRows == 0 && selectedBankLedgerId.isNotBlank()
+                        ) {
+                            Text(if (importing) "Importing..." else "Import Transactions")
+                        }
+                        if (importing) CircularProgressIndicator()
+                        if (importMessage.isNotBlank()) {
+                            Text(importMessage, color = MaterialTheme.colorScheme.primary)
+                        }
+                        if (result.invalidRows > 0) {
+                            Text("Fix all invalid rows before importing.", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+
                 Card(
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -448,9 +539,7 @@ fun BankStatementImportScreen() {
                 }
 
                 Text(
-                    text = "Preview only: no vouchers are created, " +
-                        "no ledger balances are changed, and no transactions " +
-                        "are posted by this screen.",
+                    text = "Import saves statement rows for matching. It does not create vouchers or change ledger balances.",
                     style = MaterialTheme.typography.bodySmall
                 )
             }
