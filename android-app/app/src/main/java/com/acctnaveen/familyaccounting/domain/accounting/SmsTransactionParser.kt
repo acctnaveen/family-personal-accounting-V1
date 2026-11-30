@@ -579,8 +579,16 @@ object SmsTransactionParser {
                 .replace(Regex("""\s+"""), " ")
                 .trim()
 
+            // Inbox delivery timestamps can differ when the same bank SMS is
+            // re-delivered. Keep the received calendar day (not exact milliseconds)
+            // so retries deduplicate without merging transactions from different days.
+            val receivedDay = LocalDate.ofInstant(
+                java.time.Instant.ofEpochMilli(transactionDate),
+                ZoneId.systemDefault()
+            ).toEpochDay()
+
             "$normalizedSender|${accountLast4.orEmpty()}|" +
-                "$transactionDate|$amountPaise|$direction|$normalizedMessage"
+                "$receivedDay|$amountPaise|$direction|$normalizedMessage"
         }
 
         val digest = MessageDigest.getInstance("SHA-256")
