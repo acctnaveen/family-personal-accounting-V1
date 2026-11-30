@@ -38,6 +38,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 import com.acctnaveen.familyaccounting.domain.accounting.ChartOfAccountsSeeder
+import com.acctnaveen.familyaccounting.domain.accounting.ExpenseVoucherLinesBuilder
 import com.acctnaveen.familyaccounting.domain.accounting.VoucherPostingService
 import com.acctnaveen.familyaccounting.domain.accounting.VoucherType
 import kotlinx.coroutines.CancellationException
@@ -407,22 +408,14 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
                         val entryId = UUID.randomUUID().toString()
 
                         val journalLines = when (kind) {
-                            QuickEntryKind.EXPENSE -> when {
-                                selectedPartyLedger != null && settleExistingPayable -> listOf(
-                                    JournalLineEntity(UUID.randomUUID().toString(), entryId, selectedPartyLedger.ledgerId, amountPaise, 0L),
-                                    JournalLineEntity(UUID.randomUUID().toString(), entryId, selectedPaymentAccount.ledgerId, 0L, amountPaise)
-                                )
-                                selectedPartyLedger != null -> listOf(
-                                    JournalLineEntity(UUID.randomUUID().toString(), entryId, selectedCategory!!.ledgerId, amountPaise, 0L),
-                                    JournalLineEntity(UUID.randomUUID().toString(), entryId, selectedPartyLedger.ledgerId, 0L, amountPaise),
-                                    JournalLineEntity(UUID.randomUUID().toString(), entryId, selectedPartyLedger.ledgerId, amountPaise, 0L),
-                                    JournalLineEntity(UUID.randomUUID().toString(), entryId, selectedPaymentAccount.ledgerId, 0L, amountPaise)
-                                )
-                                else -> listOf(
-                                    JournalLineEntity(UUID.randomUUID().toString(), entryId, selectedCategory!!.ledgerId, amountPaise, 0L),
-                                    JournalLineEntity(UUID.randomUUID().toString(), entryId, selectedPaymentAccount.ledgerId, 0L, amountPaise)
-                                )
-                            }
+                            QuickEntryKind.EXPENSE -> ExpenseVoucherLinesBuilder.build(
+                                entryId = entryId,
+                                amountPaise = amountPaise,
+                                expenseLedgerId = selectedCategory?.ledgerId,
+                                fundingLedgerId = selectedPaymentAccount.ledgerId,
+                                partyLedgerId = selectedPartyLedger?.ledgerId,
+                                settleExistingPayable = settleExistingPayable
+                            )
                             QuickEntryKind.INCOME -> listOf(
                                 JournalLineEntity(UUID.randomUUID().toString(), entryId, selectedPaymentAccount.ledgerId, amountPaise, 0L),
                                 JournalLineEntity(UUID.randomUUID().toString(), entryId, selectedCategory!!.ledgerId, 0L, amountPaise)
