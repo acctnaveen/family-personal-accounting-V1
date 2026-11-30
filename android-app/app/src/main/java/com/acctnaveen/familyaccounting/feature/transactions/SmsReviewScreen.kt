@@ -521,18 +521,8 @@ fun SmsReviewScreen() {
                     if (selectedBank.isBlank()) { actionMessages[draft.draftId] = "Please select or create the bank account first."; return@SmsDraftCard }
                     if (selectedCategory.isBlank()) { actionMessages[draft.draftId] = "Please select an income or expense category."; return@SmsDraftCard }
                     if (direction != "DEBIT" && direction != "CREDIT") { actionMessages[draft.draftId] = "This transaction type requires manual accounting review."; return@SmsDraftCard }
-                    val merchantKey = draft.merchantOrParty?.trim()?.lowercase(Locale.ROOT)?.replace(Regex("\\s+"), " ").orEmpty()
-                    val bankNameKey = draft.bankName?.trim()?.lowercase(Locale.ROOT).orEmpty()
-                    val accountKey = draft.accountLast4.orEmpty()
-                    val group = if (merchantKey.isNotBlank() && bankNameKey.isNotBlank() && accountKey.length == 4) {
-                        pendingDrafts.filter { candidate ->
-                            candidate.direction.equals(draft.direction, true) &&
-                                candidate.merchantOrParty?.trim()?.lowercase(Locale.ROOT)?.replace(Regex("\\s+"), " ") == merchantKey &&
-                                candidate.bankName?.trim()?.lowercase(Locale.ROOT) == bankNameKey &&
-                                candidate.accountLast4.orEmpty() == accountKey &&
-                                candidate.sourceType == "SMS"
-                        }
-                    } else listOf(draft)
+                    val group = com.acctnaveen.familyaccounting.domain.accounting.SmsTransactionGrouping
+                        .findSimilarPendingDrafts(draft, pendingDrafts)
                     similarDraftIds = group.map { it.draftId }.distinct()
                     selectedSimilarDraftIds.clear()
                     group.forEach { candidate ->
