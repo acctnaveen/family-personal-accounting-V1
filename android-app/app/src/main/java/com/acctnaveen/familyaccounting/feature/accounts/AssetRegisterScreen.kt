@@ -323,6 +323,7 @@ fun AssetRegisterScreen() {
             Text("No assets recorded yet.")
         } else {
             assets.forEach { asset ->
+                val assetChange = Math.subtractExact(asset.currentValuePaise, asset.purchaseCostPaise)
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(14.dp),
@@ -332,6 +333,11 @@ fun AssetRegisterScreen() {
                         Text(asset.assetCategory, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text("Purchase cost: ₹${BigDecimal.valueOf(asset.purchaseCostPaise, 2).toPlainString()}")
                         Text("Current value: ₹${BigDecimal.valueOf(asset.currentValuePaise, 2).toPlainString()}")
+                        Text(
+                            (if (assetChange >= 0L) "Estimated gain: +₹" else "Estimated loss: -₹") +
+                                BigDecimal.valueOf(assetChange, 2).abs().toPlainString(),
+                            color = if (assetChange >= 0L) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                        )
                         Text(if (asset.isActive) "Active" else "Inactive")
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = {
