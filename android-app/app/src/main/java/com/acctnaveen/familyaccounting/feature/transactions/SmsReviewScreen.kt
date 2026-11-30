@@ -550,12 +550,14 @@ private fun SmsDraftCard(
                 )
             }
 
-            LedgerDropdown(
-                ledgers = categoryLedgers,
-                selectedLedgerId = selectedCategoryLedgerId,
-                placeholder = "Select category",
-                onSelected = onCategorySelected
-            )
+            if (direction == "DEBIT" || direction == "CREDIT") {
+                LedgerDropdown(
+                    ledgers = categoryLedgers,
+                    selectedLedgerId = selectedCategoryLedgerId,
+                    placeholder = "Select category",
+                    onSelected = onCategorySelected
+                )
+            }
 
             Text(
                 text = "Posting Preview",
