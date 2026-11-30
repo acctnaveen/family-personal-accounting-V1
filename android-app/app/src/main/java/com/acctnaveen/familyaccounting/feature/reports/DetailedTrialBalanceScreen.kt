@@ -6,7 +6,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -30,6 +33,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import java.math.BigDecimal
 import java.text.NumberFormat
@@ -95,119 +100,121 @@ fun DetailedTrialBalanceScreen(externalRefreshKey: Int = 0) {
 
         try {
 
-            val database = DatabaseProvider.getDatabase(
-                context.applicationContext
-            )
-
-            val ledgers = database.ledgerDao().getAll()
-            val entries = database.journalEntryDao().getAll()
-            val lines = database.journalLineDao().getAll()
-
-            val endTime = selectedDate?.let {
-                endOfSelectedDay(it)
-            }
-
-            val eligibleEntryIds = entries
-                .filter { entry ->
-                    endTime == null || entry.postingDate <= endTime
+            val calculated = withContext(Dispatchers.IO) {
+    
+                val database = DatabaseProvider.getDatabase(
+                    context.applicationContext
+                )
+    
+                val ledgers = database.ledgerDao().getAll()
+                val entries = database.journalEntryDao().getAll()
+                val lines = database.journalLineDao().getAll()
+    
+                val endTime = selectedDate?.let {
+                    endOfSelectedDay(it)
                 }
-                .map { it.entryId }
-                .toSet()
-
-            val eligibleLines = lines.filter {
-                it.entryId in eligibleEntryIds
-            }
-
-            val linesByLedger = eligibleLines.groupBy {
-                it.ledgerId
-            }
-
-            val result = mutableListOf<TrialBalanceRow>()
-
-            var debitTotal = 0L
-            var creditTotal = 0L
-
-            val sortedLedgers = ledgers.sortedBy {
-                it.ledgerName.lowercase()
-            }
-
-            for (ledger in sortedLedgers) {
-
-                val ledgerLines = linesByLedger[ledger.ledgerId]
-                    .orEmpty()
-
-                var debit = 0L
-                var credit = 0L
-
-                for (line in ledgerLines) {
-
-                    require(
-                        line.debitAmountPaise >= 0L &&
-                            line.creditAmountPaise >= 0L
-                    ) {
-                        "Negative amount found in journal entries."
+    
+                val eligibleEntryIds = entries
+                    .filter { entry ->
+                        endTime == null || entry.postingDate <= endTime
                     }
-
-                    require(
-                        (line.debitAmountPaise == 0L) !=
-                            (line.creditAmountPaise == 0L)
-                    ) {
-                        "Invalid debit or credit entry found."
+                    .map { it.entryId }
+                    .toSet()
+    
+                val eligibleLines = lines.filter {
+                    it.entryId in eligibleEntryIds
+                }
+    
+                val linesByLedger = eligibleLines.groupBy {
+                    it.ledgerId
+                }
+    
+                val result = mutableListOf<TrialBalanceRow>()
+    
+                var debitTotal = 0L
+                var creditTotal = 0L
+    
+                val sortedLedgers = ledgers.sortedBy {
+                    it.ledgerName.lowercase()
+                }
+    
+                for (ledger in sortedLedgers) {
+    
+                    val ledgerLines = linesByLedger[ledger.ledgerId]
+                        .orEmpty()
+    
+                    var debit = 0L
+                    var credit = 0L
+    
+                    for (line in ledgerLines) {
+    
+                        require(
+                            line.debitAmountPaise >= 0L &&
+                                line.creditAmountPaise >= 0L
+                        ) {
+                            "Negative amount found in journal entries."
+                        }
+    
+                        require(
+                            (line.debitAmountPaise == 0L) !=
+                                (line.creditAmountPaise == 0L)
+                        ) {
+                            "Invalid debit or credit entry found."
+                        }
+    
+                        debit = Math.addExact(
+                            debit,
+                            line.debitAmountPaise
+                        )
+    
+                        credit = Math.addExact(
+                            credit,
+                            line.creditAmountPaise
+                        )
                     }
-
-                    debit = Math.addExact(
+    
+                    val netBalance = Math.subtractExact(
                         debit,
-                        line.debitAmountPaise
+                        credit
                     )
-
-                    credit = Math.addExact(
-                        credit,
-                        line.creditAmountPaise
+    
+                    val closingDebit = if (netBalance > 0L) {
+                        netBalance
+                    } else {
+                        0L
+                    }
+    
+                    val closingCredit = if (netBalance < 0L) {
+                        Math.negateExact(netBalance)
+                    } else {
+                        0L
+                    }
+    
+                    result.add(
+                        TrialBalanceRow(
+                            ledgerId = ledger.ledgerId,
+                            ledgerName = ledger.ledgerName,
+                            accountType = ledger.accountType,
+                            debitBalance = closingDebit,
+                            creditBalance = closingCredit
+                        )
+                    )
+    
+                    debitTotal = Math.addExact(
+                        debitTotal,
+                        closingDebit
+                    )
+    
+                    creditTotal = Math.addExact(
+                        creditTotal,
+                        closingCredit
                     )
                 }
-
-                val netBalance = Math.subtractExact(
-                    debit,
-                    credit
-                )
-
-                val closingDebit = if (netBalance > 0L) {
-                    netBalance
-                } else {
-                    0L
-                }
-
-                val closingCredit = if (netBalance < 0L) {
-                    Math.negateExact(netBalance)
-                } else {
-                    0L
-                }
-
-                result.add(
-                    TrialBalanceRow(
-                        ledgerId = ledger.ledgerId,
-                        ledgerName = ledger.ledgerName,
-                        accountType = ledger.accountType,
-                        debitBalance = closingDebit,
-                        creditBalance = closingCredit
-                    )
-                )
-
-                debitTotal = Math.addExact(
-                    debitTotal,
-                    closingDebit
-                )
-
-                creditTotal = Math.addExact(
-                    creditTotal,
-                    closingCredit
-                )
+                Triple(result, debitTotal, creditTotal)
             }
-
-            rows = result
-            totalDebit = debitTotal
-            totalCredit = creditTotal
-
+            rows = calculated.first
+            totalDebit = calculated.second
+            totalCredit = calculated.third
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: Exception) {
@@ -385,35 +392,37 @@ fun DetailedTrialBalanceScreen(externalRefreshKey: Int = 0) {
 
             } else {
 
-                rows.forEach { row ->
-
-                    Card(
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 560.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(rows, key = { it.ledgerId }) { row ->
+                        Card(
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-
-                            Text(
-                                row.ledgerName,
-                                style = MaterialTheme.typography.titleMedium
-                            )
-
-                            Text(
-                                "${row.accountType} | Code: ${row.ledgerId}",
-                                style = MaterialTheme.typography.bodySmall
-                            )
-
-                            SummaryRow(
-                                "Closing Debit",
-                                formatTrialMoney(row.debitBalance)
-                            )
-
-                            SummaryRow(
-                                "Closing Credit",
-                                formatTrialMoney(row.creditBalance)
-                            )
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    row.ledgerName,
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                Text(
+                                    "${row.accountType} | Code: ${row.ledgerId}",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                                SummaryRow(
+                                    "Closing Debit",
+                                    formatTrialMoney(row.debitBalance)
+                                )
+                                SummaryRow(
+                                    "Closing Credit",
+                                    formatTrialMoney(row.creditBalance)
+                                )
+                            }
                         }
                     }
                 }
