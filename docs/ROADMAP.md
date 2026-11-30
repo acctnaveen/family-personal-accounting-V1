@@ -105,3 +105,7 @@ Keep this product for personal and family accounting. Do not introduce sales, pu
 - Financial schedules are included in backup/restore and legacy backup versions 1–8 remain readable.
 - Schedules are reminders/templates only: they do not silently post vouchers or mark payments as paid.
 - Remaining verification: migration tests from every prior Room version, device-level notification/reminder behaviour, and end-to-end schedule/voucher workflows.
+
+## SMS transaction-purpose posting (V1.6)
+
+SMS Review supports explicit posting purposes for expense, receipt/income, loan principal repayment, loan received, credit-card payment, other payable, and manual GL transactions. The posting service validates ledger compatibility before creating balanced journal entries. Loan instalments containing interest must still be split manually between principal and interest.
