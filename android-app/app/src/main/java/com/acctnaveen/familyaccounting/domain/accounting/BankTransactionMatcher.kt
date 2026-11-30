@@ -97,7 +97,10 @@ class BankTransactionMatcher {
                             return@mapNotNull null
                         }
 
-                        val dateScore = (30L - dayDifference * 8L).toInt()
+                        // Amount and direction are hard gates above. The score
+                        // now distinguishes same-day matches from date-tolerant
+                        // candidates instead of saturating almost every result at 100%.
+                        val dateScore = (35L - dayDifference * 10L).toInt().coerceAtLeast(5)
                         val textScore = narrationSimilarity(
                             row.narration,
                             voucher?.narration.orEmpty()
@@ -108,7 +111,7 @@ class BankTransactionMatcher {
                             narration = voucher?.narration.orEmpty(),
                             postingDate = entry.postingDate,
                             amountPaise = abs(bankMovement),
-                            confidenceScore = (70 + dateScore + textScore).coerceIn(0, 100),
+                            confidenceScore = (50 + dateScore + textScore).coerceIn(0, 100),
                             dateDifferenceDays = dayDifference
                         )
                     }
@@ -150,6 +153,6 @@ class BankTransactionMatcher {
         if (statementWords.isEmpty() || voucherWords.isEmpty()) return 0
         val intersection = statementWords.intersect(voucherWords).size
         val union = statementWords.union(voucherWords).size
-        return (intersection.toDouble() / union.toDouble() * 10.0).toInt()
+        return (intersection.toDouble() / union.toDouble() * 15.0).toInt()
     }
 }
