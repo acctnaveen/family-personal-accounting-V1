@@ -24,6 +24,12 @@ interface JournalEntryDao {
             ON journal_lines.entryId = journal_entries.entryId
         WHERE journal_lines.ledgerId = :bankLedgerId
           AND journal_entries.postingDate BETWEEN :startDate AND :endDate
+          AND NOT EXISTS (
+              SELECT 1
+              FROM bank_statement_transactions AS matched_rows
+              WHERE matched_rows.matchedJournalEntryId = journal_entries.entryId
+                AND matched_rows.status = 'MATCHED'
+          )
         """
     )
     suspend fun getByBankLedgerAndDateRange(
