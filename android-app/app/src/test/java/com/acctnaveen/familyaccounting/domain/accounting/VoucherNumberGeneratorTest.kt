@@ -49,6 +49,19 @@ class VoucherNumberGeneratorTest {
         )
     }
 
+
+    @Test
+    fun supportsVoucherSequencesLargerThanIntegerRange() {
+        val existing = listOf(
+            voucher("PV-2026-2147483648", "PAYMENT")
+        )
+
+        assertEquals(
+            "PV-2026-2147483649",
+            VoucherNumberGenerator.nextNumber("PAYMENT", voucherDate, existing)
+        )
+    }
+
     private fun voucher(number: String, type: String) = VoucherEntity(
         voucherId = number,
         voucherNumber = number,
