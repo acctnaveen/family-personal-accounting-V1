@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import java.math.BigDecimal
 import java.text.NumberFormat
@@ -207,6 +208,8 @@ fun DetailedTrialBalanceScreen(externalRefreshKey: Int = 0) {
             totalDebit = debitTotal
             totalCredit = creditTotal
 
+        } catch (exception: CancellationException) {
+            throw exception
         } catch (exception: Exception) {
 
             rows = emptyList()
