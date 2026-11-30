@@ -61,12 +61,12 @@ fun LedgerBookScreen(bookType: String, externalRefreshKey: Int = 0) {
                     val name = it.ledgerName.lowercase(Locale.ROOT)
                     val code = it.ledgerCode.lowercase(Locale.ROOT)
                     if (bookType.equals("Cash", true)) name.contains("cash") || code.startsWith("cash")
-                    else name.contains("bank") || code.startsWith("bank")
+                    else if (bookType.equals("Bank", true)) name.contains("bank") || code.startsWith("bank") else true
                 }
                 val candidates = if (matches.isNotEmpty()) matches else allLedgers
                 val ledger = candidates.firstOrNull { it.ledgerId == ledgerId }
                     ?: candidates.firstOrNull()
-                    ?: error("No active ledgers are available.")
+                    ?: throw IllegalStateException("No active ledgers are available.")
                 val from = LocalDate.parse(appliedFrom).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
                 val to = LocalDate.parse(appliedTo).plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() - 1L
                 require(from <= to) { "Start date cannot be after end date." }
