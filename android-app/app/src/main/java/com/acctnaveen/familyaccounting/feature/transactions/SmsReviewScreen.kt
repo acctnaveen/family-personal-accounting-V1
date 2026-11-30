@@ -441,7 +441,9 @@ fun SmsReviewScreen() {
                     "OTHER_PAYABLE" -> direction == "DEBIT" && type == "LIABILITY" &&
                         !ledger.ledgerName.contains("credit card", true) &&
                         !ledger.ledgerCode.startsWith("CC", true)
-                    "LOAN_RECEIVED" -> direction == "CREDIT" && type == "LIABILITY"
+                    "LOAN_RECEIVED" -> direction == "CREDIT" && type == "LIABILITY" &&
+                        !ledger.ledgerName.contains("credit card", true) &&
+                        !ledger.ledgerCode.startsWith("CC", true)
                     else -> false
                 }
             }
@@ -961,6 +963,48 @@ private fun SmsDraftCard(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Ignore This SMS")
+            }
+        }
+    }
+}
+
+private fun postingPurposeLabel(purpose: String): String = when (purpose) {
+    "EXPENSE" -> "Expense"
+    "INCOME" -> "Receipt / Income"
+    "LOAN_REPAYMENT" -> "Loan / EMI repayment"
+    "LOAN_RECEIVED" -> "Loan received"
+    "CREDIT_CARD_PAYMENT" -> "Credit card payment"
+    "OTHER_PAYABLE" -> "Other payable"
+    else -> "Transaction"
+}
+
+@Composable
+private fun PostingPurposeDropdown(
+    direction: String,
+    selectedPurpose: String,
+    onSelected: (String) -> Unit
+) {
+    val options = if (direction == "DEBIT") {
+        listOf(
+            "EXPENSE", "LOAN_REPAYMENT", "CREDIT_CARD_PAYMENT", "OTHER_PAYABLE"
+        )
+    } else {
+        listOf("INCOME", "LOAN_RECEIVED")
+    }
+    var expanded by remember { mutableStateOf(false) }
+    Column {
+        OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+            Text(postingPurposeLabel(selectedPurpose))
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            options.forEach { purpose ->
+                DropdownMenuItem(
+                    text = { Text(postingPurposeLabel(purpose)) },
+                    onClick = {
+                        onSelected(purpose)
+                        expanded = false
+                    }
+                )
             }
         }
     }
