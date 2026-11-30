@@ -73,6 +73,11 @@ interface BankStatementTransactionDao {
         journalEntryId: String
     ): Int
 
+    @Query("SELECT sourceFingerprint FROM bank_statement_transactions WHERE sourceFingerprint IN (:fingerprints)")
+    suspend fun getExistingFingerprints(
+        fingerprints: List<String>
+    ): List<String>
+
     @Query("""
         SELECT * FROM bank_statement_transactions
         WHERE sourceFingerprint = :fingerprint
