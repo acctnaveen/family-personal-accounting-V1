@@ -36,6 +36,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.FamilyMemberEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 import com.acctnaveen.familyaccounting.domain.accounting.FamilyExpenseAllocationValidator
 import com.acctnaveen.familyaccounting.domain.accounting.FamilyExpenseShare
+import com.acctnaveen.familyaccounting.domain.accounting.FamilyExpenseReversalFilter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
@@ -72,13 +73,7 @@ fun FamilyMembersScreen() {
         try {
             members = database.familyMemberDao().getAll()
             val vouchers = database.voucherDao().getAll()
-            val reversedVoucherIds = vouchers.asSequence()
-                .filter { it.voucherType == "REVERSAL" }
-                .mapNotNull { reversal ->
-                    vouchers.firstOrNull { original ->
-                        reversal.narration.startsWith("Reversal of ${original.voucherNumber} |")
-                    }?.voucherId
-                }.toSet()
+            val reversedVoucherIds = FamilyExpenseReversalFilter.reversedOriginalVoucherIds(vouchers)
             allocations = database.expenseAllocationDao().getAll()
                 .filterNot { it.voucherId in reversedVoucherIds }
             val activeExpenseVouchers = vouchers.filterNot { it.voucherId in reversedVoucherIds }
