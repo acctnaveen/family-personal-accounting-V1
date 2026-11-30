@@ -86,6 +86,32 @@ class SmsTransactionGroupingTest {
     }
 
     @Test
+    fun groupsPunctuationAndMinorLongMerchantNameVariations() {
+        val anchor = draft("anchor", merchant = "Flipkart Internet Pvt Ltd")
+        val punctuationVariant = draft("variant", merchant = "FLIPKART-INTERNET PVT. LTD.")
+
+        val result = SmsTransactionGrouping.findSimilarPendingDrafts(
+            anchor,
+            listOf(anchor, punctuationVariant)
+        )
+
+        assertEquals(setOf("anchor", "variant"), result.map { it.draftId }.toSet())
+    }
+
+    @Test
+    fun doesNotFuzzyGroupShortOrMateriallyDifferentMerchantNames() {
+        val anchor = draft("anchor", merchant = "Amazon")
+        val other = draft("other", merchant = "Amazin")
+
+        val result = SmsTransactionGrouping.findSimilarPendingDrafts(
+            anchor,
+            listOf(anchor, other)
+        )
+
+        assertEquals(listOf("anchor"), result.map { it.draftId })
+    }
+
+    @Test
     fun doesNotGroupNonSmsOrUnsupportedTransactionDirections() {
         val nonSms = draft("manual", source = "MANUAL")
         val transfer = draft("transfer", direction = "TRANSFER")
