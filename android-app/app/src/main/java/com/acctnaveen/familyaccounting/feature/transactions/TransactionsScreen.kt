@@ -147,10 +147,7 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
     var selectedAccountId by remember { mutableStateOf("") }
 
     val lines = remember {
-        mutableStateListOf(
-            VoucherLineInput(),
-            VoucherLineInput()
-        )
+        mutableStateListOf(VoucherLineInput())
     }
 
     var isPosting by remember { mutableStateOf(false) }
@@ -254,7 +251,6 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
                             selectedAccountId = ""
                             lines.clear()
                             lines.add(VoucherLineInput())
-                            lines.add(VoucherLineInput())
                             resultMessage = ""
                             postingSucceeded = false
                         }
@@ -328,19 +324,24 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
                             "Particulars",
-                            modifier = Modifier.weight(0.62f),
-                            style = MaterialTheme.typography.labelLarge
+                            modifier = Modifier.weight(0.40f),
+                            style = MaterialTheme.typography.labelMedium
                         )
                         Text(
-                            "Amount (₹)",
-                            modifier = Modifier.weight(0.30f),
-                            style = MaterialTheme.typography.labelLarge
+                            "Debit (₹)",
+                            modifier = Modifier.weight(0.27f),
+                            style = MaterialTheme.typography.labelMedium
                         )
-                        Text("", modifier = Modifier.weight(0.08f))
+                        Text(
+                            "Credit (₹)",
+                            modifier = Modifier.weight(0.27f),
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                        Text("", modifier = Modifier.weight(0.06f))
                     }
                     lines.forEachIndexed { index, line ->
                         Row(
@@ -352,33 +353,40 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
                                     .filter { it.ledgerId != selectedAccountId },
                                 line.ledgerId,
                                 !loadingLedgers,
-                                modifier = Modifier.weight(0.62f)
+                                modifier = Modifier.weight(0.40f)
                             ) {
                                 lines[index] = line.copy(ledgerId = it)
                                 resultMessage = ""
                             }
                             OutlinedTextField(
-                                value = if (selectedType == VoucherType.PAYMENT.name) line.debit else line.credit,
+                                value = line.debit,
                                 onValueChange = { amount ->
-                                    lines[index] = if (selectedType == VoucherType.PAYMENT.name) {
-                                        line.copy(debit = amount, credit = "")
-                                    } else {
-                                        line.copy(credit = amount, debit = "")
-                                    }
+                                    lines[index] = line.copy(debit = amount, credit = "")
                                     resultMessage = ""
                                 },
-                                modifier = Modifier.weight(0.30f),
+                                modifier = Modifier.weight(0.27f),
+                                enabled = selectedType == VoucherType.PAYMENT.name,
+                                singleLine = true
+                            )
+                            OutlinedTextField(
+                                value = line.credit,
+                                onValueChange = { amount ->
+                                    lines[index] = line.copy(credit = amount, debit = "")
+                                    resultMessage = ""
+                                },
+                                modifier = Modifier.weight(0.27f),
+                                enabled = selectedType != VoucherType.PAYMENT.name,
                                 singleLine = true
                             )
                             if (lines.size > 1) {
                                 TextButton(
                                     onClick = { lines.removeAt(index) },
-                                    modifier = Modifier.weight(0.08f)
+                                    modifier = Modifier.weight(0.06f)
                                 ) {
                                     Text("×")
                                 }
                             } else {
-                                Text("", modifier = Modifier.weight(0.08f))
+                                Text("", modifier = Modifier.weight(0.06f))
                             }
                         }
                     }
@@ -568,7 +576,6 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
                             narration = ""
                             selectedAccountId = ""
                             lines.clear()
-                            lines.add(VoucherLineInput())
                             lines.add(VoucherLineInput())
                         }
 
