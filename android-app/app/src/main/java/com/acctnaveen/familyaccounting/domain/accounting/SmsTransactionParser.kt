@@ -533,8 +533,24 @@ object SmsTransactionParser {
             "$normalizedSender|${accountLast4.orEmpty()}|" +
                 "$reference|$amountPaise|$direction"
         } else {
+            /*
+             * Bank balance and security/help footers can change when the
+             * same transaction SMS is repeated. They are not transaction
+             * identity, so remove them only from the fingerprint input.
+             * The original SMS remains untouched for the review screen.
+             */
             val normalizedMessage = message
                 .lowercase(Locale.ROOT)
+                .replace(
+                    Regex(
+                        """(?is)\b(?:bal(?:ance)?|avl\.?\s*bal(?:ance)?)\s*(?:inr|rs\.?|₹)?\s*[\d,]+(?:\.\d{1,2})?.*$"""
+                    ),
+                    ""
+                )
+                .replace(
+                    Regex("""(?is)\bnot\s+you\??.*$"""),
+                    ""
+                )
                 .replace(Regex("""\s+"""), " ")
                 .trim()
 
