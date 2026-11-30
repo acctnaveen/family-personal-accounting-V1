@@ -33,6 +33,7 @@ import com.acctnaveen.familyaccounting.feature.accounts.AccountsScreen
 import com.acctnaveen.familyaccounting.feature.dashboard.DashboardScreen
 import com.acctnaveen.familyaccounting.feature.reports.ReportsHubScreen
 import com.acctnaveen.familyaccounting.feature.settings.SettingsScreen
+import com.acctnaveen.familyaccounting.feature.settings.ContactUsScreen
 import com.acctnaveen.familyaccounting.feature.transactions.TransactionsScreen
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -62,6 +63,7 @@ fun NavigationGraph(
         NavRoute.Accounts.route -> "Accounts & family"
         NavRoute.Reports.route -> "Financial reports"
         NavRoute.Settings.route -> "Preferences"
+        NavRoute.ContactUs.route -> "Contact Us"
         else -> "Overview"
     }
 
@@ -153,9 +155,13 @@ fun NavigationGraph(
                         navController.navigate(NavRoute.Transactions.route) {
                             launchSingleTop = true
                         }
+                    },
+                    onOpenContactUs = {
+                        navController.navigate(NavRoute.ContactUs.route)
                     }
                 )
             }
+            composable(NavRoute.ContactUs.route) { ContactUsScreen() }
         }
     }
 }
