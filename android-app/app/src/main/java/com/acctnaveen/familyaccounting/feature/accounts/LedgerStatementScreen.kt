@@ -36,6 +36,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.text.NumberFormat
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -287,18 +288,14 @@ fun LedgerStatementScreen() {
                         )
                     )
                 }
-    
-                openingBalance = opening
-                closingBalance = running
-                statementEntries = result
-    
-    
                 Triple(opening, running, result)
             }
             openingBalance = calculated.first
             closingBalance = calculated.second
             statementEntries = calculated.third
 
+        } catch (exception: CancellationException) {
+            throw exception
         } catch (exception: Exception) {
 
             statementEntries = emptyList()
