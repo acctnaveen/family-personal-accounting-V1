@@ -7,7 +7,7 @@ import java.math.RoundingMode
 object BankSmsBalanceParser {
 
     private val balanceRegex = Regex(
-        """(?i)\b(?:avl\.?\s*bal(?:ance)?|available\s*bal(?:ance)?|a\s*/\s*c\s*bal(?:ance)?|account\s*bal(?:ance)?|current\s*bal(?:ance)?|ledger\s*bal(?:ance)?)\s*[:\-]?\s*(?:(?:INR|Rs\.?|₹)\s*)?(-?(?:\d{1,3}(?:,\d{2})*,\d{3}|\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)"""
+        """(?i)\b(?:avl\.?\s*bal(?:ance)?|available\s*bal(?:ance)?|a\s*/\s*c\s*bal(?:ance)?|account\s*bal(?:ance)?|current\s*bal(?:ance)?|ledger\s*bal(?:ance)?)\s*(?:is\s+|[:\-]\s*)?(?:(?:INR|Rs\.?|₹)\s*)?(-?(?:\d{1,3}(?:,\d{2})*,\d{3}|\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)"""
     )
 
     /**
