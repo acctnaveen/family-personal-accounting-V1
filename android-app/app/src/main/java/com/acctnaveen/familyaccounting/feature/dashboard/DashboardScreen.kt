@@ -25,14 +25,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.room.InvalidationTracker
 import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.core.ui.theme.CreditColor
 import com.acctnaveen.familyaccounting.core.ui.theme.DebitColor
 import com.acctnaveen.familyaccounting.data.repository.FinancialReportRepository
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.debounce
 import com.acctnaveen.familyaccounting.domain.accounting.ChartOfAccountsSeeder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -88,16 +90,29 @@ fun DashboardScreen(refreshKey: Int = 0) {
             ChartOfAccountsSeeder.ensureSeeded(database.ledgerDao())
         }
 
-        // Refresh periodically while this screen is visible. LaunchedEffect
-        // cancels the loop automatically when the destination leaves composition.
-        // This works with the Room version currently used by the project.
-        flow {
-            emit(Unit)
-            while (true) {
-                delay(3_000)
-                emit(Unit)
+        // Observe Room table invalidations directly. This API is supported by
+        // the Room version used in this project and emits immediately on changes.
+        // awaitClose removes the observer when this screen leaves composition.
+        callbackFlow {
+            val observer = object : InvalidationTracker.Observer(
+                "ledgers",
+                "vouchers",
+                "journal_entries",
+                "journal_lines",
+                "assets"
+            ) {
+                override fun onInvalidated(tables: Set<String>) {
+                    trySend(Unit)
+                }
             }
-        }.collectLatest {
+            database.invalidationTracker.addObserver(observer)
+            trySend(Unit)
+            awaitClose {
+                database.invalidationTracker.removeObserver(observer)
+            }
+        }
+            .debounce(300)
+            .collectLatest {
                 try {
                     val result = withContext(Dispatchers.IO) {
                         val today = LocalDate.now()
