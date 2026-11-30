@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxSize
 import com.acctnaveen.familyaccounting.core.navigation.NavigationGraph
 import com.acctnaveen.familyaccounting.core.ui.theme.FamilyAccountingTheme
+import com.acctnaveen.familyaccounting.feature.welcome.WelcomeScreen
 
 class MainActivity : ComponentActivity() {
 
@@ -28,17 +29,27 @@ class MainActivity : ComponentActivity() {
                     preferences.getBoolean("dark_theme", systemDarkTheme)
                 )
             }
+            var showWelcome by remember {
+                mutableStateOf(!preferences.getBoolean("welcome_seen", false))
+            }
             FamilyAccountingTheme(darkTheme = darkTheme) {
-                Surface(
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    NavigationGraph(
-                        isDarkTheme = darkTheme,
-                        onThemeChanged = { enabled ->
-                            darkTheme = enabled
-                            preferences.edit().putBoolean("dark_theme", enabled).apply()
-                        }
-                    )
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    if (showWelcome) {
+                        WelcomeScreen(
+                            onContinue = {
+                                preferences.edit().putBoolean("welcome_seen", true).apply()
+                                showWelcome = false
+                            }
+                        )
+                    } else {
+                        NavigationGraph(
+                            isDarkTheme = darkTheme,
+                            onThemeChanged = { enabled ->
+                                darkTheme = enabled
+                                preferences.edit().putBoolean("dark_theme", enabled).apply()
+                            }
+                        )
+                    }
                 }
             }
         }
