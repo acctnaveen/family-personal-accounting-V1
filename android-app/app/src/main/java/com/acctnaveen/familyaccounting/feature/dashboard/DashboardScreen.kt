@@ -131,13 +131,19 @@ fun DashboardScreen(refreshKey: Int = 0) {
                         val entries = database.journalEntryDao().getAll()
                         val journalLines = database.journalLineDao().getAll()
                         val vouchersById = vouchers.associateBy { it.voucherId }
+                        // Aggregate once instead of filtering every journal line for every entry.
+                        // This keeps dashboard refresh work linear as transaction history grows.
+                        val debitTotalByEntryId = journalLines
+                            .groupingBy { it.entryId }
+                            .fold(0L) { total, line ->
+                                Math.addExact(total, line.debitAmountPaise)
+                            }
                         val recentActivities = entries
+                            .asSequence()
                             .sortedByDescending { it.postingDate }
                             .mapNotNull { entry ->
                                 val voucher = vouchersById[entry.voucherId] ?: return@mapNotNull null
-                                val amount = journalLines
-                                    .filter { it.entryId == entry.entryId }
-                                    .sumOf { it.debitAmountPaise }
+                                val amount = debitTotalByEntryId[entry.entryId] ?: 0L
                                 if (amount <= 0L) return@mapNotNull null
                                 DashboardActivity(
                                     voucherNumber = voucher.voucherNumber,
@@ -148,6 +154,7 @@ fun DashboardScreen(refreshKey: Int = 0) {
                                 )
                             }
                             .take(5)
+                            .toList()
 
                         DashboardData(
                             activeLedgers = ledgers.count { it.isActive },
