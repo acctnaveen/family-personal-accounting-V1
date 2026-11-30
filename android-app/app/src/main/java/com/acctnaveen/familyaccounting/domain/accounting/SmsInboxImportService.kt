@@ -25,11 +25,8 @@ data class SmsInboxImportSummary(
 class SmsInboxImportService {
 
     companion object {
-        // Keep manual imports responsive on devices with large SMS histories.
-        const val MAX_MESSAGES_PER_IMPORT = 500
-        private const val PREFS_NAME = "sms_import_settings"
-        private const val KEY_OLDEST_SCANNED_DATE = "sms_inbox_oldest_scanned_date"
-        private const val KEY_OLDEST_SCANNED_ID = "sms_inbox_oldest_scanned_id"
+        // The inbox is streamed row-by-row on Dispatchers.IO, so the complete
+        // history can be scanned in one run without holding all SMS in memory.
     }
 
     suspend fun importInbox(
@@ -59,7 +56,6 @@ class SmsInboxImportService {
         var duplicates = 0
         var skipped = 0
         var failed = 0
-        var hasMoreMessages = false
 
         try {
             val projection = arrayOf(
@@ -69,36 +65,14 @@ class SmsInboxImportService {
                 Telephony.Sms.DATE
             )
 
-            // Use the API 26+ query-arguments overload so the provider
-            // receives a real row limit instead of parsing LIMIT as sort text.
-            // This prevents loading a very large SMS history into a cursor.
-            val preferences = appContext.getSharedPreferences(
-                PREFS_NAME,
-                Context.MODE_PRIVATE
-            )
-            val pageDate = preferences.getLong(KEY_OLDEST_SCANNED_DATE, -1L)
-            val pageId = preferences.getLong(KEY_OLDEST_SCANNED_ID, -1L)
-
+            // Stream the full inbox in newest-first order. The cursor keeps
+            // only provider-backed rows; SMS bodies are processed one at a time
+            // on Dispatchers.IO, avoiding a large in-memory list or UI-thread work.
             val queryArgs = Bundle().apply {
                 putString(
                     ContentResolver.QUERY_ARG_SQL_SORT_ORDER,
                     "${Telephony.Sms.DATE} DESC, ${Telephony.Sms._ID} DESC"
                 )
-                putInt(
-                    ContentResolver.QUERY_ARG_LIMIT,
-                    MAX_MESSAGES_PER_IMPORT + 1
-                )
-                if (pageDate >= 0L && pageId >= 0L) {
-                    putString(
-                        ContentResolver.QUERY_ARG_SQL_SELECTION,
-                        "(${Telephony.Sms.DATE} < ?) OR " +
-                            "(${Telephony.Sms.DATE} = ? AND ${Telephony.Sms._ID} < ?)"
-                    )
-                    putStringArray(
-                        ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS,
-                        arrayOf(pageDate.toString(), pageDate.toString(), pageId.toString())
-                    )
-                }
             }
 
             val cursor = appContext.contentResolver.query(
@@ -118,9 +92,6 @@ class SmsInboxImportService {
                     message = "Unable to read SMS inbox on this device."
                 )
             }
-
-            var lastScannedDate = -1L
-            var lastScannedId = -1L
 
             cursor.use { smsCursor ->
                 val idIndex = smsCursor.getColumnIndexOrThrow(Telephony.Sms._ID)
@@ -144,16 +115,7 @@ class SmsInboxImportService {
                 while (smsCursor.moveToNext()) {
                     currentCoroutineContext().ensureActive()
 
-                    // Read one extra row only to determine whether older
-                    // messages remain. Never process more than the batch limit.
-                    if (scanned >= MAX_MESSAGES_PER_IMPORT) {
-                        hasMoreMessages = true
-                        break
-                    }
-
                     scanned++
-                    lastScannedDate = smsCursor.getLong(dateIndex)
-                    lastScannedId = smsCursor.getLong(idIndex)
                     if (scanned == 1 || scanned % 20 == 0) {
                         withContext(Dispatchers.Main.immediate) { onProgress(scanned) }
                     }
@@ -195,25 +157,6 @@ class SmsInboxImportService {
                 }
             }
 
-            if (failed > 0) {
-                // Do not move the paging cursor past a message that could not
-                // be saved. Retrying the same page is safe because successful
-                // drafts are fingerprint-deduplicated.
-            } else if (hasMoreMessages && lastScannedDate >= 0L && lastScannedId >= 0L) {
-                // Commit the cursor only after the full page finishes without
-                // storage failures. An interrupted or failed page is retried.
-                preferences.edit()
-                    .putLong(KEY_OLDEST_SCANNED_DATE, lastScannedDate)
-                    .putLong(KEY_OLDEST_SCANNED_ID, lastScannedId)
-                    .apply()
-            } else {
-                // Reached the end. The next manual import starts with the newest SMS again.
-                preferences.edit()
-                    .remove(KEY_OLDEST_SCANNED_DATE)
-                    .remove(KEY_OLDEST_SCANNED_ID)
-                    .apply()
-            }
-
             SmsInboxImportSummary(
                 scanned = scanned,
                 imported = imported,
@@ -222,8 +165,7 @@ class SmsInboxImportService {
                 failed = failed,
                 message = when {
                     failed > 0 -> "Some messages could not be saved. Import again to retry this page; already imported messages will be detected as duplicates."
-                    hasMoreMessages -> "Scanned this page of $MAX_MESSAGES_PER_IMPORT messages. Import again to continue with older messages."
-                    else -> "Inbox scan completed."
+                    else -> "Full inbox scan completed in one run."
                 }
             )
 
