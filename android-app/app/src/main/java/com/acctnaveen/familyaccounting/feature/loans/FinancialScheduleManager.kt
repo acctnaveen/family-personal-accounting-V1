@@ -1,0 +1,254 @@
+package com.acctnaveen.familyaccounting.feature.loans
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.unit.dp
+import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+import com.acctnaveen.familyaccounting.data.local.entity.FinancialScheduleEntity
+import kotlinx.coroutines.launch
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import java.util.UUID
+
+@Composable
+fun FinancialScheduleManager() {
+    val context = LocalContext.current
+    val database = remember(context) { DatabaseProvider.getDatabase(context.applicationContext) }
+    val dao = remember(database) { database.financialScheduleDao() }
+    val schedules by dao.observeAll().collectAsState(initial = emptyList())
+    val scope = rememberCoroutineScope()
+
+    var type by remember { mutableStateOf("RECURRING") }
+    var direction by remember { mutableStateOf("EXPENSE") }
+    var frequency by remember { mutableStateOf("MONTHLY") }
+    var title by remember { mutableStateOf("") }
+    var amount by remember { mutableStateOf("") }
+    var nextDate by remember { mutableStateOf(LocalDate.now().plusMonths(1).format(DateTimeFormatter.ofPattern("dd-MM-yyyy"))) }
+    var outstanding by remember { mutableStateOf("") }
+    var rate by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf("") }
+    var saving by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text("Recurring payments and due dates", style = MaterialTheme.typography.titleLarge)
+        Text(
+            "Create reminders for recurring income/expenses, loan EMIs and credit-card bills. These schedules never post vouchers automatically.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        Text("Schedule type", style = MaterialTheme.typography.labelLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("RECURRING" to "Recurring", "EMI" to "Loan EMI", "CREDIT_CARD" to "Card bill").forEach { option ->
+                if (type == option.first) Button(onClick = { type = option.first }) { Text(option.second) }
+                else OutlinedButton(onClick = { type = option.first }) { Text(option.second) }
+            }
+        }
+
+        if (type == "RECURRING") {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("EXPENSE" to "Expense", "INCOME" to "Income").forEach { option ->
+                    if (direction == option.first) Button(onClick = { direction = option.first }) { Text(option.second) }
+                    else OutlinedButton(onClick = { direction = option.first }) { Text(option.second) }
+                }
+            }
+        } else {
+            Text(
+                if (type == "EMI") "Loan repayment reminder" else "Credit-card payment reminder",
+                style = MaterialTheme.typography.bodyMedium
+            )
+            direction = "PAYMENT"
+        }
+
+        OutlinedTextField(
+            value = title,
+            onValueChange = { title = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(if (type == "CREDIT_CARD") "Card / bank name" else if (type == "EMI") "Loan name" else "Income / expense name") },
+            singleLine = true
+        )
+        OutlinedTextField(
+            value = amount,
+            onValueChange = { amount = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Expected amount (₹)") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            singleLine = true
+        )
+        OutlinedTextField(
+            value = nextDate,
+            onValueChange = { nextDate = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Next due date (dd-MM-yyyy)") },
+            singleLine = true
+        )
+
+        if (type == "RECURRING") {
+            Text("Repeat interval", style = MaterialTheme.typography.labelLarge)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("WEEKLY", "MONTHLY", "QUARTERLY", "YEARLY").forEach { option ->
+                    if (frequency == option) Button(onClick = { frequency = option }) { Text(option.lowercase().replaceFirstChar { it.titlecase() }) }
+                    else OutlinedButton(onClick = { frequency = option }) { Text(option.lowercase().replaceFirstChar { it.titlecase() }) }
+                }
+            }
+        } else {
+            Text("Frequency: Monthly", style = MaterialTheme.typography.bodySmall)
+            frequency = "MONTHLY"
+        }
+
+        if (type == "EMI") {
+            OutlinedTextField(
+                value = outstanding,
+                onValueChange = { outstanding = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Outstanding principal (₹), optional") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                singleLine = true
+            )
+            OutlinedTextField(
+                value = rate,
+                onValueChange = { rate = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Annual interest rate (%), optional") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                singleLine = true
+            )
+        }
+
+        Button(
+            enabled = !saving && title.isNotBlank() && amount.isNotBlank() && nextDate.isNotBlank(),
+            modifier = Modifier.fillMaxWidth(),
+            onClick = {
+                saving = true
+                message = ""
+                scope.launch {
+                    try {
+                        val dueDate = LocalDate.parse(nextDate.trim(), DateTimeFormatter.ofPattern("dd-MM-yyyy", Locale.ROOT))
+                        val amountPaise = BigDecimal(amount.trim()).setScale(2, RoundingMode.UNNECESSARY)
+                            .movePointRight(2).longValueExact()
+                        require(amountPaise > 0L) { "Amount must be greater than zero." }
+                        val outstandingPaise = outstanding.trim().takeIf { it.isNotEmpty() }?.let {
+                            BigDecimal(it).setScale(2, RoundingMode.UNNECESSARY).movePointRight(2).longValueExact()
+                        }
+                        val rateBps = rate.trim().takeIf { it.isNotEmpty() }?.let {
+                            BigDecimal(it).multiply(BigDecimal("100")).setScale(0, RoundingMode.HALF_UP).intValueExact()
+                        }
+                        require(outstandingPaise == null || outstandingPaise >= 0L) { "Outstanding principal cannot be negative." }
+                        require(rateBps == null || rateBps in 0..10000) { "Interest rate must be between 0% and 100%." }
+                        val now = System.currentTimeMillis()
+                        val item = FinancialScheduleEntity(
+                            scheduleId = UUID.randomUUID().toString(),
+                            scheduleType = type,
+                            title = title.trim(),
+                            amountPaise = amountPaise,
+                            direction = if (type == "RECURRING") direction else "PAYMENT",
+                            frequency = frequency,
+                            nextDueDate = dueDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli(),
+                            principalOutstandingPaise = outstandingPaise,
+                            annualInterestRateBps = rateBps,
+                            dueDay = if (type == "CREDIT_CARD") dueDate.dayOfMonth else null,
+                            statementDay = null,
+                            createdAt = now,
+                            updatedAt = now
+                        )
+                        dao.insert(item)
+                        title = ""
+                        amount = ""
+                        outstanding = ""
+                        rate = ""
+                        message = "Schedule saved. Existing accounting vouchers were not changed."
+                    } catch (error: Exception) {
+                        message = error.message ?: "Unable to save schedule. Check the entered values."
+                    } finally {
+                        saving = false
+                    }
+                }
+            }
+        ) { Text(if (saving) "Saving..." else "Save schedule") }
+
+        if (message.isNotBlank()) {
+            Text(message, color = if (message.startsWith("Schedule saved")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+        }
+
+        Text("Saved schedules", style = MaterialTheme.typography.titleMedium)
+        if (schedules.isEmpty()) {
+            Text("No recurring or due-date schedules saved yet.", style = MaterialTheme.typography.bodySmall)
+        } else {
+            schedules.forEach { item ->
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(item.title, style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "${item.scheduleType.replace('_', ' ')} • ₹${BigDecimal.valueOf(item.amountPaise, 2).toPlainString()} • ${item.frequency.lowercase()}",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(
+                            "Next due: ${formatScheduleDate(item.nextDueDate)}" +
+                                (item.dueDay?.let { " • Due day $it" } ?: ""),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        if (item.principalOutstandingPaise != null) {
+                            Text("Outstanding principal: ₹${BigDecimal.valueOf(item.principalOutstandingPaise, 2).toPlainString()}", style = MaterialTheme.typography.bodySmall)
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = {
+                                scope.launch {
+                                    try {
+                                        if (item.frequency == "ONE_TIME") {
+                                            dao.deactivate(item.scheduleId)
+                                        } else {
+                                            val date = Instant.ofEpochMilli(item.nextDueDate).atZone(ZoneId.systemDefault()).toLocalDate()
+                                            val next = when (item.frequency) {
+                                                "WEEKLY" -> date.plusWeeks(1)
+                                                "QUARTERLY" -> date.plusMonths(3)
+                                                "YEARLY" -> date.plusYears(1)
+                                                else -> date.plusMonths(1)
+                                            }
+                                            dao.updateNextDueDate(item.scheduleId, next.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())
+                                        }
+                                        message = "Schedule advanced. Remember to record the actual voucher separately."
+                                    } catch (error: Exception) {
+                                        message = error.message ?: "Unable to advance schedule."
+                                    }
+                                }
+                            }) { Text("Mark handled / next due") }
+                            OutlinedButton(onClick = { scope.launch { dao.deactivate(item.scheduleId) } }) { Text("Pause") }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun formatScheduleDate(timestamp: Long): String =
+    Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault())
+        .format(DateTimeFormatter.ofPattern("dd MMM yyyy", Locale("en", "IN")))
