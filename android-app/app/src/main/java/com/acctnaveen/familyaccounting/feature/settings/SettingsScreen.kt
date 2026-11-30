@@ -2,6 +2,7 @@
 package com.acctnaveen.familyaccounting.feature.settings
 
 import android.net.Uri
+import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -300,6 +301,39 @@ fun SettingsScreen(
                     "Backup files may contain personal financial information, " +
                         "bank statement details and original transaction messages. " +
                         "Do not share backup files with unauthorized persons."
+                )
+            }
+        }
+
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("Contact Us", style = MaterialTheme.typography.titleLarge)
+                Text("App creator: Naveen Kumar", style = MaterialTheme.typography.titleMedium)
+                Text("Mobile: 9999892839")
+                Text(
+                    "For app feedback, questions or support, you can contact the creator.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedButton(
+                    onClick = {
+                        val dialIntent = Intent(
+                            Intent.ACTION_DIAL,
+                            Uri.parse("tel:9999892839")
+                        )
+                        context.startActivity(dialIntent)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Call Naveen Kumar")
+                }
+                Text(
+                    "Created by Naveen Kumar",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
                 )
             }
         }
