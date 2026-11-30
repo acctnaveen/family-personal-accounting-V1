@@ -8,4 +8,5 @@ sealed class NavRoute(
     object Accounts : NavRoute("accounts")
     object Reports : NavRoute("reports")
     object Settings : NavRoute("settings")
+    object ContactUs : NavRoute("contact_us")
 }
