@@ -100,7 +100,6 @@ fun SmsReviewScreen() {
     }
 
     val selectedDraftIds = remember { mutableStateMapOf<String, Boolean>() }
-    var bulkBankLedgerId by remember { mutableStateOf("") }
     var bulkExpenseLedgerId by remember { mutableStateOf("") }
     var bulkIncomeLedgerId by remember { mutableStateOf("") }
     var bulkPosting by remember { mutableStateOf(false) }
@@ -112,7 +111,9 @@ fun SmsReviewScreen() {
         // Load bank accounts once for the whole review list instead of
         // issuing one database query for every pending SMS draft.
         val bankAccounts = database.bankAccountDao().getAllForLookup()
-            .associateBy { it.bankName to it.accountLast4 }
+        val accountsByBank = bankAccounts.groupBy {
+            it.bankName.trim().lowercase()
+        }
         val activeAssetLedgerIds = ledgers.asSequence()
             .filter { it.accountType.equals("ASSET", ignoreCase = true) }
             .map { it.ledgerId }
@@ -121,12 +122,19 @@ fun SmsReviewScreen() {
         pendingDrafts.forEach { draft ->
             if (
                 selectedBankLedgers[draft.draftId].isNullOrBlank() &&
-                !draft.bankName.isNullOrBlank() &&
-                !draft.accountLast4.isNullOrBlank()
+                !draft.bankName.isNullOrBlank()
             ) {
-                val linkedLedgerId = bankAccounts[
-                    draft.bankName to draft.accountLast4
-                ]?.ledgerId
+                val accountsForBank = accountsByBank[draft.bankName.trim().lowercase()].orEmpty()
+                val matchedAccount = if (!draft.accountLast4.isNullOrBlank()) {
+                    accountsForBank.firstOrNull {
+                        it.accountLast4 == draft.accountLast4
+                    }
+                } else {
+                    // If the bank SMS omits account digits, only auto-select
+                    // when exactly one account exists for that bank.
+                    accountsForBank.singleOrNull()
+                }
+                val linkedLedgerId = matchedAccount?.ledgerId
                 if (
                     !linkedLedgerId.isNullOrBlank() &&
                     linkedLedgerId in activeAssetLedgerIds
