@@ -55,6 +55,8 @@ private data class DashboardData(
     val monthlyExpensePaise: Long = 0L,
     val totalAssetsPaise: Long = 0L,
     val totalLiabilitiesPaise: Long = 0L,
+    val assetRegisterValuePaise: Long = 0L,
+    val assetRegisterCount: Int = 0,
     val isBalanceSheetBalanced: Boolean = true,
     val hasTransactionsThisMonth: Boolean = false,
     val recentActivities: List<DashboardActivity> = emptyList()
@@ -92,6 +94,7 @@ fun DashboardScreen(refreshKey: Int = 0) {
 
                 val ledgers = database.ledgerDao().getAll()
                 val vouchers = database.voucherDao().getAll()
+                val registeredAssets = database.assetDao().getActive()
                 val entries = database.journalEntryDao().getAll()
                 val journalLines = database.journalLineDao().getAll()
                 val vouchersById = vouchers.associateBy { it.voucherId }
@@ -120,6 +123,8 @@ fun DashboardScreen(refreshKey: Int = 0) {
                     monthlyExpensePaise = reports.profitLoss.totalExpensePaise,
                     totalAssetsPaise = reports.balanceSheet.totalAssetsPaise,
                     totalLiabilitiesPaise = reports.balanceSheet.totalLiabilitiesPaise,
+                    assetRegisterValuePaise = registeredAssets.fold(0L) { total, asset -> Math.addExact(total, asset.currentValuePaise) },
+                    assetRegisterCount = registeredAssets.size,
                     isBalanceSheetBalanced = reports.balanceSheet.isBalanced,
                     hasTransactionsThisMonth = reports.dayBook.isNotEmpty(),
                     recentActivities = recentActivities
@@ -249,6 +254,18 @@ fun DashboardScreen(refreshKey: Int = 0) {
                     modifier = Modifier.weight(1f)
                 )
             }
+
+            Text("Asset register", style = MaterialTheme.typography.titleLarge)
+            MetricCard(
+                title = "Recorded asset value • " + data.assetRegisterCount + " items",
+                value = formatRupees(data.assetRegisterValuePaise),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Text(
+                "Asset-register values are kept separate from the balance sheet. Record the related opening or purchase voucher to include an asset in accounting balances.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
 
             Text("Accounts overview", style = MaterialTheme.typography.titleLarge)
             Row(
