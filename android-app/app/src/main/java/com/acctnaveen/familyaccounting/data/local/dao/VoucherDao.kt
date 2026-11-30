@@ -1,4 +1,4 @@
-
+ 
 package com.acctnaveen.familyaccounting.data.local.dao
 
 import androidx.room.Dao
@@ -17,9 +17,11 @@ interface VoucherDao {
     @Query("SELECT * FROM vouchers ORDER BY voucherDate DESC")
     suspend fun getAll(): List<VoucherEntity>
 
+    // Voucher numbers are identifiers, so PV-2026-00001 and
+    // pv-2026-00001 must be treated as the same number.
     @Query(
         "SELECT * FROM vouchers " +
-            "WHERE voucherNumber = :voucherNumber " +
+            "WHERE voucherNumber = :voucherNumber COLLATE NOCASE " +
             "LIMIT 1"
     )
     suspend fun getByVoucherNumber(
