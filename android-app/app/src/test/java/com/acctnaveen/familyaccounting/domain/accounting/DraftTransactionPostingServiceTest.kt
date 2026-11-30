@@ -58,6 +58,38 @@ class DraftTransactionPostingServiceTest {
                 accountType = "INCOME"
             )
         )
+        database.ledgerDao().insert(
+            LedgerEntity(
+                ledgerId = LOAN_LEDGER,
+                ledgerCode = "LOAN001",
+                ledgerName = "Home Loan",
+                accountType = "LIABILITY"
+            )
+        )
+        database.ledgerDao().insert(
+            LedgerEntity(
+                ledgerId = CARD_LEDGER,
+                ledgerCode = "CC001",
+                ledgerName = "Credit Card",
+                accountType = "LIABILITY"
+            )
+        )
+        database.ledgerDao().insert(
+            LedgerEntity(
+                ledgerId = PAYABLE_LEDGER,
+                ledgerCode = "PAY001",
+                ledgerName = "Other Payable",
+                accountType = "LIABILITY"
+            )
+        )
+        database.ledgerDao().insert(
+            LedgerEntity(
+                ledgerId = OTHER_ASSET_LEDGER,
+                ledgerCode = "AST001",
+                ledgerName = "Office Equipment",
+                accountType = "ASSET"
+            )
+        )
     }
 
     @After
@@ -178,6 +210,77 @@ class DraftTransactionPostingServiceTest {
         assertEquals("READY", database.draftTransactionDao().getById("second")?.status)
     }
 
+    @Test
+    fun loanRepayment_debitsLoanLiabilityAndCreditsBank() = runBlocking {
+        database.draftTransactionDao().insert(draft("loan-repayment", "DEBIT"))
+        val result = service.postDraft(
+            context, "loan-repayment", BANK_LEDGER, LOAN_LEDGER, "LOAN_REPAYMENT"
+        )
+        assertTrue(result.message, result.success)
+        val lines = database.journalLineDao().getAll().associateBy { it.ledgerId }
+        assertEquals(25_000L, lines[LOAN_LEDGER]?.debitAmountPaise)
+        assertEquals(25_000L, lines[BANK_LEDGER]?.creditAmountPaise)
+    }
+
+    @Test
+    fun creditCardPayment_debitsCreditCardLiabilityAndCreditsBank() = runBlocking {
+        database.draftTransactionDao().insert(draft("card-payment", "DEBIT"))
+        val result = service.postDraft(
+            context, "card-payment", BANK_LEDGER, CARD_LEDGER, "CREDIT_CARD_PAYMENT"
+        )
+        assertTrue(result.message, result.success)
+        val lines = database.journalLineDao().getAll().associateBy { it.ledgerId }
+        assertEquals(25_000L, lines[CARD_LEDGER]?.debitAmountPaise)
+        assertEquals(25_000L, lines[BANK_LEDGER]?.creditAmountPaise)
+    }
+
+    @Test
+    fun otherPayablePayment_debitsPayableLiabilityAndCreditsBank() = runBlocking {
+        database.draftTransactionDao().insert(draft("payable-payment", "DEBIT"))
+        val result = service.postDraft(
+            context, "payable-payment", BANK_LEDGER, PAYABLE_LEDGER, "OTHER_PAYABLE"
+        )
+        assertTrue(result.message, result.success)
+        val lines = database.journalLineDao().getAll().associateBy { it.ledgerId }
+        assertEquals(25_000L, lines[PAYABLE_LEDGER]?.debitAmountPaise)
+        assertEquals(25_000L, lines[BANK_LEDGER]?.creditAmountPaise)
+    }
+
+    @Test
+    fun loanReceived_creditsLoanLiabilityAndDebitsBank() = runBlocking {
+        database.draftTransactionDao().insert(draft("loan-received", "CREDIT"))
+        val result = service.postDraft(
+            context, "loan-received", BANK_LEDGER, LOAN_LEDGER, "LOAN_RECEIVED"
+        )
+        assertTrue(result.message, result.success)
+        val lines = database.journalLineDao().getAll().associateBy { it.ledgerId }
+        assertEquals(25_000L, lines[BANK_LEDGER]?.debitAmountPaise)
+        assertEquals(25_000L, lines[LOAN_LEDGER]?.creditAmountPaise)
+    }
+
+    @Test
+    fun otherGlPayment_debitsSelectedAssetLedgerAndCreditsBank() = runBlocking {
+        database.draftTransactionDao().insert(draft("other-gl", "DEBIT"))
+        val result = service.postDraft(
+            context, "other-gl", BANK_LEDGER, OTHER_ASSET_LEDGER, "OTHER_GL"
+        )
+        assertTrue(result.message, result.success)
+        val lines = database.journalLineDao().getAll().associateBy { it.ledgerId }
+        assertEquals(25_000L, lines[OTHER_ASSET_LEDGER]?.debitAmountPaise)
+        assertEquals(25_000L, lines[BANK_LEDGER]?.creditAmountPaise)
+    }
+
+    @Test
+    fun purposeMustMatchSmsDirection() = runBlocking {
+        database.draftTransactionDao().insert(draft("wrong-purpose", "DEBIT"))
+        val result = service.postDraft(
+            context, "wrong-purpose", BANK_LEDGER, INCOME_LEDGER, "INCOME"
+        )
+        assertFalse(result.success)
+        assertTrue(result.message.contains("does not match"))
+        assertTrue(database.voucherDao().getAll().isEmpty())
+    }
+
     private fun draft(
         id: String,
         direction: String,
@@ -198,5 +301,9 @@ class DraftTransactionPostingServiceTest {
         private const val BANK_LEDGER = "bank-ledger"
         private const val EXPENSE_LEDGER = "expense-ledger"
         private const val INCOME_LEDGER = "income-ledger"
+        private const val LOAN_LEDGER = "loan-ledger"
+        private const val CARD_LEDGER = "card-ledger"
+        private const val PAYABLE_LEDGER = "payable-ledger"
+        private const val OTHER_ASSET_LEDGER = "other-asset-ledger"
     }
 }
