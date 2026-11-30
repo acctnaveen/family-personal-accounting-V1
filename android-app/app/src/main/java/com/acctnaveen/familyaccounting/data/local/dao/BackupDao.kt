@@ -9,6 +9,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.AssetEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BudgetEntity
 import com.acctnaveen.familyaccounting.data.local.entity.ExpenseAllocationEntity
 import com.acctnaveen.familyaccounting.data.local.entity.FamilyMemberEntity
+import com.acctnaveen.familyaccounting.data.local.entity.FinancialScheduleEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
@@ -60,6 +61,9 @@ interface BackupDao {
     @Query("SELECT * FROM merchant_category_rules")
     suspend fun getMerchantCategoryRules(): List<MerchantCategoryRuleEntity>
 
+    @Query("SELECT * FROM financial_schedules")
+    suspend fun getFinancialSchedules(): List<FinancialScheduleEntity>
+
 
     // -------------------- INSERT RECORDS --------------------
 
@@ -101,6 +105,9 @@ interface BackupDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertMerchantCategoryRules(items: List<MerchantCategoryRuleEntity>)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertFinancialSchedules(items: List<FinancialScheduleEntity>)
+
 
     // -------------------- CLEAR RECORDS --------------------
 
@@ -121,6 +128,9 @@ interface BackupDao {
 
     @Query("DELETE FROM merchant_category_rules")
     suspend fun clearMerchantCategoryRules()
+
+    @Query("DELETE FROM financial_schedules")
+    suspend fun clearFinancialSchedules()
 
     @Query("DELETE FROM family_members")
     suspend fun clearFamilyMembers()
