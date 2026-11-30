@@ -5,6 +5,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.AssetEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BudgetEntity
 import com.acctnaveen.familyaccounting.data.local.entity.ExpenseAllocationEntity
 import com.acctnaveen.familyaccounting.data.local.entity.FamilyMemberEntity
+import com.acctnaveen.familyaccounting.data.local.entity.FinancialScheduleEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactionEntity
@@ -62,7 +63,7 @@ class BackupJsonCodecTest {
     private fun sampleModel(): BackupFileModel {
         return BackupFileModel(
             backupFormatVersion = 1,
-            databaseVersion = 8,
+            databaseVersion = 9,
             exportedAt = 1735776000000L,
             ledgers = listOf(
                 LedgerEntity(
@@ -176,6 +177,18 @@ class BackupJsonCodecTest {
                     direction = "DEBIT",
                     categoryLedgerId = "EXPENSE-001"
                 )
+            ),
+            financialSchedules = listOf(
+                FinancialScheduleEntity(
+                    scheduleId = "SCHEDULE-001",
+                    scheduleType = "RECURRING",
+                    title = "Monthly groceries",
+                    amountPaise = 250000L,
+                    direction = "EXPENSE",
+                    frequency = "MONTHLY",
+                    nextDueDate = 1738368000000L,
+                    categoryLedgerId = "EXPENSE-001"
+                )
             )
         )
     }
@@ -194,6 +207,7 @@ class BackupJsonCodecTest {
         assertEquals(original.familyMembers, restored.familyMembers)
         assertEquals(original.expenseAllocations, restored.expenseAllocations)
         assertEquals(original.merchantCategoryRules, restored.merchantCategoryRules)
+        assertEquals(original.financialSchedules, restored.financialSchedules)
         assertEquals(
             original.bankStatementTransactions,
             restored.bankStatementTransactions
@@ -382,6 +396,38 @@ class BackupJsonCodecTest {
     fun versionEightBackupWithoutMerchantRules_isRejected() {
         val json = JSONObject(BackupJsonCodec.toJson(sampleModel()))
         json.remove("merchantCategoryRules")
+
+        assertThrows(IllegalArgumentException::class.java) {
+            BackupJsonCodec.fromJson(json.toString())
+        }
+    }
+
+    @Test
+    fun versionEightBackupWithoutFinancialSchedules_isAccepted() {
+        val json = JSONObject(BackupJsonCodec.toJson(sampleModel()))
+        json.put("databaseVersion", 8)
+        json.remove("financialSchedules")
+
+        val restored = BackupJsonCodec.fromJson(json.toString())
+
+        assertEquals(emptyList<FinancialScheduleEntity>(), restored.financialSchedules)
+    }
+
+    @Test
+    fun versionNineBackupWithoutFinancialSchedules_isRejected() {
+        val json = JSONObject(BackupJsonCodec.toJson(sampleModel()))
+        json.remove("financialSchedules")
+
+        assertThrows(IllegalArgumentException::class.java) {
+            BackupJsonCodec.fromJson(json.toString())
+        }
+    }
+
+    @Test
+    fun scheduleWithMissingLedger_isRejected() {
+        val json = JSONObject(BackupJsonCodec.toJson(sampleModel()))
+        json.getJSONArray("financialSchedules").getJSONObject(0)
+            .put("categoryLedgerId", "MISSING-LEDGER")
 
         assertThrows(IllegalArgumentException::class.java) {
             BackupJsonCodec.fromJson(json.toString())
