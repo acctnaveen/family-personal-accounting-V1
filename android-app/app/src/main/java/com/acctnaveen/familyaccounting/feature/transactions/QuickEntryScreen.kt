@@ -24,6 +24,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -57,17 +58,17 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
     var allLedgers by remember { mutableStateOf<List<LedgerEntity>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
     var loadError by remember { mutableStateOf("") }
-    var kind by remember { mutableStateOf(QuickEntryKind.EXPENSE) }
-    var categoryId by remember { mutableStateOf("") }
-    var paymentAccountId by remember { mutableStateOf("") }
-    var transferToAccountId by remember { mutableStateOf("") }
-    var creditCardAccountId by remember { mutableStateOf("") }
-    var amount by remember { mutableStateOf("") }
-    var transactionDate by remember { mutableStateOf(LocalDate.now().toString()) }
-    var narration by remember { mutableStateOf("") }
+    var kind by rememberSaveable { mutableStateOf(QuickEntryKind.EXPENSE) }
+    var categoryId by rememberSaveable { mutableStateOf("") }
+    var paymentAccountId by rememberSaveable { mutableStateOf("") }
+    var transferToAccountId by rememberSaveable { mutableStateOf("") }
+    var creditCardAccountId by rememberSaveable { mutableStateOf("") }
+    var amount by rememberSaveable { mutableStateOf("") }
+    var transactionDate by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
+    var narration by rememberSaveable { mutableStateOf("") }
     var isSaving by remember { mutableStateOf(false) }
-    var resultMessage by remember { mutableStateOf("") }
-    var saveSucceeded by remember { mutableStateOf(false) }
+    var resultMessage by rememberSaveable { mutableStateOf("") }
+    var saveSucceeded by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(externalRefreshKey) {
         try {
