@@ -80,6 +80,8 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
             val assetAccounts = postable.filter { it.accountType == "ASSET" }
             paymentAccountId = assetAccounts.firstOrNull()?.ledgerId.orEmpty()
             transferToAccountId = assetAccounts.firstOrNull { it.ledgerId != paymentAccountId }?.ledgerId.orEmpty()
+        } catch (exception: CancellationException) {
+            throw exception
         } catch (exception: Exception) {
             loadError = exception.message ?: "Unable to load your accounts."
         } finally {
