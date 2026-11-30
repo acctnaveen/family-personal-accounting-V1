@@ -180,7 +180,7 @@ fun ExpenseAnalysisScreen(refreshKey: Int = 0) {
                         it.write(header)
                         it.newLine()
                         it.write(body)
-                    } ?: error("Unable to open the selected file.")
+                    } ?: throw IllegalStateException("Unable to open the selected file.")
                 }
                 exportMessage = "CSV export saved with ${visibleRows.size} transaction(s)."
             } catch (exception: Exception) {
