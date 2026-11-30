@@ -22,7 +22,8 @@ Status snapshot: 30 November 2026. The Android project to build is `android-app/
 
 ## Phase 3 — Dashboard and financial reports
 **Status: Implemented; accuracy and device review pending**
-- Dashboard shows monthly income, expenses, surplus, assets, liabilities and net worth from posted journal data.
+- Dashboard shows monthly income, expenses, surplus, booked assets, liabilities, net worth and recent posted activity.
+- Asset-register value is shown separately so unposted register estimates are not double-counted in net worth.
 - Indian financial-year and custom date filters.
 - Trial balance, ledger/day-book style reports, profit/loss, balance sheet and cash flow.
 - PDF/Excel export services and report export actions.
@@ -65,7 +66,6 @@ Status snapshot: 30 November 2026. The Android project to build is `android-app/
 ## Phase 8 — Security and audit
 **Status: Partially implemented**
 - Automatic Android cloud backup disabled for financial data.
-- Pending: PIN/biometric app lock, encrypted backup/database, audit history, safe correction/reversal, and data privacy review.
 - Pending: PIN/biometric app lock, encrypted backup/database, audit history, safe correction/reversal, and data privacy review.
 
 ## Phase 9 — Release and quality
