@@ -277,8 +277,12 @@ fun SmsReviewScreen() {
                             val categoryId = selectedCategoryLedgers[id].orEmpty()
                             val bankName = ledgers.firstOrNull { it.ledgerId == bankId }?.ledgerName ?: "Bank account not mapped"
                             val categoryName = ledgers.firstOrNull { it.ledgerId == categoryId }?.ledgerName ?: "Category not selected"
+                            val candidatePurpose = selectedPostingPurposes[id]
+                                ?: if (candidate.direction.equals("DEBIT", true)) "EXPENSE" else "INCOME"
+                            val categoryLedger = ledgers.firstOrNull { it.ledgerId == categoryId }
                             val ready = bankId.isNotBlank() && categoryId.isNotBlank() &&
-                                (candidate.direction.equals("DEBIT", true) || candidate.direction.equals("CREDIT", true))
+                                candidatePurpose == selectedPostingPurposes[similarDraftIds.firstOrNull()].orEmpty() &&
+                                isSmsPurposeCompatible(candidatePurpose, candidate.direction, categoryLedger)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Checkbox(
                                     checked = selectedSimilarDraftIds[id] == true,
@@ -304,7 +308,13 @@ fun SmsReviewScreen() {
             confirmButton = {
                 Button(
                     enabled = !similarPosting && selectedCandidates.isNotEmpty() &&
-                        selectedCandidates.all { selectedBankLedgers[it.draftId].orEmpty().isNotBlank() && selectedCategoryLedgers[it.draftId].orEmpty().isNotBlank() },
+                        selectedCandidates.all { candidate ->
+                            val purpose = selectedPostingPurposes[candidate.draftId]
+                                ?: if (candidate.direction.equals("DEBIT", true)) "EXPENSE" else "INCOME"
+                            val ledger = ledgers.firstOrNull { it.ledgerId == selectedCategoryLedgers[candidate.draftId] }
+                            selectedBankLedgers[candidate.draftId].orEmpty().isNotBlank() &&
+                                isSmsPurposeCompatible(purpose, candidate.direction, ledger)
+                        },
                     onClick = {
                         similarPosting = true
                         similarPostingMessage = ""
@@ -968,10 +978,37 @@ private fun SmsDraftCard(
     }
 }
 
+private fun isSmsPurposeCompatible(
+    purpose: String,
+    direction: String,
+    ledger: LedgerEntity?
+): Boolean {
+    if (ledger == null || !ledger.isActive) return false
+    val debit = direction.equals("DEBIT", true)
+    val type = ledger.accountType.uppercase(Locale.ROOT)
+    return when (purpose) {
+        "EXPENSE" -> debit && type == "EXPENSE"
+        "INCOME" -> !debit && type == "INCOME"
+        "LOAN_REPAYMENT" -> debit && type == "LIABILITY" &&
+            !ledger.ledgerName.contains("credit card", true) &&
+            !ledger.ledgerCode.startsWith("CC", true)
+        "CREDIT_CARD_PAYMENT" -> debit && type == "LIABILITY" &&
+            (ledger.ledgerName.contains("credit card", true) ||
+             ledger.ledgerCode.startsWith("CC", true))
+        "OTHER_PAYABLE" -> debit && type == "LIABILITY" &&
+            !ledger.ledgerName.contains("credit card", true) &&
+            !ledger.ledgerCode.startsWith("CC", true)
+        "LOAN_RECEIVED" -> !debit && type == "LIABILITY" &&
+            !ledger.ledgerName.contains("credit card", true) &&
+            !ledger.ledgerCode.startsWith("CC", true)
+        else -> false
+    }
+}
+
 private fun postingPurposeLabel(purpose: String): String = when (purpose) {
     "EXPENSE" -> "Expense"
     "INCOME" -> "Receipt / Income"
-    "LOAN_REPAYMENT" -> "Loan / EMI repayment"
+    "LOAN_REPAYMENT" -> "Loan principal repayment"
     "LOAN_RECEIVED" -> "Loan received"
     "CREDIT_CARD_PAYMENT" -> "Credit card payment"
     "OTHER_PAYABLE" -> "Other payable"
