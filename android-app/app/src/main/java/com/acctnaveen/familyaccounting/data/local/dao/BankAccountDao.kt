@@ -37,6 +37,12 @@ interface BankAccountDao {
 
     @Query("""
         SELECT * FROM bank_accounts
+        ORDER BY bankName ASC, accountLast4 ASC
+    """)
+    suspend fun getAllForLookup(): List<BankAccountEntity>
+
+    @Query("""
+        SELECT * FROM bank_accounts
         WHERE accountId = :accountId
         LIMIT 1
     """)
