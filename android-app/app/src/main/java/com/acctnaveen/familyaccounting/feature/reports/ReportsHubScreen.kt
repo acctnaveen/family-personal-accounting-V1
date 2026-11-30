@@ -17,8 +17,8 @@ import com.acctnaveen.familyaccounting.feature.loans.LoansScreen
 import androidx.compose.ui.Modifier
 
 @Composable
-fun ReportsHubScreen(refreshKey: Int = 0) {
-    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+fun ReportsHubScreen(refreshKey: Int = 0, initialTab: Int = 0) {
+    var selectedTab by rememberSaveable(initialTab) { mutableIntStateOf(initialTab) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         ScrollableTabRow(selectedTabIndex = selectedTab) {
@@ -42,6 +42,11 @@ fun ReportsHubScreen(refreshKey: Int = 0) {
                 onClick = { selectedTab = 3 },
                 text = { Text("Loans & dues") }
             )
+            Tab(
+                selected = selectedTab == 4,
+                onClick = { selectedTab = 4 },
+                text = { Text("Expenses") }
+            )
         }
 
         Box(
@@ -53,7 +58,8 @@ fun ReportsHubScreen(refreshKey: Int = 0) {
                 0 -> ReportsScreen(externalRefreshKey = refreshKey)
                 1 -> BudgetScreen(externalRefreshKey = refreshKey)
                 2 -> DetailedTrialBalanceScreen(externalRefreshKey = refreshKey)
-                else -> LoansScreen(externalRefreshKey = refreshKey)
+                3 -> LoansScreen(externalRefreshKey = refreshKey)
+                else -> ExpenseAnalysisScreen(refreshKey = refreshKey)
             }
         }
     }
