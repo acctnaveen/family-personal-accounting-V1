@@ -95,6 +95,7 @@ fun SmsReviewScreen() {
     }
 
     val selectedDraftIds = remember { mutableStateMapOf<String, Boolean>() }
+    var bulkBankLedgerId by remember { mutableStateOf("") }
     var bulkExpenseLedgerId by remember { mutableStateOf("") }
     var bulkIncomeLedgerId by remember { mutableStateOf("") }
     var bulkPosting by remember { mutableStateOf(false) }
@@ -218,6 +219,13 @@ fun SmsReviewScreen() {
                             "Select multiple SMS entries below. Bank ledgers are matched from each SMS bank account; choose a common expense or income ledger for the selected entries.",
                             style = MaterialTheme.typography.bodySmall
                         )
+                        Text("Common bank ledger (apply only to drafts from this bank)")
+                        LedgerDropdown(
+                            ledgers = ledgers.filter { it.accountType.equals("ASSET", true) },
+                            selectedLedgerId = bulkBankLedgerId,
+                            placeholder = "Select common bank ledger",
+                            onSelected = { bulkBankLedgerId = it }
+                        )
                         Text("Common expense category")
                         LedgerDropdown(
                             ledgers = expenseLedgers,
@@ -245,12 +253,19 @@ fun SmsReviewScreen() {
                                 Text("Clear selection")
                             }
                         }
+                        OutlinedButton(
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = bulkBankLedgerId.isNotBlank() && selectedDrafts.isNotEmpty(),
+                            onClick = {
+                                selectedDrafts.forEach { selectedBankLedgers[it.draftId] = bulkBankLedgerId }
+                            }
+                        ) { Text("Apply bank ledger to selected drafts") }
                         Text("Selected: ${selectedDrafts.size}")
                         Button(
                             modifier = Modifier.fillMaxWidth(),
                             enabled = !bulkPosting && selectedDrafts.isNotEmpty() &&
                                 selectedDrafts.all { draft ->
-                                    !selectedBankLedgers[draft.draftId].isNullOrBlank() &&
+                                    (!selectedBankLedgers[draft.draftId].isNullOrBlank() || bulkBankLedgerId.isNotBlank()) &&
                                         if (draft.direction.equals("DEBIT", true)) {
                                             bulkExpenseLedgerId.isNotBlank()
                                         } else {
@@ -265,7 +280,9 @@ fun SmsReviewScreen() {
                                     val failures = mutableListOf<String>()
                                     try {
                                         selectedDrafts.forEach { draft ->
-                                            val bankId = selectedBankLedgers[draft.draftId].orEmpty()
+                                            val bankId = selectedBankLedgers[draft.draftId]
+                                                ?.takeIf { it.isNotBlank() }
+                                                ?: bulkBankLedgerId
                                             val categoryId = if (draft.direction.equals("DEBIT", true)) {
                                                 bulkExpenseLedgerId
                                             } else {
