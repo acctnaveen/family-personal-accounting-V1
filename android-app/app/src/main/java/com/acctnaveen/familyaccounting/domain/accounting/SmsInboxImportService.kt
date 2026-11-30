@@ -27,6 +27,8 @@ class SmsInboxImportService {
 
     suspend fun importInbox(
         context: Context,
+        startDateMillis: Long? = null,
+        endDateMillis: Long? = null,
         onProgress: (Int) -> Unit = {}
     ): SmsInboxImportSummary = withContext(Dispatchers.IO) {
 
@@ -69,6 +71,20 @@ class SmsInboxImportService {
                     ContentResolver.QUERY_ARG_SQL_SORT_ORDER,
                     "${Telephony.Sms.DATE} DESC, ${Telephony.Sms._ID} DESC"
                 )
+                val conditions = mutableListOf<String>()
+                val arguments = mutableListOf<String>()
+                if (startDateMillis != null) {
+                    conditions += "${Telephony.Sms.DATE} >= ?"
+                    arguments += startDateMillis.toString()
+                }
+                if (endDateMillis != null) {
+                    conditions += "${Telephony.Sms.DATE} <= ?"
+                    arguments += endDateMillis.toString()
+                }
+                if (conditions.isNotEmpty()) {
+                    putString(ContentResolver.QUERY_ARG_SQL_SELECTION, conditions.joinToString(" AND "))
+                    putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, arguments.toTypedArray())
+                }
             }
 
             val cursor = appContext.contentResolver.query(
