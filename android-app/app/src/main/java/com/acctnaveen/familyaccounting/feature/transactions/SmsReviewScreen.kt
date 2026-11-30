@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
@@ -92,6 +93,12 @@ fun SmsReviewScreen() {
     val processingDrafts = remember {
         mutableStateMapOf<String, Boolean>()
     }
+
+    val selectedDraftIds = remember { mutableStateMapOf<String, Boolean>() }
+    var bulkExpenseLedgerId by remember { mutableStateOf("") }
+    var bulkIncomeLedgerId by remember { mutableStateOf("") }
+    var bulkPosting by remember { mutableStateOf(false) }
+    var bulkMessage by remember { mutableStateOf("") }
 
     LaunchedEffect(pendingDrafts, ledgers) {
         if (pendingDrafts.isEmpty() || ledgers.isEmpty()) return@LaunchedEffect
@@ -195,6 +202,118 @@ fun SmsReviewScreen() {
             }
         }
 
+        if (pendingDrafts.isNotEmpty() && !loadingLedgers) {
+            item {
+                val expenseLedgers = ledgers.filter { it.accountType.equals("EXPENSE", true) }
+                val incomeLedgers = ledgers.filter { it.accountType.equals("INCOME", true) }
+                val selectedIds = selectedDraftIds.filterValues { it }.keys
+                val selectedDrafts = pendingDrafts.filter { it.draftId in selectedIds }
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("Bulk SMS posting", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Select multiple SMS entries below. Bank ledgers are matched from each SMS bank account; choose a common expense or income ledger for the selected entries.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Text("Common expense category")
+                        LedgerDropdown(
+                            ledgers = expenseLedgers,
+                            selectedLedgerId = bulkExpenseLedgerId,
+                            placeholder = "Select expense ledger",
+                            onSelected = { bulkExpenseLedgerId = it }
+                        )
+                        Text("Common income category")
+                        LedgerDropdown(
+                            ledgers = incomeLedgers,
+                            selectedLedgerId = bulkIncomeLedgerId,
+                            placeholder = "Select income ledger",
+                            onSelected = { bulkIncomeLedgerId = it }
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(
+                                onClick = {
+                                    pendingDrafts.filter {
+                                        it.direction.equals("DEBIT", true) ||
+                                            it.direction.equals("CREDIT", true)
+                                    }.forEach { selectedDraftIds[it.draftId] = true }
+                                }
+                            ) { Text("Select all eligible") }
+                            TextButton(onClick = { selectedDraftIds.clear() }) {
+                                Text("Clear selection")
+                            }
+                        }
+                        Text("Selected: ${selectedDrafts.size}")
+                        Button(
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !bulkPosting && selectedDrafts.isNotEmpty() &&
+                                selectedDrafts.all { draft ->
+                                    !selectedBankLedgers[draft.draftId].isNullOrBlank() &&
+                                        if (draft.direction.equals("DEBIT", true)) {
+                                            bulkExpenseLedgerId.isNotBlank()
+                                        } else {
+                                            bulkIncomeLedgerId.isNotBlank()
+                                        }
+                                },
+                            onClick = {
+                                bulkPosting = true
+                                bulkMessage = ""
+                                scope.launch {
+                                    var posted = 0
+                                    val failures = mutableListOf<String>()
+                                    try {
+                                        selectedDrafts.forEach { draft ->
+                                            val bankId = selectedBankLedgers[draft.draftId].orEmpty()
+                                            val categoryId = if (draft.direction.equals("DEBIT", true)) {
+                                                bulkExpenseLedgerId
+                                            } else {
+                                                bulkIncomeLedgerId
+                                            }
+                                            processingDrafts[draft.draftId] = true
+                                            val result = postingService.postDraft(
+                                                context = context,
+                                                draftId = draft.draftId,
+                                                bankLedgerId = bankId,
+                                                categoryLedgerId = categoryId
+                                            )
+                                            if (result.success) {
+                                                posted++
+                                                selectedDraftIds.remove(draft.draftId)
+                                            } else {
+                                                failures.add("${draft.merchantOrParty ?: draft.narration}: ${result.message}")
+                                            }
+                                            processingDrafts[draft.draftId] = false
+                                        }
+                                        bulkMessage = buildString {
+                                            append("Posted $posted of ${selectedDrafts.size} selected SMS transactions.")
+                                            if (failures.isNotEmpty()) {
+                                                append(" ${failures.size} need review: ")
+                                                append(failures.take(3).joinToString(" | "))
+                                            }
+                                        }
+                                    } catch (exception: CancellationException) {
+                                        throw exception
+                                    } catch (exception: Exception) {
+                                        bulkMessage = exception.message ?: "Bulk posting stopped. Check each remaining draft."
+                                    } finally {
+                                        bulkPosting = false
+                                        processingDrafts.keys.toList().forEach { processingDrafts[it] = false }
+                                    }
+                                }
+                            }
+                        ) {
+                            Text(if (bulkPosting) "Posting selected..." else "Post selected SMS transactions")
+                        }
+                        if (bulkMessage.isNotBlank()) {
+                            Text(bulkMessage, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
+            }
+        }
+
         if (!loadingLedgers && pendingDrafts.isEmpty()) {
             item {
                 Card(modifier = Modifier.fillMaxWidth()) {
@@ -244,7 +363,20 @@ fun SmsReviewScreen() {
             val isProcessing =
                 processingDrafts[draft.draftId] == true
 
-            SmsDraftCard(
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Checkbox(
+                        checked = selectedDraftIds[draft.draftId] == true,
+                        onCheckedChange = { checked ->
+                            if (checked) selectedDraftIds[draft.draftId] = true
+                            else selectedDraftIds.remove(draft.draftId)
+                        },
+                        enabled = draft.direction.equals("DEBIT", true) ||
+                            draft.direction.equals("CREDIT", true)
+                    )
+                    Text("Include in bulk posting", modifier = Modifier.padding(top = 12.dp))
+                }
+                SmsDraftCard(
                 draft = draft,
                 bankLedgers = bankLedgers,
                 categoryLedgers = categoryLedgers,
@@ -356,7 +488,8 @@ fun SmsReviewScreen() {
                         }
                     }
                 }
-            )
+                )
+            }
         }
     }
 }
