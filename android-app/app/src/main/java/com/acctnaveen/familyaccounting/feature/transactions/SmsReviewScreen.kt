@@ -45,6 +45,7 @@ import java.math.BigDecimal
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 @Composable
 fun SmsReviewScreen() {
@@ -112,7 +113,40 @@ fun SmsReviewScreen() {
         // issuing one database query for every pending SMS draft.
         val bankAccounts = database.bankAccountDao().getAllForLookup()
         val accountsByBank = bankAccounts.groupBy {
-            it.bankName.trim().lowercase()
+            it.bankName.trim().lowercase(Locale.ROOT)
+        }
+
+        // Learn a category only from previously posted transactions. If the
+        // same merchant has been posted to different categories, don't guess.
+        val postedDrafts = database.draftTransactionDao().getPostedForCategoryLearning()
+        val postedVoucherIds = postedDrafts.mapNotNull { it.postedVoucherId }.toSet()
+        val entriesByVoucher = database.journalEntryDao().getAll()
+            .filter { it.voucherId in postedVoucherIds }
+            .groupBy { it.voucherId }
+        val postedEntryIds = entriesByVoucher.values.flatten().map { it.entryId }
+        val postedLines = if (postedEntryIds.isEmpty()) emptyList()
+            else database.journalLineDao().getByEntryIds(postedEntryIds)
+        val ledgerById = ledgers.associateBy { it.ledgerId }
+        val learnedCategories = mutableMapOf<String, MutableSet<String>>()
+
+        postedDrafts.forEach { posted ->
+            val merchantKey = posted.merchantOrParty?.trim()?.lowercase(Locale.ROOT).orEmpty()
+            val categoryType = when (posted.direction.uppercase(Locale.ROOT)) {
+                "DEBIT" -> "EXPENSE"
+                "CREDIT" -> "INCOME"
+                else -> ""
+            }
+            if (merchantKey.isBlank() || categoryType.isBlank()) return@forEach
+            val entryIds = entriesByVoucher[posted.postedVoucherId].orEmpty().map { it.entryId }.toSet()
+            val categoryIds = postedLines.asSequence()
+                .filter { it.entryId in entryIds }
+                .filter { ledgerById[it.ledgerId]?.accountType.equals(categoryType, ignoreCase = true) }
+                .map { it.ledgerId }
+                .toSet()
+            if (categoryIds.size == 1) {
+                val key = "$categoryType|$merchantKey"
+                learnedCategories.getOrPut(key) { mutableSetOf() }.add(categoryIds.single())
+            }
         }
         val activeAssetLedgerIds = ledgers.asSequence()
             .filter { it.accountType.equals("ASSET", ignoreCase = true) }
@@ -120,11 +154,32 @@ fun SmsReviewScreen() {
             .toSet()
 
         pendingDrafts.forEach { draft ->
+            if (selectedCategoryLedgers[draft.draftId].isNullOrBlank()) {
+                val merchantKey = draft.merchantOrParty?.trim()?.lowercase(Locale.ROOT).orEmpty()
+                val categoryType = when (draft.direction.uppercase(Locale.ROOT)) {
+                    "DEBIT" -> "EXPENSE"
+                    "CREDIT" -> "INCOME"
+                    else -> ""
+                }
+                val learned = if (merchantKey.isBlank() || categoryType.isBlank()) null
+                    else learnedCategories["$categoryType|$merchantKey"]?.singleOrNull()
+                val suggestedLedger = learned?.let { ledgerById[it] }
+                if (
+                    suggestedLedger != null &&
+                    suggestedLedger.isActive &&
+                    suggestedLedger.accountType.equals(categoryType, ignoreCase = true)
+                ) {
+                    selectedCategoryLedgers[draft.draftId] = suggestedLedger.ledgerId
+                    actionMessages[draft.draftId] =
+                        "Category suggested from your previous posted transactions. Please verify before posting."
+                }
+            }
+
             if (
                 selectedBankLedgers[draft.draftId].isNullOrBlank() &&
                 !draft.bankName.isNullOrBlank()
             ) {
-                val accountsForBank = accountsByBank[draft.bankName.trim().lowercase()].orEmpty()
+                val accountsForBank = accountsByBank[draft.bankName.trim().lowercase(Locale.ROOT)].orEmpty()
                 val matchedAccount = if (!draft.accountLast4.isNullOrBlank()) {
                     accountsForBank.firstOrNull {
                         it.accountLast4 == draft.accountLast4
