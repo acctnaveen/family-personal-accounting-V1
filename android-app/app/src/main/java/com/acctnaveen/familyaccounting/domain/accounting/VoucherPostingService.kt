@@ -79,8 +79,15 @@ class VoucherPostingService {
 
                 // Allocate a sequential number inside this DB transaction.
                 // This prevents simultaneous posts from receiving the same number.
-                val existingVouchers = database.voucherDao().getAll()
+                val voucherDao = database.voucherDao()
                 val finalVoucher = if (voucher.voucherNumber.isBlank()) {
+                    val numberStem = VoucherNumberGenerator.numberStem(
+                        voucherType = voucher.voucherType,
+                        voucherDateMillis = voucher.voucherDate
+                    )
+                    val existingVouchers = voucherDao.getByVoucherNumberPrefix(
+                        numberStem
+                    )
                     voucher.copy(
                         voucherNumber = VoucherNumberGenerator.nextNumber(
                             voucherType = voucher.voucherType,
@@ -91,12 +98,9 @@ class VoucherPostingService {
                 } else {
                     voucher
                 }
-                val duplicateExists = existingVouchers.any {
-                    it.voucherNumber.trim().equals(
-                        finalVoucher.voucherNumber.trim(),
-                        ignoreCase = true
-                    )
-                }
+                val duplicateExists = voucherDao.getByVoucherNumber(
+                    finalVoucher.voucherNumber
+                ) != null
 
                 if (duplicateExists) {
                     throw IllegalArgumentException(
