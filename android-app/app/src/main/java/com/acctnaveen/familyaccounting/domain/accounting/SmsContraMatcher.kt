@@ -33,7 +33,11 @@ class SmsContraMatcher {
                 it.currencyCode.equals("INR", true) &&
                 it.bankName.isNullOrBlank().not() &&
                 it.accountLast4?.matches(Regex("\\d{4}")) == true &&
-                it.direction.uppercase() in setOf("DEBIT", "CREDIT")
+                it.direction.uppercase() in setOf("DEBIT", "CREDIT") &&
+                it.eventKind !in setOf(
+                    "UPCOMING_REMINDER", "FAILED_TRANSACTION", "BALANCE_INFORMATION",
+                    "MANDATE_INFORMATION", "NON_FINANCIAL", "REFUND", "REVERSAL"
+                )
         }
 
         val results = mutableListOf<SmsContraCandidate>()
