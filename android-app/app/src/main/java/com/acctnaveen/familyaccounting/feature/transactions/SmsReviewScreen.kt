@@ -994,7 +994,17 @@ private fun SmsDraftCard(
             }
 
             if (direction == "DEBIT" || direction == "CREDIT") {
-                Text("Transaction purpose", style = MaterialTheme.typography.titleSmall)
+                Text("Transaction classification", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "Choose what the bank movement represents. The voucher type is determined by its direction; the selected classification determines the other debit / credit ledger.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    "Voucher type: " + if (direction == "DEBIT") "PAYMENT" else "RECEIPT",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
                 PostingPurposeDropdown(
                     direction = direction,
                     selectedPurpose = selectedPostingPurpose,
@@ -1013,7 +1023,10 @@ private fun SmsDraftCard(
                 )
             } else {
                 Text(
-                    text = "Category selection is disabled for this transaction type. Verify it manually before posting.",
+                    text = when (direction) {
+                        "TRANSFER" -> "Own-account transfer: match the outgoing and incoming bank SMS in the Contra suggestions above. Both SMS records will be posted together in one Contra voucher."
+                        else -> "This SMS cannot be posted as a simple bank Payment / Receipt. Review it manually. Journal vouchers require a separate balanced debit and credit entry."
+                    },
                     color = MaterialTheme.colorScheme.error
                 )
             }
