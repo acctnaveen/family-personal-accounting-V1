@@ -10,8 +10,8 @@ Complete this checklist on a physical Android device before publishing a product
    `adb install -r old-release.apk`
    `adb install -r new-release.apk`
 4. Open the app and verify the existing records, balances, reports and settings remain.
-5. Confirm the app database has upgraded to version 9. Never clear app data during this test.
-6. Repeat from the oldest available production APK if one exists. Automated Robolectric tests cover database start versions 1–8, but a physical install verifies Android package upgrade behavior.
+5. Confirm the app database has upgraded to version 10. Never clear app data during this test.
+6. Repeat from the oldest available production APK if one exists. Automated Robolectric tests cover database start versions 1–9 and upgrade them to version 10, but a physical install verifies Android package upgrade behavior.
 
 ## 2. Encrypted backup and restore
 
@@ -40,6 +40,6 @@ Complete this checklist on a physical Android device before publishing a product
 
 ## 5. Automated checks
 
-CI runs JVM/Robolectric unit tests and Android debug compilation. The migration suite opens databases at versions 1 through 8, applies the remaining migration chain to version 9, and verifies representative original ledger, voucher and journal rows survive. Backup codec tests exercise populated records and encryption integrity.
+CI runs JVM/Robolectric unit tests and Android debug compilation. The migration suite opens databases at versions 1 through 9, applies the remaining migration chain to version 10, and verifies representative original ledger, voucher and journal rows survive. Backup codec tests exercise populated records and encryption integrity.
 
 A green CI run does not replace the physical-device checks above.

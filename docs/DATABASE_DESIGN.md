@@ -1,6 +1,6 @@
 # Database Design
 
-## Implemented Room tables (database version 7)
+## Implemented Room tables (database version 10)
 1. \`ledgers\` — hierarchical chart of accounts, account type and parent group
 2. \`vouchers\` — receipt, payment, contra and journal voucher headers
 3. \`journal_entries\` — posted accounting entries
@@ -12,6 +12,10 @@
 9. \`budgets\` — category spending limits and date ranges
 10. \`family_members\` — family member profile, relationship and active/household flags
 11. \`expense_allocations\` — posted expense voucher split by family member
+12. \`merchant_category_rules\` — user-approved personal merchant-to-category suggestions
+13. \`financial_schedules\` — recurring personal finance templates and reminders (not auto-posted vouchers)
+
+\`ledgers\` also stores \`accountSubType\` and \`normalBalance\`, introduced by the non-destructive migration 9→10.
 
 ## Planned tables / entities
 - Individual ledger ownership and family settlement records

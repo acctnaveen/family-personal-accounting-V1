@@ -1,6 +1,6 @@
 # Google Play release checklist
 
-Status snapshot: 30 November 2026.
+Status snapshot: 1 December 2026.
 
 ## Build and signing
 
@@ -46,5 +46,5 @@ If Google Play does not approve the declaration, remove SMS permissions and the 
 - [ ] SMS inbox import with date filters, duplicate handling and draft review.
 - [ ] Bank CSV import, matching and reconciliation with real sample statements.
 - [ ] Backup/restore round trip including merchant category rules.
-- [ ] Test restore from older backup versions 1–7.
+- [ ] Test restore from older backup versions 1–8.
 - [ ] Verify Contact Us call action and all screen navigation.

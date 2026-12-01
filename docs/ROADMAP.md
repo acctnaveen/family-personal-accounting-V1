@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-Status snapshot: 30 November 2026. The Android project to build is `android-app/` at the repository root. Room database schema version: 8.
+Status snapshot: 1 December 2026. The Android project to build is `android-app/` at the repository root. Room database schema version: 10.
 
 ## Phase 1 — Project foundation
 **Status: Build foundation complete; end-to-end device acceptance remains open**
@@ -18,6 +18,7 @@ Status snapshot: 30 November 2026. The Android project to build is `android-app/
 - Receipt, payment, contra and journal vouchers.
 - Double-entry validation and atomic voucher posting.
 - Voucher history and account statements.
+- V1.7 adds explicit ledger subtypes and normal debit/credit balances with a non-destructive Room migration 9→10.
 - Pending: broader real-life accounting scenarios, reversals, period locking and account hierarchy edge-case tests.
 
 ## Phase 3 — Dashboard and financial reports
@@ -38,15 +39,16 @@ Status snapshot: 30 November 2026. The Android project to build is `android-app/
 - CSV bank-statement import and duplicate checks.
 - Bank balance reconciliation.
 - Transaction-level match suggestions using amount, direction, date and description.
-- Matching suggestions are exposed per linked bank account from the Banking tab.
+- Bank-statement matching suggestions are exposed per linked bank account from the Banking tab.
+- SMS own-account transfer suggestions compare amount, opposite direction, account identity, date and available bank references; the user must confirm before one Contra voucher is created and linked to both SMS drafts.
 - User confirmation required; atomic one-to-one matching prevents reusing a journal entry.
-- Pending: real-device CSV variations, ambiguous matches, statement import assignment UX, full bank-specific SMS testing, and validation of bank-balance gap suggestions against real statements.
+- Pending: real-device CSV variations, ambiguous statement/SMS matches, statement import assignment UX, full bank-specific SMS testing, and validation of bank-balance gap suggestions against real statements. Contra matching still needs automated posting/reversal regression tests and device acceptance.
 
 ## Phase 5 — Backup and restore
 **Status: Implemented; CI verified, real-device restore test pending**
 - JSON backup/restore uses Android document picker and atomic Room transactions.
 - Version 8 backup/restore includes learned merchant auto-categorisation rules; older version 1–7 backup files remain readable.
-- database version 9; includes ledgers, vouchers, journal entries/lines, SMS drafts, bank statement rows, bank-account metadata, personal assets, budgets, family members, expense allocations and merchant auto-categorisation rules.
+- Room database schema version 10; includes ledgers (including account subtype and normal balance), vouchers, journal entries/lines, SMS drafts, bank statement rows, bank-account metadata, personal assets, budgets, family members, expense allocations, merchant auto-categorisation rules and financial schedules.
 - Backup format accepts database versions 1–7 with compatibility checks.
 - Pending: verify export/restore on a real device with populated data and compare counts, balances and asset/budget records.
 
@@ -75,7 +77,7 @@ Status snapshot: 30 November 2026. The Android project to build is `android-app/
 
 ## Phase 9 — Release and quality
 **Status: Partially complete**
-- Latest verified CI run #551 on 30 November 2026 passed unit tests, debug APK build, signed release APK build, Play Store AAB build, APK signature verification and AAB signature verification.
+- Latest previously verified baseline CI run #582 passed unit tests, debug APK build, signed release APK build, Play Store AAB build, APK signature verification and AAB signature verification before the V1.7 commits. The V1.7 branch has not yet passed a new CI/build run.
 - Merchant-rule backup round-trip, legacy version-7 compatibility and missing-ledger validation tests added after the previous release build; rerun CI after these changes.
 - Release signing configuration and APK/AAB workflow are committed.
 - Permanent release signing secrets are now configured and verified by CI; keep the upload keystore and recovery copy offline and private.
@@ -105,6 +107,14 @@ Keep this product for personal and family accounting. Do not introduce sales, pu
 - Financial schedules are included in backup/restore and legacy backup versions 1–8 remain readable.
 - Schedules are reminders/templates only: they do not silently post vouchers or mark payments as paid.
 - Remaining verification: migration tests from every prior Room version, device-level notification/reminder behaviour, and end-to-end schedule/voucher workflows.
+
+## Coordinated accounting improvements (V1.7)
+
+- Added explicit account subtype and normal balance fields, migration 9→10, Golden Rules classification, and validation of SMS posting purposes.
+- SMS review shows the original SMS first and displays the selected debit/credit ledgers before posting.
+- Dashboard shows total linked bank book balances; P&L includes income and expense by ledger with drill-down.
+- Added conservative own-account SMS transfer candidates and an explicit confirmation flow. Confirmed pairs are posted as one balanced Contra voucher and both source drafts point to the same voucher.
+- Remaining: multi-line loan EMI principal/interest split, complete Dr/Cr visibility review, Contra posting integration tests, broader report/reversal reconciliation tests and a full V1.7 Android CI/release build.
 
 ## SMS transaction-purpose posting (V1.6)
 

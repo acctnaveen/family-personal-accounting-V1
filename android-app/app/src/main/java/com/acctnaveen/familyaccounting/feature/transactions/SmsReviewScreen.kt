@@ -286,8 +286,12 @@ fun SmsReviewScreen() {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("This will create ONE Contra voucher and link both SMS records to it. No income or expense will be recorded.")
                     Text("Money out: ${outgoingDraft?.bankName ?: "Unknown"} XXXX${outgoingDraft?.accountLast4 ?: "----"}")
+                    Text("Original outgoing SMS", style = MaterialTheme.typography.labelMedium)
+                    Text(outgoingDraft?.originalMessage ?: "Original outgoing SMS is unavailable.", style = MaterialTheme.typography.bodySmall)
                     Text("Credit (Cr): $outgoingLedgerName")
                     Text("Money in: ${incomingDraft?.bankName ?: "Unknown"} XXXX${incomingDraft?.accountLast4 ?: "----"}")
+                    Text("Original incoming SMS", style = MaterialTheme.typography.labelMedium)
+                    Text(incomingDraft?.originalMessage ?: "Original incoming SMS is unavailable.", style = MaterialTheme.typography.bodySmall)
                     Text("Debit (Dr): $incomingLedgerName")
                     Text("Amount: ₹" + BigDecimal.valueOf(candidate.amountPaise, 2).toPlainString())
                     Text("Match confidence: ${candidate.confidenceScore}%")
