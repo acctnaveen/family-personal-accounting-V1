@@ -78,6 +78,38 @@ class DraftTransactionPostingService(
                     )
                 }
 
+                if (draft.requiresPurposeConfirmation && draft.confirmedPurpose.isNullOrBlank()) {
+                    return@withTransaction rejected(
+                        "Please confirm what this person-to-person or unclear transfer was for before posting. UPI direction alone is not a loan or expense."
+                    )
+                }
+
+                val purpose = (draft.confirmedPurpose
+                    ?: draft.suggestedPurpose.takeIf { it != "UNKNOWN" }
+                    ?: "UNKNOWN").uppercase()
+
+                if (draft.eventKind in setOf(
+                        "UPCOMING_REMINDER", "FAILED_TRANSACTION",
+                        "BALANCE_INFORMATION", "MANDATE_INFORMATION", "NON_FINANCIAL"
+                    )
+                ) {
+                    return@withTransaction rejected(
+                        "This SMS is a reminder, failed transaction or information alert, not a completed money movement."
+                    )
+                }
+
+                if (purpose == "EMI_PAYMENT" || purpose == "CARD_PURCHASE" ||
+                    purpose == "OWN_ACCOUNT_TRANSFER"
+                ) {
+                    return@withTransaction rejected(
+                        when (purpose) {
+                            "EMI_PAYMENT" -> "EMI posting needs a confirmed principal, interest and charges split. The SMS total alone is not enough."
+                            "CARD_PURCHASE" -> "Card purchase needs a card-liability posting, not a bank payment. Use the card transaction workflow."
+                            else -> "Own-account transfer must be matched to both accounts and posted as one Contra voucher."
+                        }
+                    )
+                }
+
                 if (draft.amountPaise <= 0L) {
                     return@withTransaction rejected(
                         "Transaction amount must be greater than zero."
@@ -184,10 +216,18 @@ class DraftTransactionPostingService(
                     )
                 }
 
-                val expectedCategoryType = if (direction == "DEBIT") {
-                    "EXPENSE"
-                } else {
-                    "INCOME"
+                val expectedCategoryType = when (purpose) {
+                    "LOAN_GIVEN", "LOAN_RECOVERY" -> "ASSET"
+                    "LOAN_RECEIVED", "LOAN_REPAYMENT", "CARD_BILL_SETTLEMENT" -> "LIABILITY"
+                    "PERSONAL_EXPENSE", "PURCHASE", "SHARED_EXPENSE", "GIFT_OR_SUPPORT",
+                    "FAMILY_TRANSFER", "BILL_PAYMENT", "BANK_CHARGES" ->
+                        if (direction == "DEBIT") "EXPENSE" else "INCOME"
+                    "SALARY_OR_INCOME", "INTEREST_INCOME", "REFUND", "REIMBURSEMENT" ->
+                        if (direction == "CREDIT") "INCOME" else "EXPENSE"
+                    "UNKNOWN" -> if (direction == "DEBIT") "EXPENSE" else "INCOME"
+                    else -> return@withTransaction rejected(
+                        "This transaction purpose is not supported by the current posting workflow. No voucher was created."
+                    )
                 }
 
                 if (
