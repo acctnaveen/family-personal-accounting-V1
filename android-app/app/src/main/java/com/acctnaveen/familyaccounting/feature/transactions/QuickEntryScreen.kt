@@ -110,7 +110,9 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
     val paymentAccounts = postableLedgers.filter { it.accountType == "ASSET" }
     val creditCardAccounts = postableLedgers.filter {
         it.accountType == "LIABILITY" &&
-            (it.ledgerName.contains("credit card", ignoreCase = true) || it.ledgerCode.startsWith("CC", ignoreCase = true))
+            (it.accountSubType.equals("CREDIT_CARD", ignoreCase = true) ||
+                it.ledgerName.contains("credit card", ignoreCase = true) ||
+                it.ledgerCode.startsWith("CC", ignoreCase = true))
     }
     val partyLedgers = postableLedgers.filter {
         it.accountType.equals("LIABILITY", ignoreCase = true) &&
