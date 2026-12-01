@@ -65,5 +65,13 @@ data class DraftTransactionEntity(
     val updatedAt: Long = System.currentTimeMillis(),
 
     // Filled only after successful voucher posting
-    val postedVoucherId: String? = null
+    val postedVoucherId: String? = null,
+
+    // Financial-event interpretation. Defaults preserve old database and backup records.
+    val eventKind: String = "UNKNOWN",
+    val suggestedPurpose: String = "UNKNOWN",
+    val counterpartyType: String = "UNKNOWN",
+    val requiresPurposeConfirmation: Boolean = false,
+    val confirmedPurpose: String? = null,
+    val classificationReason: String? = null
 )
