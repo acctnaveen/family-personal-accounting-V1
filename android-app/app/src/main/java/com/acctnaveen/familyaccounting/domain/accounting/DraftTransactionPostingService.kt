@@ -363,6 +363,49 @@ class DraftTransactionPostingService(
                     )
                 }
 
+                // If a personal loan register is linked to this ledger,
+                // keep its principal outstanding in step with repayments/recoveries.
+                when (purpose) {
+                    "LOAN_REPAYMENT" -> {
+                        val loan = database.personalLoanAccountDao().findActiveByLedgerId(categoryLedgerId)
+                        if (loan != null) {
+                            if (loan.loanDirection != "TAKEN") {
+                                return@withTransaction rejected("The selected loan register is not a loan borrowed by you.")
+                            }
+                            if (draft.amountPaise > loan.outstandingPaise) {
+                                return@withTransaction rejected("Repayment exceeds the loan register's outstanding principal.")
+                            }
+                            val remaining = loan.outstandingPaise - draft.amountPaise
+                            database.personalLoanAccountDao().update(
+                                loan.copy(
+                                    outstandingPaise = remaining,
+                                    status = if (remaining == 0L) "SETTLED" else loan.status,
+                                    updatedAt = now
+                                )
+                            )
+                        }
+                    }
+                    "LOAN_RECOVERY" -> {
+                        val loan = database.personalLoanAccountDao().findActiveByLedgerId(categoryLedgerId)
+                        if (loan != null) {
+                            if (loan.loanDirection != "GIVEN") {
+                                return@withTransaction rejected("The selected loan register is not a loan you gave.")
+                            }
+                            if (draft.amountPaise > loan.outstandingPaise) {
+                                return@withTransaction rejected("Recovery exceeds the loan register's outstanding principal.")
+                            }
+                            val remaining = loan.outstandingPaise - draft.amountPaise
+                            database.personalLoanAccountDao().update(
+                                loan.copy(
+                                    outstandingPaise = remaining,
+                                    status = if (remaining == 0L) "SETTLED" else loan.status,
+                                    updatedAt = now
+                                )
+                            )
+                        }
+                    }
+                }
+
                 // Save all records atomically.
                 database.voucherDao().insert(voucher)
 
