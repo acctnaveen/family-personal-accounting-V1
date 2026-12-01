@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
+import com.acctnaveen.familyaccounting.feature.accounts.LedgerPickerWithCreate
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
@@ -333,10 +334,16 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
         if (singleEntryMode && selectedType != VoucherType.JOURNAL.name) {
             val cashBankLedgers = ledgers.filter { ledger -> ledger.accountType == "ASSET" && (ledger.ledgerCode in setOf("1010", "1020", "1030", "1040") || ledger.ledgerName.contains("cash", true) || ledger.ledgerName.contains("bank", true) || ledger.ledgerName.contains("wallet", true) || ledger.ledgerName.contains("upi", true)) }
             Text(if (selectedType == VoucherType.PAYMENT.name) "Account (Credit)" else "Account (Debit)", style = MaterialTheme.typography.titleSmall)
-            LedgerPicker(cashBankLedgers, selectedAccountId, !loadingLedgers && cashBankLedgers.isNotEmpty()) {
-                selectedAccountId = it
-                resultMessage = ""
-            }
+            LedgerPickerWithCreate(
+                ledgers = cashBankLedgers,
+                selectedLedgerId = selectedAccountId,
+                enabled = !loadingLedgers,
+                requiredAccountType = "ASSET",
+                initialAccountType = "ASSET",
+                placeholder = "Select cash / bank account",
+                onSelected = { selectedAccountId = it; resultMessage = "" },
+                onLedgerCreated = { created -> ledgers = (ledgers + created).distinctBy { it.ledgerId }.sortedBy { it.ledgerName.lowercase() } }
+            )
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(
@@ -373,16 +380,17 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            LedgerPicker(
-                                (if (selectedType == VoucherType.CONTRA.name) cashBankLedgers else ledgers)
+                            LedgerPickerWithCreate(
+                                ledgers = (if (selectedType == VoucherType.CONTRA.name) cashBankLedgers else ledgers)
                                     .filter { it.ledgerId != selectedAccountId },
-                                line.ledgerId,
-                                !loadingLedgers,
-                                modifier = Modifier.weight(0.40f)
-                            ) {
-                                lines[index] = line.copy(ledgerId = it)
-                                resultMessage = ""
-                            }
+                                selectedLedgerId = line.ledgerId,
+                                enabled = !loadingLedgers,
+                                modifier = Modifier.weight(0.40f),
+                                requiredAccountType = if (selectedType == VoucherType.CONTRA.name) "ASSET" else null,
+                                initialAccountType = if (selectedType == VoucherType.CONTRA.name) "ASSET" else "EXPENSE",
+                                onSelected = { id -> lines[index] = line.copy(ledgerId = id); resultMessage = "" },
+                                onLedgerCreated = { created -> ledgers = (ledgers + created).distinctBy { it.ledgerId }.sortedBy { it.ledgerName.lowercase() } }
+                            )
                             OutlinedTextField(
                                 value = line.debit,
                                 onValueChange = { amount ->
@@ -438,7 +446,13 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
                             Text("Entry ${index + 1}", style = MaterialTheme.typography.titleSmall)
                             if (lines.size > 2) TextButton(onClick = { lines.removeAt(index) }) { Text("Remove") }
                         }
-                        LedgerPicker(ledgers, line.ledgerId, !loadingLedgers && ledgers.isNotEmpty()) { lines[index] = line.copy(ledgerId = it) }
+                        LedgerPickerWithCreate(
+                            ledgers = ledgers,
+                            selectedLedgerId = line.ledgerId,
+                            enabled = !loadingLedgers,
+                            onSelected = { id -> lines[index] = line.copy(ledgerId = id) },
+                            onLedgerCreated = { created -> ledgers = (ledgers + created).distinctBy { it.ledgerId }.sortedBy { it.ledgerName.lowercase() } }
+                        )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(value = line.debit, onValueChange = { value -> lines[index] = line.copy(debit = value, credit = if (value.isNotBlank()) "" else line.credit) }, label = { Text("Debit ₹") }, modifier = Modifier.weight(1f), singleLine = true)
                             OutlinedTextField(value = line.credit, onValueChange = { value -> lines[index] = line.copy(credit = value, debit = if (value.isNotBlank()) "" else line.debit) }, label = { Text("Credit ₹") }, modifier = Modifier.weight(1f), singleLine = true)
