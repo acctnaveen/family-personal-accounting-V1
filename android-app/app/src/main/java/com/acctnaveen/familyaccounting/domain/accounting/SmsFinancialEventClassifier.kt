@@ -40,6 +40,8 @@ enum class SmsFinancialPurpose {
     BILL_PAYMENT,
     BANK_CHARGES,
     OWN_ACCOUNT_TRANSFER,
+    CASH_WITHDRAWAL,
+    CASH_DEPOSIT,
     REFUND,
     SALARY_OR_INCOME,
     INTEREST_INCOME,
@@ -158,6 +160,22 @@ object SmsFinancialEventClassifier {
         val isMerchantRail = lower.contains("p2m") || lower.contains("p2a")
         val ambiguousUpiCounterparty = isUpi && (explicitP2p || (hasVpa && !isMerchantRail))
 
+        if (direction == SmsMoneyDirection.DEBIT &&
+            containsAny(lower, listOf("atm cash withdrawal", "atm withdrawal", "cash withdrawn", "cash withdrawal"))
+        ) return result(
+            SmsEventKind.ACTUAL_DEBIT, direction, SmsFinancialPurpose.CASH_WITHDRAWAL,
+            SmsCounterpartyType.BANK_OR_LENDER, false, true,
+            "Cash withdrawal moves value from bank to cash; it is not a household expense."
+        )
+
+        if (direction == SmsMoneyDirection.CREDIT &&
+            containsAny(lower, listOf("cash deposited", "cash deposit", "cash paid into account"))
+        ) return result(
+            SmsEventKind.ACTUAL_CREDIT, direction, SmsFinancialPurpose.CASH_DEPOSIT,
+            SmsCounterpartyType.BANK_OR_LENDER, false, true,
+            "Cash deposit moves value from cash to bank; it is not income."
+        )
+
         if (lower.contains("loan") && direction == SmsMoneyDirection.CREDIT &&
             containsAny(lower, listOf("disbursed", "loan amount credited", "loan credited"))
         ) return result(
@@ -216,10 +234,16 @@ object SmsFinancialEventClassifier {
             "A bank debit for card bill settlement was identified; reduce card liability, not expense."
         )
 
-        if (lower.contains("card") && direction == SmsMoneyDirection.DEBIT) return result(
+        if (lower.contains("credit card") && direction == SmsMoneyDirection.DEBIT) return result(
             SmsEventKind.ACTUAL_DEBIT, direction, SmsFinancialPurpose.CARD_PURCHASE,
             SmsCounterpartyType.MERCHANT, false, true,
-            "Card purchase; recognise the card liability rather than reducing the bank account."
+            "Credit-card purchase; recognise the card liability rather than reducing the bank account."
+        )
+
+        if (lower.contains("debit card") && direction == SmsMoneyDirection.DEBIT) return result(
+            SmsEventKind.ACTUAL_DEBIT, direction, SmsFinancialPurpose.PURCHASE,
+            SmsCounterpartyType.MERCHANT, false, true,
+            "Debit-card purchase debited the bank account and can be categorised as a normal purchase."
         )
 
         if (lower.contains("card") && direction == SmsMoneyDirection.CREDIT) return result(
