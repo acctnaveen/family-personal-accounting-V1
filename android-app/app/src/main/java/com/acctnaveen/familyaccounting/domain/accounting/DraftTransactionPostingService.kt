@@ -98,6 +98,18 @@ class DraftTransactionPostingService(
                     )
                 }
 
+                val purposeDirectionIsValid = when (purpose) {
+                    "LOAN_GIVEN", "LOAN_REPAYMENT", "CARD_BILL_SETTLEMENT" -> direction == "DEBIT"
+                    "LOAN_RECEIVED", "LOAN_RECOVERY", "SALARY_OR_INCOME",
+                    "INTEREST_INCOME", "REFUND", "REIMBURSEMENT" -> direction == "CREDIT"
+                    else -> true
+                }
+                if (!purposeDirectionIsValid) {
+                    return@withTransaction rejected(
+                        "The selected purpose does not match the SMS money direction. Please correct the purpose before posting."
+                    )
+                }
+
                 if (purpose == "EMI_PAYMENT" || purpose == "CARD_PURCHASE" ||
                     purpose == "OWN_ACCOUNT_TRANSFER"
                 ) {
