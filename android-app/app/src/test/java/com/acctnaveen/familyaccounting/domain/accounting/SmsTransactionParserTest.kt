@@ -14,12 +14,14 @@ import java.time.ZoneId
 class SmsTransactionParserTest {
 
     @Test
-    fun ignoresFutureScheduledDebitNotification() {
+    fun retainsFutureScheduledDebitNotificationAsReminder() {
         val result = SmsTransactionParser.parse(
             "Your account will be debited Rs. 499 on 01-12-2026 for scheduled payment.",
             "HDFCBK"
         )
-        assertNull(result)
+        assertNotNull(result)
+        assertEquals("REMINDER", result!!.direction)
+        assertEquals(SmsEventKind.UPCOMING_REMINDER, SmsFinancialEventClassifier.classify(result.originalMessage).eventKind)
     }
 
     @Test
@@ -407,14 +409,17 @@ class SmsTransactionParserTest {
     }
 
     @Test
-    fun rejectsKreditBeeEmiReminder() {
+    fun retainsKreditBeeEmiReminderAsNonPostableEvidence() {
         val message =
             "Dear customer, this is a friendly reminder of your " +
                 "KreditBee EMI of Rs. 8223 due on 2026-12-02. " +
                 "Your EMI will be automatically debited from your " +
                 "registered bank account. Please ensure sufficient funds."
 
-        assertNull(SmsTransactionParser.parse(message))
+        val result = SmsTransactionParser.parse(message)
+        assertNotNull(result)
+        assertEquals("REMINDER", result!!.direction)
+        assertEquals(SmsEventKind.UPCOMING_REMINDER, SmsFinancialEventClassifier.classify(message).eventKind)
     }
 
     @Test
@@ -428,17 +433,23 @@ class SmsTransactionParserTest {
     }
 
     @Test
-    fun rejectsUpcomingCreditCardBillReminder() {
+    fun retainsUpcomingCreditCardBillAsNonPostableReminder() {
         val message = "Your HDFC credit card bill of Rs. 18,450 is due on 05-Dec-2026. Please pay the total amount due before the due date."
 
-        assertNull(SmsTransactionParser.parse(message, senderAddress = "HDFCBK"))
+        val result = SmsTransactionParser.parse(message, senderAddress = "HDFCBK")
+        assertNotNull(result)
+        assertEquals("REMINDER", result!!.direction)
+        assertEquals(SmsEventKind.UPCOMING_REMINDER, SmsFinancialEventClassifier.classify(message).eventKind)
     }
 
     @Test
-    fun rejectsUpcomingEmiDueReminderWithDebitWording() {
+    fun retainsUpcomingEmiDueReminderWithDebitWording() {
         val message = "Reminder: Your loan EMI of Rs. 8,223 will be due on 05-Dec-2026 and will be automatically debited from your account."
 
-        assertNull(SmsTransactionParser.parse(message, senderAddress = "KBNBFC"))
+        val result = SmsTransactionParser.parse(message, senderAddress = "KBNBFC")
+        assertNotNull(result)
+        assertEquals("REMINDER", result!!.direction)
+        assertEquals(SmsEventKind.UPCOMING_REMINDER, SmsFinancialEventClassifier.classify(message).eventKind)
     }
 
     @Test
