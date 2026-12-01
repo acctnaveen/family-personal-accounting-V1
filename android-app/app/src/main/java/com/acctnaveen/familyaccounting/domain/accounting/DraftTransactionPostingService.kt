@@ -375,11 +375,13 @@ class DraftTransactionPostingService(
                     )
                 }
 
-                // If a personal loan register is linked to this ledger,
-                // keep its principal outstanding in step with repayments/recoveries.
+                // If a personal loan register is linked to this ledger and counterparty,
+                // keep principal outstanding in step with repayments/recoveries.
                 when (purpose) {
                     "LOAN_REPAYMENT" -> {
-                        val loan = database.personalLoanAccountDao().findActiveByLedgerId(categoryLedgerId)
+                        val partyName = draft.merchantOrParty?.trim().orEmpty()
+                        val loan = if (partyName.isBlank()) null else
+                            database.personalLoanAccountDao().findActiveByLedgerIdAndPartyName(categoryLedgerId, partyName)
                         if (loan != null) {
                             if (loan.loanDirection != "TAKEN") {
                                 return@withTransaction rejected("The selected loan register is not a loan borrowed by you.")
@@ -398,7 +400,9 @@ class DraftTransactionPostingService(
                         }
                     }
                     "LOAN_RECOVERY" -> {
-                        val loan = database.personalLoanAccountDao().findActiveByLedgerId(categoryLedgerId)
+                        val partyName = draft.merchantOrParty?.trim().orEmpty()
+                        val loan = if (partyName.isBlank()) null else
+                            database.personalLoanAccountDao().findActiveByLedgerIdAndPartyName(categoryLedgerId, partyName)
                         if (loan != null) {
                             if (loan.loanDirection != "GIVEN") {
                                 return@withTransaction rejected("The selected loan register is not a loan you gave.")
