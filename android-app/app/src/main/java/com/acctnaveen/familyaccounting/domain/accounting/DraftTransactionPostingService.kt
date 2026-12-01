@@ -90,6 +90,12 @@ class DraftTransactionPostingService(
 
                 val direction = draft.direction.trim().uppercase()
 
+                if (purpose == "UNKNOWN" || purpose.isBlank()) {
+                    return@withTransaction rejected(
+                        "Please confirm the transaction purpose before posting. Money direction alone does not identify whether it is income, expense, loan or transfer."
+                    )
+                }
+
                 if (draft.eventKind in setOf(
                         "UPCOMING_REMINDER", "FAILED_TRANSACTION",
                         "BALANCE_INFORMATION", "MANDATE_INFORMATION", "NON_FINANCIAL",
