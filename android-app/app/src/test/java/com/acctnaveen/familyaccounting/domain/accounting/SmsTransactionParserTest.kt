@@ -474,6 +474,20 @@ class SmsTransactionParserTest {
     }
 
     @Test
+    fun amountBearingUpcomingEmiIsRetainedAsReminderNotDebit() {
+        val result = SmsTransactionParser.parse(
+            "Your EMI of Rs 12,000 is due on 05-12-2026 and will be debited."
+        )
+        assertNotNull(result)
+        assertEquals("REMINDER", result!!.direction)
+        assertEquals(1_200_000L, result.amountPaise)
+        assertEquals(
+            SmsEventKind.UPCOMING_REMINDER,
+            SmsFinancialEventClassifier.classify(result.originalMessage).eventKind
+        )
+    }
+
+    @Test
     fun rejectsMessageWithoutTransactionDirection() {
         val message = "Your account balance is INR 5,000."
 
