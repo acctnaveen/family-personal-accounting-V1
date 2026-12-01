@@ -620,8 +620,8 @@ private fun SmsDraftCard(
     val direction = draft.direction.uppercase()
 
     val directionLabel = when (direction) {
-        "DEBIT" -> "Money Out / Expense"
-        "CREDIT" -> "Money In / Income"
+        "DEBIT" -> if (draft.suggestedPurpose == "CASH_WITHDRAWAL") "Cash withdrawal / Bank to cash" else "Money Out / Expense"
+        "CREDIT" -> if (draft.suggestedPurpose == "CASH_DEPOSIT") "Cash deposit / Cash to bank" else "Money In / Income"
         "REFUND" -> "Refund - Match original purchase before posting"
         "REVERSAL" -> "Reversal - Match original voucher before posting"
         "TRANSFER" -> "Own Account Transfer - Manual Review Required"
