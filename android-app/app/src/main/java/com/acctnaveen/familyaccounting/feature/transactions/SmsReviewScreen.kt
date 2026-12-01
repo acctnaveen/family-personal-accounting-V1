@@ -638,7 +638,7 @@ private fun SmsDraftCard(
     val chosenPurpose = selectedPurpose.ifBlank { draft.suggestedPurpose }
     val specialWorkflowRequired = chosenPurpose in setOf(
         "EMI_PAYMENT", "CARD_PURCHASE", "OWN_ACCOUNT_TRANSFER",
-        "LOAN_REPAYMENT_WITH_INTEREST"
+        "LOAN_REPAYMENT_WITH_INTEREST", "OTHER"
     )
     val canPost = (direction == "DEBIT" || direction == "CREDIT") &&
         !specialWorkflowRequired &&
@@ -732,6 +732,7 @@ private fun SmsDraftCard(
                     when (chosenPurpose) {
                         "CARD_PURCHASE" -> "Card purchase needs a credit-card liability account. It must not reduce your bank balance as an ordinary payment."
                         "EMI_PAYMENT", "LOAN_REPAYMENT_WITH_INTEREST" -> "Confirm the principal, interest and charges from your lender schedule before posting. The SMS total alone is not enough."
+                        "OTHER" -> "This purpose needs manual review. No automatic voucher will be created."
                         else -> "This transfer needs both account sides matched and must be posted as a single Contra voucher."
                     },
                     style = MaterialTheme.typography.bodySmall,
