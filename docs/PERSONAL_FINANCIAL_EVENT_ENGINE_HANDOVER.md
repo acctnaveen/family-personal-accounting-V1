@@ -38,7 +38,10 @@ A person-to-person UPI debit or credit must never be presumed to be a loan. It m
 
 ## Implemented in this working branch
 
-### New production file
+### Production files created or updated in the current implementation
+
+The first foundation commit has since been extended with import, persistence, review, posting and backup integration. The current work remains an incremental upgrade, not a claim that every item in the full roadmap is complete.
+
 
 `android-app/app/src/main/java/com/acctnaveen/familyaccounting/domain/accounting/SmsFinancialEventClassifier.kt`
 
@@ -55,15 +58,23 @@ Added a pure Kotlin, conservative first-pass event classifier. It distinguishes:
 
 It deliberately does not post vouchers. It returns a structured classification, direction, suggested purpose, counterparty type, confirmation requirement, voucher eligibility and explanation.
 
-### New test file
+### Other files now updated
 
-`android-app/app/src/test/java/com/acctnaveen/familyaccounting/domain/accounting/SmsFinancialEventClassifierTest.kt`
+- `android-app/app/src/main/java/com/acctnaveen/familyaccounting/data/local/entity/DraftTransactionEntity.kt` — stores event kind, suggested purpose, counterparty type, confirmation requirement, user-confirmed purpose and classification explanation.
+- `android-app/app/src/main/java/com/acctnaveen/familyaccounting/data/local/database/AppDatabase.kt` — Room schema version 9 and non-destructive migration 8→9.
+- `android-app/app/src/main/java/com/acctnaveen/familyaccounting/data/local/database/DatabaseProvider.kt` — registers migration 8→9.
+- `android-app/app/src/main/java/com/acctnaveen/familyaccounting/domain/accounting/SmsTransactionParser.kt` — retains amount-bearing upcoming EMI reminders and failed payment messages as non-postable evidence.
+- `android-app/app/src/main/java/com/acctnaveen/familyaccounting/domain/accounting/SmsDraftImportService.kt` — classifies imported SMS and saves event metadata with the draft.
+- `android-app/app/src/main/java/com/acctnaveen/familyaccounting/domain/accounting/DraftTransactionPostingService.kt` — requires purpose confirmation for ambiguous transfers; supports selected loan-given, loan-received, loan-repayment and loan-recovery account types; blocks reminders, failed transactions, EMI totals without split, card purchases and unmatched own-account transfers.
+- `android-app/app/src/main/java/com/acctnaveen/familyaccounting/feature/transactions/SmsReviewScreen.kt` — asks the user for the purpose of person/unclear transfers, supports different loan/expense/income choices, explains classification and selects the appropriate ledger type.
+- `android-app/app/src/main/java/com/acctnaveen/familyaccounting/data/backup/BackupFileModel.kt`, `BackupJsonCodec.kt`, and `BackupRepository.kt` — include the new draft classification fields and database version 9 while defaulting absent fields for older backups.
+- `android-app/app/src/test/java/com/acctnaveen/familyaccounting/domain/accounting/SmsTransactionParserTest.kt` — tests amount-bearing upcoming EMI reminder parsing.
+- `android-app/app/src/test/java/com/acctnaveen/familyaccounting/domain/accounting/DraftTransactionPostingServiceTest.kt` — tests that ambiguous person-to-person transfers cannot post before purpose confirmation.
+- `android-app/app/src/test/java/com/acctnaveen/familyaccounting/data/backup/BackupJsonCodecTest.kt` — tests backup round-trip of user-confirmed purpose and classification metadata.
 
-Adds initial tests for P2P debit/credit ambiguity, explicit loan wording, EMI reminder versus actual EMI, failed payments and balance alerts.
+### Important remaining integration status
 
-### Important integration status
-
-The new classifier is currently a **domain foundation**, not yet wired into SMS import, Room persistence, the review UI or voucher posting. Do not describe the whole requested feature as complete until the integration work below is done and verified by CI and device testing.
+The classifier is now wired into SMS draft import, Room persistence, the SMS review UI, purpose-aware posting checks and backup/restore. However, this is **not yet the complete advanced personal accounting app**. A full loan register and schedule, recurring-payment matching, event-level cross-source matching, actual split-EMI allocation UI, merchant/person master learning, and complete reports/dashboard integration remain to be implemented and tested. Do not describe the whole requested feature as complete until the remaining work below is done and verified by CI and device testing.
 
 ## Target financial event model
 
@@ -312,11 +323,18 @@ This is design guidance, not yet implemented production code. Adapt names to act
 - [x] Create isolated branch `feature/personal-financial-event-engine`.
 - [x] Add conservative pure Kotlin SMS event classifier.
 - [x] Add initial classifier unit tests.
-- [ ] Wire classifier into single and bulk SMS import.
-- [ ] Persist financial events/evidence and purpose confirmation with safe Room migrations.
-- [ ] Add person/merchant/loan/recurring schedule persistence and UI.
-- [ ] Make voucher posting purpose-aware and unify preview/posting lines.
-- [ ] Extend backup/restore, reports, dashboard and reconciliation.
-- [ ] Expand tests, run CI and complete device/Play policy checks.
+- [x] Wire classifier into the single-SMS import path.
+- [x] Persist event classification and purpose confirmation fields with Room migration 8→9.
+- [x] Add purpose confirmation to the SMS review screen for person/unclear transfers.
+- [x] Add posting guards for ambiguous purpose, reminders, failed transactions, EMI total without a split, card purchase and unmatched own-account transfer.
+- [x] Add loan given/received/repayment/recovery ledger-type posting paths.
+- [x] Extend backup export/restore for the new draft fields with old-backup defaults.
+- [ ] Wire classifier into all bulk import paths and validate batch behavior.
+- [ ] Add normalized person/merchant/loan/recurring schedule persistence and UI.
+- [ ] Implement proper EMI principal/interest/charges allocation and recurring due-date matching.
+- [ ] Implement cross-source event matching across SMS, UPI notifications and bank statements.
+- [ ] Make all transaction previews use the exact same posting lines as the posting engine.
+- [ ] Extend reports, dashboard, merchant/person learning, bank reconciliation and family-level drilldowns.
+- [ ] Expand migration/backup/integration tests, run final CI and complete device/Play policy checks.
 
 **Next chat instruction:** Open this file first, inspect the latest head of `feature/personal-financial-event-engine`, compare it with `main`, inspect CI, then continue from the unchecked items. Do not restart the design discussion or assume the unimplemented items are already complete.
