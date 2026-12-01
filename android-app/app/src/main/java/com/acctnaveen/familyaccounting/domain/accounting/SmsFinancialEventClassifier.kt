@@ -105,7 +105,13 @@ object SmsFinancialEventClassifier {
             SmsFinancialPurpose.REFUND, SmsCounterpartyType.UNKNOWN,
             false, true, "A reversal must be matched to its original transaction."
         )
-        if (containsAny(lower, reminderTerms)) return result(
+        val futureReminder = containsAny(lower, reminderTerms)
+        val completedMovementEvidence = containsAny(lower, listOf(
+            "debited from", "credited to", "was debited", "has been debited",
+            "successfully debited", "was credited", "has been credited",
+            "successfully credited", "payment successful"
+        ))
+        if (futureReminder && !completedMovementEvidence) return result(
             SmsEventKind.UPCOMING_REMINDER, SmsMoneyDirection.NONE,
             reminderPurpose(lower), SmsCounterpartyType.BANK_OR_LENDER,
             false, false, "A future obligation is a reminder, not a completed payment."
@@ -117,7 +123,9 @@ object SmsFinancialEventClassifier {
             SmsFinancialPurpose.UNKNOWN, SmsCounterpartyType.BANK_OR_LENDER,
             false, false, "Mandate registration is not proof of a debit."
         )
-        if (containsAny(lower, balanceTerms)) return result(
+        if (containsAny(lower, balanceTerms) &&
+            directionFromWords(lower) == SmsMoneyDirection.UNKNOWN
+        ) return result(
             SmsEventKind.BALANCE_INFORMATION, SmsMoneyDirection.NONE,
             SmsFinancialPurpose.UNKNOWN, SmsCounterpartyType.BANK_OR_LENDER,
             false, false, "Balance information is reconciliation evidence, not income."
@@ -141,10 +149,10 @@ object SmsFinancialEventClassifier {
         val isUpi = lower.contains("upi") || lower.contains("@ok") ||
             lower.contains("@ybl") || lower.contains("@paytm") ||
             lower.contains("@oksbi") || lower.contains("@okaxis")
-        val hasPersonParty = containsAny(lower, listOf(
-            "paid to", "sent to", "received from", "credited from",
-            "transferred to", "transferred from", "upi/"
-        ))
+        val explicitP2p = lower.contains("p2p") || lower.contains("person to person")
+        val hasVpa = Regex("[a-z0-9._-]+@[a-z][a-z0-9]{1,20}").containsMatchIn(lower)
+        val isMerchantRail = lower.contains("p2m") || lower.contains("p2a")
+        val ambiguousUpiCounterparty = isUpi && (explicitP2p || (hasVpa && !isMerchantRail))
 
         if (lower.contains("loan") && direction == SmsMoneyDirection.CREDIT &&
             containsAny(lower, listOf("disbursed", "loan amount credited", "loan credited"))
@@ -188,11 +196,12 @@ object SmsFinancialEventClassifier {
             "Interest credit wording was identified."
         )
 
-        if (isUpi && hasPersonParty) return result(
+        if (ambiguousUpiCounterparty) return result(
             if (direction == SmsMoneyDirection.DEBIT) SmsEventKind.ACTUAL_DEBIT else SmsEventKind.ACTUAL_CREDIT,
-            direction, SmsFinancialPurpose.UNKNOWN, SmsCounterpartyType.PERSON,
+            direction, SmsFinancialPurpose.UNKNOWN,
+            if (explicitP2p) SmsCounterpartyType.PERSON else SmsCounterpartyType.UNKNOWN,
             true, false,
-            "Person-to-person UPI confirms direction and amount, not purpose. Ask whether it is an expense, shared payment, family transfer, gift, loan, repayment, recovery or another reason."
+            "UPI confirms the money movement, not its purpose or whether the counterparty is a person or merchant. Ask or match reliable history; never presume a loan."
         )
 
         if (lower.contains("card") && direction == SmsMoneyDirection.DEBIT) return result(
