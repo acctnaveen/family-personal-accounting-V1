@@ -37,6 +37,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.acctnaveen.familyaccounting.feature.accounts.LedgerPickerWithCreate
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
@@ -642,6 +643,10 @@ fun SmsReviewScreen() {
                     selectedBankLedgers[draft.draftId] = ledgerId
                     actionMessages.remove(draft.draftId)
                 },
+                onLedgerCreated = { created ->
+                    ledgers = (ledgers + created).distinctBy { it.ledgerId }
+                        .sortedBy { it.ledgerName.lowercase() }
+                },
                 onCategorySelected = { ledgerId ->
                     selectedCategoryLedgers[draft.draftId] = ledgerId
                     actionMessages.remove(draft.draftId)
@@ -768,6 +773,7 @@ private fun SmsDraftCard(
     actionMessage: String,
     onSaveDraft: (Long, String, String) -> Unit,
     onBankSelected: (String) -> Unit,
+    onLedgerCreated: (LedgerEntity) -> Unit,
     onCategorySelected: (String) -> Unit,
     onSaveCategoryRule: () -> Unit,
     onCreateBankAccount: (String) -> Unit,
@@ -944,11 +950,15 @@ private fun SmsDraftCard(
                 style = MaterialTheme.typography.titleSmall
             )
 
-            LedgerDropdown(
+            LedgerPickerWithCreate(
                 ledgers = bankLedgers,
                 selectedLedgerId = selectedBankLedgerId,
+                enabled = !isProcessing,
+                requiredAccountType = "ASSET",
+                initialAccountType = "ASSET",
                 placeholder = "Select bank / cash account",
-                onSelected = onBankSelected
+                onSelected = onBankSelected,
+                onLedgerCreated = onLedgerCreated
             )
 
             if (showCreateBankDialog) {
@@ -1032,11 +1042,25 @@ private fun SmsDraftCard(
             }
 
             if (direction == "DEBIT" || direction == "CREDIT") {
-                LedgerDropdown(
+                LedgerPickerWithCreate(
                     ledgers = categoryLedgers,
                     selectedLedgerId = selectedCategoryLedgerId,
+                    enabled = !isProcessing,
+                    requiredAccountType = when (selectedPostingPurpose) {
+                        "EXPENSE" -> "EXPENSE"
+                        "INCOME" -> "INCOME"
+                        "LOAN_REPAYMENT", "CREDIT_CARD_PAYMENT", "OTHER_PAYABLE", "LOAN_RECEIVED" -> "LIABILITY"
+                        else -> null
+                    },
+                    initialAccountType = when (selectedPostingPurpose) {
+                        "EXPENSE" -> "EXPENSE"
+                        "INCOME" -> "INCOME"
+                        "LOAN_REPAYMENT", "CREDIT_CARD_PAYMENT", "OTHER_PAYABLE", "LOAN_RECEIVED" -> "LIABILITY"
+                        else -> "EXPENSE"
+                    },
                     placeholder = "Select category",
-                    onSelected = onCategorySelected
+                    onSelected = onCategorySelected,
+                    onLedgerCreated = onLedgerCreated
                 )
                 if (selectedPostingPurpose == "EXPENSE" || selectedPostingPurpose == "INCOME") {
                     OutlinedButton(
