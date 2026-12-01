@@ -378,6 +378,27 @@ fun ReportsScreen(externalRefreshKey: Int = 0) {
                         formatAmount(data.profitLoss.totalExpensePaise),
                         onClick = { drillDownRequest = ReportDrillDownRequest("Expense transactions", data.ledgerRows.filter { it.accountType.uppercase() in setOf("EXPENSE", "EXPENSES", "COST") }.map { it.ledgerId }.toSet(), appliedFromDate?.let(::startOfSelectedDay), appliedToDate?.let(::endOfSelectedDay)) }
                     )
+
+                    if (data.profitLoss.incomeByLedger.isNotEmpty()) {
+                        Text("Income by ledger", style = MaterialTheme.typography.titleSmall)
+                        data.profitLoss.incomeByLedger.forEach { row ->
+                            ReportValue(
+                                row.ledgerName,
+                                formatAmount(row.amountPaise),
+                                onClick = { drillDownRequest = ReportDrillDownRequest(row.ledgerName + " income transactions", setOf(row.ledgerId), appliedFromDate?.let(::startOfSelectedDay), appliedToDate?.let(::endOfSelectedDay)) }
+                            )
+                        }
+                    }
+                    if (data.profitLoss.expenseByLedger.isNotEmpty()) {
+                        Text("Expenses by ledger", style = MaterialTheme.typography.titleSmall)
+                        data.profitLoss.expenseByLedger.forEach { row ->
+                            ReportValue(
+                                row.ledgerName,
+                                formatAmount(row.amountPaise),
+                                onClick = { drillDownRequest = ReportDrillDownRequest(row.ledgerName + " expense transactions", setOf(row.ledgerId), appliedFromDate?.let(::startOfSelectedDay), appliedToDate?.let(::endOfSelectedDay)) }
+                            )
+                        }
+                    }
                     ReportValue(
                         "Net Profit / Loss",
                         formatAmount(data.profitLoss.netProfitPaise),

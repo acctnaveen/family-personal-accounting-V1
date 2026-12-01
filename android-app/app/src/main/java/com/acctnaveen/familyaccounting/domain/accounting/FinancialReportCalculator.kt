@@ -33,10 +33,18 @@ data class DayBookRow(
     val totalCreditPaise: Long
 )
 
+data class ProfitLossLedgerRow(
+    val ledgerId: String,
+    val ledgerName: String,
+    val amountPaise: Long
+)
+
 data class ProfitLossReport(
     val totalIncomePaise: Long,
     val totalExpensePaise: Long,
-    val netProfitPaise: Long
+    val netProfitPaise: Long,
+    val incomeByLedger: List<ProfitLossLedgerRow> = emptyList(),
+    val expenseByLedger: List<ProfitLossLedgerRow> = emptyList()
 )
 
 data class BalanceSheetReport(
@@ -346,10 +354,29 @@ class FinancialReportCalculator {
             expense
         )
 
+        val incomeRows = rows.mapNotNull { row ->
+            if (normalAccountType(row.accountType) != AccountType.INCOME) null
+            else ProfitLossLedgerRow(
+                ledgerId = row.ledgerId,
+                ledgerName = row.ledgerName,
+                amountPaise = Math.subtractExact(row.totalCreditPaise, row.totalDebitPaise)
+            )
+        }.filter { it.amountPaise != 0L }.sortedBy { it.ledgerName.lowercase() }
+        val expenseRows = rows.mapNotNull { row ->
+            if (normalAccountType(row.accountType) != AccountType.EXPENSE) null
+            else ProfitLossLedgerRow(
+                ledgerId = row.ledgerId,
+                ledgerName = row.ledgerName,
+                amountPaise = Math.subtractExact(row.totalDebitPaise, row.totalCreditPaise)
+            )
+        }.filter { it.amountPaise != 0L }.sortedBy { it.ledgerName.lowercase() }
+
         return ProfitLossReport(
             totalIncomePaise = income,
             totalExpensePaise = expense,
-            netProfitPaise = netProfit
+            netProfitPaise = netProfit,
+            incomeByLedger = incomeRows,
+            expenseByLedger = expenseRows
         )
     }
 
