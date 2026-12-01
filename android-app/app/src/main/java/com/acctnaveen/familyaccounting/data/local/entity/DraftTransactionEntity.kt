@@ -1,6 +1,7 @@
 
 package com.acctnaveen.familyaccounting.data.local.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -68,10 +69,10 @@ data class DraftTransactionEntity(
     val postedVoucherId: String? = null,
 
     // Financial-event interpretation. Defaults preserve old database and backup records.
-    val eventKind: String = "UNKNOWN",
-    val suggestedPurpose: String = "UNKNOWN",
-    val counterpartyType: String = "UNKNOWN",
-    val requiresPurposeConfirmation: Boolean = false,
+    @ColumnInfo(defaultValue = "'UNKNOWN'") val eventKind: String = "UNKNOWN",
+    @ColumnInfo(defaultValue = "'UNKNOWN'") val suggestedPurpose: String = "UNKNOWN",
+    @ColumnInfo(defaultValue = "'UNKNOWN'") val counterpartyType: String = "UNKNOWN",
+    @ColumnInfo(defaultValue = "0") val requiresPurposeConfirmation: Boolean = false,
     val confirmedPurpose: String? = null,
     val classificationReason: String? = null
 )
