@@ -71,6 +71,7 @@ It deliberately does not post vouchers. It returns a structured classification, 
 - `android-app/app/src/main/java/com/acctnaveen/familyaccounting/data/local/entity/PersonalLoanAccountEntity.kt` and `data/local/dao/PersonalLoanAccountDao.kt` — store loans given/taken, principal, outstanding, optional interest, EMI, due date, notes and linked receivable/payable ledger.
 - `android-app/app/src/main/java/com/acctnaveen/familyaccounting/feature/loans/PersonalLoanRegisterSection.kt` and `feature/loans/LoansScreen.kt` — add a personal loan register with separate money lent/borrowed totals and optional ledger mapping.
 - `android-app/app/src/main/java/com/acctnaveen/familyaccounting/feature/settings/SmsImportSettingsCard.kt` — show a prominent explanation and require affirmative user consent before requesting SMS permissions, including when Android permission had previously been granted.
+- `android-app/app/src/main/java/com/acctnaveen/familyaccounting/domain/accounting/SmsReceiver.kt` — blocks background SMS processing unless automatic import is enabled and the new disclosure consent has been recorded.
 - `docs/PRIVACY_POLICY_DRAFT.md` — draft disclosure of SMS and personal financial data processing, local storage, backup handling and user controls; publisher contact and public HTTPS URL still need to be supplied.
 - `docs/PLAY_STORE_RELEASE_CHECKLIST.md` — documents Google Play's SMS-based money-management exception, declaration and review requirements; permission eligibility is not guaranteed.
 - `android-app/app/src/main/java/com/acctnaveen/familyaccounting/domain/accounting/DraftTransactionPostingService.kt` — reduce linked loan outstanding on principal-only repayments/recoveries inside the same database transaction as voucher posting.
@@ -324,6 +325,17 @@ This is design guidance, not yet implemented production code. Adapt names to act
 - Automated tests and Android CI pass; real-device acceptance tests are recorded.
 - Play Store SMS permission declarations and privacy disclosures are reviewed before release.
 
+## Current verified checkpoint — 1 December 2026
+
+- Branch: `feature/personal-financial-event-engine`
+- Latest verified commit: `243942131fd4b0166d835ca21a769a1152b89df1`
+- Pull request: https://github.com/acctnaveen/family-personal-accounting-V1/pull/8
+- CI run: https://github.com/acctnaveen/family-personal-accounting-V1/actions/runs/46667239616
+- CI result: **success** — 210 unit tests passed, manifest/resource validation passed, debug APK built and uploaded, Room schema snapshots uploaded.
+- Debug APK artifact: `Family-Accounting-Debug-APK` (uploaded as a GitHub Actions artifact; expires 15 December 2026).
+- Release signing and signed release APK/AAB steps were skipped because release-signing secrets were not configured/available in this run. This is not a Play Store release.
+- No real-device migration/permission acceptance test has yet been recorded.
+
 ## Current status / next action
 
 - [x] Inspect latest repository main branch and identify current Room version.
@@ -339,7 +351,7 @@ This is design guidance, not yet implemented production code. Adapt names to act
 - [x] Extend backup export/restore for draft classification and personal loan records with old-backup defaults.
 - [x] Verify inbox batch import uses the same classifier by routing each SMS through the shared import service.
 - [x] Add personal loan given/taken register UI and optional linked-ledger tracking.
-- [x] Add in-app prominent SMS disclosure and explicit consent before permission requests.
+- [x] Add in-app prominent SMS disclosure and explicit consent before permission requests; background receiver also checks consent.
 - [x] Add privacy-policy draft and update Play Store SMS-permission compliance checklist.
 - [ ] Add recurring schedule persistence and automatic reminder-to-debit matching.
 - [ ] Add normalized person/merchant master learning and UI.
@@ -347,7 +359,9 @@ This is design guidance, not yet implemented production code. Adapt names to act
 - [ ] Implement cross-source event matching across SMS, UPI notifications and bank statements.
 - [ ] Make all transaction previews use the exact same posting lines as the posting engine.
 - [ ] Extend reports, dashboard, merchant/person learning, bank reconciliation and family-level drilldowns.
-- [ ] Expand migration/backup/integration tests, run final CI and complete device/Play policy checks.
+- [x] Run integrated CI: 210 unit tests, manifest/resource validation, debug APK build and Room schema snapshot upload all passed.
+- [ ] Add explicit on-device migration tests from Room v8 and v9, then complete real-device SMS consent/permission and transaction posting acceptance tests.
+- [ ] Configure permanent release signing and verify signed release APK/AAB artifacts.
 - [ ] Complete Play Console SMS-based money-management permission declaration and wait for Google approval before distributing a build that requests SMS permissions.
 - [ ] Replace privacy-policy contact placeholder and publish the policy at a public HTTPS URL.
 
