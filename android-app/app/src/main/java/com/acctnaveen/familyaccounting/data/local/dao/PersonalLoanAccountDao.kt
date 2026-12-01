@@ -25,6 +25,19 @@ interface PersonalLoanAccountDao {
     @Query("SELECT * FROM personal_loan_accounts WHERE linkedLedgerId = :ledgerId AND status = 'ACTIVE' LIMIT 1")
     suspend fun findActiveByLedgerId(ledgerId: String): PersonalLoanAccountEntity?
 
+    @Query("""
+        SELECT * FROM personal_loan_accounts
+        WHERE linkedLedgerId = :ledgerId
+          AND LOWER(TRIM(partyName)) = LOWER(TRIM(:partyName))
+          AND status = 'ACTIVE'
+        ORDER BY startDate DESC
+        LIMIT 1
+    """)
+    suspend fun findActiveByLedgerIdAndPartyName(
+        ledgerId: String,
+        partyName: String
+    ): PersonalLoanAccountEntity?
+
     @Query("SELECT * FROM personal_loan_accounts WHERE status = 'ACTIVE' ORDER BY nextDueDate ASC")
     fun observeActive(): Flow<List<PersonalLoanAccountEntity>>
 }
