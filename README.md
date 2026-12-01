@@ -64,6 +64,8 @@ Never commit a keystore, password or signing backup to the repository. Keep the 
 
 ## Project documents
 
+- docs/FINAL_INTEGRATION_HANDOVER.md — current integration branch, completed changes, exact files and remaining acceptance checklist
+
 - docs/PLAY_STORE_RELEASE_CHECKLIST.md — signing, SMS permissions, privacy and production acceptance checks
 
 - docs/PRODUCT_REQUIREMENTS.md — product scope and accounting rules
