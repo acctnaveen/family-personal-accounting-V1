@@ -701,6 +701,9 @@ private fun SmsDraftCard(
         2
     ).toPlainString()
 
+    val selectedBankName = bankLedgers.firstOrNull { it.ledgerId == selectedBankLedgerId }?.ledgerName ?: "Select bank ledger"
+    val selectedCategoryName = categoryLedgers.firstOrNull { it.ledgerId == selectedCategoryLedgerId }?.ledgerName ?: "Select category ledger"
+
     Card(
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -708,6 +711,22 @@ private fun SmsDraftCard(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+
+            Text(
+                text = "Original SMS",
+                style = MaterialTheme.typography.titleSmall
+            )
+
+            Card(
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = draft.originalMessage
+                        ?: "Original SMS not available.",
+                    modifier = Modifier.padding(12.dp),
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -763,22 +782,6 @@ private fun SmsDraftCard(
                 DraftDetailRow(
                     label = "Account",
                     value = "XXXX${draft.accountLast4}"
-                )
-            }
-
-            Text(
-                text = "Original SMS",
-                style = MaterialTheme.typography.titleSmall
-            )
-
-            Card(
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = draft.originalMessage
-                        ?: "Original SMS not available.",
-                    modifier = Modifier.padding(12.dp),
-                    style = MaterialTheme.typography.bodySmall
                 )
             }
 
@@ -928,11 +931,11 @@ private fun SmsDraftCard(
             )
 
             if (direction == "DEBIT") {
-                Text("Debit: Selected " + postingPurposeLabel(selectedPostingPurpose) + " GL  ₹$amount")
-                Text("Credit: Selected Bank Ledger  ₹$amount")
+                Text("Debit (Dr): $selectedCategoryName  ₹$amount")
+                Text("Credit (Cr): $selectedBankName  ₹$amount")
             } else if (direction == "CREDIT") {
-                Text("Debit: Selected Bank Ledger  ₹$amount")
-                Text("Credit: Selected " + postingPurposeLabel(selectedPostingPurpose) + " GL  ₹$amount")
+                Text("Debit (Dr): $selectedBankName  ₹$amount")
+                Text("Credit (Cr): $selectedCategoryName  ₹$amount")
             } else {
                 Text(
                     text = "This transaction cannot be posted automatically. Review its classification first.",
