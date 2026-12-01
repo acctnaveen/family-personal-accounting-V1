@@ -26,7 +26,7 @@ class AppDatabaseMigrationTest {
         AppDatabase.MIGRATION_9_10
     ).associateBy { it.startVersion }
 
-    @Test fun everySupportedStartingVersionOneThroughEightUpgradesToTenWithoutLosingCoreRows() {
+    @Test fun everySupportedStartingVersionOneThroughNineUpgradesToTenWithoutLosingCoreRows() {
         for (startVersion in 1..9) {
             val context = ApplicationProvider.getApplicationContext<Context>()
             val name = "migration-${startVersion}-to-10.db"
@@ -35,7 +35,7 @@ class AppDatabaseMigrationTest {
             val legacyHelper = helper(context, name, 1, object : SupportSQLiteOpenHelper.Callback(1) {
                 override fun onCreate(db: SupportSQLiteDatabase) {
                     createVersionOneSchema(db)
-                    db.execSQL("INSERT INTO ledgers VALUES ('L1','1000','Cash','ASSET',NULL,1)")
+                    db.execSQL("INSERT INTO ledgers VALUES ('L1','1010','Cash in Hand','ASSET',NULL,1)")
                     db.execSQL("INSERT INTO vouchers VALUES ('V1','PAY-001','PAYMENT',1000,'Opening cash')")
                     db.execSQL("INSERT INTO journal_entries VALUES ('E1','V1',1000)")
                     db.execSQL("INSERT INTO journal_lines VALUES ('J1','E1','L1',5000,0)")
