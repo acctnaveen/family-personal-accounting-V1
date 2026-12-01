@@ -86,10 +86,8 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
     var importEnabled by remember(context) {
         mutableStateOf(
             receivePermissionGranted &&
-                preferences.getBoolean(
-                    SmsImportPreferences.KEY_ENABLED,
-                    false
-                )
+                preferences.getBoolean(SmsImportPreferences.KEY_ENABLED, false) &&
+                preferences.getBoolean(SmsImportPreferences.KEY_DISCLOSURE_ACCEPTED, false)
         )
     }
 
@@ -262,10 +260,9 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
 
                     importEnabled = false
                 } else {
-                    importEnabled = preferences.getBoolean(
-                        SmsImportPreferences.KEY_ENABLED,
-                        false
-                    )
+                    importEnabled =
+                        preferences.getBoolean(SmsImportPreferences.KEY_ENABLED, false) &&
+                        preferences.getBoolean(SmsImportPreferences.KEY_DISCLOSURE_ACCEPTED, false)
                 }
             }
         }
