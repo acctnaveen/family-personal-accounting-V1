@@ -7,7 +7,7 @@ package com.acctnaveen.familyaccounting.domain.accounting
  * - reminders and informational alerts are never transactions;
  * - person-to-person UPI transfers never imply a loan by themselves;
  * - loan intent is recognised only from explicit wording or user confirmation;
- * - this class does not post accounting entries or change the existing SMS import flow.
+ * - this class is pure domain logic; it does not access storage or post accounting entries.
  */
 enum class SmsEventKind {
     ACTUAL_DEBIT,
