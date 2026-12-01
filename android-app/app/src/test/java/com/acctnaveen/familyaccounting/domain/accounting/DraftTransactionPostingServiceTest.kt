@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.acctnaveen.familyaccounting.data.local.database.AppDatabase
+import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.data.local.entity.PersonalLoanAccountEntity
@@ -162,6 +163,75 @@ class DraftTransactionPostingServiceTest {
     }
 
     @Test
+    fun confirmedOwnAccountTransferPostsExactlyOneContraAndLinksBothSmsDrafts() = runBlocking {
+        database.ledgerDao().insert(
+            LedgerEntity(
+                ledgerId = SECOND_BANK_LEDGER,
+                ledgerCode = "BANK002",
+                ledgerName = "Second Bank",
+                accountType = "ASSET"
+            )
+        )
+        database.bankAccountDao().insertIfNotExists(
+            BankAccountEntity(
+                accountId = "bank-account-one",
+                bankName = "Test Bank",
+                accountLast4 = "1111",
+                ledgerId = BANK_LEDGER
+            )
+        )
+        database.bankAccountDao().insertIfNotExists(
+            BankAccountEntity(
+                accountId = "bank-account-two",
+                bankName = "Second Bank",
+                accountLast4 = "2222",
+                ledgerId = SECOND_BANK_LEDGER
+            )
+        )
+        database.draftTransactionDao().insert(
+            draft("outgoing-transfer", "DEBIT").copy(
+                bankName = "Test Bank",
+                accountLast4 = "1111",
+                transactionReference = "UTR-12345",
+                eventKind = "ACTUAL_DEBIT"
+            )
+        )
+        database.draftTransactionDao().insert(
+            draft("incoming-transfer", "CREDIT").copy(
+                bankName = "Second Bank",
+                accountLast4 = "2222",
+                transactionReference = "UTR-12345",
+                eventKind = "ACTUAL_CREDIT"
+            )
+        )
+
+        val result = service.postConfirmedContraPair(
+            context = context,
+            outgoingDraftId = "outgoing-transfer",
+            incomingDraftId = "incoming-transfer",
+            outgoingBankLedgerId = BANK_LEDGER,
+            incomingBankLedgerId = SECOND_BANK_LEDGER,
+            userConfirmed = true
+        )
+
+        assertTrue(result.message, result.success)
+        val vouchers = database.voucherDao().getAll()
+        val lines = database.journalLineDao().getAll()
+        val outgoing = database.draftTransactionDao().getById("outgoing-transfer")
+        val incoming = database.draftTransactionDao().getById("incoming-transfer")
+        assertEquals(1, vouchers.size)
+        assertEquals("CONTRA", vouchers.single().voucherType)
+        assertEquals(2, lines.size)
+        assertEquals(25_000L, lines.sumOf { it.debitAmountPaise })
+        assertEquals(25_000L, lines.sumOf { it.creditAmountPaise })
+        assertEquals(result.voucherId, outgoing?.postedVoucherId)
+        assertEquals(result.voucherId, incoming?.postedVoucherId)
+        assertEquals("POSTED", outgoing?.status)
+        assertEquals("POSTED", incoming?.status)
+        assertEquals(1, database.journalEntryDao().getAll().size)
+    }
+
+    @Test
     fun loanRecoveryReducesLinkedPersonalLoanOutstandingAtomically() = runBlocking {
         database.personalLoanAccountDao().insert(
             PersonalLoanAccountEntity(
@@ -286,5 +356,6 @@ class DraftTransactionPostingServiceTest {
         private const val EXPENSE_LEDGER = "expense-ledger"
         private const val INCOME_LEDGER = "income-ledger"
         private const val LOAN_RECEIVABLE_LEDGER = "loan-receivable-ledger"
+        private const val SECOND_BANK_LEDGER = "second-bank-ledger"
     }
 }
