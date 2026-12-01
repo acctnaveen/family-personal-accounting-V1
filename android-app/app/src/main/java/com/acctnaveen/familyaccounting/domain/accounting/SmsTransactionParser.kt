@@ -46,7 +46,7 @@ object SmsTransactionParser {
     )
 
     private val creditRegex = Regex(
-        """(?i)\b(credited|credit|received|deposited|deposit|refund|refunded|reversed|cashback)\b"""
+        """(?i)\b(credited|credit(?!\s+card)|received|deposited|deposit|refund|refunded|reversed|cashback)\b"""
     )
 
     private val referenceRegexes = listOf(
