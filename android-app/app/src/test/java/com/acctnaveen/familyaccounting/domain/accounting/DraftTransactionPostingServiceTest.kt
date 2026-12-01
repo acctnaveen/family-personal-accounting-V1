@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.acctnaveen.familyaccounting.data.local.database.AppDatabase
+import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import kotlinx.coroutines.runBlocking
@@ -281,6 +282,86 @@ class DraftTransactionPostingServiceTest {
         assertTrue(database.voucherDao().getAll().isEmpty())
     }
 
+    @Test
+    fun confirmedContraPair_postsOneBalancedVoucherAndConsumesBothSmsDrafts() = runBlocking {
+        database.ledgerDao().insert(
+            LedgerEntity(
+                ledgerId = SECOND_BANK_LEDGER,
+                ledgerCode = "BANK002",
+                ledgerName = "Second Test Bank",
+                accountType = "ASSET"
+            )
+        )
+        database.bankAccountDao().insertIfNotExists(
+            BankAccountEntity(
+                accountId = "hdfc-1234",
+                bankName = "HDFC Bank",
+                accountLast4 = "1234",
+                ledgerId = BANK_LEDGER
+            )
+        )
+        database.bankAccountDao().insertIfNotExists(
+            BankAccountEntity(
+                accountId = "pnb-9876",
+                bankName = "PNB",
+                accountLast4 = "9876",
+                ledgerId = SECOND_BANK_LEDGER
+            )
+        )
+
+        database.draftTransactionDao().insert(
+            draft("outgoing", "DEBIT").copy(
+                bankName = "HDFC Bank",
+                accountLast4 = "1234",
+                transactionReference = "UTR-123456"
+            )
+        )
+        database.draftTransactionDao().insert(
+            draft("incoming", "CREDIT").copy(
+                bankName = "PNB",
+                accountLast4 = "9876",
+                transactionReference = "UTR-123456"
+            )
+        )
+
+        val result = service.postConfirmedContraPair(
+            context = context,
+            outgoingDraftId = "outgoing",
+            incomingDraftId = "incoming",
+            outgoingBankLedgerId = BANK_LEDGER,
+            incomingBankLedgerId = SECOND_BANK_LEDGER,
+            userConfirmed = true
+        )
+
+        assertTrue(result.message, result.success)
+        assertEquals(1, database.voucherDao().getAll().size)
+        assertEquals("CONTRA", database.voucherDao().getAll().single().voucherType)
+        assertEquals(1, database.journalEntryDao().getAll().size)
+        val lines = database.journalLineDao().getAll().associateBy { it.ledgerId }
+        assertEquals(25_000L, lines[SECOND_BANK_LEDGER]?.debitAmountPaise)
+        assertEquals(25_000L, lines[BANK_LEDGER]?.creditAmountPaise)
+        assertEquals(25_000L, database.journalLineDao().getAll().sumOf { it.debitAmountPaise })
+        assertEquals(25_000L, database.journalLineDao().getAll().sumOf { it.creditAmountPaise })
+
+        val outgoing = database.draftTransactionDao().getById("outgoing")
+        val incoming = database.draftTransactionDao().getById("incoming")
+        assertEquals("POSTED", outgoing?.status)
+        assertEquals("POSTED", incoming?.status)
+        assertEquals(result.voucherId, outgoing?.postedVoucherId)
+        assertEquals(result.voucherId, incoming?.postedVoucherId)
+
+        val repeated = service.postConfirmedContraPair(
+            context = context,
+            outgoingDraftId = "outgoing",
+            incomingDraftId = "incoming",
+            outgoingBankLedgerId = BANK_LEDGER,
+            incomingBankLedgerId = SECOND_BANK_LEDGER,
+            userConfirmed = true
+        )
+        assertFalse(repeated.success)
+        assertEquals(1, database.voucherDao().getAll().size)
+    }
+
     private fun draft(
         id: String,
         direction: String,
@@ -299,6 +380,7 @@ class DraftTransactionPostingServiceTest {
 
     companion object {
         private const val BANK_LEDGER = "bank-ledger"
+        private const val SECOND_BANK_LEDGER = "second-bank-ledger"
         private const val EXPENSE_LEDGER = "expense-ledger"
         private const val INCOME_LEDGER = "income-ledger"
         private const val LOAN_LEDGER = "loan-ledger"
