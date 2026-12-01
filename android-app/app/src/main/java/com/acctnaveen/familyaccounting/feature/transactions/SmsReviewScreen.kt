@@ -1103,7 +1103,7 @@ private fun SmsDraftCard(
                             Text("Dr  ${debitLedger.ledgerName}", color = MaterialTheme.colorScheme.primary)
                             Text("Cr  ${creditLedger.ledgerName}", color = MaterialTheme.colorScheme.tertiary)
                             Text(
-                                "₹" + BigDecimal.valueOf(editedAmountPaise ?: draft.amountPaise, 2).toPlainString(),
+                                "₹" + BigDecimal.valueOf(draft.amountPaise, 2).toPlainString(),
                                 style = MaterialTheme.typography.bodyMedium
                             )
                             Text(
