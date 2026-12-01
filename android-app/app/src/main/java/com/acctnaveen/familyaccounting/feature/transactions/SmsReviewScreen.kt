@@ -163,10 +163,14 @@ fun SmsReviewScreen() {
         pendingDrafts.forEach { draft ->
             if (selectedCategoryLedgers[draft.draftId].isNullOrBlank()) {
                 val merchantKey = draft.merchantOrParty?.trim()?.lowercase(Locale.ROOT).orEmpty()
-                val categoryType = when (draft.direction.uppercase(Locale.ROOT)) {
-                    "DEBIT" -> "EXPENSE"
-                    "CREDIT" -> "INCOME"
-                    else -> ""
+                val categoryType = when (draft.confirmedPurpose ?: draft.suggestedPurpose) {
+                    "LOAN_GIVEN", "LOAN_RECOVERY" -> "ASSET"
+                    "LOAN_RECEIVED", "LOAN_REPAYMENT", "CARD_BILL_SETTLEMENT" -> "LIABILITY"
+                    else -> when (draft.direction.uppercase(Locale.ROOT)) {
+                        "DEBIT" -> "EXPENSE"
+                        "CREDIT" -> "INCOME"
+                        else -> ""
+                    }
                 }
                 val savedRuleLedgerId = merchantRuleService.applyEnabledRule(
                     database = database,
