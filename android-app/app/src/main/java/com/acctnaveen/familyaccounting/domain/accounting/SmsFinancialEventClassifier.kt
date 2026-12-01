@@ -112,9 +112,9 @@ object SmsFinancialEventClassifier {
         )
         val futureReminder = containsAny(lower, reminderTerms)
         val completedMovementEvidence = containsAny(lower, listOf(
-            "debited from", "credited to", "was debited", "has been debited",
-            "successfully debited", "was credited", "has been credited",
-            "successfully credited", "payment successful"
+            "was debited", "has been debited", "successfully debited",
+            "was credited", "has been credited", "successfully credited",
+            "payment successful", "transaction successful"
         ))
         if (futureReminder && !completedMovementEvidence) return result(
             SmsEventKind.UPCOMING_REMINDER, SmsMoneyDirection.NONE,
