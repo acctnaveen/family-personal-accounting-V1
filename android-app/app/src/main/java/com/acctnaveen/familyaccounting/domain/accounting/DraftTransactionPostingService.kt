@@ -457,6 +457,169 @@ class DraftTransactionPostingService(
         }
     }
 
+    suspend fun postConfirmedContraPair(
+        context: Context,
+        outgoingDraftId: String,
+        incomingDraftId: String,
+        outgoingBankLedgerId: String,
+        incomingBankLedgerId: String,
+        userConfirmed: Boolean
+    ): DraftPostingResult {
+        if (!userConfirmed) return rejected("Please confirm the proposed own-account transfer before posting.")
+        if (outgoingDraftId.isBlank() || incomingDraftId.isBlank() || outgoingDraftId == incomingDraftId) {
+            return rejected("Select two different SMS transactions for the transfer.")
+        }
+        if (outgoingBankLedgerId.isBlank() || incomingBankLedgerId.isBlank() ||
+            outgoingBankLedgerId == incomingBankLedgerId) {
+            return rejected("Select two different bank ledgers for the transfer.")
+        }
+
+        val database = databaseProvider(context.applicationContext)
+        return try {
+            database.withTransaction {
+                val draftDao = database.draftTransactionDao()
+                val outgoing = draftDao.getById(outgoingDraftId)
+                    ?: return@withTransaction rejected("Outgoing SMS draft not found.")
+                val incoming = draftDao.getById(incomingDraftId)
+                    ?: return@withTransaction rejected("Incoming SMS draft not found.")
+
+                val eligibleStatuses = setOf("PENDING_REVIEW", "READY")
+                if (outgoing.status !in eligibleStatuses || incoming.status !in eligibleStatuses ||
+                    !outgoing.postedVoucherId.isNullOrBlank() ||
+                    !incoming.postedVoucherId.isNullOrBlank()) {
+                    return@withTransaction rejected("Both SMS transactions must be unposted and awaiting review.")
+                }
+                if (!outgoing.sourceType.equals("SMS", true) || !incoming.sourceType.equals("SMS", true)) {
+                    return@withTransaction rejected("Contra matching is available only for imported SMS transactions.")
+                }
+                if (!outgoing.direction.equals("DEBIT", true) || !incoming.direction.equals("CREDIT", true)) {
+                    return@withTransaction rejected("Contra requires one outgoing DEBIT SMS and one incoming CREDIT SMS.")
+                }
+                if (outgoing.transactionDate < 0L || incoming.transactionDate < 0L) {
+                    return@withTransaction rejected("Both bank transaction dates must be valid.")
+                }
+                if (outgoing.amountPaise <= 0L || outgoing.amountPaise != incoming.amountPaise) {
+                    return@withTransaction rejected("The two bank SMS amounts must be equal and greater than zero.")
+                }
+                if (!outgoing.currencyCode.equals("INR", true) || !incoming.currencyCode.equals("INR", true)) {
+                    return@withTransaction rejected("Only INR own-account transfers can be posted as Contra.")
+                }
+                if (outgoing.bankName.isNullOrBlank() || incoming.bankName.isNullOrBlank() ||
+                    outgoing.accountLast4?.matches(Regex("\\d{4}")) != true ||
+                    incoming.accountLast4?.matches(Regex("\\d{4}")) != true) {
+                    return@withTransaction rejected("Both bank names and last four account digits must be identified before Contra posting.")
+                }
+                val outgoingAccountKey = outgoing.bankName.trim().lowercase() + "|" + outgoing.accountLast4
+                val incomingAccountKey = incoming.bankName.trim().lowercase() + "|" + incoming.accountLast4
+                if (outgoingAccountKey == incomingAccountKey) {
+                    return@withTransaction rejected("The two SMS transactions appear to belong to the same bank account.")
+                }
+                val outRef = outgoing.transactionReference?.trim()?.uppercase()?.filter { it.isLetterOrDigit() }
+                val inRef = incoming.transactionReference?.trim()?.uppercase()?.filter { it.isLetterOrDigit() }
+                if (!outRef.isNullOrBlank() && !inRef.isNullOrBlank() && outRef != inRef) {
+                    return@withTransaction rejected("The bank references do not match. Do not post this pair as Contra.")
+                }
+                val dateDifference = if (outgoing.transactionDate >= incoming.transactionDate)
+                    outgoing.transactionDate - incoming.transactionDate
+                else incoming.transactionDate - outgoing.transactionDate
+                if (dateDifference > SmsContraMatcher.DEFAULT_TOLERANCE_MILLIS) {
+                    return@withTransaction rejected("The two transactions are more than three days apart. Review them manually.")
+                }
+
+                if (outgoing.sourceFingerprint == incoming.sourceFingerprint &&
+                    !outgoing.sourceFingerprint.isNullOrBlank()) {
+                    return@withTransaction rejected("These SMS records share a duplicate fingerprint and cannot be paired.")
+                }
+
+                val bankAccounts = database.bankAccountDao()
+                val outgoingAccount = bankAccounts.findByBankAndLast4(outgoing.bankName!!, outgoing.accountLast4!!)
+                val incomingAccount = bankAccounts.findByBankAndLast4(incoming.bankName!!, incoming.accountLast4!!)
+                if (outgoingAccount == null || incomingAccount == null ||
+                    !outgoingAccount.isActive || !incomingAccount.isActive ||
+                    outgoingAccount.ledgerId != outgoingBankLedgerId ||
+                    incomingAccount.ledgerId != incomingBankLedgerId) {
+                    return@withTransaction rejected("Each SMS must use the bank ledger linked to its own bank account.")
+                }
+
+                val ledgers = database.ledgerDao()
+                val outgoingLedger = ledgers.getById(outgoingBankLedgerId)
+                val incomingLedger = ledgers.getById(incomingBankLedgerId)
+                if (outgoingLedger == null || incomingLedger == null ||
+                    !outgoingLedger.isActive || !incomingLedger.isActive ||
+                    !outgoingLedger.accountType.equals("ASSET", true) ||
+                    !incomingLedger.accountType.equals("ASSET", true)) {
+                    return@withTransaction rejected("Both selected bank ledgers must be active ASSET posting ledgers.")
+                }
+                val allLedgers = ledgers.getAll()
+                val groupIds = allLedgers.mapNotNull { it.parentLedgerId }.toSet()
+                if (outgoingBankLedgerId in groupIds || incomingBankLedgerId in groupIds) {
+                    return@withTransaction rejected("Select individual bank ledgers, not account group headings.")
+                }
+
+                val now = System.currentTimeMillis()
+                val voucherId = UUID.randomUUID().toString()
+                val entryId = UUID.randomUUID().toString()
+                val voucherDao = database.voucherDao()
+                val voucherType = VoucherType.CONTRA.name
+                val numberStem = VoucherNumberGenerator.numberStem(voucherType, outgoing.transactionDate)
+                val voucherNumber = VoucherNumberGenerator.nextNumber(
+                    voucherType, outgoing.transactionDate, voucherDao.getByVoucherNumberPrefix(numberStem)
+                )
+                if (voucherDao.getByVoucherNumber(voucherNumber) != null) {
+                    return@withTransaction rejected("Contra voucher number already exists. Please retry.")
+                }
+                val voucher = VoucherEntity(
+                    voucherId = voucherId,
+                    voucherNumber = voucherNumber,
+                    voucherType = voucherType,
+                    voucherDate = outgoing.transactionDate,
+                    narration = "Own account transfer: ${outgoing.bankName} XXXX${outgoing.accountLast4} to ${incoming.bankName} XXXX${incoming.accountLast4} [SMS pair]"
+                )
+                val entry = JournalEntryEntity(
+                    entryId = entryId,
+                    voucherId = voucherId,
+                    postingDate = maxOf(outgoing.transactionDate, incoming.transactionDate)
+                )
+                val lines = listOf(
+                    JournalLineEntity(
+                        lineId = UUID.randomUUID().toString(),
+                        entryId = entryId,
+                        ledgerId = incomingBankLedgerId,
+                        debitAmountPaise = outgoing.amountPaise,
+                        creditAmountPaise = 0L
+                    ),
+                    JournalLineEntity(
+                        lineId = UUID.randomUUID().toString(),
+                        entryId = entryId,
+                        ledgerId = outgoingBankLedgerId,
+                        debitAmountPaise = 0L,
+                        creditAmountPaise = outgoing.amountPaise
+                    )
+                )
+                if (!validator.validate(lines)) {
+                    return@withTransaction rejected("Contra entry is not balanced. No voucher was posted.")
+                }
+
+                voucherDao.insert(voucher)
+                database.journalEntryDao().insert(entry)
+                database.journalLineDao().insertAll(lines)
+                draftDao.update(outgoing.copy(status = "POSTED", postedVoucherId = voucherId, updatedAt = now))
+                draftDao.update(incoming.copy(status = "POSTED", postedVoucherId = voucherId, updatedAt = now))
+
+                DraftPostingResult(
+                    success = true,
+                    message = "Contra voucher $voucherNumber posted. Both SMS transactions are linked to one voucher.",
+                    voucherId = voucherId
+                )
+            }
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: Exception) {
+            rejected(exception.message ?: "Unable to post the confirmed Contra transfer.")
+        }
+    }
+
+
     suspend fun ignoreDraft(
         context: Context,
         draftId: String
