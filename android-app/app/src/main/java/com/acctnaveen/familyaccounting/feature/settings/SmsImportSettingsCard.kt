@@ -343,11 +343,11 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
             )
 
             Text(
-                text = "Import only recognised bank/UPI transaction SMS as drafts. OTPs, offers, reminders, service alerts and other non-transaction messages are ignored. Explicit bank balance-only SMS can update a saved bank account balance but never create a voucher."
+                text = "Import recognised bank/UPI transaction SMS as drafts. Amount-bearing upcoming EMI/bill reminders and failed-payment alerts are retained as non-postable review items. OTPs, offers and unrelated notifications are ignored. Explicit bank balance-only SMS can update a saved bank account balance but never create a voucher."
             )
 
             Text(
-                text = "Android inbox access is streamed one message at a time. The app classifies each message locally and saves only recognised completed transactions; it does not upload or store unrelated notifications. New incoming messages are handled separately when automatic import is enabled.",
+                text = "Android inbox access is streamed one message at a time. The app classifies each message locally, keeps relevant financial evidence for review and filters unrelated notifications; it does not upload raw SMS to a server. New incoming messages are handled separately when automatic import is enabled.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
