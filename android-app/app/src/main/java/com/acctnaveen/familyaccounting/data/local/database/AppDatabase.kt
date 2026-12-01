@@ -48,7 +48,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
         ExpenseAllocationEntity::class,
         MerchantCategoryRuleEntity::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -263,6 +263,17 @@ abstract class AppDatabase : RoomDatabase() {
                 database.execSQL(
                     "CREATE INDEX IF NOT EXISTS `index_budgets_periodStart_periodEnd` ON `budgets` (`periodStart`, `periodEnd`)"
                 )
+            }
+        }
+
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE draft_transactions ADD COLUMN eventKind TEXT NOT NULL DEFAULT 'UNKNOWN'")
+                database.execSQL("ALTER TABLE draft_transactions ADD COLUMN suggestedPurpose TEXT NOT NULL DEFAULT 'UNKNOWN'")
+                database.execSQL("ALTER TABLE draft_transactions ADD COLUMN counterpartyType TEXT NOT NULL DEFAULT 'UNKNOWN'")
+                database.execSQL("ALTER TABLE draft_transactions ADD COLUMN requiresPurposeConfirmation INTEGER NOT NULL DEFAULT 0")
+                database.execSQL("ALTER TABLE draft_transactions ADD COLUMN confirmedPurpose TEXT")
+                database.execSQL("ALTER TABLE draft_transactions ADD COLUMN classificationReason TEXT")
             }
         }
 
