@@ -620,7 +620,9 @@ private fun SmsDraftCard(
         "REFUND" -> "Refund - Manual Review Required"
         "REVERSAL" -> "Reversal - Manual Review Required"
         "TRANSFER" -> "Own Account Transfer - Manual Review Required"
-        else -> "Unknown - Manual Review Required"
+        "REMINDER" -> "Upcoming payment reminder - Not a completed transaction"
+        else -> if (draft.eventKind == "FAILED_TRANSACTION") "Failed payment - Not posted"
+            else "Unknown - Manual Review Required"
     }
 
     val directionColor = when (direction) {
@@ -706,6 +708,14 @@ private fun SmsDraftCard(
                 value = draft.sourceType
             )
 
+            if (!draft.classificationReason.isNullOrBlank()) {
+                Text(
+                    text = draft.classificationReason,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
             DraftDetailRow(
                 label = "Confidence",
                 value = "${draft.confidenceScore}%"
@@ -725,6 +735,9 @@ private fun SmsDraftCard(
                     "LOAN_RECOVERY" to "Recovery of loan given",
                     "REIMBURSEMENT" to "Reimbursement received",
                     "REFUND" to "Refund",
+                    "CARD_BILL_SETTLEMENT" to "Credit card bill payment",
+                    "BILL_PAYMENT" to "Bill payment",
+                    "BANK_CHARGES" to "Bank charges",
                     "SALARY_OR_INCOME" to "Income",
                     "OTHER" to "Other / review manually"
                 )
