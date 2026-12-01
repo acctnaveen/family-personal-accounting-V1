@@ -60,6 +60,33 @@ class SmsFinancialEventClassifierTest {
         assertEquals(SmsMoneyDirection.DEBIT, r.direction)
     }
 
+    @Test fun atmWithdrawalIsCashTransferNotExpense() {
+        val r = SmsFinancialEventClassifier.classify(
+            "ATM cash withdrawal of Rs 2,000 from A/c XX1234."
+        )
+        assertEquals(SmsFinancialPurpose.CASH_WITHDRAWAL, r.suggestedPurpose)
+        assertEquals(SmsMoneyDirection.DEBIT, r.direction)
+    }
+
+    @Test fun cashDepositIsCashTransferNotIncome() {
+        val r = SmsFinancialEventClassifier.classify(
+            "Cash deposited Rs 3,000 into A/c XX1234."
+        )
+        assertEquals(SmsFinancialPurpose.CASH_DEPOSIT, r.suggestedPurpose)
+        assertEquals(SmsMoneyDirection.CREDIT, r.direction)
+    }
+
+    @Test fun debitCardPurchaseUsesBankExpenseButCreditCardPurchaseUsesCardLiability() {
+        val debitCard = SmsFinancialEventClassifier.classify(
+            "Rs 1,200 debited by debit card at merchant."
+        )
+        val creditCard = SmsFinancialEventClassifier.classify(
+            "Rs 1,200 spent on credit card at merchant."
+        )
+        assertEquals(SmsFinancialPurpose.PURCHASE, debitCard.suggestedPurpose)
+        assertEquals(SmsFinancialPurpose.CARD_PURCHASE, creditCard.suggestedPurpose)
+    }
+
     @Test fun failedPaymentIsNotPosted() {
         val r = SmsFinancialEventClassifier.classify("UPI payment of Rs 500 has failed.")
         assertEquals(SmsEventKind.FAILED_TRANSACTION, r.eventKind)
