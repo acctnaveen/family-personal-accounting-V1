@@ -27,7 +27,7 @@ data class BackupFileModel(
     val backupFormatVersion: Int = 1,
 
     // Room database version at the time of export.
-    val databaseVersion: Int = 8,
+    val databaseVersion: Int = 9,
 
     // Backup creation time in Unix milliseconds.
     val exportedAt: Long = System.currentTimeMillis(),
