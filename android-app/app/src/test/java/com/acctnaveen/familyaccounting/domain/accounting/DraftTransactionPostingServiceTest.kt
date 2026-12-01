@@ -66,6 +66,23 @@ class DraftTransactionPostingServiceTest {
     }
 
     @Test
+    fun personToPersonTransferCannotPostBeforePurposeConfirmation() = runBlocking {
+        database.draftTransactionDao().insert(
+            draft("p2p", "DEBIT").copy(
+                counterpartyType = "PERSON",
+                requiresPurposeConfirmation = true,
+                eventKind = "ACTUAL_DEBIT"
+            )
+        )
+
+        val result = service.postDraft(context, "p2p", BANK_LEDGER, EXPENSE_LEDGER)
+
+        assertFalse(result.success)
+        assertTrue(result.message.contains("confirm"))
+        assertTrue(database.voucherDao().getAll().isEmpty())
+    }
+
+    @Test
     fun debitDraft_postsPaymentWithBalancedJournalLines() = runBlocking {
         database.draftTransactionDao().insert(draft("debit", "DEBIT"))
 
