@@ -488,6 +488,32 @@ class SmsTransactionParserTest {
     }
 
     @Test
+    fun failedPaymentSmsIsRetainedAsNonPostableEvidence() {
+        val result = SmsTransactionParser.parse(
+            "Your UPI payment of Rs 500 to SHOP@OKHDFC has failed."
+        )
+        assertNotNull(result)
+        assertEquals("FAILED", result!!.direction)
+        assertEquals(
+            SmsEventKind.FAILED_TRANSACTION,
+            SmsFinancialEventClassifier.classify(result.originalMessage).eventKind
+        )
+    }
+
+    @Test
+    fun creditCardBillDebitIsRetainedForLiabilitySettlement() {
+        val result = SmsTransactionParser.parse(
+            "Rs 5,000 debited from A/c XX1234 towards credit card bill payment."
+        )
+        assertNotNull(result)
+        assertEquals("DEBIT", result!!.direction)
+        assertEquals(
+            SmsFinancialPurpose.CARD_BILL_SETTLEMENT,
+            SmsFinancialEventClassifier.classify(result.originalMessage).suggestedPurpose
+        )
+    }
+
+    @Test
     fun rejectsMessageWithoutTransactionDirection() {
         val message = "Your account balance is INR 5,000."
 
