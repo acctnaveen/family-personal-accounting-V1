@@ -342,12 +342,12 @@ fun SmsReviewScreen() {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Both original bank SMS messages will be linked to ONE Contra voucher. No income or expense will be recorded.")
-                    Text("Money out — \${outgoing?.bankName ?: "Unknown bank"} XXXX\${outgoing?.accountLast4 ?: "----"}")
+                    Text("Money out — ${outgoing?.bankName ?: "Unknown bank"} XXXX${outgoing?.accountLast4 ?: "----"}")
                     Text(outgoing?.originalMessage ?: "Original outgoing SMS unavailable.", style = MaterialTheme.typography.bodySmall)
-                    Text("Money in — \${incoming?.bankName ?: "Unknown bank"} XXXX\${incoming?.accountLast4 ?: "----"}")
+                    Text("Money in — ${incoming?.bankName ?: "Unknown bank"} XXXX${incoming?.accountLast4 ?: "----"}")
                     Text(incoming?.originalMessage ?: "Original incoming SMS unavailable.", style = MaterialTheme.typography.bodySmall)
                     Text("Amount: ₹" + BigDecimal.valueOf(candidate.amountPaise, 2).toPlainString())
-                    Text("Match confidence: \${candidate.confidenceScore}%")
+                    Text("Match confidence: ${candidate.confidenceScore}%")
                     Text(candidate.matchReason, style = MaterialTheme.typography.bodySmall)
                     Text("Verify both bank accounts and messages before confirming.")
                     if (contraMessage.isNotBlank()) {
@@ -468,8 +468,8 @@ fun SmsReviewScreen() {
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text("₹" + BigDecimal.valueOf(candidate.amountPaise, 2).toPlainString(), style = MaterialTheme.typography.titleLarge)
-                            Text("From: \${outgoing?.bankName ?: "Unknown"} XXXX\${outgoing?.accountLast4 ?: "----"}")
-                            Text("To: \${incoming?.bankName ?: "Unknown"} XXXX\${incoming?.accountLast4 ?: "----"}")
+                            Text("From: ${outgoing?.bankName ?: "Unknown"} XXXX${outgoing?.accountLast4 ?: "----"}")
+                            Text("To: ${incoming?.bankName ?: "Unknown"} XXXX${incoming?.accountLast4 ?: "----"}")
                             Text(candidate.matchReason, style = MaterialTheme.typography.bodySmall)
                             Button(
                                 onClick = {
