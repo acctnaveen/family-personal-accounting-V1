@@ -11,6 +11,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactio
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.data.local.entity.MerchantCategoryRuleEntity
+import com.acctnaveen.familyaccounting.data.local.entity.PersonalLoanAccountEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import org.json.JSONObject
@@ -187,6 +188,21 @@ class BackupJsonCodecTest {
                     alertPercent = 80
                 )
             ),
+            personalLoanAccounts = listOf(
+                PersonalLoanAccountEntity(
+                    loanId = "LOAN-001",
+                    partyName = "Rahul",
+                    loanDirection = "GIVEN",
+                    principalPaise = 5000000L,
+                    outstandingPaise = 3500000L,
+                    annualInterestRatePercent = "0",
+                    startDate = 1735776000000L,
+                    nextDueDate = 1738368000000L,
+                    emiAmountPaise = 500000L,
+                    linkedLedgerId = "LEDGER-001",
+                    notes = "Personal loan"
+                )
+            ),
             merchantCategoryRules = listOf(
                 MerchantCategoryRuleEntity(
                     ruleId = "RULE-001",
@@ -208,6 +224,7 @@ class BackupJsonCodecTest {
 
         assertEquals(original.ledgers, restored.ledgers)
         assertEquals(original.draftTransactions, restored.draftTransactions)
+        assertEquals(original.personalLoanAccounts, restored.personalLoanAccounts)
         assertEquals(original.bankAccounts, restored.bankAccounts)
         assertEquals(original.assets, restored.assets)
         assertEquals(original.budgets, restored.budgets)
