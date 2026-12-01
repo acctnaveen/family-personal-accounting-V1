@@ -33,6 +33,7 @@ Do not merge to `main` until the full test and acceptance checklist passes.
 - `android-app/app/src/main/java/com/acctnaveen/familyaccounting/domain/accounting/DraftTransactionPostingService.kt` — added `postConfirmedContraPair`; checks explicit confirmation, both draft states, direction, amount, INR currency, bank/account identity, references, date tolerance, linked active bank accounts and postable asset ledgers. Creates one balanced Contra voucher and atomically links both SMS drafts to it.
 - `android-app/app/src/main/java/com/acctnaveen/familyaccounting/feature/transactions/SmsReviewScreen.kt` — shows possible own-account transfer pairs, both original SMS messages, confidence/reason and an explicit confirmation dialog. Requires both bank accounts to be linked before posting. Shows the saved Dr/Cr posting preview for normal SMS Payment/Receipt entries.
 - `android-app/app/src/test/java/com/acctnaveen/familyaccounting/domain/accounting/SmsContraMatcherTest.kt` — matcher tests copied into the integration branch.
+- `android-app/app/src/test/java/com/acctnaveen/familyaccounting/domain/accounting/DraftTransactionPostingServiceTest.kt` — added database-backed proof that confirmed two-SMS transfers create exactly one Contra voucher and link both drafts; added an unknown-purpose rejection test.
 
 ### 2. Profit & Loss drill-down
 
@@ -61,7 +62,7 @@ Do not merge to `main` until the full test and acceptance checklist passes.
 
 ## Required remaining work — do not mark complete until verified
 
-1. Add Room-backed integration tests for confirmed Contra posting, concurrent/double confirmation, late counterpart, duplicate/ambiguous pair and reversal.
+1. Extend Room-backed Contra tests for concurrent/double confirmation, late counterpart, duplicate/ambiguous pair, reminder exclusion, and reversal.
 2. Ensure duplicate/uncertain SMS evidence remains visible for review; do not hide potentially distinct transactions merely because amount/date/merchant match.
 3. Add a user-visible voucher-type decision in SMS review where more than one accounting workflow is valid; retain safe defaults and purpose-driven validation.
 4. Complete the exact same posting-plan object for preview and posting across manual and SMS workflows. The preview must never differ from the lines actually persisted.
@@ -88,10 +89,18 @@ Do not merge to `main` until the full test and acceptance checklist passes.
 
 ## Latest verification
 
-Record the latest integration-branch GitHub Actions run here after it completes:
-- Run URL: pending
-- Unit tests: pending
-- Debug APK: pending
-- Signed release APK/AAB: pending
-- Real-device acceptance: pending
+- GitHub Actions run #694: https://github.com/acctnaveen/family-personal-accounting-V1/actions/runs/46673087477
+- Verified commit: `479674a72f075adc13635b13db68d2e92316394a`
+- Unit tests: passed (`testDebugUnitTest`)
+- Android manifest and resource validation: passed
+- Debug APK build: passed
+- Release signing configuration: passed
+- Signed release APK build: passed; APK signature verified with APK Signature Scheme v2
+- Play Store AAB build: passed; JAR signature verification passed
+- Release artifact verification and upload: passed
+- Artifact bundle: `Family-Accounting-Play-Store-v1.0.694.zip` (includes `Family-Accounting-v1.0.694.apk` and `Family-Accounting-v1.0.694.aab`)
+- Artifact ID: `15502381331`; expires 31-Dec-2026
+- Room schema artifact ID: `15502346029`
+- Debug APK artifact ID: `15500508799`
+- Real-device acceptance: not yet performed
 
