@@ -622,8 +622,8 @@ private fun SmsDraftCard(
     val directionLabel = when (direction) {
         "DEBIT" -> "Money Out / Expense"
         "CREDIT" -> "Money In / Income"
-        "REFUND" -> "Refund - Manual Review Required"
-        "REVERSAL" -> "Reversal - Manual Review Required"
+        "REFUND" -> "Refund - Match original purchase before posting"
+        "REVERSAL" -> "Reversal - Match original voucher before posting"
         "TRANSFER" -> "Own Account Transfer - Manual Review Required"
         "REMINDER" -> "Upcoming payment reminder - Not a completed transaction"
         else -> when (draft.eventKind) {
@@ -632,7 +632,6 @@ private fun SmsDraftCard(
             "REVERSAL" -> "Reversal - Match original voucher before posting"
             else -> "Unknown - Manual Review Required"
         }
-            else "Unknown - Manual Review Required"
     }
 
     val directionColor = when (direction) {
