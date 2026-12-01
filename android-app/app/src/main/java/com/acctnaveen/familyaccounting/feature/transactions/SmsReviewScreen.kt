@@ -164,7 +164,7 @@ fun SmsReviewScreen() {
             if (selectedCategoryLedgers[draft.draftId].isNullOrBlank()) {
                 val merchantKey = draft.merchantOrParty?.trim()?.lowercase(Locale.ROOT).orEmpty()
                 val categoryType = when (draft.confirmedPurpose ?: draft.suggestedPurpose) {
-                    "LOAN_GIVEN", "LOAN_RECOVERY" -> "ASSET"
+                    "LOAN_GIVEN", "LOAN_RECOVERY", "CASH_WITHDRAWAL", "CASH_DEPOSIT" -> "ASSET"
                     "LOAN_RECEIVED", "LOAN_REPAYMENT", "CARD_BILL_SETTLEMENT", "CARD_PURCHASE" -> "LIABILITY"
                     else -> when (draft.direction.uppercase(Locale.ROOT)) {
                         "DEBIT" -> "EXPENSE"
@@ -638,7 +638,7 @@ private fun SmsDraftCard(
     val chosenPurpose = selectedPurpose.ifBlank { draft.suggestedPurpose }
     val specialWorkflowRequired = chosenPurpose in setOf(
         "EMI_PAYMENT", "CARD_PURCHASE", "OWN_ACCOUNT_TRANSFER",
-        "LOAN_REPAYMENT_WITH_INTEREST", "OTHER"
+        "LOAN_REPAYMENT_WITH_INTEREST", "REFUND", "REVERSAL", "OTHER"
     )
     val canPost = (direction == "DEBIT" || direction == "CREDIT") &&
         !specialWorkflowRequired &&
@@ -732,6 +732,7 @@ private fun SmsDraftCard(
                     when (chosenPurpose) {
                         "CARD_PURCHASE" -> "Card purchase needs a credit-card liability account. It must not reduce your bank balance as an ordinary payment."
                         "EMI_PAYMENT", "LOAN_REPAYMENT_WITH_INTEREST" -> "Confirm the principal, interest and charges from your lender schedule before posting. The SMS total alone is not enough."
+                        "REFUND", "REVERSAL" -> "Match this refund/reversal to the original transaction before posting. No new income voucher should be created."
                         "OTHER" -> "This purpose needs manual review. No automatic voucher will be created."
                         else -> "This transfer needs both account sides matched and must be posted as a single Contra voucher."
                     },
@@ -753,6 +754,9 @@ private fun SmsDraftCard(
                     "SHARED_EXPENSE" to "Shared expense / contribution",
                     "FAMILY_TRANSFER" to "Family transfer",
                     "GIFT_OR_SUPPORT" to "Gift / family support",
+                    "CASH_WITHDRAWAL" to "ATM cash withdrawal (bank to cash)",
+                    "CASH_DEPOSIT" to "Cash deposit (cash to bank)",
+                    "OWN_ACCOUNT_TRANSFER" to "Transfer between my own accounts (Contra)",
                     "LOAN_GIVEN" to "Loan given (principal)",
                     "LOAN_RECEIVED" to "Loan received (principal)",
                     "LOAN_REPAYMENT" to "Principal repayment only (excludes interest)",
@@ -769,11 +773,11 @@ private fun SmsDraftCard(
                 ).filter { (value, _) ->
                     when (direction) {
                         "DEBIT" -> value !in setOf(
-                            "LOAN_RECEIVED", "LOAN_RECOVERY", "REIMBURSEMENT",
+                            "LOAN_RECEIVED", "LOAN_RECOVERY", "CASH_DEPOSIT", "REIMBURSEMENT",
                             "REFUND", "SALARY_OR_INCOME", "INTEREST_INCOME"
                         )
                         "CREDIT" -> value !in setOf(
-                            "PERSONAL_EXPENSE", "PURCHASE", "LOAN_GIVEN",
+                            "PERSONAL_EXPENSE", "PURCHASE", "CASH_WITHDRAWAL", "LOAN_GIVEN",
                             "LOAN_REPAYMENT", "LOAN_REPAYMENT_WITH_INTEREST",
                             "EMI_PAYMENT", "CARD_BILL_SETTLEMENT", "BILL_PAYMENT", "BANK_CHARGES"
                         )
@@ -928,6 +932,7 @@ private fun SmsDraftCard(
             if ((direction == "DEBIT" || direction == "CREDIT") && !specialWorkflowRequired) {
                 Text(
                     text = when (draft.confirmedPurpose ?: draft.suggestedPurpose) {
+                        "CASH_WITHDRAWAL", "CASH_DEPOSIT" -> "Select cash-on-hand ledger"
                         "LOAN_GIVEN" -> "Select loan receivable account"
                         "LOAN_RECEIVED" -> "Select loan payable account"
                         "LOAN_REPAYMENT" -> "Select loan liability account"
