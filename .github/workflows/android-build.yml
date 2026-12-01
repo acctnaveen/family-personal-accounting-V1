@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feature/v1-7-accounting-rules-smart-sms-reports
+      - feature/final-personal-accounting-release
   pull_request:
     branches:
       - main
