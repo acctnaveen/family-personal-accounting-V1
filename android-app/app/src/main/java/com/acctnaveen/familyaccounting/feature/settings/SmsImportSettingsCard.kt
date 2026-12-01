@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -47,6 +49,7 @@ import java.util.Locale
 internal object SmsImportPreferences {
     const val PREFS_NAME = "sms_import_settings"
     const val KEY_ENABLED = "sms_import_enabled"
+    const val KEY_DISCLOSURE_ACCEPTED = "sms_import_disclosure_accepted"
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -110,6 +113,22 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
     var showStartDatePicker by remember { mutableStateOf(false) }
     var showEndDatePicker by remember { mutableStateOf(false) }
     var dateRangeError by remember { mutableStateOf("") }
+    var showSmsDisclosure by remember { mutableStateOf(false) }
+    var disclosureChecked by remember { mutableStateOf(false) }
+    var pendingPermissionAction by remember { mutableStateOf("") }
+
+    fun requestSmsPermissionAfterDisclosure(action: String) {
+        if (preferences.getBoolean(SmsImportPreferences.KEY_DISCLOSURE_ACCEPTED, false)) {
+            when (action) {
+                "READ_SMS" -> readPermissionLauncher.launch(Manifest.permission.READ_SMS)
+                "RECEIVE_SMS" -> receivePermissionLauncher.launch(Manifest.permission.RECEIVE_SMS)
+            }
+        } else {
+            pendingPermissionAction = action
+            disclosureChecked = false
+            showSmsDisclosure = true
+        }
+    }
 
     fun runInboxImport() {
         if (isImporting) return
@@ -247,6 +266,61 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
         }
     }
 
+    if (showSmsDisclosure) {
+        AlertDialog(
+            onDismissRequest = { showSmsDisclosure = false; pendingPermissionAction = "" },
+            title = { Text("How Family Accounting uses SMS") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "If you allow access, the app reads SMS messages to identify bank and UPI transaction notifications for your personal and family accounts."
+                    )
+                    Text(
+                        "Recognised transaction messages and extracted transaction details are stored locally on this device for your review. OTPs, promotional messages and unrelated notifications are filtered out. SMS content is not sent to a server by this app.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        "SMS import is optional. You can turn off automatic import in Settings or use manual entry and bank statement import instead.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = disclosureChecked,
+                            onCheckedChange = { disclosureChecked = it }
+                        )
+                        Text(
+                            "I have read and agree to this SMS access disclosure.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = disclosureChecked,
+                    onClick = {
+                        preferences.edit()
+                            .putBoolean(SmsImportPreferences.KEY_DISCLOSURE_ACCEPTED, true)
+                            .apply()
+                        val action = pendingPermissionAction
+                        pendingPermissionAction = ""
+                        showSmsDisclosure = false
+                        when (action) {
+                            "READ_SMS" -> readPermissionLauncher.launch(Manifest.permission.READ_SMS)
+                            "RECEIVE_SMS" -> receivePermissionLauncher.launch(Manifest.permission.RECEIVE_SMS)
+                        }
+                    }
+                ) { Text("Continue") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showSmsDisclosure = false
+                    pendingPermissionAction = ""
+                }) { Text("Not now") }
+            }
+        )
+    }
+
     if (showStartDatePicker) {
         val pickerState = rememberDatePickerState(initialSelectedDateMillis = selectedStartDate)
         DatePickerDialog(onDismissRequest = { showStartDatePicker = false }, confirmButton = { TextButton(onClick = { selectedStartDate = pickerState.selectedDateMillis; showStartDatePicker = false; dateRangeError = "" }) { Text("Select") } }, dismissButton = { TextButton(onClick = { showStartDatePicker = false }) { Text("Cancel") } }) { DatePicker(state = pickerState) }
@@ -341,9 +415,7 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
                                 "Automatic SMS import enabled."
 
                         } else {
-                            receivePermissionLauncher.launch(
-                                Manifest.permission.RECEIVE_SMS
-                            )
+                            requestSmsPermissionAfterDisclosure("RECEIVE_SMS")
                         }
                     }
                 )
@@ -382,9 +454,7 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
                         dateRangeError = ""
                         runInboxImport()
                     } else {
-                        readPermissionLauncher.launch(
-                            Manifest.permission.READ_SMS
-                        )
+                        requestSmsPermissionAfterDisclosure("READ_SMS")
                     }
                 },
                 enabled = !isImporting,
