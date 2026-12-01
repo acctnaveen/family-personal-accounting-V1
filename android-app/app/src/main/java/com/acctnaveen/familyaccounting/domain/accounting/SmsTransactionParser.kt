@@ -181,7 +181,10 @@ object SmsTransactionParser {
             return null
         }
 
-        val direction = detectDirection(text) ?: return null
+        val eventClassification = SmsFinancialEventClassifier.classify(text)
+        val direction = detectDirection(text)
+            ?: if (eventClassification.eventKind == SmsEventKind.UPCOMING_REMINDER) "REMINDER"
+            else return null
         val amountPaise = extractAmountPaise(text) ?: return null
 
         if (amountPaise <= 0L) {
