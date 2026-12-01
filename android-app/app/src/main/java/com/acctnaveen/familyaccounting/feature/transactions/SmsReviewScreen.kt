@@ -1084,6 +1084,36 @@ private fun SmsDraftCard(
                     placeholder = "Select category",
                     onSelected = onCategorySelected
                 )
+
+                val previewBankLedger = bankLedgers.firstOrNull {
+                    it.ledgerId == selectedBankLedgerId
+                }
+                val previewCategoryLedger = categoryLedgers.firstOrNull {
+                    it.ledgerId == selectedCategoryLedgerId
+                }
+                if (previewBankLedger != null && previewCategoryLedger != null) {
+                    val debitLedger = if (direction == "DEBIT") previewCategoryLedger else previewBankLedger
+                    val creditLedger = if (direction == "DEBIT") previewBankLedger else previewCategoryLedger
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text("Accounting preview", style = MaterialTheme.typography.titleSmall)
+                            Text("Dr  ${debitLedger.ledgerName}", color = MaterialTheme.colorScheme.primary)
+                            Text("Cr  ${creditLedger.ledgerName}", color = MaterialTheme.colorScheme.tertiary)
+                            Text(
+                                "₹" + BigDecimal.valueOf(editedAmountPaise ?: draft.amountPaise, 2).toPlainString(),
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Text(
+                                "The same debit and credit ledgers will be used when this voucher is posted.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
                 OutlinedButton(
                     onClick = onSaveCategoryRule,
                     enabled = !isProcessing &&
