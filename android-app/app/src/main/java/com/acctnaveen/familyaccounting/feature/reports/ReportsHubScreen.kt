@@ -36,6 +36,11 @@ fun ReportsHubScreen(refreshKey: Int = 0) {
                 onClick = { selectedTab = 2 },
                 text = { Text("Trial Balance") }
             )
+            Tab(
+                selected = selectedTab == 3,
+                onClick = { selectedTab = 3 },
+                text = { Text("P&L Details") }
+            )
         }
 
         Box(
@@ -46,7 +51,8 @@ fun ReportsHubScreen(refreshKey: Int = 0) {
             when (selectedTab) {
                 0 -> ReportsScreen(externalRefreshKey = refreshKey)
                 1 -> BudgetScreen(externalRefreshKey = refreshKey)
-                else -> DetailedTrialBalanceScreen(externalRefreshKey = refreshKey)
+                2 -> DetailedTrialBalanceScreen(externalRefreshKey = refreshKey)
+                else -> ProfitLossDrilldownScreen(refreshKey = refreshKey)
             }
         }
     }
