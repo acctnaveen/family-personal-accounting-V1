@@ -287,7 +287,7 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
                         "If you allow access, the app reads SMS messages to identify bank and UPI transaction notifications for your personal and family accounts."
                     )
                     Text(
-                        "Recognised transaction messages and extracted transaction details are stored locally on this device for your review. OTPs, promotional messages and unrelated notifications are filtered out. SMS content is not sent to a server by this app.",
+                        "Relevant financial messages (including completed transactions, amount-bearing reminders and failed-payment alerts) and extracted transaction details are stored locally on this device for your review. OTPs, promotional messages and unrelated notifications are filtered out. SMS content is not sent to a server by this app.",
                         style = MaterialTheme.typography.bodySmall
                     )
                     Text(
