@@ -8,6 +8,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.FamilyMemberEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactionEntity
+import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.data.local.entity.MerchantCategoryRuleEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
@@ -62,7 +63,7 @@ class BackupJsonCodecTest {
     private fun sampleModel(): BackupFileModel {
         return BackupFileModel(
             backupFormatVersion = 1,
-            databaseVersion = 8,
+            databaseVersion = 9,
             exportedAt = 1735776000000L,
             ledgers = listOf(
                 LedgerEntity(
@@ -92,6 +93,24 @@ class BackupJsonCodecTest {
                     entryId = "ENTRY-001",
                     voucherId = "VOUCHER-001",
                     postingDate = 1735776000000L
+                )
+            ),
+            draftTransactions = listOf(
+                DraftTransactionEntity(
+                    draftId = "DRAFT-P2P",
+                    sourceType = "SMS",
+                    sourceFingerprint = "P2P-FINGERPRINT",
+                    transactionDate = 1735776000000L,
+                    amountPaise = 500000L,
+                    direction = "DEBIT",
+                    merchantOrParty = "Rahul",
+                    narration = "UPI transfer",
+                    eventKind = "ACTUAL_DEBIT",
+                    suggestedPurpose = "UNKNOWN",
+                    counterpartyType = "PERSON",
+                    requiresPurposeConfirmation = true,
+                    confirmedPurpose = "LOAN_GIVEN",
+                    classificationReason = "Person-to-person UPI purpose confirmed by user."
                 )
             ),
             journalLines = listOf(
@@ -188,6 +207,7 @@ class BackupJsonCodecTest {
         val restored = BackupJsonCodec.fromJson(json)
 
         assertEquals(original.ledgers, restored.ledgers)
+        assertEquals(original.draftTransactions, restored.draftTransactions)
         assertEquals(original.bankAccounts, restored.bankAccounts)
         assertEquals(original.assets, restored.assets)
         assertEquals(original.budgets, restored.budgets)
