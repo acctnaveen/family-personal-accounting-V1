@@ -317,8 +317,19 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
                         pendingPermissionAction = ""
                         showSmsDisclosure = false
                         when (action) {
-                            "READ_SMS" -> readPermissionLauncher.launch(Manifest.permission.READ_SMS)
-                            "RECEIVE_SMS" -> receivePermissionLauncher.launch(Manifest.permission.RECEIVE_SMS)
+                            "READ_SMS" -> {
+                                if (readPermissionGranted) runInboxImport()
+                                else readPermissionLauncher.launch(Manifest.permission.READ_SMS)
+                            }
+                            "RECEIVE_SMS" -> {
+                                if (receivePermissionGranted) {
+                                    importEnabled = true
+                                    preferences.edit().putBoolean(SmsImportPreferences.KEY_ENABLED, true).apply()
+                                    permissionMessage = "Automatic SMS import enabled."
+                                } else {
+                                    receivePermissionLauncher.launch(Manifest.permission.RECEIVE_SMS)
+                                }
+                            }
                         }
                     }
                 ) { Text("Continue") }
