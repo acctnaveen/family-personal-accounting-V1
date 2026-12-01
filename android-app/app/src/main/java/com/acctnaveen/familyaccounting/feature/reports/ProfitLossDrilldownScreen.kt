@@ -36,6 +36,7 @@ import java.time.ZoneId
 import java.util.Locale
 
 private data class ProfitLossLineDetail(
+    val ledgerId: String,
     val ledgerName: String,
     val debitPaise: Long,
     val creditPaise: Long
@@ -133,6 +134,7 @@ fun ProfitLossDrilldownScreen(refreshKey: Int = 0) {
                         expensePaise = expense,
                         lines = voucherLines.map { line ->
                             ProfitLossLineDetail(
+                                ledgerId = line.ledgerId,
                                 ledgerName = ledgers[line.ledgerId]?.ledgerName ?: "Unknown ledger",
                                 debitPaise = line.debitAmountPaise,
                                 creditPaise = line.creditAmountPaise
@@ -208,7 +210,7 @@ fun ProfitLossDrilldownScreen(refreshKey: Int = 0) {
                 Card(modifier = Modifier.fillMaxWidth().clickable {
                     detailTitle = "\${row.ledgerName} — voucher details"
                     detailVouchers = current.vouchers.filter { voucher ->
-                        voucher.lines.any { it.ledgerName == row.ledgerName }
+                        voucher.lines.any { it.ledgerId == row.ledgerId }
                     }
                 }) {
                     Row(modifier = Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
