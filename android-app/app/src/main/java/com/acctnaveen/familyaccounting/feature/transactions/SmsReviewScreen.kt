@@ -373,8 +373,11 @@ fun SmsReviewScreen() {
                                         database.bankAccountDao().findByBankAndLast4(bank, last4)
                                     }
                                 }
+                                val outLedgerId = outBank?.ledgerId
+                                val inLedgerId = inBank?.ledgerId
                                 if (outBank == null || inBank == null ||
-                                    !outBank.isActive || !inBank.isActive
+                                    !outBank.isActive || !inBank.isActive ||
+                                    outLedgerId.isNullOrBlank() || inLedgerId.isNullOrBlank()
                                 ) {
                                     contraMessage = "Link both bank accounts to their own active bank ledgers in Accounts before posting this transfer."
                                 } else {
@@ -382,8 +385,8 @@ fun SmsReviewScreen() {
                                         context = context,
                                         outgoingDraftId = candidate.outgoingDraftId,
                                         incomingDraftId = candidate.incomingDraftId,
-                                        outgoingBankLedgerId = outBank.ledgerId,
-                                        incomingBankLedgerId = inBank.ledgerId,
+                                        outgoingBankLedgerId = outLedgerId,
+                                        incomingBankLedgerId = inLedgerId,
                                         userConfirmed = true
                                     )
                                     if (result.success) {
