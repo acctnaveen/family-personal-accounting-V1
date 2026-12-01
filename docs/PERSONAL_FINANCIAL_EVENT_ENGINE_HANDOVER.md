@@ -70,6 +70,9 @@ It deliberately does not post vouchers. It returns a structured classification, 
 - `android-app/app/src/main/java/com/acctnaveen/familyaccounting/data/backup/BackupFileModel.kt`, `BackupJsonCodec.kt`, `BackupRepository.kt`, and `data/local/dao/BackupDao.kt` — include draft classification and personal loan register data, use database version 10, and default absent fields/sections for older backups.
 - `android-app/app/src/main/java/com/acctnaveen/familyaccounting/data/local/entity/PersonalLoanAccountEntity.kt` and `data/local/dao/PersonalLoanAccountDao.kt` — store loans given/taken, principal, outstanding, optional interest, EMI, due date, notes and linked receivable/payable ledger.
 - `android-app/app/src/main/java/com/acctnaveen/familyaccounting/feature/loans/PersonalLoanRegisterSection.kt` and `feature/loans/LoansScreen.kt` — add a personal loan register with separate money lent/borrowed totals and optional ledger mapping.
+- `android-app/app/src/main/java/com/acctnaveen/familyaccounting/feature/settings/SmsImportSettingsCard.kt` — show a prominent explanation and require affirmative user consent before requesting SMS permissions, including when Android permission had previously been granted.
+- `docs/PRIVACY_POLICY_DRAFT.md` — draft disclosure of SMS and personal financial data processing, local storage, backup handling and user controls; publisher contact and public HTTPS URL still need to be supplied.
+- `docs/PLAY_STORE_RELEASE_CHECKLIST.md` — documents Google Play's SMS-based money-management exception, declaration and review requirements; permission eligibility is not guaranteed.
 - `android-app/app/src/main/java/com/acctnaveen/familyaccounting/domain/accounting/DraftTransactionPostingService.kt` — reduce linked loan outstanding on principal-only repayments/recoveries inside the same database transaction as voucher posting.
 - `android-app/app/src/main/java/com/acctnaveen/familyaccounting/domain/accounting/SmsTransactionGrouping.kt` and its test — prevent unresolved or differently purposed person transfers from being batch-grouped together.
 - `android-app/app/src/test/java/com/acctnaveen/familyaccounting/domain/accounting/SmsTransactionParserTest.kt` — tests amount-bearing upcoming EMI reminder parsing.
@@ -335,7 +338,9 @@ This is design guidance, not yet implemented production code. Adapt names to act
 - [x] Add loan given/received/repayment/recovery ledger-type posting paths.
 - [x] Extend backup export/restore for draft classification and personal loan records with old-backup defaults.
 - [x] Verify inbox batch import uses the same classifier by routing each SMS through the shared import service.
-- [x] Add personal loan given/taken register UI and linked-ledger tracking.
+- [x] Add personal loan given/taken register UI and optional linked-ledger tracking.
+- [x] Add in-app prominent SMS disclosure and explicit consent before permission requests.
+- [x] Add privacy-policy draft and update Play Store SMS-permission compliance checklist.
 - [ ] Add recurring schedule persistence and automatic reminder-to-debit matching.
 - [ ] Add normalized person/merchant master learning and UI.
 - [ ] Implement proper EMI principal/interest/charges allocation and recurring due-date matching.
@@ -343,5 +348,7 @@ This is design guidance, not yet implemented production code. Adapt names to act
 - [ ] Make all transaction previews use the exact same posting lines as the posting engine.
 - [ ] Extend reports, dashboard, merchant/person learning, bank reconciliation and family-level drilldowns.
 - [ ] Expand migration/backup/integration tests, run final CI and complete device/Play policy checks.
+- [ ] Complete Play Console SMS-based money-management permission declaration and wait for Google approval before distributing a build that requests SMS permissions.
+- [ ] Replace privacy-policy contact placeholder and publish the policy at a public HTTPS URL.
 
 **Next chat instruction:** Open this file first, inspect the latest head of `feature/personal-financial-event-engine`, compare it with `main`, inspect CI, then continue from the unchecked items. Do not restart the design discussion or assume the unimplemented items are already complete.
