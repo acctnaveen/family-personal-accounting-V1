@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
@@ -47,6 +48,7 @@ fun LedgerPickerWithCreate(
     onLedgerCreated: (LedgerEntity) -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     var expanded by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
     var showCreate by remember { mutableStateOf(false) }
@@ -190,7 +192,7 @@ fun LedgerPickerWithCreate(
                     scope.launch {
                         try {
                             val database = DatabaseProvider.getDatabase(
-                                androidx.compose.ui.platform.LocalContext.current
+                                context
                             )
                             val existing = database.ledgerDao().getAll()
                             val cleanName = name.trim()
