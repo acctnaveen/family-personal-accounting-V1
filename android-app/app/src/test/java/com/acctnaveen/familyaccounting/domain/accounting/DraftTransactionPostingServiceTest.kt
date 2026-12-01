@@ -155,7 +155,8 @@ class DraftTransactionPostingServiceTest {
         database.draftTransactionDao().insert(
             draft("loan-recovery", "CREDIT").copy(
                 confirmedPurpose = "LOAN_RECOVERY",
-                eventKind = "ACTUAL_CREDIT"
+                eventKind = "ACTUAL_CREDIT",
+                merchantOrParty = "Rahul"
             )
         )
 
