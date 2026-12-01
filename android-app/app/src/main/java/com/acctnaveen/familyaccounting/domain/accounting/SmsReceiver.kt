@@ -44,15 +44,13 @@ class SmsReceiver : BroadcastReceiver() {
             Context.MODE_PRIVATE
         )
 
-        val importEnabled = preferences.getBoolean(
-            "sms_import_enabled",
-            false
-        )
+        val importEnabled = preferences.getBoolean("sms_import_enabled", false)
+        val disclosureAccepted = preferences.getBoolean("sms_import_disclosure_accepted", false)
 
-        if (!importEnabled) {
+        if (!importEnabled || !disclosureAccepted) {
             Log.d(
                 "SmsReceiver",
-                "SMS import is disabled by user. Message ignored."
+                "SMS import is disabled or SMS disclosure consent is missing. Message ignored."
             )
             return
         }
