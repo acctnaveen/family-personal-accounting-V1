@@ -4,6 +4,8 @@
 Build a polished, offline-first Android application for Indian personal and household accounting. It should help one person or a family understand where money comes from, where it goes, what each bank/cash/wallet account contains, what is owned, and what is owed.
 
 ## Product scope
+
+This product is exclusively for personal and family use. Business bookkeeping, professional services accounting, sales/purchases, inventory, GST, payroll, suppliers and customers are out of scope.
 - Personal and family profiles, family members, individual and shared expenses.
 - Hierarchical chart of accounts: assets, liabilities, equity, income and expenses.
 - Bank, cash, UPI, wallet, credit card, loan, asset and investment ledgers.

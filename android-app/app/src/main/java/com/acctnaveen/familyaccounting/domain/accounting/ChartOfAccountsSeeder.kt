@@ -58,12 +58,10 @@ object ChartOfAccountsSeeder {
 
         Definition("4000", "INCOME", "INCOME"),
         Definition("4001", "Employment Income", "INCOME", "4000"),
-        Definition("4002", "Professional Income", "INCOME", "4000"),
         Definition("4003", "Property and Investment Income", "INCOME", "4000"),
         Definition("4004", "Other and Miscellaneous Income", "INCOME", "4000"),
         Definition("4010", "Salary", "INCOME", "4001"),
         Definition("4020", "Bonus and Incentives", "INCOME", "4001"),
-        Definition("4030", "Professional and Freelance Income", "INCOME", "4002"),
         Definition("4040", "Rental Income", "INCOME", "4003"),
         Definition("4050", "Interest Received", "INCOME", "4003"),
         Definition("4060", "Dividend Received", "INCOME", "4003"),

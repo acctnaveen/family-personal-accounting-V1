@@ -1,6 +1,6 @@
 # Indian Personal and Family Chart of Accounts
 
-The app seeds this chart into Room. It is designed for household and personal finance, not business bookkeeping. Group ledgers organise the chart and cannot be selected for posting; create individual bank, cash, card, loan or category ledgers below the relevant group.
+The app seeds this chart into Room. It is designed only for household and personal finance. Business accounting categories and workflows are excluded. Group ledgers organise the chart and cannot be selected for posting; create individual bank, cash, card, loan or category ledgers below the relevant group.
 
 All amounts are stored in paise and displayed in INR.
 
@@ -47,7 +47,6 @@ Create a separate ledger for each bank account, credit card, lender or borrowing
 ## 4. Income (4000)
 
 - **Employment Income (4001):** Salary (4010), Bonus and Incentives (4020)
-- **Professional Income (4002):** Professional and Freelance Income (4030)
 - **Property and Investment Income (4003):** Rental Income (4040), Interest Received (4050), Dividend Received (4060)
 - **Other and Miscellaneous Income (4004):** Cashback and Rewards (4070), Gifts Received (4080), Other Income (4090)
 

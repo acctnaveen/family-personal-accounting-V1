@@ -50,6 +50,15 @@ class ChartOfAccountsSeederTest {
     }
 
     @Test
+    fun defaultChartExcludesBusinessAccountingCategories() {
+        val names = ChartOfAccountsSeeder.defaultChart.map { it.name.lowercase() }
+        val excluded = listOf("professional", "freelance", "supplier", "customer", "inventory", "gst", "payroll", "sales", "purchase")
+        excluded.forEach { term ->
+            assertTrue("Business category must not be seeded: $term", names.none { term in it })
+        }
+    }
+
+    @Test
     fun chartContainsUsefulPersonalFinanceLedgers() {
         val names = ChartOfAccountsSeeder.defaultChart.map { it.name }.toSet()
 
