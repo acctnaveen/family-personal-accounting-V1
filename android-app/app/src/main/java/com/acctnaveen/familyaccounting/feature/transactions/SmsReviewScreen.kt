@@ -435,6 +435,7 @@ fun SmsReviewScreen() {
                 actionMessage = actionMessages[draft.draftId].orEmpty(),
                 selectedPurpose = draft.confirmedPurpose.orEmpty(),
                 onPurposeSelected = { purpose ->
+                    selectedCategoryLedgers.remove(draft.draftId)
                     scope.launch {
                         try {
                             val current = draftDao.getById(draft.draftId)
@@ -888,10 +889,13 @@ private fun SmsDraftCard(
 
             if (direction == "DEBIT" || direction == "CREDIT") {
                 Text(
-                    text = if (direction == "DEBIT") {
-                        "Select Expense Category"
-                    } else {
-                        "Select Income Category"
+                    text = when (draft.confirmedPurpose ?: draft.suggestedPurpose) {
+                        "LOAN_GIVEN" -> "Select loan receivable account"
+                        "LOAN_RECEIVED" -> "Select loan payable account"
+                        "LOAN_REPAYMENT" -> "Select loan liability account"
+                        "LOAN_RECOVERY" -> "Select loan receivable account"
+                        "CARD_BILL_SETTLEMENT" -> "Select credit card liability"
+                        else -> if (direction == "DEBIT") "Select Expense Category" else "Select Income Category"
                     },
                     style = MaterialTheme.typography.titleSmall
                 )
