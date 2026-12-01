@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.acctnaveen.familyaccounting.data.local.database.AppDatabase
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
+import com.acctnaveen.familyaccounting.data.local.entity.PersonalLoanAccountEntity
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -56,6 +57,14 @@ class DraftTransactionPostingServiceTest {
                 ledgerCode = "INC001",
                 ledgerName = "Test Income",
                 accountType = "INCOME"
+            )
+        )
+        database.ledgerDao().insert(
+            LedgerEntity(
+                ledgerId = LOAN_RECEIVABLE_LEDGER,
+                ledgerCode = "LOANREC001",
+                ledgerName = "Loans Given",
+                accountType = "ASSET"
             )
         )
     }
@@ -128,6 +137,43 @@ class DraftTransactionPostingServiceTest {
         assertEquals(25_000L, lines.sumOf { it.debitAmountPaise })
         assertEquals(25_000L, lines.sumOf { it.creditAmountPaise })
         assertEquals(2, lines.size)
+    }
+
+    @Test
+    fun loanRecoveryReducesLinkedPersonalLoanOutstandingAtomically() = runBlocking {
+        database.personalLoanAccountDao().insert(
+            PersonalLoanAccountEntity(
+                loanId = "loan-given-1",
+                partyName = "Rahul",
+                loanDirection = "GIVEN",
+                principalPaise = 50_000L,
+                outstandingPaise = 30_000L,
+                startDate = 1_700_000_000_000L,
+                linkedLedgerId = LOAN_RECEIVABLE_LEDGER
+            )
+        )
+        database.draftTransactionDao().insert(
+            draft("loan-recovery", "CREDIT").copy(
+                confirmedPurpose = "LOAN_RECOVERY",
+                eventKind = "ACTUAL_CREDIT"
+            )
+        )
+
+        val result = service.postDraft(
+            context,
+            "loan-recovery",
+            BANK_LEDGER,
+            LOAN_RECEIVABLE_LEDGER
+        )
+
+        assertTrue(result.message, result.success)
+        assertEquals(
+            5_000L,
+            database.personalLoanAccountDao().getById("loan-given-1")?.outstandingPaise
+        )
+        val lines = database.journalLineDao().getAll()
+        assertEquals(25_000L, lines.sumOf { it.debitAmountPaise })
+        assertEquals(25_000L, lines.sumOf { it.creditAmountPaise })
     }
 
     @Test
@@ -215,5 +261,6 @@ class DraftTransactionPostingServiceTest {
         private const val BANK_LEDGER = "bank-ledger"
         private const val EXPENSE_LEDGER = "expense-ledger"
         private const val INCOME_LEDGER = "income-ledger"
+        private const val LOAN_RECEIVABLE_LEDGER = "loan-receivable-ledger"
     }
 }
