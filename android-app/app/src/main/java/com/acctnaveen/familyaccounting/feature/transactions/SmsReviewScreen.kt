@@ -79,6 +79,15 @@ fun SmsReviewScreen() {
         initial = emptyList()
     )
 
+    val contraCandidates = remember(pendingDrafts) {
+        com.acctnaveen.familyaccounting.domain.accounting.SmsContraMatcher().suggest(pendingDrafts)
+    }
+    var selectedContraCandidate by remember {
+        mutableStateOf<com.acctnaveen.familyaccounting.domain.accounting.SmsContraCandidate?>(null)
+    }
+    var contraPosting by remember { mutableStateOf(false) }
+    var contraMessage by remember { mutableStateOf("") }
+
     var ledgers by remember {
         mutableStateOf<List<LedgerEntity>>(emptyList())
     }
@@ -323,6 +332,86 @@ fun SmsReviewScreen() {
         )
     }
 
+    if (selectedContraCandidate != null) {
+        val candidate = selectedContraCandidate!!
+        val outgoing = pendingDrafts.firstOrNull { it.draftId == candidate.outgoingDraftId }
+        val incoming = pendingDrafts.firstOrNull { it.draftId == candidate.incomingDraftId }
+        AlertDialog(
+            onDismissRequest = { if (!contraPosting) selectedContraCandidate = null },
+            title = { Text("Confirm transfer between your own accounts") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Both original bank SMS messages will be linked to ONE Contra voucher. No income or expense will be recorded.")
+                    Text("Money out — \${outgoing?.bankName ?: "Unknown bank"} XXXX\${outgoing?.accountLast4 ?: "----"}")
+                    Text(outgoing?.originalMessage ?: "Original outgoing SMS unavailable.", style = MaterialTheme.typography.bodySmall)
+                    Text("Money in — \${incoming?.bankName ?: "Unknown bank"} XXXX\${incoming?.accountLast4 ?: "----"}")
+                    Text(incoming?.originalMessage ?: "Original incoming SMS unavailable.", style = MaterialTheme.typography.bodySmall)
+                    Text("Amount: ₹" + BigDecimal.valueOf(candidate.amountPaise, 2).toPlainString())
+                    Text("Match confidence: \${candidate.confidenceScore}%")
+                    Text(candidate.matchReason, style = MaterialTheme.typography.bodySmall)
+                    Text("Verify both bank accounts and messages before confirming.")
+                    if (contraMessage.isNotBlank()) {
+                        Text(contraMessage, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !contraPosting && outgoing != null && incoming != null,
+                    onClick = {
+                        contraPosting = true
+                        contraMessage = ""
+                        scope.launch {
+                            try {
+                                val outBank = outgoing?.bankName?.let { bank ->
+                                    outgoing.accountLast4?.let { last4 ->
+                                        database.bankAccountDao().findByBankAndLast4(bank, last4)
+                                    }
+                                }
+                                val inBank = incoming?.bankName?.let { bank ->
+                                    incoming.accountLast4?.let { last4 ->
+                                        database.bankAccountDao().findByBankAndLast4(bank, last4)
+                                    }
+                                }
+                                if (outBank == null || inBank == null ||
+                                    !outBank.isActive || !inBank.isActive
+                                ) {
+                                    contraMessage = "Link both bank accounts to their own active bank ledgers in Accounts before posting this transfer."
+                                } else {
+                                    val result = postingService.postConfirmedContraPair(
+                                        context = context,
+                                        outgoingDraftId = candidate.outgoingDraftId,
+                                        incomingDraftId = candidate.incomingDraftId,
+                                        outgoingBankLedgerId = outBank.ledgerId,
+                                        incomingBankLedgerId = inBank.ledgerId,
+                                        userConfirmed = true
+                                    )
+                                    if (result.success) {
+                                        selectedContraCandidate = null
+                                        contraMessage = result.message
+                                    } else {
+                                        contraMessage = result.message
+                                    }
+                                }
+                            } catch (exception: CancellationException) {
+                                throw exception
+                            } catch (exception: Exception) {
+                                contraMessage = exception.message ?: "Unable to post the confirmed transfer."
+                            } finally {
+                                contraPosting = false
+                            }
+                        }
+                    }
+                ) { Text(if (contraPosting) "Posting..." else "Confirm and post one Contra") }
+            },
+            dismissButton = {
+                TextButton(enabled = !contraPosting, onClick = { selectedContraCandidate = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -361,6 +450,40 @@ fun SmsReviewScreen() {
                 }
             }
         }
+
+        if (contraCandidates.isNotEmpty()) {
+            item {
+                Text("Possible transfers between your own accounts", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Suggestions only. Check both original SMS messages. A confirmed pair creates one Contra voucher, never an expense or income.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                contraCandidates.forEach { candidate ->
+                    val outgoing = pendingDrafts.firstOrNull { it.draftId == candidate.outgoingDraftId }
+                    val incoming = pendingDrafts.firstOrNull { it.draftId == candidate.incomingDraftId }
+                    Card(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text("₹" + BigDecimal.valueOf(candidate.amountPaise, 2).toPlainString(), style = MaterialTheme.typography.titleLarge)
+                            Text("From: \${outgoing?.bankName ?: "Unknown"} XXXX\${outgoing?.accountLast4 ?: "----"}")
+                            Text("To: \${incoming?.bankName ?: "Unknown"} XXXX\${incoming?.accountLast4 ?: "----"}")
+                            Text(candidate.matchReason, style = MaterialTheme.typography.bodySmall)
+                            Button(
+                                onClick = {
+                                    contraMessage = ""
+                                    selectedContraCandidate = candidate
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Review both SMS and confirm") }
+                        }
+                    }
+                }
+            }
+        }
+
 
         if (loadingLedgers) {
             item { Text("Loading accounts...") }
