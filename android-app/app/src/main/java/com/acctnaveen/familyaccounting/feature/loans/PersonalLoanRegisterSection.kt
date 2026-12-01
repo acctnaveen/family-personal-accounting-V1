@@ -8,12 +8,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,6 +31,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.PersonalLoanAccountEntity
+import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
@@ -51,6 +56,23 @@ fun PersonalLoanRegisterSection() {
     var notes by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
+    var availableLedgers by remember { mutableStateOf<List<LedgerEntity>>(emptyList()) }
+    var selectedLedgerId by remember { mutableStateOf("") }
+    var ledgerMenuExpanded by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        availableLedgers = runCatching {
+            DatabaseProvider.getDatabase(context.applicationContext).ledgerDao().getAll()
+                .filter { it.isActive }
+        }.getOrDefault(emptyList())
+    }
+    val groupLedgerIds = availableLedgers.mapNotNull { it.parentLedgerId }.toSet()
+    val expectedLedgerType = if (direction == "GIVEN") "ASSET" else "LIABILITY"
+    val eligibleLedgers = availableLedgers.filter {
+        it.accountType.equals(expectedLedgerType, ignoreCase = true) &&
+            it.ledgerId !in groupLedgerIds
+    }
+    val selectedLedgerName = eligibleLedgers.firstOrNull { it.ledgerId == selectedLedgerId }?.ledgerName
 
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
@@ -64,10 +86,10 @@ fun PersonalLoanRegisterSection() {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = { direction = "GIVEN" }) {
+                TextButton(onClick = { direction = "GIVEN"; selectedLedgerId = "" }) {
                     Text(if (direction == "GIVEN") "✓ Money I lent" else "Money I lent")
                 }
-                TextButton(onClick = { direction = "TAKEN" }) {
+                TextButton(onClick = { direction = "TAKEN"; selectedLedgerId = "" }) {
                     Text(if (direction == "TAKEN") "✓ Money I borrowed" else "Money I borrowed")
                 }
             }
@@ -104,6 +126,33 @@ fun PersonalLoanRegisterSection() {
                     modifier = Modifier.weight(1f)
                 )
             }
+            Text("Link to accounting ledger (optional)", style = MaterialTheme.typography.labelLarge)
+            OutlinedButton(
+                onClick = { ledgerMenuExpanded = true },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(selectedLedgerName ?: "Select $expectedLedgerType loan ledger")
+            }
+            DropdownMenu(
+                expanded = ledgerMenuExpanded,
+                onDismissRequest = { ledgerMenuExpanded = false }
+            ) {
+                eligibleLedgers.forEach { ledger ->
+                    DropdownMenuItem(
+                        text = { Text(ledger.ledgerName) },
+                        onClick = {
+                            selectedLedgerId = ledger.ledgerId
+                            ledgerMenuExpanded = false
+                        }
+                    )
+                }
+            }
+            Text(
+                if (direction == "GIVEN") "Choose an ASSET ledger such as Loans Given / Loan Receivable."
+                else "Choose a LIABILITY ledger such as Personal Loan / Loan Payable.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             OutlinedTextField(
                 value = nextDueDate,
                 onValueChange = { nextDueDate = it },
@@ -153,6 +202,7 @@ fun PersonalLoanRegisterSection() {
                                         startDate = now,
                                         nextDueDate = dueMillis,
                                         emiAmountPaise = emiPaise,
+                                        linkedLedgerId = selectedLedgerId.ifBlank { null },
                                         notes = notes.trim().ifBlank { null },
                                         createdAt = now,
                                         updatedAt = now
