@@ -4,10 +4,12 @@ on:
   push:
     branches:
       - main
+      - feature/v1-7-accounting-rules-smart-sms-reports
   pull_request:
     branches:
       - main
       - feature/v1-4-expense-merchant-reports
+      - feature/v1-7-accounting-rules-smart-sms-reports
   workflow_dispatch:
     inputs:
       build_release:
