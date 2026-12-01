@@ -626,7 +626,12 @@ private fun SmsDraftCard(
         "REVERSAL" -> "Reversal - Manual Review Required"
         "TRANSFER" -> "Own Account Transfer - Manual Review Required"
         "REMINDER" -> "Upcoming payment reminder - Not a completed transaction"
-        else -> if (draft.eventKind == "FAILED_TRANSACTION") "Failed payment - Not posted"
+        else -> when (draft.eventKind) {
+            "FAILED_TRANSACTION" -> "Failed payment - Not posted"
+            "REFUND" -> "Refund - Match original purchase before posting"
+            "REVERSAL" -> "Reversal - Match original voucher before posting"
+            else -> "Unknown - Manual Review Required"
+        }
             else "Unknown - Manual Review Required"
     }
 
@@ -779,7 +784,7 @@ private fun SmsDraftCard(
                         "CREDIT" -> value !in setOf(
                             "PERSONAL_EXPENSE", "PURCHASE", "CASH_WITHDRAWAL", "LOAN_GIVEN",
                             "LOAN_REPAYMENT", "LOAN_REPAYMENT_WITH_INTEREST",
-                            "EMI_PAYMENT", "CARD_BILL_SETTLEMENT", "BILL_PAYMENT", "BANK_CHARGES"
+                            "EMI_PAYMENT", "CARD_BILL_SETTLEMENT", "BILL_PAYMENT", "BANK_CHARGES", "REFUND"
                         )
                         else -> false
                     }
