@@ -212,8 +212,19 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
     fun requestSmsPermissionAfterDisclosure(action: String) {
         if (preferences.getBoolean(SmsImportPreferences.KEY_DISCLOSURE_ACCEPTED, false)) {
             when (action) {
-                "READ_SMS" -> readPermissionLauncher.launch(Manifest.permission.READ_SMS)
-                "RECEIVE_SMS" -> receivePermissionLauncher.launch(Manifest.permission.RECEIVE_SMS)
+                "READ_SMS" -> {
+                    if (readPermissionGranted) runInboxImport()
+                    else readPermissionLauncher.launch(Manifest.permission.READ_SMS)
+                }
+                "RECEIVE_SMS" -> {
+                    if (receivePermissionGranted) {
+                        importEnabled = true
+                        preferences.edit().putBoolean(SmsImportPreferences.KEY_ENABLED, true).apply()
+                        permissionMessage = "Automatic SMS import enabled."
+                    } else {
+                        receivePermissionLauncher.launch(Manifest.permission.RECEIVE_SMS)
+                    }
+                }
             }
         } else {
             pendingPermissionAction = action
@@ -401,19 +412,6 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
                             permissionMessage =
                                 "Automatic SMS import turned off."
 
-                        } else if (receivePermissionGranted) {
-                            importEnabled = true
-
-                            preferences.edit()
-                                .putBoolean(
-                                    SmsImportPreferences.KEY_ENABLED,
-                                    true
-                                )
-                                .apply()
-
-                            permissionMessage =
-                                "Automatic SMS import enabled."
-
                         } else {
                             requestSmsPermissionAfterDisclosure("RECEIVE_SMS")
                         }
@@ -450,10 +448,8 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
                 onClick = {
                     if (selectedStartDate != null && selectedEndDate != null && selectedStartDate!! > selectedEndDate!!) {
                         dateRangeError = "Start date cannot be after end date."
-                    } else if (readPermissionGranted) {
-                        dateRangeError = ""
-                        runInboxImport()
                     } else {
+                        dateRangeError = ""
                         requestSmsPermissionAfterDisclosure("READ_SMS")
                     }
                 },
