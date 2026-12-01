@@ -1,0 +1,30 @@
+package com.acctnaveen.familyaccounting.data.local.dao
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Update
+import com.acctnaveen.familyaccounting.data.local.entity.PersonalLoanAccountEntity
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface PersonalLoanAccountDao {
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(account: PersonalLoanAccountEntity)
+
+    @Update
+    suspend fun update(account: PersonalLoanAccountEntity)
+
+    @Query("SELECT * FROM personal_loan_accounts ORDER BY status ASC, startDate DESC")
+    fun observeAll(): Flow<List<PersonalLoanAccountEntity>>
+
+    @Query("SELECT * FROM personal_loan_accounts WHERE loanId = :loanId LIMIT 1")
+    suspend fun getById(loanId: String): PersonalLoanAccountEntity?
+
+    @Query("SELECT * FROM personal_loan_accounts WHERE linkedLedgerId = :ledgerId AND status = 'ACTIVE' LIMIT 1")
+    suspend fun findActiveByLedgerId(ledgerId: String): PersonalLoanAccountEntity?
+
+    @Query("SELECT * FROM personal_loan_accounts WHERE status = 'ACTIVE' ORDER BY nextDueDate ASC")
+    fun observeActive(): Flow<List<PersonalLoanAccountEntity>>
+}
