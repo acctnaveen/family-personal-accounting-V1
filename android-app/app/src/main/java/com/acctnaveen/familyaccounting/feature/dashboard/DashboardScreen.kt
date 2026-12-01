@@ -93,6 +93,15 @@ private data class DashboardData(
 
     val netWorthPaise: Long
         get() = totalAssetsPaise - totalLiabilitiesPaise
+
+    val totalBankBalancePaise: Long?
+        get() = try {
+            bankAccounts.filter { it.ledgerLinked }.fold(0L) { total, account ->
+                Math.addExact(total, account.ledgerBalancePaise ?: 0L)
+            }
+        } catch (_: ArithmeticException) {
+            null
+        }
 }
 
 @Composable
@@ -420,6 +429,18 @@ fun DashboardScreen(refreshKey: Int = 0, onOpenExpenses: () -> Unit = {}) {
             }
 
             Text("Bank balances • account-wise", style = MaterialTheme.typography.titleLarge)
+
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Total bank balance", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        data.totalBankBalancePaise?.let(::formatRupees) ?: "Unable to calculate safely",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text("Sum of posted book balances for linked bank ledgers only.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
             if (data.bankAccounts.isEmpty()) {
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Text(
