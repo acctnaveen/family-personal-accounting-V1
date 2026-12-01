@@ -108,6 +108,51 @@ class FinancialReportCalculatorTest {
     }
 
     @Test
+    fun profitAndLoss_exposesIncomeAndExpenseTotalsByIndividualLedger() {
+        val salary = sales.copy(ledgerId = "salary", ledgerName = "Salary Income")
+        val interest = sales.copy(ledgerId = "interest", ledgerName = "Interest Income")
+        val groceries = expense.copy(ledgerId = "groceries", ledgerName = "Groceries")
+        val fuel = expense.copy(ledgerId = "fuel", ledgerName = "Fuel")
+        val entries = listOf(
+            entry("salary-entry", "salary-voucher", 100L),
+            entry("interest-entry", "interest-voucher", 110L),
+            entry("grocery-entry", "grocery-voucher", 120L),
+            entry("fuel-entry", "fuel-voucher", 130L)
+        )
+        val lines = listOf(
+            line("salary-bank", "salary-entry", "cash", debit = 70_000L),
+            line("salary-income", "salary-entry", "salary", credit = 70_000L),
+            line("interest-bank", "interest-entry", "cash", debit = 10_000L),
+            line("interest-income", "interest-entry", "interest", credit = 10_000L),
+            line("grocery-expense", "grocery-entry", "groceries", debit = 15_000L),
+            line("grocery-bank", "grocery-entry", "cash", credit = 15_000L),
+            line("fuel-expense", "fuel-entry", "fuel", debit = 5_000L),
+            line("fuel-bank", "fuel-entry", "cash", credit = 5_000L)
+        )
+
+        val result = calculator.calculate(
+            ledgers = listOf(cash, salary, interest, groceries, fuel),
+            vouchers = emptyList(),
+            entries = entries,
+            lines = lines,
+            fromDateInclusive = 100L,
+            toDateInclusive = 130L
+        )
+
+        assertEquals(80_000L, result.profitLoss.totalIncomePaise)
+        assertEquals(20_000L, result.profitLoss.totalExpensePaise)
+        assertEquals(60_000L, result.profitLoss.netProfitPaise)
+        assertEquals(
+            mapOf("salary" to 70_000L, "interest" to 10_000L),
+            result.profitLoss.incomeByLedger.associate { it.ledgerId to it.amountPaise }
+        )
+        assertEquals(
+            mapOf("groceries" to 15_000L, "fuel" to 5_000L),
+            result.profitLoss.expenseByLedger.associate { it.ledgerId to it.amountPaise }
+        )
+    }
+
+    @Test
     fun trialBalance_balancedEntriesProduceBalancedReport() {
         val entries = listOf(entry("e1", "v1", 100L))
 
