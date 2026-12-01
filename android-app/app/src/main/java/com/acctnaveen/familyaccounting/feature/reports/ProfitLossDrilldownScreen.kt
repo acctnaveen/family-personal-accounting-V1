@@ -195,7 +195,7 @@ fun ProfitLossDrilldownScreen(refreshKey: Int = 0) {
         } else if (error.isNotBlank()) {
             Text(error, color = MaterialTheme.colorScheme.error)
         } else if (current != null) {
-            Text("Financial year: \${current.fromDate} to \${current.toDate}", style = MaterialTheme.typography.bodySmall)
+            Text("Financial year: ${current.fromDate} to ${current.toDate}", style = MaterialTheme.typography.bodySmall)
             val net = Math.subtractExact(current.incomePaise, current.expensePaise)
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -208,7 +208,7 @@ fun ProfitLossDrilldownScreen(refreshKey: Int = 0) {
             if (current.ledgers.isEmpty()) Text("No income or expense postings in this financial year.")
             current.ledgers.forEach { row ->
                 Card(modifier = Modifier.fillMaxWidth().clickable {
-                    detailTitle = "\${row.ledgerName} — voucher details"
+                    detailTitle = "${row.ledgerName} — voucher details"
                     detailVouchers = current.vouchers.filter { voucher ->
                         voucher.lines.any { it.ledgerId == row.ledgerId }
                     }
@@ -225,7 +225,7 @@ fun ProfitLossDrilldownScreen(refreshKey: Int = 0) {
             Text("Source wise", style = MaterialTheme.typography.titleMedium)
             current.sources.forEach { row ->
                 Card(modifier = Modifier.fillMaxWidth().clickable {
-                    detailTitle = "\${row.source} — voucher details"
+                    detailTitle = "${row.source} — voucher details"
                     detailVouchers = current.vouchers.filter { it.source == row.source }
                 }) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -251,12 +251,12 @@ fun ProfitLossDrilldownScreen(refreshKey: Int = 0) {
                     if (detailVouchers.isEmpty()) Text("No voucher details found.")
                     detailVouchers.forEach { item ->
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("\${item.voucher.voucherNumber} • \${item.voucher.voucherType}", style = MaterialTheme.typography.titleSmall)
+                            Text("${item.voucher.voucherNumber} • ${item.voucher.voucherType}", style = MaterialTheme.typography.titleSmall)
                             Text(item.voucher.narration, style = MaterialTheme.typography.bodySmall)
-                            Text("Source: \${item.source}", style = MaterialTheme.typography.labelSmall)
+                            Text("Source: ${item.source}", style = MaterialTheme.typography.labelSmall)
                             item.lines.forEach { line ->
-                                if (line.debitPaise > 0L) Text("Dr  \${line.ledgerName}  \${money.format(BigDecimal.valueOf(line.debitPaise, 2))}")
-                                if (line.creditPaise > 0L) Text("Cr  \${line.ledgerName}  \${money.format(BigDecimal.valueOf(line.creditPaise, 2))}")
+                                if (line.debitPaise > 0L) Text("Dr  ${line.ledgerName}  ${money.format(BigDecimal.valueOf(line.debitPaise, 2))}")
+                                if (line.creditPaise > 0L) Text("Cr  ${line.ledgerName}  ${money.format(BigDecimal.valueOf(line.creditPaise, 2))}")
                             }
                         }
                     }
