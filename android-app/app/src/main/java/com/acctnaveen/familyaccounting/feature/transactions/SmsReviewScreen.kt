@@ -165,7 +165,7 @@ fun SmsReviewScreen() {
                 val merchantKey = draft.merchantOrParty?.trim()?.lowercase(Locale.ROOT).orEmpty()
                 val categoryType = when (draft.confirmedPurpose ?: draft.suggestedPurpose) {
                     "LOAN_GIVEN", "LOAN_RECOVERY" -> "ASSET"
-                    "LOAN_RECEIVED", "LOAN_REPAYMENT", "CARD_BILL_SETTLEMENT" -> "LIABILITY"
+                    "LOAN_RECEIVED", "LOAN_REPAYMENT", "CARD_BILL_SETTLEMENT", "CARD_PURCHASE" -> "LIABILITY"
                     else -> when (draft.direction.uppercase(Locale.ROOT)) {
                         "DEBIT" -> "EXPENSE"
                         "CREDIT" -> "INCOME"
@@ -924,7 +924,7 @@ private fun SmsDraftCard(
                 )
             }
 
-            if (direction == "DEBIT" || direction == "CREDIT") {
+            if ((direction == "DEBIT" || direction == "CREDIT") && !specialWorkflowRequired) {
                 Text(
                     text = when (draft.confirmedPurpose ?: draft.suggestedPurpose) {
                         "LOAN_GIVEN" -> "Select loan receivable account"
@@ -932,6 +932,7 @@ private fun SmsDraftCard(
                         "LOAN_REPAYMENT" -> "Select loan liability account"
                         "LOAN_RECOVERY" -> "Select loan receivable account"
                         "CARD_BILL_SETTLEMENT" -> "Select credit card liability"
+                        "CARD_PURCHASE" -> "Credit card liability workflow required"
                         else -> if (direction == "DEBIT") "Select Expense Category" else "Select Income Category"
                     },
                     style = MaterialTheme.typography.titleSmall
@@ -943,7 +944,7 @@ private fun SmsDraftCard(
                 )
             }
 
-            if (direction == "DEBIT" || direction == "CREDIT") {
+            if ((direction == "DEBIT" || direction == "CREDIT") && !specialWorkflowRequired) {
                 LedgerDropdown(
                     ledgers = categoryLedgers,
                     selectedLedgerId = selectedCategoryLedgerId,
