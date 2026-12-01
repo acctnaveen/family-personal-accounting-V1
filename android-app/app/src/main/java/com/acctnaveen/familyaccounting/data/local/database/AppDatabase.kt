@@ -51,7 +51,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
         MerchantCategoryRuleEntity::class,
         FinancialScheduleEntity::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -404,6 +404,27 @@ abstract class AppDatabase : RoomDatabase() {
                 database.execSQL(
                     "CREATE INDEX IF NOT EXISTS `index_financial_schedules_nextDueDate_isActive` ON `financial_schedules` (`nextDueDate`, `isActive`)"
                 )
+            }
+        }
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE ledgers ADD COLUMN accountSubType TEXT NOT NULL DEFAULT 'GENERAL'")
+                database.execSQL("ALTER TABLE ledgers ADD COLUMN normalBalance TEXT NOT NULL DEFAULT ''")
+                database.execSQL("""
+                    UPDATE ledgers SET normalBalance = CASE UPPER(TRIM(accountType))
+                    WHEN 'ASSET' THEN 'DEBIT' WHEN 'EXPENSE' THEN 'DEBIT'
+                    WHEN 'LIABILITY' THEN 'CREDIT' WHEN 'EQUITY' THEN 'CREDIT' WHEN 'INCOME' THEN 'CREDIT' ELSE '' END,
+                    accountSubType = CASE
+                    WHEN UPPER(accountType)='ASSET' AND (ledgerCode='1010' OR LOWER(ledgerName) LIKE '%cash in hand%') THEN 'CASH'
+                    WHEN UPPER(accountType)='ASSET' AND (ledgerCode IN ('1020','1030') OR LOWER(ledgerName) LIKE '%bank%') THEN 'BANK'
+                    WHEN UPPER(accountType)='ASSET' AND (ledgerCode='1040' OR LOWER(ledgerName) LIKE '%wallet%' OR LOWER(ledgerName) LIKE '%upi%') THEN 'WALLET'
+                    WHEN UPPER(accountType)='ASSET' AND (ledgerCode='1120' OR LOWER(ledgerName) LIKE '%receivable%') THEN 'RECEIVABLE'
+                    WHEN UPPER(accountType)='LIABILITY' AND (ledgerCode='2010' OR LOWER(ledgerName) LIKE '%credit card%') THEN 'CREDIT_CARD'
+                    WHEN UPPER(accountType)='LIABILITY' AND (ledgerCode IN ('2020','2030','2040','2050') OR LOWER(ledgerName) LIKE '%loan%') THEN 'LOAN'
+                    WHEN UPPER(accountType)='LIABILITY' AND LOWER(ledgerName) LIKE '%payable%' THEN 'PAYABLE'
+                    WHEN UPPER(accountType)='INCOME' THEN 'INCOME' WHEN UPPER(accountType)='EXPENSE' THEN 'EXPENSE'
+                    WHEN UPPER(accountType)='EQUITY' THEN 'CAPITAL' ELSE 'GENERAL' END
+                """.trimIndent())
             }
         }
     }

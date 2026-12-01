@@ -22,13 +22,14 @@ class AppDatabaseMigrationTest {
         AppDatabase.MIGRATION_5_6,
         AppDatabase.MIGRATION_6_7,
         AppDatabase.MIGRATION_7_8,
-        AppDatabase.MIGRATION_8_9
+        AppDatabase.MIGRATION_8_9,
+        AppDatabase.MIGRATION_9_10
     ).associateBy { it.startVersion }
 
-    @Test fun everySupportedStartingVersionOneThroughEightUpgradesToNineWithoutLosingCoreRows() {
-        for (startVersion in 1..8) {
+    @Test fun everySupportedStartingVersionOneThroughEightUpgradesToTenWithoutLosingCoreRows() {
+        for (startVersion in 1..9) {
             val context = ApplicationProvider.getApplicationContext<Context>()
-            val name = "migration-${startVersion}-to-9.db"
+            val name = "migration-${startVersion}-to-10.db"
             context.deleteDatabase(name)
 
             val legacyHelper = helper(context, name, 1, object : SupportSQLiteOpenHelper.Callback(1) {
@@ -48,7 +49,7 @@ class AppDatabaseMigrationTest {
             legacyDb.execSQL("PRAGMA user_version = $startVersion")
             legacyHelper.close()
 
-            val upgradedHelper = helper(context, name, 9, object : SupportSQLiteOpenHelper.Callback(9) {
+            val upgradedHelper = helper(context, name, 10, object : SupportSQLiteOpenHelper.Callback(10) {
                 override fun onCreate(db: SupportSQLiteDatabase) = createVersionOneSchema(db)
                 override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {
                     var version = oldVersion
@@ -62,7 +63,7 @@ class AppDatabaseMigrationTest {
             })
             val upgraded = upgradedHelper.writableDatabase
 
-            assertEquals(9, upgraded.version)
+            assertEquals(10, upgraded.version)
             assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM ledgers WHERE ledgerId='L1'"))
             assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM vouchers WHERE voucherId='V1'"))
             assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM journal_entries WHERE entryId='E1'"))

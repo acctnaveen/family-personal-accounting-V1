@@ -13,5 +13,7 @@ data class LedgerEntity(
     val ledgerName: String,
     val accountType: String,
     val parentLedgerId: String? = null,
-    val isActive: Boolean = true
+    val isActive: Boolean = true,
+    val accountSubType: String = "GENERAL",
+    val normalBalance: String = ""
 )

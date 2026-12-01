@@ -1,0 +1,66 @@
+package com.acctnaveen.familyaccounting.domain.accounting
+
+import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
+
+enum class NormalBalance { DEBIT, CREDIT, UNKNOWN }
+enum class AccountGroup { ASSET, LIABILITY, EQUITY, INCOME, EXPENSE, UNKNOWN }
+enum class AccountSubType { CASH, BANK, WALLET, RECEIVABLE, INVESTMENT, FIXED_ASSET, LOAN, CREDIT_CARD, PAYABLE, CAPITAL, INCOME, EXPENSE, GENERAL }
+data class SuggestedJournalSide(val debitLedgerId: String, val creditLedgerId: String, val amountPaise: Long)
+
+/** Golden-rule classification and safe SMS posting suggestions. A normal balance is a guide, not a prohibition:
+ * valid repayments and adjustments may post to the opposite side. */
+object AccountingRules {
+    fun groupOf(ledger: LedgerEntity): AccountGroup = when (ledger.accountType.trim().uppercase()) {
+        "ASSET", "ASSETS" -> AccountGroup.ASSET
+        "LIABILITY", "LIABILITIES" -> AccountGroup.LIABILITY
+        "EQUITY", "CAPITAL", "OWNERS EQUITY" -> AccountGroup.EQUITY
+        "INCOME", "REVENUE", "SALES" -> AccountGroup.INCOME
+        "EXPENSE", "EXPENSES", "COST" -> AccountGroup.EXPENSE
+        else -> AccountGroup.UNKNOWN
+    }
+    fun normalBalanceOf(ledger: LedgerEntity): NormalBalance {
+        when (ledger.normalBalance.trim().uppercase()) { "DEBIT" -> return NormalBalance.DEBIT; "CREDIT" -> return NormalBalance.CREDIT }
+        return when (groupOf(ledger)) {
+            AccountGroup.ASSET, AccountGroup.EXPENSE -> NormalBalance.DEBIT
+            AccountGroup.LIABILITY, AccountGroup.EQUITY, AccountGroup.INCOME -> NormalBalance.CREDIT
+            AccountGroup.UNKNOWN -> NormalBalance.UNKNOWN
+        }
+    }
+    fun subTypeOf(ledger: LedgerEntity): AccountSubType {
+        val explicit = runCatching { AccountSubType.valueOf(ledger.accountSubType.trim().uppercase()) }.getOrNull()
+        if (explicit != null && explicit != AccountSubType.GENERAL) return explicit
+        val code = ledger.ledgerCode.trim().uppercase(); val name = ledger.ledgerName.trim().lowercase()
+        return when {
+            groupOf(ledger)==AccountGroup.ASSET && (code=="1010" || name.contains("cash in hand")) -> AccountSubType.CASH
+            groupOf(ledger)==AccountGroup.ASSET && (code in setOf("1020","1030") || name.contains("bank")) -> AccountSubType.BANK
+            groupOf(ledger)==AccountGroup.ASSET && (code=="1040" || name.contains("wallet") || name.contains("upi")) -> AccountSubType.WALLET
+            groupOf(ledger)==AccountGroup.ASSET && (code=="1120" || name.contains("receivable")) -> AccountSubType.RECEIVABLE
+            groupOf(ledger)==AccountGroup.LIABILITY && (code=="2010" || name.contains("credit card")) -> AccountSubType.CREDIT_CARD
+            groupOf(ledger)==AccountGroup.LIABILITY && (code in setOf("2020","2030","2040","2050") || name.contains("loan")) -> AccountSubType.LOAN
+            groupOf(ledger)==AccountGroup.LIABILITY && name.contains("payable") -> AccountSubType.PAYABLE
+            groupOf(ledger)==AccountGroup.EQUITY -> AccountSubType.CAPITAL
+            groupOf(ledger)==AccountGroup.INCOME -> AccountSubType.INCOME
+            groupOf(ledger)==AccountGroup.EXPENSE -> AccountSubType.EXPENSE
+            else -> AccountSubType.GENERAL
+        }
+    }
+    fun validateDraftPurpose(direction: String, purpose: String, category: LedgerEntity): String? {
+        val dir=direction.trim().uppercase(); val use=purpose.trim().uppercase(); val group=groupOf(category); val sub=subTypeOf(category)
+        val valid = when(use) {
+            "EXPENSE" -> dir=="DEBIT" && group==AccountGroup.EXPENSE
+            "INCOME" -> dir=="CREDIT" && group==AccountGroup.INCOME
+            "LOAN_REPAYMENT" -> dir=="DEBIT" && group==AccountGroup.LIABILITY && sub==AccountSubType.LOAN
+            "CREDIT_CARD_PAYMENT" -> dir=="DEBIT" && group==AccountGroup.LIABILITY && sub==AccountSubType.CREDIT_CARD
+            "OTHER_PAYABLE" -> dir=="DEBIT" && group==AccountGroup.LIABILITY && sub==AccountSubType.PAYABLE
+            "LOAN_RECEIVED" -> dir=="CREDIT" && group==AccountGroup.LIABILITY && sub==AccountSubType.LOAN
+            "OTHER_GL" -> dir in setOf("DEBIT","CREDIT") && group!=AccountGroup.UNKNOWN
+            else -> false
+        }
+        return if(valid) null else "The selected ledger does not follow the $use accounting rule for a $dir bank transaction."
+    }
+    fun suggestBankEntry(direction: String, purpose: String, bankLedger: LedgerEntity, categoryLedger: LedgerEntity, amountPaise: Long): SuggestedJournalSide? {
+        if(amountPaise<=0L || groupOf(bankLedger)!=AccountGroup.ASSET || validateDraftPurpose(direction,purpose,categoryLedger)!=null) return null
+        return if(direction.equals("DEBIT",true)) SuggestedJournalSide(categoryLedger.ledgerId,bankLedger.ledgerId,amountPaise)
+        else SuggestedJournalSide(bankLedger.ledgerId,categoryLedger.ledgerId,amountPaise)
+    }
+}
