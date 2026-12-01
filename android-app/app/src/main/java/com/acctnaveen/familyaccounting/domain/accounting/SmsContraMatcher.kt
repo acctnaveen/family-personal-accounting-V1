@@ -29,6 +29,7 @@ class SmsContraMatcher {
                 it.status in setOf("PENDING_REVIEW", "READY") &&
                 it.postedVoucherId.isNullOrBlank() &&
                 it.amountPaise > 0L &&
+                it.transactionDate >= 0L &&
                 it.currencyCode.equals("INR", true) &&
                 it.bankName.isNullOrBlank().not() &&
                 it.accountLast4?.matches(Regex("\\d{4}")) == true &&

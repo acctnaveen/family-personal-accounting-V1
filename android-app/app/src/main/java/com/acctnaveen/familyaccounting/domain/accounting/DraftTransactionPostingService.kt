@@ -421,6 +421,9 @@ class DraftTransactionPostingService(
                 if (!outgoing.direction.equals("DEBIT", true) || !incoming.direction.equals("CREDIT", true)) {
                     return@withTransaction rejected("Contra requires one outgoing DEBIT SMS and one incoming CREDIT SMS.")
                 }
+                if (outgoing.transactionDate < 0L || incoming.transactionDate < 0L) {
+                    return@withTransaction rejected("Both bank transaction dates must be valid.")
+                }
                 if (outgoing.amountPaise <= 0L || outgoing.amountPaise != incoming.amountPaise) {
                     return@withTransaction rejected("The two bank SMS amounts must be equal and greater than zero.")
                 }
