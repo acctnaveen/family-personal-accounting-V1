@@ -181,6 +181,8 @@ object SmsTransactionParser {
         val isAllowedFinancialEvidence =
             eventClassification.eventKind == SmsEventKind.UPCOMING_REMINDER ||
                 eventClassification.eventKind == SmsEventKind.FAILED_TRANSACTION ||
+                eventClassification.eventKind == SmsEventKind.REFUND ||
+                eventClassification.eventKind == SmsEventKind.REVERSAL ||
                 (eventClassification.eventKind == SmsEventKind.ACTUAL_DEBIT &&
                     eventClassification.suggestedPurpose == SmsFinancialPurpose.CARD_BILL_SETTLEMENT)
 
