@@ -92,6 +92,28 @@ class DraftTransactionPostingServiceTest {
     }
 
     @Test
+    fun unknownPurposeCannotPostUntilUserConfirmsClassification() = runBlocking {
+        database.draftTransactionDao().insert(
+            draft("unknown-purpose", "DEBIT").copy(
+                suggestedPurpose = "UNKNOWN",
+                confirmedPurpose = null,
+                requiresPurposeConfirmation = false
+            )
+        )
+
+        val result = service.postDraft(
+            context,
+            "unknown-purpose",
+            BANK_LEDGER,
+            EXPENSE_LEDGER
+        )
+
+        assertFalse(result.success)
+        assertTrue(result.message.contains("purpose", ignoreCase = true))
+        assertTrue(database.voucherDao().getAll().isEmpty())
+    }
+
+    @Test
     fun debitDraft_postsPaymentWithBalancedJournalLines() = runBlocking {
         database.draftTransactionDao().insert(draft("debit", "DEBIT"))
 
@@ -255,7 +277,8 @@ class DraftTransactionPostingServiceTest {
         currencyCode = "INR",
         direction = direction,
         narration = "Test transaction",
-        status = "READY"
+        status = "READY",
+        suggestedPurpose = if (direction.equals("DEBIT", true)) "PERSONAL_EXPENSE" else "SALARY_OR_INCOME"
     )
 
     companion object {
