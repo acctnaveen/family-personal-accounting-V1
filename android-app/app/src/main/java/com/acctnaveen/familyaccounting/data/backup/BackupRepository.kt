@@ -42,7 +42,8 @@ class BackupRepository(context: Context) {
         val budgetCount: Int = 0,
         val familyMemberCount: Int = 0,
         val expenseAllocationCount: Int = 0,
-        val merchantCategoryRuleCount: Int = 0
+        val merchantCategoryRuleCount: Int = 0,
+        val personalLoanAccountCount: Int = 0
     )
 
     data class BackupRestoreResult(
@@ -71,7 +72,7 @@ class BackupRepository(context: Context) {
 
                 BackupFileModel(
                     backupFormatVersion = 1,
-                    databaseVersion = 9,
+                    databaseVersion = 10,
                     exportedAt = System.currentTimeMillis(),
 
                     ledgers = backupDao.getLedgers(),
@@ -92,7 +93,8 @@ class BackupRepository(context: Context) {
                     budgets = backupDao.getBudgets(),
                     familyMembers = backupDao.getFamilyMembers(),
                     expenseAllocations = backupDao.getExpenseAllocations(),
-                    merchantCategoryRules = backupDao.getMerchantCategoryRules()
+                    merchantCategoryRules = backupDao.getMerchantCategoryRules(),
+                    personalLoanAccounts = backupDao.getPersonalLoanAccounts()
                 )
             }
 
@@ -123,7 +125,8 @@ class BackupRepository(context: Context) {
                 budgetCount = model.budgets.size,
                 familyMemberCount = model.familyMembers.size,
                 expenseAllocationCount = model.expenseAllocations.size,
-                merchantCategoryRuleCount = model.merchantCategoryRules.size
+                merchantCategoryRuleCount = model.merchantCategoryRules.size,
+                personalLoanAccountCount = model.personalLoanAccounts.size
             )
         }
 
@@ -161,6 +164,7 @@ class BackupRepository(context: Context) {
                 backupDao.clearBudgets()
                 backupDao.clearExpenseAllocations()
                 backupDao.clearMerchantCategoryRules()
+                backupDao.clearPersonalLoanAccounts()
                 backupDao.clearFamilyMembers()
                 backupDao.clearJournalLines()
                 backupDao.clearJournalEntries()
@@ -195,6 +199,10 @@ class BackupRepository(context: Context) {
 
                 if (model.merchantCategoryRules.isNotEmpty()) {
                     backupDao.insertMerchantCategoryRules(model.merchantCategoryRules)
+                }
+
+                if (model.personalLoanAccounts.isNotEmpty()) {
+                    backupDao.insertPersonalLoanAccounts(model.personalLoanAccounts)
                 }
 
                 if (model.vouchers.isNotEmpty()) {
