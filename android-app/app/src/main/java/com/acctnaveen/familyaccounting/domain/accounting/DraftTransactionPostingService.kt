@@ -411,8 +411,8 @@ class DraftTransactionPostingService(
 
                 val eligibleStatuses = setOf("PENDING_REVIEW", "READY")
                 if (outgoing.status !in eligibleStatuses || incoming.status !in eligibleStatuses ||
-                    !outgoing.postedVoucherId.isNullOrBlank().not() ||
-                    !incoming.postedVoucherId.isNullOrBlank().not()) {
+                    !outgoing.postedVoucherId.isNullOrBlank() ||
+                    !incoming.postedVoucherId.isNullOrBlank()) {
                     return@withTransaction rejected("Both SMS transactions must be unposted and awaiting review.")
                 }
                 if (!outgoing.sourceType.equals("SMS", true) || !incoming.sourceType.equals("SMS", true)) {
@@ -455,10 +455,11 @@ class DraftTransactionPostingService(
                 }
 
                 val bankAccounts = database.bankAccountDao()
-                val outgoingAccount = bankAccounts.findByBankAndLast4(outgoing.bankName, outgoing.accountLast4)
-                val incomingAccount = bankAccounts.findByBankAndLast4(incoming.bankName, incoming.accountLast4)
-                if (outgoingAccount?.ledgerId != outgoingBankLedgerId ||
-                    incomingAccount?.ledgerId != incomingBankLedgerId) {
+                val outgoingAccount = bankAccounts.findByBankAndLast4(outgoing.bankName!!, outgoing.accountLast4!!)
+                val incomingAccount = bankAccounts.findByBankAndLast4(incoming.bankName!!, incoming.accountLast4!!)
+                if (outgoingAccount?.isActive != true || incomingAccount?.isActive != true ||
+                    outgoingAccount.ledgerId != outgoingBankLedgerId ||
+                    incomingAccount.ledgerId != incomingBankLedgerId) {
                     return@withTransaction rejected("Each SMS must use the bank ledger linked to its own bank account.")
                 }
 
