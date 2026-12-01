@@ -1,0 +1,256 @@
+package com.acctnaveen.familyaccounting.domain.accounting
+
+/**
+ * Interprets the financial meaning of a message before any voucher is built.
+ *
+ * This classifier is deliberately conservative:
+ * - reminders and informational alerts are never transactions;
+ * - person-to-person UPI transfers never imply a loan by themselves;
+ * - loan intent is recognised only from explicit wording or user confirmation;
+ * - this class does not post accounting entries or change the existing SMS import flow.
+ */
+enum class SmsEventKind {
+    ACTUAL_DEBIT,
+    ACTUAL_CREDIT,
+    UPCOMING_REMINDER,
+    FAILED_TRANSACTION,
+    REVERSAL,
+    REFUND,
+    BALANCE_INFORMATION,
+    MANDATE_INFORMATION,
+    NON_FINANCIAL,
+    UNKNOWN
+}
+
+enum class SmsMoneyDirection { DEBIT, CREDIT, NONE, UNKNOWN }
+
+enum class SmsFinancialPurpose {
+    PERSONAL_EXPENSE,
+    PURCHASE,
+    SHARED_EXPENSE,
+    FAMILY_TRANSFER,
+    GIFT_OR_SUPPORT,
+    LOAN_GIVEN,
+    LOAN_RECEIVED,
+    LOAN_REPAYMENT,
+    LOAN_RECOVERY,
+    EMI_PAYMENT,
+    CARD_PURCHASE,
+    CARD_BILL_SETTLEMENT,
+    BILL_PAYMENT,
+    BANK_CHARGES,
+    OWN_ACCOUNT_TRANSFER,
+    REFUND,
+    SALARY_OR_INCOME,
+    INTEREST_INCOME,
+    UNKNOWN
+}
+
+enum class SmsCounterpartyType { MERCHANT, PERSON, BANK_OR_LENDER, UNKNOWN }
+
+data class SmsFinancialEventClassification(
+    val eventKind: SmsEventKind,
+    val direction: SmsMoneyDirection,
+    val suggestedPurpose: SmsFinancialPurpose,
+    val counterpartyType: SmsCounterpartyType,
+    val requiresPurposeConfirmation: Boolean,
+    val mayCreateVoucher: Boolean,
+    val reason: String
+)
+
+object SmsFinancialEventClassifier {
+    private val reminderTerms = listOf(
+        "will be debited", "will debit", "to be debited", "scheduled debit",
+        "upcoming emi", "emi due", "installment due", "payment due",
+        "due on", "due by", "will be charged", "auto debit is scheduled",
+        "mandate will be executed", "standing instruction"
+    )
+
+    private val failedTerms = listOf(
+        "failed", "declined", "unsuccessful", "not successful",
+        "could not be processed", "transaction was not completed"
+    )
+
+    private val reversalTerms = listOf(
+        "reversed", "reversal", "transaction reversed", "txn reversed"
+    )
+
+    private val balanceTerms = listOf(
+        "available balance", "account balance", "avl bal", "bal:",
+        "balance is", "ledger balance"
+    )
+
+    private val nonFinancialTerms = listOf(
+        "otp", "one time password", "do not share", "congratulations",
+        "special offer", "limited period offer", "win a", "cashback offer"
+    )
+
+    fun classify(message: String): SmsFinancialEventClassification {
+        val text = message.trim()
+        val lower = text.lowercase()
+        if (text.isBlank() || text.length > 5000) return result(
+            SmsEventKind.UNKNOWN, SmsMoneyDirection.UNKNOWN,
+            SmsFinancialPurpose.UNKNOWN, SmsCounterpartyType.UNKNOWN,
+            false, false, "Empty or oversized message."
+        )
+
+        // Status and reminder checks must run before debit/credit keyword checks.
+        if (containsAny(lower, failedTerms)) return result(
+            SmsEventKind.FAILED_TRANSACTION, SmsMoneyDirection.NONE,
+            SmsFinancialPurpose.UNKNOWN, SmsCounterpartyType.UNKNOWN,
+            false, false, "A failed or declined transaction did not confirm money movement."
+        )
+        if (containsAny(lower, reversalTerms)) return result(
+            SmsEventKind.REVERSAL, directionFromWords(lower),
+            SmsFinancialPurpose.REFUND, SmsCounterpartyType.UNKNOWN,
+            false, true, "A reversal must be matched to its original transaction."
+        )
+        if (containsAny(lower, reminderTerms)) return result(
+            SmsEventKind.UPCOMING_REMINDER, SmsMoneyDirection.NONE,
+            reminderPurpose(lower), SmsCounterpartyType.BANK_OR_LENDER,
+            false, false, "A future obligation is a reminder, not a completed payment."
+        )
+        if (lower.contains("mandate") || lower.contains("nach mandate") ||
+            lower.contains("e-mandate") || lower.contains("standing instruction registered")
+        ) return result(
+            SmsEventKind.MANDATE_INFORMATION, SmsMoneyDirection.NONE,
+            SmsFinancialPurpose.UNKNOWN, SmsCounterpartyType.BANK_OR_LENDER,
+            false, false, "Mandate registration is not proof of a debit."
+        )
+        if (containsAny(lower, balanceTerms)) return result(
+            SmsEventKind.BALANCE_INFORMATION, SmsMoneyDirection.NONE,
+            SmsFinancialPurpose.UNKNOWN, SmsCounterpartyType.BANK_OR_LENDER,
+            false, false, "Balance information is reconciliation evidence, not income."
+        )
+        if (containsAny(lower, nonFinancialTerms) &&
+            !lower.contains("transaction successful") &&
+            !lower.contains("debited") && !lower.contains("credited")
+        ) return result(
+            SmsEventKind.NON_FINANCIAL, SmsMoneyDirection.NONE,
+            SmsFinancialPurpose.UNKNOWN, SmsCounterpartyType.UNKNOWN,
+            false, false, "OTP or promotional message."
+        )
+
+        val direction = directionFromWords(lower)
+        if (direction == SmsMoneyDirection.UNKNOWN) return result(
+            SmsEventKind.UNKNOWN, direction, SmsFinancialPurpose.UNKNOWN,
+            SmsCounterpartyType.UNKNOWN, true, false,
+            "No unambiguous completed debit or credit was identified."
+        )
+
+        val isUpi = lower.contains("upi") || lower.contains("@ok") ||
+            lower.contains("@ybl") || lower.contains("@paytm") ||
+            lower.contains("@oksbi") || lower.contains("@okaxis")
+        val hasPersonParty = containsAny(lower, listOf(
+            "paid to", "sent to", "received from", "credited from",
+            "transferred to", "transferred from", "upi/"
+        ))
+
+        if (lower.contains("loan") && direction == SmsMoneyDirection.CREDIT &&
+            containsAny(lower, listOf("disbursed", "loan amount credited", "loan credited"))
+        ) return result(
+            SmsEventKind.ACTUAL_CREDIT, direction, SmsFinancialPurpose.LOAN_RECEIVED,
+            SmsCounterpartyType.BANK_OR_LENDER, false, true,
+            "Explicit loan disbursement wording was found."
+        )
+
+        if (lower.contains("loan") && direction == SmsMoneyDirection.DEBIT &&
+            containsAny(lower, listOf("loan repayment", "repayment of loan", "principal repayment"))
+        ) return result(
+            SmsEventKind.ACTUAL_DEBIT, direction, SmsFinancialPurpose.LOAN_REPAYMENT,
+            SmsCounterpartyType.BANK_OR_LENDER, false, true,
+            "Explicit loan repayment wording was found; split principal, interest and charges using a confirmed schedule."
+        )
+
+        if (lower.contains("emi") && direction == SmsMoneyDirection.DEBIT) return result(
+            SmsEventKind.ACTUAL_DEBIT, direction, SmsFinancialPurpose.EMI_PAYMENT,
+            SmsCounterpartyType.BANK_OR_LENDER, false, true,
+            "An actual EMI debit was identified; do not infer its principal-interest split from the SMS."
+        )
+
+        if (lower.contains("refund") || lower.contains("refunded") ||
+            lower.contains("cashback credited")
+        ) return result(
+            SmsEventKind.REFUND, direction, SmsFinancialPurpose.REFUND,
+            SmsCounterpartyType.UNKNOWN, false, true,
+            "Refund must be linked to the original purchase where possible."
+        )
+
+        if (lower.contains("salary") && direction == SmsMoneyDirection.CREDIT) return result(
+            SmsEventKind.ACTUAL_CREDIT, direction, SmsFinancialPurpose.SALARY_OR_INCOME,
+            SmsCounterpartyType.BANK_OR_LENDER, false, true,
+            "Salary credit wording was identified."
+        )
+
+        if (lower.contains("interest") && direction == SmsMoneyDirection.CREDIT) return result(
+            SmsEventKind.ACTUAL_CREDIT, direction, SmsFinancialPurpose.INTEREST_INCOME,
+            SmsCounterpartyType.BANK_OR_LENDER, false, true,
+            "Interest credit wording was identified."
+        )
+
+        if (isUpi && hasPersonParty) return result(
+            if (direction == SmsMoneyDirection.DEBIT) SmsEventKind.ACTUAL_DEBIT else SmsEventKind.ACTUAL_CREDIT,
+            direction, SmsFinancialPurpose.UNKNOWN, SmsCounterpartyType.PERSON,
+            true, false,
+            "Person-to-person UPI confirms direction and amount, not purpose. Ask whether it is an expense, shared payment, family transfer, gift, loan, repayment, recovery or another reason."
+        )
+
+        if (lower.contains("card") && direction == SmsMoneyDirection.DEBIT) return result(
+            SmsEventKind.ACTUAL_DEBIT, direction, SmsFinancialPurpose.CARD_PURCHASE,
+            SmsCounterpartyType.MERCHANT, false, true,
+            "Card purchase; recognise the card liability rather than reducing the bank account."
+        )
+
+        if (lower.contains("card") && direction == SmsMoneyDirection.CREDIT) return result(
+            SmsEventKind.ACTUAL_CREDIT, direction, SmsFinancialPurpose.CARD_BILL_SETTLEMENT,
+            SmsCounterpartyType.BANK_OR_LENDER, true, false,
+            "Card-related credit needs context; do not assume it is income."
+        )
+
+        return result(
+            if (direction == SmsMoneyDirection.DEBIT) SmsEventKind.ACTUAL_DEBIT else SmsEventKind.ACTUAL_CREDIT,
+            direction, SmsFinancialPurpose.UNKNOWN, SmsCounterpartyType.UNKNOWN,
+            true, false,
+            "Money movement detected, but its accounting purpose is not sufficiently clear."
+        )
+    }
+
+    private fun reminderPurpose(text: String): SmsFinancialPurpose = when {
+        text.contains("emi") || text.contains("installment") -> SmsFinancialPurpose.EMI_PAYMENT
+        text.contains("card") -> SmsFinancialPurpose.CARD_BILL_SETTLEMENT
+        text.contains("bill") -> SmsFinancialPurpose.BILL_PAYMENT
+        else -> SmsFinancialPurpose.UNKNOWN
+    }
+
+    private fun directionFromWords(text: String): SmsMoneyDirection {
+        val debit = Regex("\\b(debited|debit|deducted|spent|withdrawn|paid|sent)\\b").containsMatchIn(text)
+        val credit = Regex("\\b(credited|credit|received|deposited|refunded)\\b").containsMatchIn(text)
+        return when {
+            debit && credit -> SmsMoneyDirection.UNKNOWN
+            debit -> SmsMoneyDirection.DEBIT
+            credit -> SmsMoneyDirection.CREDIT
+            else -> SmsMoneyDirection.UNKNOWN
+        }
+    }
+
+    private fun containsAny(text: String, terms: List<String>): Boolean =
+        terms.any { text.contains(it) }
+
+    private fun result(
+        kind: SmsEventKind,
+        direction: SmsMoneyDirection,
+        purpose: SmsFinancialPurpose,
+        counterparty: SmsCounterpartyType,
+        confirmation: Boolean,
+        mayPost: Boolean,
+        reason: String
+    ) = SmsFinancialEventClassification(
+        eventKind = kind,
+        direction = direction,
+        suggestedPurpose = purpose,
+        counterpartyType = counterparty,
+        requiresPurposeConfirmation = confirmation,
+        mayCreateVoucher = mayPost,
+        reason = reason
+    )
+}
