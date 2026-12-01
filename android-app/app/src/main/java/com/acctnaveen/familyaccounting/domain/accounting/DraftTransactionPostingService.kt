@@ -90,7 +90,8 @@ class DraftTransactionPostingService(
 
                 if (draft.eventKind in setOf(
                         "UPCOMING_REMINDER", "FAILED_TRANSACTION",
-                        "BALANCE_INFORMATION", "MANDATE_INFORMATION", "NON_FINANCIAL"
+                        "BALANCE_INFORMATION", "MANDATE_INFORMATION", "NON_FINANCIAL",
+                        "REFUND", "REVERSAL"
                     )
                 ) {
                     return@withTransaction rejected(
@@ -100,8 +101,8 @@ class DraftTransactionPostingService(
 
                 val purposeDirectionIsValid = when (purpose) {
                     "PERSONAL_EXPENSE", "PURCHASE", "BILL_PAYMENT", "BANK_CHARGES",
-                    "LOAN_GIVEN", "LOAN_REPAYMENT", "CARD_BILL_SETTLEMENT" -> direction == "DEBIT"
-                    "LOAN_RECEIVED", "LOAN_RECOVERY", "SALARY_OR_INCOME",
+                    "CASH_WITHDRAWAL", "LOAN_GIVEN", "LOAN_REPAYMENT", "CARD_BILL_SETTLEMENT" -> direction == "DEBIT"
+                    "CASH_DEPOSIT", "LOAN_RECEIVED", "LOAN_RECOVERY", "SALARY_OR_INCOME",
                     "INTEREST_INCOME", "REFUND", "REIMBURSEMENT" -> direction == "CREDIT"
                     else -> true
                 }
@@ -230,7 +231,7 @@ class DraftTransactionPostingService(
                 }
 
                 val expectedCategoryType = when (purpose) {
-                    "LOAN_GIVEN", "LOAN_RECOVERY" -> "ASSET"
+                    "LOAN_GIVEN", "LOAN_RECOVERY", "CASH_WITHDRAWAL", "CASH_DEPOSIT" -> "ASSET"
                     "LOAN_RECEIVED", "LOAN_REPAYMENT", "CARD_BILL_SETTLEMENT" -> "LIABILITY"
                     "PERSONAL_EXPENSE", "PURCHASE", "SHARED_EXPENSE", "GIFT_OR_SUPPORT",
                     "FAMILY_TRANSFER", "BILL_PAYMENT", "BANK_CHARGES" ->
