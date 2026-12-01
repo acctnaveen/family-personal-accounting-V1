@@ -498,6 +498,13 @@ class DraftTransactionPostingService(
                 if (!outgoing.sourceType.equals("SMS", true) || !incoming.sourceType.equals("SMS", true)) {
                     return@withTransaction rejected("Contra matching is available only for imported SMS transactions.")
                 }
+                val nonPostableKinds = setOf(
+                    "UPCOMING_REMINDER", "FAILED_TRANSACTION", "BALANCE_INFORMATION",
+                    "MANDATE_INFORMATION", "NON_FINANCIAL", "REFUND", "REVERSAL"
+                )
+                if (outgoing.eventKind in nonPostableKinds || incoming.eventKind in nonPostableKinds) {
+                    return@withTransaction rejected("Reminders, failed transactions, refunds and reversals cannot be posted as an own-account Contra transfer.")
+                }
                 if (!outgoing.direction.equals("DEBIT", true) || !incoming.direction.equals("CREDIT", true)) {
                     return@withTransaction rejected("Contra requires one outgoing DEBIT SMS and one incoming CREDIT SMS.")
                 }
