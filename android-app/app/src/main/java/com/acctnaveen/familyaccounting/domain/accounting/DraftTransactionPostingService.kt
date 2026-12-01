@@ -457,7 +457,8 @@ class DraftTransactionPostingService(
                 val bankAccounts = database.bankAccountDao()
                 val outgoingAccount = bankAccounts.findByBankAndLast4(outgoing.bankName!!, outgoing.accountLast4!!)
                 val incomingAccount = bankAccounts.findByBankAndLast4(incoming.bankName!!, incoming.accountLast4!!)
-                if (outgoingAccount?.isActive != true || incomingAccount?.isActive != true ||
+                if (outgoingAccount == null || incomingAccount == null ||
+                    !outgoingAccount.isActive || !incomingAccount.isActive ||
                     outgoingAccount.ledgerId != outgoingBankLedgerId ||
                     incomingAccount.ledgerId != incomingBankLedgerId) {
                     return@withTransaction rejected("Each SMS must use the bank ledger linked to its own bank account.")
