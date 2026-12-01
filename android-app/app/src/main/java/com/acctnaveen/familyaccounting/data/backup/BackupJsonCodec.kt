@@ -21,7 +21,7 @@ import org.json.JSONObject
 object BackupJsonCodec {
 
     private const val CURRENT_BACKUP_FORMAT_VERSION = 1
-    private const val CURRENT_DATABASE_VERSION = 8
+    private const val CURRENT_DATABASE_VERSION = 9
 
     fun toJson(model: BackupFileModel): String {
         validateModel(model)
@@ -102,6 +102,12 @@ object BackupJsonCodec {
                     put("createdAt", draft.createdAt)
                     put("updatedAt", draft.updatedAt)
                     putNullable("postedVoucherId", draft.postedVoucherId)
+                    put("eventKind", draft.eventKind)
+                    put("suggestedPurpose", draft.suggestedPurpose)
+                    put("counterpartyType", draft.counterpartyType)
+                    put("requiresPurposeConfirmation", draft.requiresPurposeConfirmation)
+                    putNullable("confirmedPurpose", draft.confirmedPurpose)
+                    putNullable("classificationReason", draft.classificationReason)
                 })
             }
         })
@@ -276,7 +282,13 @@ object BackupJsonCodec {
                         duplicateOfDraftId = item.nullableString("duplicateOfDraftId"),
                         createdAt = item.getLong("createdAt"),
                         updatedAt = item.getLong("updatedAt"),
-                        postedVoucherId = item.nullableString("postedVoucherId")
+                        postedVoucherId = item.nullableString("postedVoucherId"),
+                        eventKind = item.optString("eventKind", "UNKNOWN"),
+                        suggestedPurpose = item.optString("suggestedPurpose", "UNKNOWN"),
+                        counterpartyType = item.optString("counterpartyType", "UNKNOWN"),
+                        requiresPurposeConfirmation = item.optBoolean("requiresPurposeConfirmation", false),
+                        confirmedPurpose = item.nullableString("confirmedPurpose"),
+                        classificationReason = item.nullableString("classificationReason")
                     )
                 }
             } else {
