@@ -397,7 +397,7 @@ class SmsTransactionParserTest {
     // Non-transaction SMS messages must never become candidates.
 
     @Test
-    fun rejectsKreditBeePaymentDueReminder() {
+    fun retainsKreditBeePaymentDueReminderAsNonPostableEvidence() {
         val message =
             "Dear customer, payment of Rs. 8223 is due by 2026-12-02 " +
                 "for your loan with KBNBFC. Pay on time to improve your " +
@@ -405,7 +405,10 @@ class SmsTransactionParserTest {
                 "https://kreditbee.in?p=Q3UIKYVG&p1=4 Pay via KreditBee app, " +
                 "ignore if paid. https://krdt.be/KRZBEE/app"
 
-        assertNull(SmsTransactionParser.parse(message))
+        val result = SmsTransactionParser.parse(message)
+        assertNotNull(result)
+        assertEquals("REMINDER", result!!.direction)
+        assertEquals(SmsEventKind.UPCOMING_REMINDER, SmsFinancialEventClassifier.classify(message).eventKind)
     }
 
     @Test
