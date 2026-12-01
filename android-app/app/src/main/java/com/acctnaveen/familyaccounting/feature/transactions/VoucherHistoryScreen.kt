@@ -38,6 +38,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private data class VoucherHistoryData(
+    val vouchers: List<VoucherEntity>,
+    val linesByVoucher: Map<String, List<JournalLineEntity>>,
+    val reversedVoucherNumbers: Set<String>,
+    val ledgerNames: Map<String, String>
+)
+
 @Composable
 fun VoucherHistoryScreen(externalRefreshKey: Int = 0) {
     val context = LocalContext.current
@@ -47,6 +54,7 @@ fun VoucherHistoryScreen(externalRefreshKey: Int = 0) {
     var vouchers by remember { mutableStateOf<List<VoucherEntity>>(emptyList()) }
     var linesByVoucher by remember { mutableStateOf<Map<String, List<JournalLineEntity>>>(emptyMap()) }
     var reversedVoucherNumbers by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var ledgerNames by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var loading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf("") }
     var resultMessage by remember { mutableStateOf("") }
@@ -74,11 +82,13 @@ fun VoucherHistoryScreen(externalRefreshKey: Int = 0) {
                     .filter { it.voucherType.equals("REVERSAL", true) }
                     .mapNotNull { it.narration.removePrefix("Reversal of ").substringBefore(" |").takeIf(String::isNotBlank) }
                     .toSet()
-                Triple(loadedVouchers, groupedLines, reversedNumbers)
+                val names = database.ledgerDao().getAll().associate { it.ledgerId to it.ledgerName }
+                VoucherHistoryData(loadedVouchers, groupedLines, reversedNumbers, names)
             }
-            vouchers = loaded.first
-            linesByVoucher = loaded.second
-            reversedVoucherNumbers = loaded.third
+            vouchers = loaded.vouchers
+            linesByVoucher = loaded.linesByVoucher
+            reversedVoucherNumbers = loaded.reversedVoucherNumbers
+            ledgerNames = loaded.ledgerNames
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: Exception) {
@@ -128,6 +138,7 @@ fun VoucherHistoryScreen(externalRefreshKey: Int = 0) {
                 VoucherHistoryCard(
                     voucher = item,
                     voucherLines = linesByVoucher[item.voucherId].orEmpty(),
+                    ledgerNames = ledgerNames,
                     isReversed = item.voucherNumber in reversedVoucherNumbers,
                     reversing = reversingVoucherId == item.voucherId,
                     onReverse = { pendingReversal = item }
@@ -177,6 +188,7 @@ fun VoucherHistoryScreen(externalRefreshKey: Int = 0) {
 private fun VoucherHistoryCard(
     voucher: VoucherEntity,
     voucherLines: List<JournalLineEntity>,
+    ledgerNames: Map<String, String>,
     isReversed: Boolean,
     reversing: Boolean,
     onReverse: () -> Unit
@@ -210,6 +222,17 @@ private fun VoucherHistoryCard(
                         if (balanced) "Balanced" else "Unbalanced",
                         color = if (balanced) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
                     )
+                }
+
+                Text("Ledger-wise debit / credit", style = MaterialTheme.typography.titleSmall)
+                voucherLines.forEach { line ->
+                    val name = ledgerNames[line.ledgerId] ?: "Unknown ledger"
+                    if (line.debitAmountPaise > 0L) {
+                        Text("Dr  $name  ${formatPaise(line.debitAmountPaise)}", style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (line.creditAmountPaise > 0L) {
+                        Text("Cr  $name  ${formatPaise(line.creditAmountPaise)}", style = MaterialTheme.typography.bodySmall)
+                    }
                 }
             }
 
