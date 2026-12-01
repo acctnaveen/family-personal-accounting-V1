@@ -247,7 +247,9 @@ class BackupRepository(context: Context) {
                 assetCount = model.assets.size,
                 budgetCount = model.budgets.size,
                 familyMemberCount = model.familyMembers.size,
-                expenseAllocationCount = model.expenseAllocations.size
+                expenseAllocationCount = model.expenseAllocations.size,
+                merchantCategoryRuleCount = model.merchantCategoryRules.size,
+                personalLoanAccountCount = model.personalLoanAccounts.size
             )
         }
 }
