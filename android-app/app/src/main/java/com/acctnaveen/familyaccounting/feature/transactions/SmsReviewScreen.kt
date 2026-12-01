@@ -521,8 +521,10 @@ fun SmsReviewScreen() {
 
             val direction = draft.direction.uppercase()
 
+            val parentLedgerIds = ledgers.mapNotNull { it.parentLedgerId }.toSet()
             val bankLedgers = ledgers.filter {
-                it.accountType.equals("ASSET", ignoreCase = true)
+                it.accountType.equals("ASSET", ignoreCase = true) &&
+                    it.ledgerId !in parentLedgerIds
             }
 
             val purpose = draft.confirmedPurpose ?: draft.suggestedPurpose
@@ -540,7 +542,7 @@ fun SmsReviewScreen() {
                 it.accountType.equals(
                     expectedCategoryType,
                     ignoreCase = true
-                )
+                ) && it.ledgerId !in parentLedgerIds
             }
 
             val selectedBank =
@@ -767,9 +769,11 @@ private fun SmsDraftCard(
         "EMI_PAYMENT", "CARD_PURCHASE", "OWN_ACCOUNT_TRANSFER",
         "LOAN_REPAYMENT_WITH_INTEREST", "REFUND", "REVERSAL", "OTHER"
     )
+    val needsPurposeConfirmation = draft.requiresPurposeConfirmation ||
+        draft.counterpartyType == "PERSON" || draft.suggestedPurpose == "UNKNOWN"
     val canPost = (direction == "DEBIT" || direction == "CREDIT") &&
         !specialWorkflowRequired &&
-        (!draft.requiresPurposeConfirmation || selectedPurpose.isNotBlank())
+        (!needsPurposeConfirmation || selectedPurpose.isNotBlank())
 
     var editedAmount by remember(draft.draftId) {
         mutableStateOf(BigDecimal.valueOf(draft.amountPaise, 2).toPlainString())
@@ -873,7 +877,7 @@ private fun SmsDraftCard(
                 value = "${draft.confidenceScore}%"
             )
 
-            if (draft.requiresPurposeConfirmation || draft.counterpartyType == "PERSON") {
+            if (needsPurposeConfirmation) {
                 var purposeMenuExpanded by remember(draft.draftId) { mutableStateOf(false) }
                 val purposeChoices = listOf(
                     "PERSONAL_EXPENSE" to "Personal expense / service",
@@ -1183,7 +1187,7 @@ private fun SmsDraftCard(
                     categoryLedgers.isNotEmpty() &&
                     (selectedBankLedgerId.isNotBlank() || !draft.bankName.isNullOrBlank()) &&
                     selectedCategoryLedgerId.isNotBlank() &&
-                    (!draft.requiresPurposeConfirmation || selectedPurpose.isNotBlank()),
+                    (!needsPurposeConfirmation || selectedPurpose.isNotBlank()),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
