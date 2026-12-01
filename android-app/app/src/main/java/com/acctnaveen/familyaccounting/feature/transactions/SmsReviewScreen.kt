@@ -738,6 +738,7 @@ private fun SmsDraftCard(
                     "LOAN_RECEIVED" to "Loan received (principal)",
                     "LOAN_REPAYMENT" to "Principal repayment only (excludes interest)",
                     "LOAN_REPAYMENT_WITH_INTEREST" to "Repayment including interest (split required)",
+                    "EMI_PAYMENT" to "EMI total (principal / interest split required)",
                     "LOAN_RECOVERY" to "Recover principal from borrower",
                     "REIMBURSEMENT" to "Reimbursement received",
                     "REFUND" to "Refund",
@@ -746,7 +747,20 @@ private fun SmsDraftCard(
                     "BANK_CHARGES" to "Bank charges",
                     "SALARY_OR_INCOME" to "Income",
                     "OTHER" to "Other / review manually"
-                )
+                ).filter { (value, _) ->
+                    when (direction) {
+                        "DEBIT" -> value !in setOf(
+                            "LOAN_RECEIVED", "LOAN_RECOVERY", "REIMBURSEMENT",
+                            "REFUND", "SALARY_OR_INCOME", "INTEREST_INCOME"
+                        )
+                        "CREDIT" -> value !in setOf(
+                            "PERSONAL_EXPENSE", "PURCHASE", "LOAN_GIVEN",
+                            "LOAN_REPAYMENT", "LOAN_REPAYMENT_WITH_INTEREST",
+                            "EMI_PAYMENT", "CARD_BILL_SETTLEMENT", "BILL_PAYMENT", "BANK_CHARGES"
+                        )
+                        else -> false
+                    }
+                }
                 Text(
                     "Confirm the purpose of this UPI/person transaction",
                     style = MaterialTheme.typography.titleSmall
