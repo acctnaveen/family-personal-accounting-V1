@@ -37,6 +37,19 @@ class SmsFinancialEventClassifierTest {
         assertFalse(r.mayCreateVoucher)
     }
 
+    @Test fun futureAutoDebitWordingIsNotCompletedDebitEvidence() {
+        val messages = listOf(
+            "Dear customer, your KreditBee EMI of Rs. 8223 due on 2026-12-02 will be automatically debited from your registered bank account.",
+            "Reminder: Your loan EMI of Rs. 8,223 will be due on 05-Dec-2026 and will be automatically debited from your account."
+        )
+        messages.forEach { message ->
+            val result = SmsFinancialEventClassifier.classify(message)
+            assertEquals(SmsEventKind.UPCOMING_REMINDER, result.eventKind)
+            assertEquals(SmsMoneyDirection.NONE, result.direction)
+            assertFalse(result.mayCreateVoucher)
+        }
+    }
+
     @Test fun completedEmiDebitIsTransaction() {
         val r = SmsFinancialEventClassifier.classify("EMI payment of Rs 12,000 debited from A/c XX1234.")
         assertEquals(SmsFinancialPurpose.EMI_PAYMENT, r.suggestedPurpose)
