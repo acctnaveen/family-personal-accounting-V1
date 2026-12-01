@@ -1031,15 +1031,11 @@ private fun SmsDraftCard(
                 style = MaterialTheme.typography.titleSmall
             )
 
-            LedgerPickerWithCreate(
+            LedgerDropdown(
                 ledgers = bankLedgers,
                 selectedLedgerId = selectedBankLedgerId,
-                enabled = !isProcessing,
-                requiredAccountType = "ASSET",
-                initialAccountType = "ASSET",
                 placeholder = "Select bank / cash account",
-                onSelected = onBankSelected,
-                onLedgerCreated = onLedgerCreated
+                onSelected = onBankSelected
             )
 
             if (showCreateBankDialog) {
