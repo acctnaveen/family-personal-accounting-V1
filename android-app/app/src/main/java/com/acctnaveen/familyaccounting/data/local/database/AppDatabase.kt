@@ -18,6 +18,7 @@ import com.acctnaveen.familyaccounting.data.local.dao.JournalEntryDao
 import com.acctnaveen.familyaccounting.data.local.dao.JournalLineDao
 import com.acctnaveen.familyaccounting.data.local.dao.LedgerDao
 import com.acctnaveen.familyaccounting.data.local.dao.MerchantCategoryRuleDao
+import com.acctnaveen.familyaccounting.data.local.dao.PersonalLoanAccountDao
 import com.acctnaveen.familyaccounting.data.local.dao.VoucherDao
 
 import com.acctnaveen.familyaccounting.data.local.entity.AssetEntity
@@ -31,6 +32,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.data.local.entity.MerchantCategoryRuleEntity
+import com.acctnaveen.familyaccounting.data.local.entity.PersonalLoanAccountEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 
 @Database(
@@ -46,9 +48,10 @@ import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
         BudgetEntity::class,
         FamilyMemberEntity::class,
         ExpenseAllocationEntity::class,
-        MerchantCategoryRuleEntity::class
+        MerchantCategoryRuleEntity::class,
+        PersonalLoanAccountEntity::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -56,6 +59,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun ledgerDao(): LedgerDao
 
     abstract fun merchantCategoryRuleDao(): MerchantCategoryRuleDao
+
+    abstract fun personalLoanAccountDao(): PersonalLoanAccountDao
 
     abstract fun voucherDao(): VoucherDao
 
@@ -263,6 +268,35 @@ abstract class AppDatabase : RoomDatabase() {
                 database.execSQL(
                     "CREATE INDEX IF NOT EXISTS `index_budgets_periodStart_periodEnd` ON `budgets` (`periodStart`, `periodEnd`)"
                 )
+            }
+        }
+
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS personal_loan_accounts (
+                        loanId TEXT NOT NULL,
+                        partyName TEXT NOT NULL,
+                        loanDirection TEXT NOT NULL,
+                        principalPaise INTEGER NOT NULL,
+                        outstandingPaise INTEGER NOT NULL,
+                        annualInterestRatePercent TEXT,
+                        startDate INTEGER NOT NULL,
+                        nextDueDate INTEGER,
+                        emiAmountPaise INTEGER,
+                        linkedLedgerId TEXT,
+                        notes TEXT,
+                        status TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL,
+                        PRIMARY KEY(loanId)
+                    )
+                    """.trimIndent()
+                )
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_personal_loan_accounts_linkedLedgerId ON personal_loan_accounts (linkedLedgerId)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_personal_loan_accounts_loanDirection_status ON personal_loan_accounts (loanDirection, status)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_personal_loan_accounts_partyName ON personal_loan_accounts (partyName)")
             }
         }
 
