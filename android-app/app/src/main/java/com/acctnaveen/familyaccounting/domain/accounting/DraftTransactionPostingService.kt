@@ -99,6 +99,7 @@ class DraftTransactionPostingService(
                 }
 
                 val purposeDirectionIsValid = when (purpose) {
+                    "PERSONAL_EXPENSE", "PURCHASE", "BILL_PAYMENT", "BANK_CHARGES",
                     "LOAN_GIVEN", "LOAN_REPAYMENT", "CARD_BILL_SETTLEMENT" -> direction == "DEBIT"
                     "LOAN_RECEIVED", "LOAN_RECOVERY", "SALARY_OR_INCOME",
                     "INTEREST_INCOME", "REFUND", "REIMBURSEMENT" -> direction == "CREDIT"
