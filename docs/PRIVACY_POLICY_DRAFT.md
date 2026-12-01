@@ -59,7 +59,7 @@ Revoking Android SMS permission prevents the app from reading new or historical 
 
 ## 7. Data retention and deletion
 
-Financial records and recognised SMS drafts remain in the app's local database until the user removes them, restores another backup, or clears/uninstalls the app. Exported backup copies are outside the app's control and must be deleted by the user from the selected storage location.
+Financial records and recognised SMS drafts remain in the app's local database until the user clears app data, restores another backup, or uninstalls the app. Use the app's available ignore/correction workflows for individual transaction review. Exported backup copies are outside the app's control and must be deleted by the user from the selected storage location.
 
 Posted accounting entries should be corrected through the app's supported reversal/correction process rather than silently altering financial history.
 
