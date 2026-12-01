@@ -332,7 +332,16 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
 
 
         if (singleEntryMode && selectedType != VoucherType.JOURNAL.name) {
-            val cashBankLedgers = ledgers.filter { ledger -> ledger.accountType == "ASSET" && (ledger.ledgerCode in setOf("1010", "1020", "1030", "1040") || ledger.ledgerName.contains("cash", true) || ledger.ledgerName.contains("bank", true) || ledger.ledgerName.contains("wallet", true) || ledger.ledgerName.contains("upi", true)) }
+            val cashBankLedgers = ledgers.filter { ledger ->
+                ledger.accountType.equals("ASSET", true) && (
+                    ledger.accountSubType.uppercase() in setOf("CASH", "BANK", "WALLET") ||
+                        ledger.ledgerCode in setOf("1010", "1020", "1030", "1040") ||
+                        ledger.ledgerName.contains("cash", true) ||
+                        ledger.ledgerName.contains("bank", true) ||
+                        ledger.ledgerName.contains("wallet", true) ||
+                        ledger.ledgerName.contains("upi", true)
+                    )
+            }
             Text(if (selectedType == VoucherType.PAYMENT.name) "Account (Credit)" else "Account (Debit)", style = MaterialTheme.typography.titleSmall)
             LedgerPickerWithCreate(
                 ledgers = cashBankLedgers,
