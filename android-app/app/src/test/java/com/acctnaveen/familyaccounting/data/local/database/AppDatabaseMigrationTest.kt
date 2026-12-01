@@ -65,6 +65,8 @@ class AppDatabaseMigrationTest {
 
             assertEquals(10, upgraded.version)
             assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM ledgers WHERE ledgerId='L1'"))
+            assertEquals("DEBIT", stringValue(upgraded, "SELECT normalBalance FROM ledgers WHERE ledgerId='L1'"))
+            assertEquals("CASH", stringValue(upgraded, "SELECT accountSubType FROM ledgers WHERE ledgerId='L1'"))
             assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM vouchers WHERE voucherId='V1'"))
             assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM journal_entries WHERE entryId='E1'"))
             assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM journal_lines WHERE lineId='J1'"))
@@ -118,6 +120,9 @@ class AppDatabaseMigrationTest {
 
     private fun scalar(db: SupportSQLiteDatabase, sql: String): Int =
         db.query(sql).use { cursor -> cursor.moveToFirst(); cursor.getInt(0) }
+
+    private fun stringValue(db: SupportSQLiteDatabase, sql: String): String =
+        db.query(sql).use { cursor -> cursor.moveToFirst(); cursor.getString(0) }
 
     private fun tableExists(db: SupportSQLiteDatabase, table: String): Boolean =
         db.query("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", arrayOf(table))
