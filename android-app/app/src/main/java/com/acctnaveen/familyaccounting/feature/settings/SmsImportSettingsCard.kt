@@ -117,19 +117,6 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
     var disclosureChecked by remember { mutableStateOf(false) }
     var pendingPermissionAction by remember { mutableStateOf("") }
 
-    fun requestSmsPermissionAfterDisclosure(action: String) {
-        if (preferences.getBoolean(SmsImportPreferences.KEY_DISCLOSURE_ACCEPTED, false)) {
-            when (action) {
-                "READ_SMS" -> readPermissionLauncher.launch(Manifest.permission.READ_SMS)
-                "RECEIVE_SMS" -> receivePermissionLauncher.launch(Manifest.permission.RECEIVE_SMS)
-            }
-        } else {
-            pendingPermissionAction = action
-            disclosureChecked = false
-            showSmsDisclosure = true
-        }
-    }
-
     fun runInboxImport() {
         if (isImporting) return
 
@@ -221,6 +208,19 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
                     "Inbox permission denied. Existing SMS cannot be imported."
             }
         }
+
+    fun requestSmsPermissionAfterDisclosure(action: String) {
+        if (preferences.getBoolean(SmsImportPreferences.KEY_DISCLOSURE_ACCEPTED, false)) {
+            when (action) {
+                "READ_SMS" -> readPermissionLauncher.launch(Manifest.permission.READ_SMS)
+                "RECEIVE_SMS" -> receivePermissionLauncher.launch(Manifest.permission.RECEIVE_SMS)
+            }
+        } else {
+            pendingPermissionAction = action
+            disclosureChecked = false
+            showSmsDisclosure = true
+        }
+    }
 
     DisposableEffect(lifecycleOwner, context, preferences) {
 
