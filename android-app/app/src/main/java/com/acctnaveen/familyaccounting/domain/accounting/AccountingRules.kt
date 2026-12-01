@@ -37,7 +37,7 @@ object AccountingRules {
             groupOf(ledger)==AccountGroup.ASSET && (code=="1120" || name.contains("receivable")) -> AccountSubType.RECEIVABLE
             groupOf(ledger)==AccountGroup.LIABILITY && (code=="2010" || name.contains("credit card")) -> AccountSubType.CREDIT_CARD
             groupOf(ledger)==AccountGroup.LIABILITY && (code in setOf("2020","2030","2040","2050") || name.contains("loan")) -> AccountSubType.LOAN
-            groupOf(ledger)==AccountGroup.LIABILITY && name.contains("payable") -> AccountSubType.PAYABLE
+            groupOf(ledger)==AccountGroup.LIABILITY && (code in setOf("2060","2070","2080") || name.contains("payable") || name.contains("borrowed")) -> AccountSubType.PAYABLE
             groupOf(ledger)==AccountGroup.EQUITY -> AccountSubType.CAPITAL
             groupOf(ledger)==AccountGroup.INCOME -> AccountSubType.INCOME
             groupOf(ledger)==AccountGroup.EXPENSE -> AccountSubType.EXPENSE

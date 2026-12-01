@@ -421,7 +421,7 @@ abstract class AppDatabase : RoomDatabase() {
                     WHEN UPPER(accountType)='ASSET' AND (ledgerCode='1120' OR LOWER(ledgerName) LIKE '%receivable%') THEN 'RECEIVABLE'
                     WHEN UPPER(accountType)='LIABILITY' AND (ledgerCode='2010' OR LOWER(ledgerName) LIKE '%credit card%') THEN 'CREDIT_CARD'
                     WHEN UPPER(accountType)='LIABILITY' AND (ledgerCode IN ('2020','2030','2040','2050') OR LOWER(ledgerName) LIKE '%loan%') THEN 'LOAN'
-                    WHEN UPPER(accountType)='LIABILITY' AND LOWER(ledgerName) LIKE '%payable%' THEN 'PAYABLE'
+                    WHEN UPPER(accountType)='LIABILITY' AND (ledgerCode IN ('2060','2070','2080') OR LOWER(ledgerName) LIKE '%payable%' OR LOWER(ledgerName) LIKE '%borrowed%') THEN 'PAYABLE'
                     WHEN UPPER(accountType)='INCOME' THEN 'INCOME' WHEN UPPER(accountType)='EXPENSE' THEN 'EXPENSE'
                     WHEN UPPER(accountType)='EQUITY' THEN 'CAPITAL' ELSE 'GENERAL' END
                 """.trimIndent())
