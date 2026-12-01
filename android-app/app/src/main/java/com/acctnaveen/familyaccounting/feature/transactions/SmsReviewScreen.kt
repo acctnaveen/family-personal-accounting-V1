@@ -398,10 +398,15 @@ fun SmsReviewScreen() {
                 it.accountType.equals("ASSET", ignoreCase = true)
             }
 
-            val expectedCategoryType = when (direction) {
-                "DEBIT" -> "EXPENSE"
-                "CREDIT" -> "INCOME"
-                else -> ""
+            val purpose = draft.confirmedPurpose ?: draft.suggestedPurpose
+            val expectedCategoryType = when (purpose) {
+                "LOAN_GIVEN", "LOAN_RECOVERY" -> "ASSET"
+                "LOAN_RECEIVED", "LOAN_REPAYMENT", "CARD_BILL_SETTLEMENT" -> "LIABILITY"
+                else -> when (direction) {
+                    "DEBIT" -> "EXPENSE"
+                    "CREDIT" -> "INCOME"
+                    else -> ""
+                }
             }
 
             val categoryLedgers = ledgers.filter {
@@ -428,6 +433,24 @@ fun SmsReviewScreen() {
                 selectedCategoryLedgerId = selectedCategory,
                 isProcessing = isProcessing,
                 actionMessage = actionMessages[draft.draftId].orEmpty(),
+                selectedPurpose = draft.confirmedPurpose.orEmpty(),
+                onPurposeSelected = { purpose ->
+                    scope.launch {
+                        try {
+                            val current = draftDao.getById(draft.draftId)
+                            if (current != null && current.status != "POSTED") {
+                                draftDao.update(current.copy(
+                                    confirmedPurpose = purpose,
+                                    requiresPurposeConfirmation = false,
+                                    updatedAt = System.currentTimeMillis()
+                                ))
+                                actionMessages[draft.draftId] = "Purpose saved. Please verify the account/category before posting."
+                            }
+                        } catch (exception: Exception) {
+                            actionMessages[draft.draftId] = exception.message ?: "Unable to save purpose."
+                        }
+                    }
+                },
                 onSaveDraft = { amountPaise, party, narration ->
                     if (amountPaise <= 0L || narration.isBlank()) {
                         actionMessages[draft.draftId] = "Enter a valid amount and narration."
@@ -578,6 +601,8 @@ private fun SmsDraftCard(
     selectedCategoryLedgerId: String,
     isProcessing: Boolean,
     actionMessage: String,
+    selectedPurpose: String,
+    onPurposeSelected: (String) -> Unit,
     onSaveDraft: (Long, String, String) -> Unit,
     onBankSelected: (String) -> Unit,
     onCategorySelected: (String) -> Unit,
@@ -603,7 +628,8 @@ private fun SmsDraftCard(
         else -> MaterialTheme.colorScheme.error
     }
 
-    val canPost = direction == "DEBIT" || direction == "CREDIT"
+    val canPost = (direction == "DEBIT" || direction == "CREDIT") &&
+        (!draft.requiresPurposeConfirmation || selectedPurpose.isNotBlank())
 
     var editedAmount by remember(draft.draftId) {
         mutableStateOf(BigDecimal.valueOf(draft.amountPaise, 2).toPlainString())
@@ -684,6 +710,55 @@ private fun SmsDraftCard(
                 label = "Confidence",
                 value = "${draft.confidenceScore}%"
             )
+
+            if (draft.requiresPurposeConfirmation || draft.counterpartyType == "PERSON") {
+                var purposeMenuExpanded by remember(draft.draftId) { mutableStateOf(false) }
+                val purposeChoices = listOf(
+                    "PERSONAL_EXPENSE" to "Personal expense / service",
+                    "PURCHASE" to "Purchase",
+                    "SHARED_EXPENSE" to "Shared expense / contribution",
+                    "FAMILY_TRANSFER" to "Family transfer",
+                    "GIFT_OR_SUPPORT" to "Gift / family support",
+                    "LOAN_GIVEN" to "Loan given",
+                    "LOAN_RECEIVED" to "Loan received",
+                    "LOAN_REPAYMENT" to "Repayment of loan taken",
+                    "LOAN_RECOVERY" to "Recovery of loan given",
+                    "REIMBURSEMENT" to "Reimbursement received",
+                    "REFUND" to "Refund",
+                    "SALARY_OR_INCOME" to "Income",
+                    "OTHER" to "Other / review manually"
+                )
+                Text(
+                    "Confirm the purpose of this UPI/person transaction",
+                    style = MaterialTheme.typography.titleSmall
+                )
+                Text(
+                    "The payment direction and UPI ID do not tell us whether this is a loan, expense, gift or shared payment.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedButton(
+                    onClick = { purposeMenuExpanded = true },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(purposeChoices.firstOrNull { it.first == selectedPurpose }?.second
+                        ?: "Select transaction purpose")
+                }
+                DropdownMenu(
+                    expanded = purposeMenuExpanded,
+                    onDismissRequest = { purposeMenuExpanded = false }
+                ) {
+                    purposeChoices.forEach { (value, label) ->
+                        DropdownMenuItem(
+                            text = { Text(label) },
+                            onClick = {
+                                purposeMenuExpanded = false
+                                onPurposeSelected(value)
+                            }
+                        )
+                    }
+                }
+            }
 
             if (!draft.accountLast4.isNullOrBlank()) {
                 DraftDetailRow(
@@ -889,7 +964,8 @@ private fun SmsDraftCard(
                     bankLedgers.isNotEmpty() &&
                     categoryLedgers.isNotEmpty() &&
                     (selectedBankLedgerId.isNotBlank() || !draft.bankName.isNullOrBlank()) &&
-                    selectedCategoryLedgerId.isNotBlank(),
+                    selectedCategoryLedgerId.isNotBlank() &&
+                    (!draft.requiresPurposeConfirmation || selectedPurpose.isNotBlank()),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
