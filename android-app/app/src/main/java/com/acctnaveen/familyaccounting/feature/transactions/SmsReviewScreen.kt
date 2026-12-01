@@ -635,7 +635,13 @@ private fun SmsDraftCard(
         else -> MaterialTheme.colorScheme.error
     }
 
+    val chosenPurpose = selectedPurpose.ifBlank { draft.suggestedPurpose }
+    val specialWorkflowRequired = chosenPurpose in setOf(
+        "EMI_PAYMENT", "CARD_PURCHASE", "OWN_ACCOUNT_TRANSFER",
+        "LOAN_REPAYMENT_WITH_INTEREST"
+    )
     val canPost = (direction == "DEBIT" || direction == "CREDIT") &&
+        !specialWorkflowRequired &&
         (!draft.requiresPurposeConfirmation || selectedPurpose.isNotBlank())
 
     var editedAmount by remember(draft.draftId) {
@@ -718,6 +724,18 @@ private fun SmsDraftCard(
                     text = draft.classificationReason,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            if (specialWorkflowRequired) {
+                Text(
+                    when (chosenPurpose) {
+                        "CARD_PURCHASE" -> "Card purchase needs a credit-card liability account. It must not reduce your bank balance as an ordinary payment."
+                        "EMI_PAYMENT", "LOAN_REPAYMENT_WITH_INTEREST" -> "Confirm the principal, interest and charges from your lender schedule before posting. The SMS total alone is not enough."
+                        else -> "This transfer needs both account sides matched and must be posted as a single Contra voucher."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
                 )
             }
 
