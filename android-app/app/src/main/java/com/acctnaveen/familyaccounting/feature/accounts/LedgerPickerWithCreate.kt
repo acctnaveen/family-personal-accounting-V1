@@ -241,7 +241,7 @@ private fun defaultSubtype(type: String, name: String): String = when (type.uppe
         name.contains("bank", true) -> "BANK"
         name.contains("cash", true) -> "CASH"
         name.contains("wallet", true) || name.contains("upi", true) -> "WALLET"
-        else -> "GENERAL"
+        else -> "BANK"
     }
     "LIABILITY" -> when {
         name.contains("credit card", true) -> "CREDIT_CARD"
