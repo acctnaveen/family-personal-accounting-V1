@@ -146,11 +146,12 @@ object SmsFinancialEventClassifier {
             "No unambiguous completed debit or credit was identified."
         )
 
-        val isUpi = lower.contains("upi") || lower.contains("@ok") ||
-            lower.contains("@ybl") || lower.contains("@paytm") ||
-            lower.contains("@oksbi") || lower.contains("@okaxis")
-        val explicitP2p = lower.contains("p2p") || lower.contains("person to person")
         val hasVpa = Regex("[a-z0-9._-]+@[a-z][a-z0-9]{1,20}").containsMatchIn(lower)
+        val isUpi = lower.contains("upi") || hasVpa ||
+            lower.contains("@ok") || lower.contains("@ybl") ||
+            lower.contains("@paytm") || lower.contains("@oksbi") ||
+            lower.contains("@okaxis")
+        val explicitP2p = lower.contains("p2p") || lower.contains("person to person")
         val isMerchantRail = lower.contains("p2m") || lower.contains("p2a")
         val ambiguousUpiCounterparty = isUpi && (explicitP2p || (hasVpa && !isMerchantRail))
 
