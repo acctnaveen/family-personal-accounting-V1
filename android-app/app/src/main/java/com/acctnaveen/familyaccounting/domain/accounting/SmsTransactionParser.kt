@@ -179,8 +179,12 @@ object SmsTransactionParser {
 
         val eventClassification = SmsFinancialEventClassifier.classify(text)
         if (isNonTransactionMessage(text) &&
-            eventClassification.eventKind != SmsEventKind.UPCOMING_REMINDER &&
-            eventClassification.eventKind != SmsEventKind.FAILED_TRANSACTION
+            eventClassification.eventKind !in setOf(
+                SmsEventKind.UPCOMING_REMINDER,
+                SmsEventKind.FAILED_TRANSACTION,
+                SmsEventKind.ACTUAL_DEBIT.takeIf { eventClassification.suggestedPurpose == SmsFinancialPurpose.CARD_BILL_SETTLEMENT }
+                    ?: SmsEventKind.UNKNOWN
+            )
         ) {
             return null
         }
