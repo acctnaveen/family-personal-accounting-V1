@@ -88,6 +88,8 @@ class DraftTransactionPostingService(
                     ?: draft.suggestedPurpose.takeIf { it != "UNKNOWN" }
                     ?: "UNKNOWN").uppercase()
 
+                val direction = draft.direction.trim().uppercase()
+
                 if (draft.eventKind in setOf(
                         "UPCOMING_REMINDER", "FAILED_TRANSACTION",
                         "BALANCE_INFORMATION", "MANDATE_INFORMATION", "NON_FINANCIAL",
@@ -95,7 +97,7 @@ class DraftTransactionPostingService(
                     )
                 ) {
                     return@withTransaction rejected(
-                        "This SMS is a reminder, failed transaction or information alert, not a completed money movement."
+                        "This SMS is a reminder, failed transaction, refund or reversal that must be matched before posting."
                     )
                 }
 
@@ -141,8 +143,6 @@ class DraftTransactionPostingService(
                         "Only INR transactions can be posted currently."
                     )
                 }
-
-                val direction = draft.direction.trim().uppercase()
 
                 if (direction != "DEBIT" && direction != "CREDIT") {
                     return@withTransaction rejected(
