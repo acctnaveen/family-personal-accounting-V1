@@ -167,14 +167,14 @@ object SmsFinancialEventClassifier {
             containsAny(lower, listOf("loan repayment", "repayment of loan", "principal repayment"))
         ) return result(
             SmsEventKind.ACTUAL_DEBIT, direction, SmsFinancialPurpose.LOAN_REPAYMENT,
-            SmsCounterpartyType.BANK_OR_LENDER, false, true,
-            "Explicit loan repayment wording was found; split principal, interest and charges using a confirmed schedule."
+            SmsCounterpartyType.BANK_OR_LENDER, true, false,
+            "Loan repayment wording was found. Confirm that the full amount is principal only; if it includes interest or charges, split it using the lender schedule."
         )
 
         if (lower.contains("emi") && direction == SmsMoneyDirection.DEBIT) return result(
             SmsEventKind.ACTUAL_DEBIT, direction, SmsFinancialPurpose.EMI_PAYMENT,
-            SmsCounterpartyType.BANK_OR_LENDER, false, true,
-            "An actual EMI debit was identified; do not infer its principal-interest split from the SMS."
+            SmsCounterpartyType.BANK_OR_LENDER, true, false,
+            "An actual EMI debit was identified. Confirm principal, interest and charges from the lender schedule; the SMS total is not a principal-only amount."
         )
 
         if (lower.contains("refund") || lower.contains("refunded") ||
@@ -203,6 +203,14 @@ object SmsFinancialEventClassifier {
             if (explicitP2p) SmsCounterpartyType.PERSON else SmsCounterpartyType.UNKNOWN,
             true, false,
             "UPI confirms the money movement, not its purpose or whether the counterparty is a person or merchant. Ask or match reliable history; never presume a loan."
+        )
+
+        if (lower.contains("card") && direction == SmsMoneyDirection.DEBIT &&
+            containsAny(lower, listOf("card bill", "credit card payment", "card payment", "bill payment"))
+        ) return result(
+            SmsEventKind.ACTUAL_DEBIT, direction, SmsFinancialPurpose.CARD_BILL_SETTLEMENT,
+            SmsCounterpartyType.BANK_OR_LENDER, false, true,
+            "A bank debit for card bill settlement was identified; reduce card liability, not expense."
         )
 
         if (lower.contains("card") && direction == SmsMoneyDirection.DEBIT) return result(
