@@ -91,6 +91,8 @@ fun LoansScreen(externalRefreshKey: Int = 0) {
             }
         }
 
+        PersonalLoanRegisterSection()
+
         OutlinedTextField(
             value = principal,
             onValueChange = { principal = it; result = null; errorMessage = "" },
