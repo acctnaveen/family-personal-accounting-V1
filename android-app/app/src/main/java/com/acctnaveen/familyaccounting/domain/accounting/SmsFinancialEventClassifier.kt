@@ -242,7 +242,7 @@ object SmsFinancialEventClassifier {
 
     private fun directionFromWords(text: String): SmsMoneyDirection {
         val debit = Regex("\\b(debited|debit|deducted|spent|withdrawn|paid|sent)\\b").containsMatchIn(text)
-        val credit = Regex("\\b(credited|credit|received|deposited|refunded)\\b").containsMatchIn(text)
+        val credit = Regex("\\b(credited|credit(?!\\s+card)|received|deposited|refunded)\\b").containsMatchIn(text)
         return when {
             debit && credit -> SmsMoneyDirection.UNKNOWN
             debit -> SmsMoneyDirection.DEBIT
