@@ -27,6 +27,8 @@ class SmsFinancialEventClassifierTest {
     @Test fun explicitLoanRepaymentIsRecognised() {
         val r = SmsFinancialEventClassifier.classify("Rs 8,000 debited towards loan repayment.")
         assertEquals(SmsFinancialPurpose.LOAN_REPAYMENT, r.suggestedPurpose)
+        assertTrue(r.requiresPurposeConfirmation)
+        assertFalse(r.mayCreateVoucher)
     }
 
     @Test fun upcomingEmiIsOnlyReminder() {
@@ -38,7 +40,24 @@ class SmsFinancialEventClassifierTest {
     @Test fun completedEmiDebitIsTransaction() {
         val r = SmsFinancialEventClassifier.classify("EMI payment of Rs 12,000 debited from A/c XX1234.")
         assertEquals(SmsFinancialPurpose.EMI_PAYMENT, r.suggestedPurpose)
-        assertTrue(r.mayCreateVoucher)
+        assertTrue(r.requiresPurposeConfirmation)
+        assertFalse(r.mayCreateVoucher)
+    }
+
+    @Test fun vpaOnDifferentHandleIsStillTreatedAsAmbiguousUpi() {
+        val r = SmsFinancialEventClassifier.classify("Rs 700 sent to RAHUL@IBL by UPI.")
+        assertEquals(SmsCounterpartyType.UNKNOWN, r.counterpartyType)
+        assertEquals(SmsFinancialPurpose.UNKNOWN, r.suggestedPurpose)
+        assertTrue(r.requiresPurposeConfirmation)
+        assertFalse(r.mayCreateVoucher)
+    }
+
+    @Test fun bankDebitForCreditCardBillIsSettlementNotNewExpense() {
+        val r = SmsFinancialEventClassifier.classify(
+            "Rs 5,000 debited from account towards credit card bill payment."
+        )
+        assertEquals(SmsFinancialPurpose.CARD_BILL_SETTLEMENT, r.suggestedPurpose)
+        assertEquals(SmsMoneyDirection.DEBIT, r.direction)
     }
 
     @Test fun failedPaymentIsNotPosted() {
