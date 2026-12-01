@@ -84,6 +84,8 @@ class SmsDraftImportService {
             }
         }
 
+        val classification = SmsFinancialEventClassifier.classify(parsed.originalMessage)
+
         val database = DatabaseProvider.getDatabase(
             context.applicationContext
         )
@@ -192,6 +194,11 @@ class SmsDraftImportService {
                     narration = parsed.narration,
                     status = "PENDING_REVIEW",
                     confidenceScore = parsed.confidenceScore,
+                    eventKind = classification.eventKind.name,
+                    suggestedPurpose = classification.suggestedPurpose.name,
+                    counterpartyType = classification.counterpartyType.name,
+                    requiresPurposeConfirmation = classification.requiresPurposeConfirmation,
+                    classificationReason = classification.reason,
                     createdAt = now,
                     updatedAt = now
                 )
