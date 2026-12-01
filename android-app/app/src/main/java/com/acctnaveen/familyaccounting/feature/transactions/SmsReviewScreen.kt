@@ -126,6 +126,9 @@ fun SmsReviewScreen() {
     }
     var contraPosting by remember { mutableStateOf(false) }
     var contraPostingMessage by remember { mutableStateOf("") }
+    var contraBankSetupDraftId by remember { mutableStateOf<String?>(null) }
+    var contraBankLast4 by remember { mutableStateOf("") }
+    var contraBankSetupSaving by remember { mutableStateOf(false) }
 
     LaunchedEffect(pendingDrafts, ledgers) {
         if (pendingDrafts.isEmpty() || ledgers.isEmpty()) return@LaunchedEffect
@@ -299,7 +302,25 @@ fun SmsReviewScreen() {
                     Text(candidate.matchReason, style = MaterialTheme.typography.bodySmall)
                     Text("Please verify both accounts and the original bank SMS messages before confirming.")
                     if (outgoingLedgerId.isBlank() || incomingLedgerId.isBlank()) {
-                        Text("Both bank accounts must be linked to separate active bank ledgers before posting.", color = MaterialTheme.colorScheme.error)
+                        Text("Create or link the missing bank ledger here. The transfer can be posted only after both different bank accounts are selected.", color = MaterialTheme.colorScheme.error)
+                    }
+                    if (outgoingLedgerId.isBlank() && outgoingDraft != null && !outgoingDraft.bankName.isNullOrBlank()) {
+                        OutlinedButton(
+                            onClick = {
+                                contraBankSetupDraftId = outgoingDraft.draftId
+                                contraBankLast4 = outgoingDraft.accountLast4.orEmpty()
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Create / link source bank account") }
+                    }
+                    if (incomingLedgerId.isBlank() && incomingDraft != null && !incomingDraft.bankName.isNullOrBlank()) {
+                        OutlinedButton(
+                            onClick = {
+                                contraBankSetupDraftId = incomingDraft.draftId
+                                contraBankLast4 = incomingDraft.accountLast4.orEmpty()
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Create / link receiving bank account") }
                     }
                     if (contraPostingMessage.isNotBlank()) {
                         Text(contraPostingMessage, color = MaterialTheme.colorScheme.error)
@@ -340,6 +361,66 @@ fun SmsReviewScreen() {
                 TextButton(enabled = !contraPosting, onClick = { selectedContraCandidate = null }) {
                     Text("Cancel")
                 }
+            }
+        )
+    }
+
+    if (contraBankSetupDraftId != null) {
+        val targetDraft = pendingDrafts.firstOrNull { it.draftId == contraBankSetupDraftId }
+        AlertDialog(
+            onDismissRequest = { if (!contraBankSetupSaving) contraBankSetupDraftId = null },
+            title = { Text("Create / link bank account") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Bank identified from SMS: ${targetDraft?.bankName ?: "Unknown"}")
+                    OutlinedTextField(
+                        value = contraBankLast4,
+                        onValueChange = { contraBankLast4 = it.filter(Char::isDigit).take(4) },
+                        label = { Text("Last 4 digits of bank account") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text("The app stores only the last four digits and links the created bank ledger to this SMS bank account.", style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !contraBankSetupSaving && contraBankLast4.length == 4 &&
+                        !targetDraft?.bankName.isNullOrBlank(),
+                    onClick = {
+                        val draftToLink = targetDraft ?: return@Button
+                        contraBankSetupSaving = true
+                        scope.launch {
+                            try {
+                                val result = bankAccountSetupService.createOrLink(
+                                    database = database,
+                                    bankName = draftToLink.bankName.orEmpty(),
+                                    accountLast4 = contraBankLast4
+                                )
+                                ledgers = database.ledgerDao().getAll()
+                                    .filter { it.isActive }
+                                    .sortedBy { it.ledgerName.lowercase() }
+                                selectedBankLedgers[draftToLink.draftId] = result.ledger.ledgerId
+                                contraPostingMessage = if (result.createdLedger || result.createdAccount) {
+                                    "Bank account created and linked. Review both sides, then confirm the Contra voucher."
+                                } else {
+                                    "Existing bank account found and linked. Review both sides, then confirm the Contra voucher."
+                                }
+                                contraBankSetupDraftId = null
+                            } catch (exception: CancellationException) {
+                                throw exception
+                            } catch (exception: Exception) {
+                                contraPostingMessage = exception.message ?: "Unable to create or link this bank account."
+                            } finally {
+                                contraBankSetupSaving = false
+                            }
+                        }
+                    }
+                ) { Text(if (contraBankSetupSaving) "Creating..." else "Create and link") }
+            },
+            dismissButton = {
+                TextButton(enabled = !contraBankSetupSaving, onClick = { contraBankSetupDraftId = null }) { Text("Cancel") }
             }
         )
     }
