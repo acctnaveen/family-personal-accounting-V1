@@ -54,6 +54,7 @@ class BankTransactionMatcher {
             .toSet()
         val linesByEntry = lines.groupBy { it.entryId }
 
+        val reservedEntryIds = matchedEntryIds.toMutableSet()
         return statementRows
             .filter {
                 it.status == "IMPORTED" &&
@@ -64,7 +65,7 @@ class BankTransactionMatcher {
             .map { row ->
                 val bankLedgerId = row.bankLedgerId!!
                 val candidates = entries.asSequence()
-                    .filter { it.entryId !in matchedEntryIds }
+                    .filter { it.entryId !in reservedEntryIds }
                     .mapNotNull { entry ->
                         val dayDifference = abs(entry.postingDate - row.transactionDate) / DAY_MILLIS
                         if (dayDifference > dateToleranceDays) return@mapNotNull null
@@ -117,6 +118,17 @@ class BankTransactionMatcher {
                             .thenBy { it.dateDifferenceDays }
                     )
                     .toList()
+
+                // A single posted voucher must not be suggested against multiple
+                // imported statement rows in the same reconciliation batch. Only
+                // reserve a clear top candidate; ambiguous matches remain review-only.
+                if (candidates.isNotEmpty() &&
+                    candidates.first().confidenceScore >= 85 &&
+                    (candidates.size == 1 ||
+                        candidates.first().confidenceScore > candidates[1].confidenceScore)
+                ) {
+                    reservedEntryIds.add(candidates.first().journalEntryId)
+                }
 
                 BankTransactionMatchSuggestion(
                     statementRow = row,
