@@ -560,6 +560,21 @@ fun ReportsScreen(externalRefreshKey: Int = 0) {
                         }
                     } else {
                         val cashFlow = cashFlowReport
+                        val cashBankLedgerIds = data.ledgerRows.filter { ledger ->
+                            ledger.accountType.equals("ASSET", true) &&
+                                (ledger.ledgerName.contains("cash", true) ||
+                                    ledger.ledgerName.contains("bank", true) ||
+                                    ledger.ledgerName.contains("wallet", true) ||
+                                    ledger.ledgerName.contains("upi", true))
+                        }.map { it.ledgerId }.toSet()
+                        fun openCashFlowDetails(label: String) {
+                            drillDownRequest = ReportDrillDownRequest(
+                                title = "$label — cash and bank transactions",
+                                ledgerIds = cashBankLedgerIds,
+                                fromDateInclusive = appliedFromDate?.let(::startOfSelectedDay),
+                                toDateInclusive = appliedToDate?.let(::endOfSelectedDay)
+                            )
+                        }
 
                         if (cashFlow == null) {
                             Text("No Cash Flow data available.")
@@ -570,49 +585,58 @@ fun ReportsScreen(externalRefreshKey: Int = 0) {
                             )
                             ReportValue(
                                 "Opening Cash Balance",
-                                formatAmount(cashFlow.openingCashBalancePaise)
+                                formatAmount(cashFlow.openingCashBalancePaise),
+                                onClick = { openCashFlowDetails("Opening cash balance") }
                             )
 
                             CashFlowCategorySection(
                                 title = "Operating Activities",
                                 inflow = cashFlow.operating.totalInflowPaise,
                                 outflow = cashFlow.operating.totalOutflowPaise,
-                                net = cashFlow.operating.netFlowPaise
+                                net = cashFlow.operating.netFlowPaise,
+                                onValueClick = { openCashFlowDetails("Operating activities") }
                             )
                             CashFlowCategorySection(
                                 title = "Investing Activities",
                                 inflow = cashFlow.investing.totalInflowPaise,
                                 outflow = cashFlow.investing.totalOutflowPaise,
-                                net = cashFlow.investing.netFlowPaise
+                                net = cashFlow.investing.netFlowPaise,
+                                onValueClick = { openCashFlowDetails("Investing activities") }
                             )
                             CashFlowCategorySection(
                                 title = "Financing Activities",
                                 inflow = cashFlow.financing.totalInflowPaise,
                                 outflow = cashFlow.financing.totalOutflowPaise,
-                                net = cashFlow.financing.netFlowPaise
+                                net = cashFlow.financing.netFlowPaise,
+                                onValueClick = { openCashFlowDetails("Financing activities") }
                             )
                             CashFlowCategorySection(
                                 title = "Unclassified Activities",
                                 inflow = cashFlow.unclassified.totalInflowPaise,
                                 outflow = cashFlow.unclassified.totalOutflowPaise,
-                                net = cashFlow.unclassified.netFlowPaise
+                                net = cashFlow.unclassified.netFlowPaise,
+                                onValueClick = { openCashFlowDetails("Unclassified activities") }
                             )
 
                             ReportValue(
                                 "Total Inflow",
-                                formatAmount(cashFlow.totalInflowPaise)
+                                formatAmount(cashFlow.totalInflowPaise),
+                                onClick = { openCashFlowDetails("Total Inflow") }
                             )
                             ReportValue(
                                 "Total Outflow",
-                                formatAmount(cashFlow.totalOutflowPaise)
+                                formatAmount(cashFlow.totalOutflowPaise),
+                                onClick = { openCashFlowDetails("Total Outflow") }
                             )
                             ReportValue(
                                 "Net Cash Movement",
-                                formatAmount(cashFlow.netCashMovementPaise)
+                                formatAmount(cashFlow.netCashMovementPaise),
+                                onClick = { openCashFlowDetails("Net Cash Movement") }
                             )
                             ReportValue(
                                 "Closing Cash Balance",
-                                formatAmount(cashFlow.closingCashBalancePaise)
+                                formatAmount(cashFlow.closingCashBalancePaise),
+                                onClick = { openCashFlowDetails("Closing Cash Balance") }
                             )
 
                             Text(
@@ -670,7 +694,8 @@ private fun CashFlowCategorySection(
     title: String,
     inflow: Long,
     outflow: Long,
-    net: Long
+    net: Long,
+    onValueClick: (() -> Unit)? = null
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
@@ -681,9 +706,9 @@ private fun CashFlowCategorySection(
                 text = title,
                 style = MaterialTheme.typography.titleSmall
             )
-            ReportValue("Inflow", formatAmount(inflow))
-            ReportValue("Outflow", formatAmount(outflow))
-            ReportValue("Net Movement", formatAmount(net))
+            ReportValue("Inflow", formatAmount(inflow), onClick = onValueClick)
+            ReportValue("Outflow", formatAmount(outflow), onClick = onValueClick)
+            ReportValue("Net Movement", formatAmount(net), onClick = onValueClick)
         }
     }
 }
