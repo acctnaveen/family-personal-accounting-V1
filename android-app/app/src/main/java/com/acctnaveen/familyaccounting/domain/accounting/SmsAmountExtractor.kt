@@ -17,7 +17,7 @@ object SmsAmountExtractor {
     private val excludedContext = listOf(
         "available balance", "avl bal", "available bal", "balance",
         "ledger balance", "current balance", "closing balance",
-        "outstanding", "credit limit", "cash limit", "available limit",
+        "outstanding", "credit limit", "card limit", "cash limit", "available limit",
         "minimum amount due", "minimum due", "total amount due",
         "total due", "statement due", "amount payable", "reward points"
     )
