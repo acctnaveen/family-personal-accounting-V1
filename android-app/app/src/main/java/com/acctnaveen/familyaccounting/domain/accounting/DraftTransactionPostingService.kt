@@ -463,6 +463,192 @@ class DraftTransactionPostingService(
         }
     }
 
+
+    /**
+     * Posts an EMI only after the user supplies the lender-confirmed split.
+     * Principal reduces the linked TAKEN loan register; interest and charges
+     * are expensed separately. The SMS total is never treated as principal.
+     */
+    suspend fun postEmiDraft(
+        context: Context,
+        draftId: String,
+        bankLedgerId: String,
+        loanLiabilityLedgerId: String,
+        interestExpenseLedgerId: String?,
+        chargesExpenseLedgerId: String?,
+        principalPaise: Long,
+        interestPaise: Long,
+        chargesPaise: Long
+    ): DraftPostingResult {
+        if (draftId.isBlank()) return rejected("Invalid EMI draft.")
+        if (bankLedgerId.isBlank() || loanLiabilityLedgerId.isBlank()) {
+            return rejected("Select the bank account and the loan liability ledger.")
+        }
+        if (principalPaise <= 0L || interestPaise < 0L || chargesPaise < 0L) {
+            return rejected("Principal must be positive; interest and charges cannot be negative.")
+        }
+        if (interestPaise > 0L && interestExpenseLedgerId.isNullOrBlank()) {
+            return rejected("Select an interest expense ledger.")
+        }
+        if (chargesPaise > 0L && chargesExpenseLedgerId.isNullOrBlank()) {
+            return rejected("Select a bank/processing charges expense ledger.")
+        }
+
+        val totalPaise = try {
+            Math.addExact(Math.addExact(principalPaise, interestPaise), chargesPaise)
+        } catch (_: ArithmeticException) {
+            return rejected("EMI split total is too large.")
+        }
+
+        val database = databaseProvider(context.applicationContext)
+        return try {
+            database.withTransaction {
+                val drafts = database.draftTransactionDao()
+                val draft = drafts.getById(draftId)
+                    ?: return@withTransaction rejected("EMI draft not found.")
+                if (draft.status !in setOf("PENDING_REVIEW", "READY") ||
+                    !draft.postedVoucherId.isNullOrBlank()) {
+                    return@withTransaction rejected("This draft is no longer available for posting.")
+                }
+                if (draft.eventKind != "ACTUAL_DEBIT" ||
+                    !draft.direction.equals("DEBIT", true) ||
+                    (draft.confirmedPurpose ?: draft.suggestedPurpose) != "EMI_PAYMENT") {
+                    return@withTransaction rejected("Confirm this as an actual EMI debit before posting.")
+                }
+                if (draft.requiresPurposeConfirmation && draft.confirmedPurpose != "EMI_PAYMENT") {
+                    return@withTransaction rejected("Confirm the EMI purpose before posting.")
+                }
+                if (draft.amountPaise != totalPaise) {
+                    return@withTransaction rejected(
+                        "Principal + interest + charges must equal the SMS debit of Rs " +
+                            java.math.BigDecimal.valueOf(draft.amountPaise, 2).toPlainString() + "."
+                    )
+                }
+                if (draft.transactionDate < 0L || !draft.currencyCode.equals("INR", true)) {
+                    return@withTransaction rejected("Only valid INR EMI transactions can be posted.")
+                }
+                val fingerprint = draft.sourceFingerprint
+                if (!fingerprint.isNullOrBlank() &&
+                    (drafts.hasOtherPostedFingerprint(fingerprint, draft.draftId) ||
+                        drafts.hasOtherNonIgnoredFingerprint(fingerprint, draft.draftId))) {
+                    return@withTransaction rejected("A matching SMS draft or posted transaction already exists.")
+                }
+
+                val ledgerDao = database.ledgerDao()
+                val requiredIds = buildList {
+                    add(bankLedgerId)
+                    add(loanLiabilityLedgerId)
+                    if (interestPaise > 0L) add(interestExpenseLedgerId!!)
+                    if (chargesPaise > 0L) add(chargesExpenseLedgerId!!)
+                }.distinct()
+                val activePostableIds = ledgerDao.getActivePostableLedgerIds(requiredIds).toSet()
+                if (requiredIds.any { it !in activePostableIds }) {
+                    return@withTransaction rejected("One or more selected ledgers are missing, inactive or group accounts.")
+                }
+
+                val bank = ledgerDao.getById(bankLedgerId)
+                    ?: return@withTransaction rejected("Bank ledger not found.")
+                val loanLedger = ledgerDao.getById(loanLiabilityLedgerId)
+                    ?: return@withTransaction rejected("Loan liability ledger not found.")
+                if (!bank.accountType.equals("ASSET", true)) {
+                    return@withTransaction rejected("The bank ledger must be an Asset.")
+                }
+                if (!loanLedger.accountType.equals("LIABILITY", true)) {
+                    return@withTransaction rejected("The loan ledger must be a Liability.")
+                }
+                if (interestPaise > 0L &&
+                    !ledgerDao.getById(interestExpenseLedgerId!!)?.accountType.equals("EXPENSE", true)) {
+                    return@withTransaction rejected("Interest must be posted to an Expense ledger.")
+                }
+                if (chargesPaise > 0L &&
+                    !ledgerDao.getById(chargesExpenseLedgerId!!)?.accountType.equals("EXPENSE", true)) {
+                    return@withTransaction rejected("Charges must be posted to an Expense ledger.")
+                }
+
+                if (!draft.bankName.isNullOrBlank() && !draft.accountLast4.isNullOrBlank()) {
+                    val account = database.bankAccountDao().findByBankAndLast4(
+                        draft.bankName, draft.accountLast4
+                    )
+                    if (account?.ledgerId != null && account.ledgerId != bankLedgerId) {
+                        return@withTransaction rejected("This SMS is mapped to a different bank ledger.")
+                    }
+                }
+
+                val loan = database.personalLoanAccountDao().findActiveByLedgerId(loanLiabilityLedgerId)
+                    ?: return@withTransaction rejected("Create or link the active personal loan register to this liability ledger first.")
+                if (loan.loanDirection != "TAKEN") {
+                    return@withTransaction rejected("The selected loan register must be a loan borrowed by the household.")
+                }
+                if (principalPaise > loan.outstandingPaise) {
+                    return@withTransaction rejected("Principal repayment exceeds the loan register outstanding balance.")
+                }
+
+                val now = System.currentTimeMillis()
+                val voucherDao = database.voucherDao()
+                val voucherType = VoucherType.PAYMENT.name
+                val numberStem = VoucherNumberGenerator.numberStem(voucherType, draft.transactionDate)
+                val number = VoucherNumberGenerator.nextNumber(
+                    voucherType, draft.transactionDate, voucherDao.getByVoucherNumberPrefix(numberStem)
+                )
+                if (voucherDao.getByVoucherNumber(number) != null) {
+                    return@withTransaction rejected("Voucher number already exists. Please retry.")
+                }
+
+                val voucherId = UUID.randomUUID().toString()
+                val entryId = UUID.randomUUID().toString()
+                val lines = buildList {
+                    add(JournalLineEntity(
+                        lineId = UUID.randomUUID().toString(), entryId = entryId,
+                        ledgerId = loanLiabilityLedgerId,
+                        debitAmountPaise = principalPaise, creditAmountPaise = 0L
+                    ))
+                    if (interestPaise > 0L) add(JournalLineEntity(
+                        lineId = UUID.randomUUID().toString(), entryId = entryId,
+                        ledgerId = interestExpenseLedgerId!!,
+                        debitAmountPaise = interestPaise, creditAmountPaise = 0L
+                    ))
+                    if (chargesPaise > 0L) add(JournalLineEntity(
+                        lineId = UUID.randomUUID().toString(), entryId = entryId,
+                        ledgerId = chargesExpenseLedgerId!!,
+                        debitAmountPaise = chargesPaise, creditAmountPaise = 0L
+                    ))
+                    add(JournalLineEntity(
+                        lineId = UUID.randomUUID().toString(), entryId = entryId,
+                        ledgerId = bankLedgerId,
+                        debitAmountPaise = 0L, creditAmountPaise = totalPaise
+                    ))
+                }
+                if (!validator.validate(lines)) {
+                    return@withTransaction rejected("EMI journal is not balanced. No voucher was posted.")
+                }
+
+                voucherDao.insert(VoucherEntity(
+                    voucherId = voucherId, voucherNumber = number,
+                    voucherType = voucherType, voucherDate = draft.transactionDate,
+                    narration = "EMI repayment - " + (draft.merchantOrParty ?: loan.partyName) + " [SMS reviewed]"
+                ))
+                database.journalEntryDao().insert(JournalEntryEntity(
+                    entryId = entryId, voucherId = voucherId, postingDate = draft.transactionDate
+                ))
+                database.journalLineDao().insertAll(lines)
+                val remainingPrincipal = Math.subtractExact(loan.outstandingPaise, principalPaise)
+                database.personalLoanAccountDao().update(loan.copy(
+                    outstandingPaise = remainingPrincipal,
+                    status = if (remainingPrincipal == 0L) "SETTLED" else loan.status,
+                    updatedAt = now
+                ))
+                drafts.update(draft.copy(
+                    status = "POSTED", postedVoucherId = voucherId, updatedAt = now
+                ))
+                DraftPostingResult(true, "EMI posted with separate principal, interest and charges.", voucherId)
+            }
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: Exception) {
+            rejected(exception.message ?: "Unable to post EMI transaction.")
+        }
+    }
+
     suspend fun postConfirmedContraPair(
         context: Context,
         outgoingDraftId: String,
