@@ -54,7 +54,7 @@ fun FamilySpendingReportScreen(refreshKey: Int = 0) {
                 val vouchers = database.voucherDao().getAll().associateBy { it.voucherId }
                 val ledgers = database.ledgerDao().getAll().associateBy { it.ledgerId }
                 val entries = database.journalEntryDao().getAll()
-                val entryIdsByVoucher = entries.groupBy { it.voucherId }
+                val voucherIdByEntryId = entries.associate { entry -> entry.entryId to entry.voucherId }
                 val allEntryIds = entries.map { it.entryId }
                 val journalLines = if (allEntryIds.isEmpty()) emptyList()
                     else database.journalLineDao().getByEntryIds(allEntryIds)
