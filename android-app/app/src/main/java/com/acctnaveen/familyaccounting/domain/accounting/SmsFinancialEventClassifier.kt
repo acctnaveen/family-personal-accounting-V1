@@ -108,7 +108,7 @@ object SmsFinancialEventClassifier {
         if (containsAny(lower, reversalTerms)) return result(
             SmsEventKind.REVERSAL, directionFromWords(lower),
             SmsFinancialPurpose.REFUND, SmsCounterpartyType.UNKNOWN,
-            false, true, "A reversal must be matched to its original transaction."
+            true, false, "A reversal must be linked to the original voucher and reviewed before any accounting entry is posted."
         )
         val futureReminder = containsAny(lower, reminderTerms)
         val completedMovementEvidence = containsAny(lower, listOf(
@@ -268,8 +268,8 @@ object SmsFinancialEventClassifier {
     }
 
     private fun directionFromWords(text: String): SmsMoneyDirection {
-        val debit = Regex("\\b(debited|debit|deducted|spent|withdrawn|withdrawal|paid|sent)\\b").containsMatchIn(text)
-        val credit = Regex("\\b(credited|credit(?!\\s+card)|received|deposited|refunded)\\b").containsMatchIn(text)
+        val debit = Regex("\\b(debited|debit|deducted|spent|withdrawn|withdrawal|paid|sent|transferred\\s+to|transfer\\s+to)\\b").containsMatchIn(text)
+        val credit = Regex("\\b(credited|credit(?!\\s+card)|received|deposited|refunded|transferred\\s+from|transfer\\s+from)\\b").containsMatchIn(text)
         return when {
             debit && credit -> SmsMoneyDirection.UNKNOWN
             debit -> SmsMoneyDirection.DEBIT
