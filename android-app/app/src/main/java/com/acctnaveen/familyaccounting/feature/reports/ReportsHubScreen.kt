@@ -24,8 +24,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.acctnaveen.familyaccounting.feature.accounts.LedgerStatementScreen
+import com.acctnaveen.familyaccounting.feature.accounts.BankReconciliationScreen
+import com.acctnaveen.familyaccounting.feature.accounts.AssetRegisterScreen
+import com.acctnaveen.familyaccounting.feature.loans.LoansScreen
+import com.acctnaveen.familyaccounting.feature.transactions.VoucherHistoryScreen
 
-private enum class ReportDestination { CATALOGUE, FINANCIAL_STATEMENTS, TRIAL_BALANCE, SPENDING, BUDGETS, FAMILY_SPENDING, MERCHANT_SPENDING, RECURRING_PATTERNS }
+private enum class ReportDestination { CATALOGUE, FINANCIAL_STATEMENTS, TRIAL_BALANCE, SPENDING, BUDGETS, FAMILY_SPENDING, MERCHANT_SPENDING, RECURRING_PATTERNS, VOUCHER_REGISTER, LEDGER_STATEMENT, BANK_RECONCILIATION, ASSET_REGISTER, LOAN_REGISTER }
 private data class ReportLink(val name: String, val category: String, val description: String, val destination: ReportDestination)
 
 private val reportLinks = listOf(
@@ -40,7 +45,12 @@ private val reportLinks = listOf(
     ReportLink("Budget vs Actual", "Planning", "Compare budget amounts with recorded spending.", ReportDestination.BUDGETS),
     ReportLink("Family Member Spending", "Family", "Review expenses explicitly allocated to each family member.", ReportDestination.FAMILY_SPENDING),
     ReportLink("Merchant-wise Spending", "Merchants", "Analyse posted SMS expenses by confirmed merchant or payee.", ReportDestination.MERCHANT_SPENDING),
-    ReportLink("Recurring Payment Patterns", "Planning", "Identify repeated posted transactions; suggestions never create automatic vouchers.", ReportDestination.RECURRING_PATTERNS)
+    ReportLink("Recurring Payment Patterns", "Planning", "Identify repeated posted transactions; suggestions never create automatic vouchers.", ReportDestination.RECURRING_PATTERNS),
+    ReportLink("Voucher Register", "Activity", "Search posted vouchers and inspect their accounting entries.", ReportDestination.VOUCHER_REGISTER),
+    ReportLink("Ledger Statement", "Accounts", "Select a ledger to inspect its opening balance, posted transactions and running balance.", ReportDestination.LEDGER_STATEMENT),
+    ReportLink("Bank Reconciliation", "Banking", "Compare the selected bank ledger with its statement balance.", ReportDestination.BANK_RECONCILIATION),
+    ReportLink("Asset Register", "Assets", "Review personal assets and their recorded current values.", ReportDestination.ASSET_REGISTER),
+    ReportLink("Loan Register", "Loans", "Review personal loans, linked ledgers and outstanding balances.", ReportDestination.LOAN_REGISTER)
 )
 
 @Composable
@@ -48,7 +58,7 @@ fun ReportsHubScreen(refreshKey: Int = 0, professionalMode: Boolean = false) {
     var destination by rememberSaveable { mutableStateOf(ReportDestination.CATALOGUE) }
     var searchText by rememberSaveable { mutableStateOf("") }
     var selectedCategory by rememberSaveable { mutableStateOf("All") }
-    val categories = listOf("All", "Financial Statements", "Accounts", "Transactions", "Spending", "Planning", "Family", "Merchants")
+    val categories = listOf("All", "Financial Statements", "Accounts", "Transactions", "Activity", "Banking", "Spending", "Planning", "Family", "Merchants", "Assets", "Loans")
     val visibleReports = reportLinks.filter {
         (selectedCategory == "All" || it.category == selectedCategory) &&
             (searchText.isBlank() || it.name.contains(searchText, true) || it.description.contains(searchText, true))
@@ -100,6 +110,11 @@ fun ReportsHubScreen(refreshKey: Int = 0, professionalMode: Boolean = false) {
                         ReportDestination.FAMILY_SPENDING -> "Family Member Spending"
                         ReportDestination.MERCHANT_SPENDING -> "Merchant-wise Spending"
                         ReportDestination.RECURRING_PATTERNS -> "Recurring Payment Patterns"
+                        ReportDestination.VOUCHER_REGISTER -> "Voucher Register"
+                        ReportDestination.LEDGER_STATEMENT -> "Ledger Statement"
+                        ReportDestination.BANK_RECONCILIATION -> "Bank Reconciliation"
+                        ReportDestination.ASSET_REGISTER -> "Asset Register"
+                        ReportDestination.LOAN_REGISTER -> "Loan Register"
                         ReportDestination.CATALOGUE -> "Reports"
                     },
                     style = MaterialTheme.typography.titleMedium
@@ -113,6 +128,11 @@ fun ReportsHubScreen(refreshKey: Int = 0, professionalMode: Boolean = false) {
                 ReportDestination.FAMILY_SPENDING -> FamilySpendingReportScreen(refreshKey = refreshKey)
                 ReportDestination.MERCHANT_SPENDING -> MerchantSpendingReportScreen(refreshKey = refreshKey)
                 ReportDestination.RECURRING_PATTERNS -> RecurringPatternReportScreen(refreshKey = refreshKey)
+                ReportDestination.VOUCHER_REGISTER -> VoucherHistoryScreen(externalRefreshKey = refreshKey)
+                ReportDestination.LEDGER_STATEMENT -> LedgerStatementScreen()
+                ReportDestination.BANK_RECONCILIATION -> BankReconciliationScreen()
+                ReportDestination.ASSET_REGISTER -> AssetRegisterScreen()
+                ReportDestination.LOAN_REGISTER -> LoansScreen(externalRefreshKey = refreshKey)
                 ReportDestination.CATALOGUE -> Unit
             }
         }
