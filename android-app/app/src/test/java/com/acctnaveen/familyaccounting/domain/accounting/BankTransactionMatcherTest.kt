@@ -121,6 +121,20 @@ class BankTransactionMatcherTest {
     }
 
     @Test
+    fun onePostedVoucherIsNotSuggestedForTwoImportedStatementRows() {
+        val result = matcher.suggestMatches(
+            statementRows = listOf(row(id = "ROW-1"), row(id = "ROW-2")),
+            vouchers = listOf(voucher("ENTRY-1")),
+            entries = listOf(entry("ENTRY-1")),
+            lines = bankMovementLines("ENTRY-1", 0L, 50000L)
+        )
+
+        assertEquals(2, result.size)
+        assertEquals("ENTRY-1", result.first().candidates.single().journalEntryId)
+        assertTrue(result.last().candidates.isEmpty())
+    }
+
+    @Test
     fun equalTopCandidates_areFlaggedAsAmbiguous() {
         val result = matcher.suggestMatches(
             statementRows = listOf(row()),
