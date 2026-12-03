@@ -33,7 +33,8 @@ class VoucherCorrectionService(
         originalVoucherId: String,
         correctedNarration: String,
         correctedLines: List<JournalLineEntity>,
-        correctionDate: Long = System.currentTimeMillis()
+        correctionDate: Long = System.currentTimeMillis(),
+        allowOpeningBalance: Boolean = false
     ): VoucherCorrectionResult {
         if (originalVoucherId.isBlank()) return failure("Original voucher is required.")
         if (correctedNarration.isBlank()) return failure("Narration is required.")
@@ -49,6 +50,9 @@ class VoucherCorrectionService(
 
                 if (original.voucherType.equals("REVERSAL", true)) {
                     return@withTransaction failure("A reversal voucher cannot be edited.")
+                }
+                if (original.voucherType.equals("OPENING_BALANCE", true) && !allowOpeningBalance) {
+                    return@withTransaction failure("Use the dedicated opening-balance correction workflow.")
                 }
                 val reversalMarker = "Reversal of ${original.voucherNumber} |"
                 if (voucherDao.getReversalForOriginalVoucher(reversalMarker) != null) {
