@@ -291,6 +291,60 @@ class FinancialReportCalculatorTest {
     }
 
     @Test
+    fun unknownAccountType_isSurfacedAsIntegrityIssue() {
+        val unknown = LedgerEntity(
+            ledgerId = "legacy-unknown",
+            ledgerCode = "9999",
+            ledgerName = "Legacy Unclassified Ledger",
+            accountType = "MISC"
+        )
+        val result = calculator.calculate(
+            ledgers = listOf(cash, unknown),
+            vouchers = listOf(voucher("v1", "JV-001", 100L, "Legacy entry")),
+            entries = listOf(entry("e1", "v1", 100L)),
+            lines = listOf(
+                line("l1", "e1", "cash", debit = 10000L),
+                line("l2", "e1", "legacy-unknown", credit = 10000L)
+            )
+        )
+
+        assertTrue(result.trialBalance.isBalanced)
+        assertFalse(result.balanceSheet.isBalanced)
+        assertTrue(result.integrityIssues.any { it.code == "UNKNOWN_ACCOUNT_TYPE" })
+    }
+
+    @Test
+    fun orphanJournalLine_isSurfacedAsIntegrityIssue() {
+        val result = calculator.calculate(
+            ledgers = listOf(cash, sales),
+            vouchers = listOf(voucher("v1", "JV-001", 100L, "Valid entry")),
+            entries = listOf(entry("e1", "v1", 100L)),
+            lines = listOf(
+                line("l1", "e1", "cash", debit = 10000L),
+                line("l2", "e1", "sales", credit = 10000L),
+                line("orphan", "missing-entry", "cash", debit = 500L)
+            )
+        )
+
+        assertTrue(result.integrityIssues.any { it.code == "ORPHAN_JOURNAL_LINE_ENTRY" })
+    }
+
+    @Test
+    fun malformedJournalLine_isSurfacedAsIntegrityIssue() {
+        val result = calculator.calculate(
+            ledgers = listOf(cash, sales),
+            vouchers = listOf(voucher("v1", "JV-001", 100L, "Malformed entry")),
+            entries = listOf(entry("e1", "v1", 100L)),
+            lines = listOf(
+                line("l1", "e1", "cash", debit = 10000L, credit = 100L),
+                line("l2", "e1", "sales", credit = 10000L)
+            )
+        )
+
+        assertTrue(result.integrityIssues.any { it.code == "INVALID_JOURNAL_LINE" })
+    }
+
+    @Test
     fun calculate_rejectsInvalidDateRange() {
         var exceptionThrown = false
 
