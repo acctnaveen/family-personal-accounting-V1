@@ -464,6 +464,113 @@ class DraftTransactionPostingService(
     }
 
 
+
+    /**
+     * Posts a credit-card purchase as expense against the card liability.
+     * It deliberately does not touch a bank ledger: the bank is affected
+     * only when the card bill is settled.
+     */
+    suspend fun postCardPurchaseDraft(
+        context: Context,
+        draftId: String,
+        cardLiabilityLedgerId: String,
+        expenseLedgerId: String
+    ): DraftPostingResult {
+        if (draftId.isBlank() || cardLiabilityLedgerId.isBlank() || expenseLedgerId.isBlank()) {
+            return rejected("Select the card liability and expense ledgers.")
+        }
+        if (cardLiabilityLedgerId == expenseLedgerId) {
+            return rejected("Card liability and expense ledgers must be different.")
+        }
+        val database = databaseProvider(context.applicationContext)
+        return try {
+            database.withTransaction {
+                val drafts = database.draftTransactionDao()
+                val draft = drafts.getById(draftId)
+                    ?: return@withTransaction rejected("Card purchase draft not found.")
+                if (draft.status !in setOf("PENDING_REVIEW", "READY") ||
+                    !draft.postedVoucherId.isNullOrBlank()) {
+                    return@withTransaction rejected("This draft is no longer available for posting.")
+                }
+                if (draft.eventKind != "ACTUAL_DEBIT" ||
+                    !draft.direction.equals("DEBIT", true) ||
+                    (draft.confirmedPurpose ?: draft.suggestedPurpose) != "CARD_PURCHASE") {
+                    return@withTransaction rejected("Confirm this as a credit-card purchase before posting.")
+                }
+                if (draft.amountPaise <= 0L || draft.transactionDate < 0L ||
+                    !draft.currencyCode.equals("INR", true)) {
+                    return@withTransaction rejected("Enter a valid INR card purchase amount and date.")
+                }
+                val fingerprint = draft.sourceFingerprint
+                if (!fingerprint.isNullOrBlank() &&
+                    (drafts.hasOtherPostedFingerprint(fingerprint, draft.draftId) ||
+                        drafts.hasOtherNonIgnoredFingerprint(fingerprint, draft.draftId))) {
+                    return@withTransaction rejected("A matching SMS draft or posted transaction already exists.")
+                }
+                val ledgerDao = database.ledgerDao()
+                val ids = listOf(cardLiabilityLedgerId, expenseLedgerId)
+                val activeIds = ledgerDao.getActivePostableLedgerIds(ids).toSet()
+                if (ids.any { it !in activeIds }) {
+                    return@withTransaction rejected("Select active individual posting ledgers, not group accounts.")
+                }
+                val cardLedger = ledgerDao.getById(cardLiabilityLedgerId)
+                val expenseLedger = ledgerDao.getById(expenseLedgerId)
+                if (!cardLedger?.accountType.equals("LIABILITY", true)) {
+                    return@withTransaction rejected("The credit-card ledger must be a Liability.")
+                }
+                if (!expenseLedger?.accountType.equals("EXPENSE", true)) {
+                    return@withTransaction rejected("The purchase category must be an Expense ledger.")
+                }
+
+                val voucherDao = database.voucherDao()
+                val voucherType = VoucherType.JOURNAL.name
+                val stem = VoucherNumberGenerator.numberStem(voucherType, draft.transactionDate)
+                val number = VoucherNumberGenerator.nextNumber(
+                    voucherType, draft.transactionDate, voucherDao.getByVoucherNumberPrefix(stem)
+                )
+                if (voucherDao.getByVoucherNumber(number) != null) {
+                    return@withTransaction rejected("Voucher number already exists. Please retry.")
+                }
+                val voucherId = UUID.randomUUID().toString()
+                val entryId = UUID.randomUUID().toString()
+                val lines = listOf(
+                    JournalLineEntity(
+                        lineId = UUID.randomUUID().toString(), entryId = entryId,
+                        ledgerId = expenseLedgerId,
+                        debitAmountPaise = draft.amountPaise, creditAmountPaise = 0L
+                    ),
+                    JournalLineEntity(
+                        lineId = UUID.randomUUID().toString(), entryId = entryId,
+                        ledgerId = cardLiabilityLedgerId,
+                        debitAmountPaise = 0L, creditAmountPaise = draft.amountPaise
+                    )
+                )
+                if (!validator.validate(lines)) {
+                    return@withTransaction rejected("Card purchase journal is not balanced.")
+                }
+                voucherDao.insert(VoucherEntity(
+                    voucherId = voucherId, voucherNumber = number,
+                    voucherType = voucherType, voucherDate = draft.transactionDate,
+                    narration = "Credit-card purchase - " +
+                        (draft.merchantOrParty ?: draft.narration) + " [SMS reviewed]"
+                ))
+                database.journalEntryDao().insert(JournalEntryEntity(
+                    entryId = entryId, voucherId = voucherId, postingDate = draft.transactionDate
+                ))
+                database.journalLineDao().insertAll(lines)
+                drafts.update(draft.copy(
+                    status = "POSTED", postedVoucherId = voucherId,
+                    confirmedPurpose = "CARD_PURCHASE", updatedAt = System.currentTimeMillis()
+                ))
+                DraftPostingResult(true, "Credit-card purchase posted to expense and card liability.", voucherId)
+            }
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: Exception) {
+            rejected(exception.message ?: "Unable to post credit-card purchase.")
+        }
+    }
+
     /**
      * Posts an EMI only after the user supplies the lender-confirmed split.
      * Principal reduces the linked TAKEN loan register; interest and charges
