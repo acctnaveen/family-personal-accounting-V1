@@ -44,7 +44,15 @@ object SmsAmountExtractor {
             }
             if (amount <= 0L) return@mapNotNull null
 
-            val before = message.substring(0, match.range.first)
+            val rawBefore = message.substring(0, match.range.first)
+            val clauseStart = maxOf(
+                rawBefore.lastIndexOf('.'),
+                rawBefore.lastIndexOf(';'),
+                rawBefore.lastIndexOf('!'),
+                rawBefore.lastIndexOf('?'),
+                rawBefore.lastIndexOf('\\n')
+            ) + 1
+            val before = rawBefore.substring(clauseStart)
                 .takeLast(90).lowercase(Locale.ROOT)
             val after = message.substring(match.range.last + 1)
                 .take(65).lowercase(Locale.ROOT)
