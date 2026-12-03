@@ -33,8 +33,11 @@ The same correction editor is reachable from dashboard activity, Trial Balance, 
 - Personal chart numeric ranges: Assets 1xxx, Liabilities 2xxx, Equity 3xxx, Income 4xxx, Expenses 5xxx.
 - Existing seeded codes and existing user ledger codes are preserved.
 - Editing a ledger name does not change its code.
+- The Chart of Accounts list displays Financial Statement, Group, Sub-Group and Normally Dr/Cr alongside the code and ledger name.
+- Financial Statement and normal balance are derived from account type: Assets/Liabilities/Equity → Balance Sheet; Income/Expenses → Profit & Loss; Assets/Expenses → Debit normal; Liabilities/Equity/Income → Credit normal.
 - Parent/group ledgers are non-postable; journal lines must point to leaf/postable ledgers.
 - Duplicate codes must be rejected.
+- Opening-balance entry selection excludes parent/group ledgers and shows ledger codes.
 
 ## Acceptance checks
 
