@@ -138,13 +138,23 @@ fun CreateLedgerScreen() {
         )
 
         OutlinedTextField(
-            value = ledgerCode,
-            onValueChange = {
-                ledgerCode = it.uppercase()
-                message = null
+            value = if (editingLedgerId == null) {
+                nextAutomaticLedgerCode(selectedAccountType, ledgers)
+            } else {
+                ledgerCode
             },
-            label = { Text("Ledger Code") },
-            placeholder = { Text("Example: BANK001") },
+            onValueChange = {},
+            readOnly = true,
+            label = { Text("Automatic Ledger Code") },
+            supportingText = {
+                Text(
+                    if (editingLedgerId == null) {
+                        "Assigned automatically when saved. Existing ledger codes are never renumbered."
+                    } else {
+                        "Existing code is locked to preserve voucher and report references."
+                    }
+                )
+            },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
         )
@@ -327,7 +337,8 @@ fun CreateLedgerScreen() {
                                                 repository.updateLedger(
                                                     existing.copy(
                                                         ledgerName = name,
-                                                        ledgerCode = code,
+                                                        // Preserve the original code for every existing ledger.
+                                                        ledgerCode = existing.ledgerCode,
                                                         accountType = selectedAccountType,
                                                         parentLedgerId = selectedParentLedgerId
                                                     )
