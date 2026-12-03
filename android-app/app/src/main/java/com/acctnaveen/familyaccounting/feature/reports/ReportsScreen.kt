@@ -568,7 +568,7 @@ fun ReportsScreen(externalRefreshKey: Int = 0) {
                                 entryIds = entryIds,
                                 fromDateInclusive = if (includePriorEntries) null else appliedFromDate?.let(::startOfSelectedDay),
                                 toDateInclusive = appliedToDate?.let(::endOfSelectedDay),
-                                helperText = "These are the exact journal entries allocated to this cash flow figure. Open each voucher to see its full debit and credit lines."
+                                helperText = "These are the journal entries used to calculate this cash flow figure or balance. Open each voucher to see its full debit and credit lines."
                             )
                         }
 
