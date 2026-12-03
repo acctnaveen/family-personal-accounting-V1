@@ -165,7 +165,7 @@ fun SmsReviewScreen() {
             }
         }
         val activeAssetLedgerIds = ledgers.asSequence()
-            .filter { it.accountType.equals("ASSET", ignoreCase = true) }
+            .filter { it.accountType.equals("ASSET", ignoreCase = true) && it.ledgerId !in parentLedgerIds }
             .map { it.ledgerId }
             .toSet()
 
@@ -532,7 +532,7 @@ fun SmsReviewScreen() {
 
             val purpose = draft.confirmedPurpose ?: draft.suggestedPurpose
             val expectedCategoryType = when (purpose) {
-                "LOAN_GIVEN", "LOAN_RECOVERY" -> "ASSET"
+                "LOAN_GIVEN", "LOAN_RECOVERY", "CASH_WITHDRAWAL", "CASH_DEPOSIT" -> "ASSET"
                 "LOAN_RECEIVED", "LOAN_REPAYMENT", "CARD_BILL_SETTLEMENT" -> "LIABILITY"
                 else -> when (direction) {
                     "DEBIT" -> "EXPENSE"
