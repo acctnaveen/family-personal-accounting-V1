@@ -264,6 +264,7 @@ fun CreateLedgerScreen() {
                         scope.launch {
                             try {
                                 val existingLedgers = repository.getAllLedgers()
+                                val code = if (currentId == null) nextAutomaticLedgerCode(selectedAccountType, existingLedgers) else ledgerCode.trim()
 
                                 val duplicateCode = existingLedgers.any {
                                     it.ledgerId != currentId &&
