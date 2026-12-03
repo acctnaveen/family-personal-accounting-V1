@@ -2,7 +2,7 @@
 package com.acctnaveen.familyaccounting
 
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -16,7 +16,7 @@ import com.acctnaveen.familyaccounting.core.navigation.NavigationGraph
 import com.acctnaveen.familyaccounting.core.ui.theme.FamilyAccountingTheme
 import com.acctnaveen.familyaccounting.feature.welcome.WelcomeScreen
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
