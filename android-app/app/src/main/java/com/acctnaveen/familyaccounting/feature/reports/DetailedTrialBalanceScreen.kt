@@ -48,6 +48,7 @@ import java.util.Locale
 private data class TrialBalanceRow(
     val ledgerId: String,
     val ledgerName: String,
+    val ledgerCode: String,
     val accountType: String,
     val debitBalance: Long,
     val creditBalance: Long
@@ -197,6 +198,7 @@ fun DetailedTrialBalanceScreen(externalRefreshKey: Int = 0) {
                         TrialBalanceRow(
                             ledgerId = ledger.ledgerId,
                             ledgerName = ledger.ledgerName,
+                            ledgerCode = ledger.ledgerCode,
                             accountType = ledger.accountType,
                             debitBalance = closingDebit,
                             creditBalance = closingCredit
@@ -432,10 +434,18 @@ fun DetailedTrialBalanceScreen(externalRefreshKey: Int = 0) {
                             ) {
                                 Text(
                                     row.ledgerName,
-                                    style = MaterialTheme.typography.titleMedium
+                                    modifier = Modifier.clickable {
+                                        drillDownRequest = ReportDrillDownRequest(
+                                            title = row.ledgerName + " transactions",
+                                            ledgerIds = setOf(row.ledgerId),
+                                            toDateInclusive = selectedDate?.let(::endOfSelectedDay)
+                                        )
+                                    },
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.primary
                                 )
                                 Text(
-                                    "${row.accountType} | Code: ${row.ledgerId}",
+                                    "${row.accountType} | Code: ${row.ledgerCode}",
                                     style = MaterialTheme.typography.bodySmall
                                 )
                                 SummaryRow(
