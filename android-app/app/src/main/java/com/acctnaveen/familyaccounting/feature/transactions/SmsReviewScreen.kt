@@ -43,6 +43,9 @@ import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.domain.accounting.DraftTransactionPostingService
 import com.acctnaveen.familyaccounting.domain.accounting.SmsBankAccountSetupService
 import com.acctnaveen.familyaccounting.domain.accounting.MerchantCategoryRuleService
+import com.acctnaveen.familyaccounting.domain.accounting.TransactionSuggestionRequest
+import com.acctnaveen.familyaccounting.domain.accounting.TransactionSuggestionService
+import com.acctnaveen.familyaccounting.domain.accounting.IntelligenceDecision
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
@@ -73,6 +76,9 @@ fun SmsReviewScreen() {
     }
     val merchantRuleService = remember {
         MerchantCategoryRuleService()
+    }
+    val transactionSuggestionService = remember {
+        TransactionSuggestionService()
     }
 
     val pendingDrafts by draftDao.getPendingForReview().collectAsState(
@@ -172,7 +178,9 @@ fun SmsReviewScreen() {
 
         pendingDrafts.forEach { draft ->
             if (selectedCategoryLedgers[draft.draftId].isNullOrBlank()) {
-                val merchantKey = draft.merchantOrParty?.trim()?.lowercase(Locale.ROOT).orEmpty()
+                val merchantKey = merchantRuleService.normalizeMerchant(
+                    draft.merchantOrParty.orEmpty()
+                )
                 val categoryType = when (draft.confirmedPurpose ?: draft.suggestedPurpose) {
                     "LOAN_GIVEN", "LOAN_RECOVERY", "CASH_WITHDRAWAL", "CASH_DEPOSIT" -> "ASSET"
                     "LOAN_RECEIVED", "LOAN_REPAYMENT", "CARD_BILL_SETTLEMENT", "CARD_PURCHASE" -> "LIABILITY"
@@ -189,18 +197,45 @@ fun SmsReviewScreen() {
                 )
                 val learned = if (merchantKey.isBlank() || categoryType.isBlank()) null
                     else learnedCategories["$categoryType|$merchantKey"]?.singleOrNull()
-                val suggestedLedger = (savedRuleLedgerId ?: learned)?.let { ledgerById[it] }
+                val candidateLedgerId = savedRuleLedgerId ?: learned
+                val matchingPostedHistory = postedDrafts.filter { posted ->
+                    merchantRuleService.normalizeMerchant(posted.merchantOrParty.orEmpty()) == merchantKey &&
+                        posted.direction.equals(draft.direction, ignoreCase = true)
+                }
+                val effectivePurpose = (draft.confirmedPurpose ?: draft.suggestedPurpose)
+                    .trim().uppercase(Locale.ROOT)
+                val purposeConfirmed = effectivePurpose.isNotBlank() &&
+                    effectivePurpose != "UNKNOWN" &&
+                    (!draft.requiresPurposeConfirmation || !draft.confirmedPurpose.isNullOrBlank())
+
+                val suggestion = transactionSuggestionService.evaluate(
+                    TransactionSuggestionRequest(
+                        merchantName = draft.merchantOrParty,
+                        direction = draft.direction,
+                        amountPaise = draft.amountPaise,
+                        sourceFingerprint = draft.sourceFingerprint,
+                        knownPostedFingerprints = postedDrafts.mapNotNull { it.sourceFingerprint }.toSet(),
+                        eventKind = draft.eventKind,
+                        purposeConfirmed = purposeConfirmed,
+                        candidateLedgerId = candidateLedgerId,
+                        approvedPostingCount = matchingPostedHistory.size,
+                        historicalAmountsPaise = matchingPostedHistory.map { it.amountPaise }
+                    )
+                )
+                val suggestedLedger = suggestion.suggestedLedgerId?.let { ledgerById[it] }
                 if (
+                    suggestion.decision == IntelligenceDecision.SUGGESTED &&
                     suggestedLedger != null &&
                     suggestedLedger.isActive &&
                     suggestedLedger.accountType.equals(categoryType, ignoreCase = true)
                 ) {
                     selectedCategoryLedgers[draft.draftId] = suggestedLedger.ledgerId
-                    actionMessages[draft.draftId] = if (savedRuleLedgerId != null) {
-                        "Saved merchant rule applied. Please verify before posting."
-                    } else {
-                        "Category suggested from your previous posted transactions. Please verify before posting."
-                    }
+                    actionMessages[draft.draftId] =
+                        "Smart suggestion (${suggestion.confidencePercent}% confidence). " +
+                            suggestion.reasons.joinToString(" ") +
+                            " Please verify before posting."
+                } else if (suggestion.reasons.isNotEmpty()) {
+                    actionMessages[draft.draftId] = suggestion.reasons.joinToString(" ")
                 }
             }
 
