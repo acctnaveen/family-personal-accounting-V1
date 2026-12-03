@@ -3,6 +3,7 @@ package com.acctnaveen.familyaccounting.core.security
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -33,6 +34,24 @@ class AppLockStoreTest {
         assertFalse(AppLockStore.disablePin(context, "000000".toCharArray()))
         assertTrue(AppLockStore.disablePin(context, "482916".toCharArray()))
         assertFalse(AppLockStore.isEnabled(context))
+    }
+
+    @Test
+    fun biometricUnlockCannotBeEnabledWithoutAppPin() {
+        assertThrows(IllegalArgumentException::class.java) {
+            AppLockStore.setBiometricEnabled(context, true)
+        }
+        assertFalse(AppLockStore.isBiometricEnabled(context))
+    }
+
+    @Test
+    fun disablingAppPinAlsoDisablesBiometricUnlock() {
+        AppLockStore.setPin(context, "482916".toCharArray())
+        AppLockStore.setBiometricEnabled(context, true)
+
+        assertTrue(AppLockStore.isBiometricEnabled(context))
+        assertTrue(AppLockStore.disablePin(context, "482916".toCharArray()))
+        assertFalse(AppLockStore.isBiometricEnabled(context))
     }
 
     @Test
