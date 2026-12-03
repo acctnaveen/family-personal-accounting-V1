@@ -73,6 +73,28 @@ class OpeningBalanceService {
                 context.applicationContext
             )
 
+            val equityLedger = database.ledgerDao()
+                .getById(openingBalanceEquityLedgerId)
+                ?: return failure("Opening Balance Equity ledger was not found.")
+
+            if (!equityLedger.isActive || equityLedger.accountType.uppercase() != "EQUITY") {
+                return failure("Select an active Equity ledger for the opening-balance difference.")
+            }
+
+            for (balance in balances) {
+                val ledger = database.ledgerDao().getById(balance.ledgerId)
+                    ?: return failure("One selected ledger no longer exists. Refresh and try again.")
+                if (!ledger.isActive) {
+                    return failure("Inactive ledgers cannot receive opening balances: ${ledger.ledgerName}.")
+                }
+                if (ledger.accountType.uppercase() !in setOf("ASSET", "LIABILITY", "EQUITY")) {
+                    return failure(
+                        "Opening balances are only for Balance Sheet accounts. " +
+                            "${ledger.ledgerName} is a ${ledger.accountType} account."
+                    )
+                }
+            }
+
             val alreadyPosted = database.voucherDao()
                 .getAll()
                 .any {
@@ -81,8 +103,9 @@ class OpeningBalanceService {
 
             if (alreadyPosted) {
                 return failure(
-                    "Opening balances have already been posted. " +
-                        "Do not post them again."
+                    "An opening-balance voucher already exists. To avoid duplicate balances, " +
+                        "use the correction workflow for changes; additional opening entries " +
+                        "must be added through a controlled adjustment voucher."
                 )
             }
 
