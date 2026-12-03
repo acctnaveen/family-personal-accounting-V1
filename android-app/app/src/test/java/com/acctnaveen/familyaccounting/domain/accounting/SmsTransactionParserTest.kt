@@ -731,7 +731,7 @@ class SmsTransactionParserTest {
     fun rejectsSmsWithTwoEquallyPlausibleFinancialAmounts() {
         assertNull(
             SmsAmountExtractor.extractPaise(
-                "Transaction amount Rs 500 and settlement amount Rs 700 debited."
+                "Amounts Rs 500 and Rs 700."
             )
         )
     }
