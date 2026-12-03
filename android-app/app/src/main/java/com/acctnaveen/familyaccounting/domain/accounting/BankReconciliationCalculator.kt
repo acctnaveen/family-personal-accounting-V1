@@ -29,6 +29,8 @@ data class BankReconciliationResult(
 
 class BankReconciliationCalculator {
 
+    private val accountingValidator = AccountingValidator()
+
     /**
      * Calculates the bank ledger balance up to the statement date.
      *
@@ -113,10 +115,9 @@ class BankReconciliationCalculator {
                 continue
             }
 
-            validateJournalEntry(
-                entryId = entry.entryId,
-                entryLines = entryLines
-            )
+            require(accountingValidator.validate(entryLines)) {
+                "Journal entry ${entry.entryId} is invalid or unbalanced."
+            }
 
             val ledgerMovement = selectedLedgerLines.fold(0L) {
                 total,
@@ -182,47 +183,5 @@ class BankReconciliationCalculator {
         )
     }
 
-    private fun validateJournalEntry(
-        entryId: String,
-        entryLines: List<JournalLineEntity>
-    ) {
 
-        require(entryLines.size >= 2) {
-            "Journal entry $entryId must contain at least two lines."
-        }
-
-        var totalDebit = 0L
-        var totalCredit = 0L
-
-        for (line in entryLines) {
-
-            require(
-                line.debitAmountPaise >= 0L &&
-                    line.creditAmountPaise >= 0L
-            ) {
-                "Negative amount found in journal entry $entryId."
-            }
-
-            require(
-                (line.debitAmountPaise > 0L) !=
-                    (line.creditAmountPaise > 0L)
-            ) {
-                "Each journal line must contain exactly one positive debit or credit amount."
-            }
-
-            totalDebit = Math.addExact(
-                totalDebit,
-                line.debitAmountPaise
-            )
-
-            totalCredit = Math.addExact(
-                totalCredit,
-                line.creditAmountPaise
-            )
-        }
-
-        require(totalDebit == totalCredit) {
-            "Journal entry $entryId is not balanced."
-        }
-    }
 }
