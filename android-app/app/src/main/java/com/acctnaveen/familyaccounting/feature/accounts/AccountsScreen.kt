@@ -1,13 +1,13 @@
 package com.acctnaveen.familyaccounting.feature.accounts
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -22,130 +22,126 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.feature.family.FamilyMembersScreen
 import com.acctnaveen.familyaccounting.feature.loans.LoansScreen
 
-private val accountSections = listOf("Chart", "Banking", "Assets", "Family", "Loans")
+private val accountSections = listOf("Overview", "Opening Balances", "Chart of Accounts", "Banking", "Assets", "Family", "Loans & Cards")
 
 @Composable
 fun AccountsScreen(externalRefreshKey: Int = 0) {
     var selectedSection by rememberSaveable { mutableIntStateOf(0) }
-
-    Column(modifier = Modifier.fillMaxSize()) {
-        Card(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-        ) {
-            Column(
-                modifier = Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Text("Your money, organised", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                Text("Manage accounts, assets, bank activity and family expenses in one place.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                Text("INR  •  Offline-first  •  Double-entry accounting", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
-            }
+    Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Manage Your Money", style = MaterialTheme.typography.headlineSmall)
+            Text("Choose what you want to manage. Opening balances and every major account area have their own visible section.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-
-        ScrollableTabRow(
-            selectedTabIndex = selectedSection,
-            edgePadding = 16.dp
-        ) {
+        ScrollableTabRow(selectedTabIndex = selectedSection, edgePadding = 12.dp) {
             accountSections.forEachIndexed { index, title ->
-                Tab(
-                    selected = selectedSection == index,
-                    onClick = { selectedSection = index },
-                    text = { Text(title) }
-                )
+                Tab(selected = selectedSection == index, onClick = { selectedSection = index }, text = { Text(title) })
             }
         }
-
-        LazyColumn(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            when (selectedSection) {
-                0 -> {
-                    item {
-                        Text("Chart of Accounts", style = MaterialTheme.typography.titleLarge)
-                        Text(
-                            "Five account groups: Assets, Liabilities, Equity, Income and Expenses. Create personal ledgers under the correct group; group headings cannot receive postings.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    item { CreateLedgerScreen() }
-                    item { SectionDivider() }
-                    item { Text("Opening balances", style = MaterialTheme.typography.titleLarge) }
-                    item { OpeningBalanceScreen() }
-                    item { SectionDivider() }
-                    item { Text("Account statements", style = MaterialTheme.typography.titleLarge) }
-                    item { LedgerStatementScreen() }
+        when (selectedSection) {
+            0 -> AccountsOverview(onSelect = { selectedSection = it })
+            1 -> LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                item {
+                    Text("Opening Balances", style = MaterialTheme.typography.headlineSmall)
+                    Text("Enter the balances that existed on your starting date. Select a ledger, enter its amount and debit/credit nature, then review the list before posting.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                1 -> {
-                    item { Text("Banking", style = MaterialTheme.typography.titleLarge) }
-                    item { BankAccountsScreen() }
-                    item { SectionDivider() }
-                    item { Text("Reconciliation", style = MaterialTheme.typography.titleLarge) }
-                    item { BankReconciliationScreen() }
-                    item { SectionDivider() }
-                    item { Text("Match statement transactions", style = MaterialTheme.typography.titleLarge) }
-                    item { BankTransactionMatchingHub() }
-                    item { SectionDivider() }
-                    item { Text("Import bank statement", style = MaterialTheme.typography.titleLarge) }
-                    item { BankStatementImportScreen() }
-                }
-                2 -> {
-                    item { Text("Assets and investments", style = MaterialTheme.typography.titleLarge) }
-                    item { AssetRegisterScreen() }
-                }
-                3 -> item { FamilyMembersScreen() }
-                else -> item { LoansScreen(externalRefreshKey = externalRefreshKey) }
+                item { OpeningBalanceScreen() }
+            }
+            2 -> LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                item { SectionIntro("Chart of Accounts", "Create and manage personal ledgers under Assets, Liabilities, Equity, Income and Expenses. Group headings cannot receive postings.") }
+                item { CreateLedgerScreen() }
+                item { androidx.compose.material3.HorizontalDivider() }
+                item { Text("Account Statements", style = MaterialTheme.typography.titleLarge) }
+                item { LedgerStatementScreen() }
+            }
+            3 -> LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                item { SectionIntro("Banking", "Link bank accounts, import statements and reconcile bank balances with your books.") }
+                item { BankAccountsScreen() }
+                item { androidx.compose.material3.HorizontalDivider() }
+                item { Text("Bank Reconciliation", style = MaterialTheme.typography.titleLarge) }
+                item { BankReconciliationScreen() }
+                item { androidx.compose.material3.HorizontalDivider() }
+                item { Text("Match Statement Transactions", style = MaterialTheme.typography.titleLarge) }
+                item { BankTransactionMatchingHub() }
+                item { androidx.compose.material3.HorizontalDivider() }
+                item { Text("Import Bank Statement", style = MaterialTheme.typography.titleLarge) }
+                item { BankStatementImportScreen() }
+            }
+            4 -> LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                item { SectionIntro("Assets", "Maintain personal assets and their current values.") }
+                item { AssetRegisterScreen() }
+            }
+            5 -> LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                item { SectionIntro("Family", "Manage family members and household allocation records available in this version.") }
+                item { FamilyMembersScreen() }
+            }
+            else -> LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                item { SectionIntro("Loans & Cards", "Review personal loans and related account information. Keep principal and interest separate in accounting entries.") }
+                item { LoansScreen(externalRefreshKey = externalRefreshKey) }
             }
         }
     }
 }
 
 @Composable
-private fun SectionDivider() {
-    androidx.compose.material3.HorizontalDivider()
+private fun AccountsOverview(onSelect: (Int) -> Unit) {
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Start here", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Text("Set your starting balances first, then add or link accounts and record transactions.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Button(onClick = { onSelect(1) }, modifier = Modifier.fillMaxWidth()) { Text("Enter Opening Balances") }
+                }
+            }
+        }
+        item { ManagementCard("Opening Balances", "Enter starting bank, cash, asset, loan and other ledger balances.", "Open Opening Balances", onClick = { onSelect(1) }) }
+        item { ManagementCard("Chart of Accounts", "Create, view and organise personal ledgers.", "Manage Ledgers", onClick = { onSelect(2) }) }
+        item { ManagementCard("Banking & Reconciliation", "Link accounts, import statements and compare balances.", "Open Banking", onClick = { onSelect(3) }) }
+        item { ManagementCard("Assets", "Maintain your personal asset register.", "Manage Assets", onClick = { onSelect(4) }) }
+        item { ManagementCard("Family", "Manage family members and household allocations.", "Manage Family", onClick = { onSelect(5) }) }
+        item { ManagementCard("Loans & Cards", "View personal loan information and related accounts.", "Manage Loans & Cards", onClick = { onSelect(6) }) }
+    }
+}
+
+@Composable
+private fun ManagementCard(title: String, description: String, action: String, onClick: () -> Unit) {
+    Card(Modifier.fillMaxWidth().clickable(onClick = onClick), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(action, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
+
+@Composable
+private fun SectionIntro(title: String, description: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(title, style = MaterialTheme.typography.headlineSmall)
+        Text(description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 @Composable
 private fun BankTransactionMatchingHub() {
     val context = LocalContext.current
-    val database = remember(context) {
-        DatabaseProvider.getDatabase(context.applicationContext)
-    }
-    val accounts by remember(database) {
-        database.bankAccountDao().getActiveAccounts()
-    }.collectAsState(initial = emptyList())
-    val importedStatementCount by remember(database) {
-        database.bankStatementTransactionDao().observeImportedCount()
-    }.collectAsState(initial = 0)
-
+    val database = remember(context) { DatabaseProvider.getDatabase(context.applicationContext) }
+    val accounts by remember(database) { database.bankAccountDao().getActiveAccounts() }.collectAsState(initial = emptyList())
+    val importedStatementCount by remember(database) { database.bankStatementTransactionDao().observeImportedCount() }.collectAsState(initial = 0)
     val linkedAccounts = accounts.filter { !it.ledgerId.isNullOrBlank() }
     if (linkedAccounts.isEmpty()) {
-        Text(
-            "Link a bank account to its ledger in Banking before transaction matching can be shown.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Text("No linked bank account yet. Open Banking and link a bank account to its ledger first.", color = MaterialTheme.colorScheme.onSurfaceVariant)
     } else {
         linkedAccounts.forEach { account ->
-            Text(
-                account.bankName + " •••• " + account.accountLast4,
-                style = MaterialTheme.typography.titleSmall
-            )
-            BankTransactionMatchingScreen(
-                bankLedgerId = account.ledgerId.orEmpty(),
-                refreshKey = importedStatementCount + account.updatedAt.toInt()
-            )
-            SectionDivider()
+            Text(account.bankName + " •••• " + account.accountLast4, style = MaterialTheme.typography.titleSmall)
+            BankTransactionMatchingScreen(bankLedgerId = account.ledgerId.orEmpty(), refreshKey = importedStatementCount + account.updatedAt.toInt())
+            androidx.compose.material3.HorizontalDivider()
         }
     }
 }

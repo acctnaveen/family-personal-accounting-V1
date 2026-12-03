@@ -14,6 +14,7 @@ on:
       - feature/v1-7-accounting-rules-smart-sms-reports
       - feature/family-accounting-v4-complete
       - feature/family-accounting-v5-intelligent-automation-security-ui
+      - feature/v5-ux-redesign-navigation-reports-opening-balances
   workflow_dispatch:
     inputs:
       build_release:
