@@ -1,5 +1,7 @@
 package com.acctnaveen.familyaccounting.core.security
 
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -67,7 +69,7 @@ fun AppLockScreen(onUnlocked: () -> Unit) {
                 if (biometricEnabled) {
                     Button(
                         onClick = {
-                            val activity = context as? FragmentActivity
+                            val activity = context.findFragmentActivity()
                             if (activity == null) {
                                 message = "Biometric unlock is unavailable here. Enter your app PIN."
                             } else if (!biometricAvailable) {
@@ -151,4 +153,13 @@ fun AppLockScreen(onUnlocked: () -> Unit) {
             }
         }
     }
+}
+
+private fun Context.findFragmentActivity(): FragmentActivity? {
+    var current: Context? = this
+    while (current != null) {
+        if (current is FragmentActivity) return current
+        current = (current as? ContextWrapper)?.baseContext
+    }
+    return null
 }
