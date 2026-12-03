@@ -23,9 +23,9 @@ For each report value, the UI should retain the ledger IDs, date range and (wher
 
 ## Safe editing of posted transactions
 
-A posted voucher must not be silently overwritten or deleted. The current correction action creates a reversing voucher and retains the original voucher in the audit trail. The user then posts a corrected replacement voucher. Opening-balance vouchers use the dedicated opening-balance correction workflow.
+A posted voucher must not be silently overwritten or deleted. The shared drill-down editor lets the user change narration, ledger selection and debit/credit amounts. Saving creates the reversal and corrected replacement together in one Room transaction; if validation or either insert fails, neither new voucher is saved. The original voucher remains unchanged in the audit trail. Opening-balance vouchers are excluded from this general correction flow and must use the dedicated opening-balance correction workflow.
 
-The same correction action should be reachable from dashboard activity, report drill-down, ledger statements and voucher history. A future editor may prefill a replacement voucher, but it must still preserve the reversal/audit trail and revalidate debit equals credit before posting.
+The same correction editor is reachable from dashboard activity, Trial Balance, main P&L, Balance Sheet, detailed P&L ledger/source drill-down and Cash Flow cash/bank transaction drill-down. Each replacement is validated for balanced Dr/Cr lines and active postable ledgers.
 
 ## Ledger code rules
 
