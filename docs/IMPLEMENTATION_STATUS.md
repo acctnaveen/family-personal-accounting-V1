@@ -4,7 +4,7 @@ Last updated: 3 December 2026
 
 ## Current baseline
 - Repository: acctnaveen/family-personal-accounting-V1
-- Main baseline before the pending release-policy PR: 115331c9fe3f29663b5bfac772e847d09f4ec904
+- Main baseline after PR #35: 9eaf07ce91c1908ebdc0301f6afd4cc25c8a1d75
 - Room database version: 10
 - Primary navigation: Home, Activity, Accounts, Reports, Settings
 - Product scope: personal and family accounting only.
@@ -14,63 +14,74 @@ Last updated: 3 December 2026
 |---|---|---|
 | #25 | Merged | Master implementation specification, repository audit and status tracker |
 | #26 | Merged | Financial report integrity warnings for unknown ledger types, orphan journal references, missing vouchers and malformed Dr/Cr lines |
-| #27 | Merged | Migration regression coverage from every supported starting version 1–9 to version 10, preserving core accounting records |
-| #28 | Merged | Detailed Trial Balance now uses the shared FinancialReportRepository/FinancialReportCalculator and displays integrity warnings |
-| #29 | Merged | Primary navigation label changed from Manage to Accounts; Accounts screen copy clarifies opening balances and ledger areas |
-| #30 | Merged | TransactionIntelligenceEngine connected to SMS Review through a review-only suggestion service; duplicate, reminder, failed, unknown-purpose and unusual-amount safeguards |
-| #31 | Merged | Bank reconciliation uses shared AccountingValidator and rejects duplicate IDs, blank identifiers and overflowing/unbalanced journal entries |
-| #32 | Merged | Optional biometric unlock using AndroidX Biometric, with app PIN fallback and preference lifecycle tests |
-| #33 | Merged | Reports Centre now directly exposes Voucher Register, Ledger Statement, Bank Reconciliation, Asset Register and Loan Register |
+| #27 | Merged | Migration regression coverage from every supported starting version 1–9 to version 10 |
+| #28 | Merged | Detailed Trial Balance uses the shared financial report repository/calculator and integrity warnings |
+| #29 | Merged | Primary navigation uses Accounts; opening-balance and ledger areas clarified |
+| #30 | Merged | Transaction intelligence connected to SMS review as review-only suggestions with safety filters |
+| #31 | Merged | Bank reconciliation reuses strict accounting validation |
+| #32 | Merged | Optional biometric unlock with PIN fallback |
+| #33 | Merged | Reports Centre exposes Voucher Register, Ledger Statement, Bank Reconciliation, Asset Register and Loan Register |
+| #34 | Merged | Optional telephony hardware, app label and privacy/Play policy documentation aligned with current app behaviour |
+| #35 | Merged | Shared Material 3 finance components applied to Home, Accounts and Reports; actionable empty states |
 
-PR #15 was closed as superseded after confirming both changed opening-balance screens are byte-for-byte identical to main.
+PR #15 was closed as superseded after its opening-balance changes were confirmed identical to main.
 
-## Pending work
+## Source audit findings (3 December 2026)
+1. Reports Centre currently lists 17 report links. Profit & Loss, Balance Sheet, Cash Flow, Day Book and Ledger Balances open the shared Financial Reports screen, which contains separate sections for those reports. This is a grouped screen, not five separate destinations; navigation labels and selected-report focus need improvement.
+2. Trial Balance has a dedicated detailed screen. Voucher Register, Ledger Statement, Bank Reconciliation, Asset Register and Loan Register have direct destinations.
+3. The Financial Reports screen applies Indian FY/custom date filters and provides journal-entry drill-downs. Remaining validation is required for report-specific date basis, complete row-level drill-down, CSV/PDF export parity and reconciliation against a hand-calculated dataset.
+4. Settings still contains a placeholder card saying Family & Personal Profile will be developed later, even though family-member and expense-allocation management already exists under Accounts > Family. Remove this misleading placeholder and make the real destination clear.
+5. The Accounts screen exposes Opening Balances, Chart of Accounts, Banking, Assets, Family and Loans & Cards. Opening balance entry is available directly under Accounts > Opening Balances; continue improving visibility and correction history.
+6. Personal loan register and EMI calculator exist. Credit-card balances are currently inferred from liability ledgers; a complete statement-cycle, statement balance, minimum due, due-date and payment-matching workflow is not yet evidenced.
+7. Database design documentation identifies recurring transaction templates/execution history and credit-card statement cycles as planned rather than implemented. The existing recurring-pattern report detects repeated posted transactions; it is not a recurring-payment schedule manager.
+8. Family member and expense allocation screens exist. Family settlement/contribution tracking and savings goals/investment valuation still require product and accounting design before adding tables.
+9. Room remains version 10 with forward migrations 1→2 through 9→10 registered. Tests cover every supported start version 1–9 to v10; committed schema snapshot verification and richer populated migration fixtures remain open.
+10. App PIN and biometric are access controls, not live database encryption. Exported backups are encrypted; legacy JSON backups remain restorable and sensitive.
+11. Manifest still requests READ_SMS and RECEIVE_SMS. PR #34 documents that Play Console declaration/review and approval are required; the merge does not constitute Play approval. Manual entry and CSV import remain fallback requirements.
+12. Physical-device install-over, migration, SMS consent/import, biometric, backup/restore and report reconciliation have not been certified by CI.
+
+## Remaining work
 | Workstream | Status | Next action |
 |---|---|---|
-| Privacy/Play policy | In review in PR #34 | Merge after CI; replace publisher contact placeholder and obtain Play permission review |
-| Full source/call-graph audit | In progress | Inventory every Kotlin source, service call site and screen route |
-| Accounting correctness | Improving | Audit every voucher type, opening balance, loan/card treatment and reversal |
-| UI/UX redesign | Partial | Accounts label/discoverability improved; complete dashboard, Activity, Accounts, Reports and Settings redesign remains |
-| Reports | Improving | More direct routes added; report-by-report formula, date filter, drill-down and export audit remains |
-| SMS automation | Partial | Deterministic suggestions now reach SMS review; complete import-to-posting and bank matching audit remains |
-| Recurring commitments | Pending | Audit existing implementation and finish schedule/reminder/payment matching if missing |
-| Loans and credit cards | Partial | Loan register exists; schedules, statement cycles and principal/interest detail need validation |
-| Family and wealth | Partial | Family allocations and asset register exist; settlement, savings goals and investment valuation need scope audit |
-| Database schema snapshots | Pending | CI generates schema artifacts, but versioned schema JSON snapshots are not yet checked into the repository |
-| Migration safety | Improved | All start versions 1–9 tested to v10; add schema-snapshot verification and data-rich migration fixtures |
-| Security | Improved | PIN and biometric app lock plus encrypted backups exist; live Room database is not app-encrypted |
-| Performance/accessibility | Pending | Profile large datasets and add UI/accessibility regression tests |
-| Release acceptance | Pending | Real-device install-over, backup restore, SMS and accounting scenario tests |
+| Reports | Partial | Improve report-specific navigation/focus, audit all formulas, date filters, drill-down and export |
+| UI/UX | Partial | Complete Activity, Reports and Settings redesign; remove misleading Settings placeholder |
+| Accounting | Improving | End-to-end test all voucher types, opening balance corrections, reversals, loans and card settlement |
+| SMS/bank automation | Partial | Complete duplicate linking across sources, matching, review preview and confirmed posting audit |
+| Recurring commitments | Not implemented as schedule manager | Design safe recurring templates, due reminders and user-confirmed payment matching |
+| Credit cards | Partial | Add statement cycles, due dates, minimum due and liability settlement workflow if schema audit confirms absence |
+| Family finance | Partial | Define contribution/settlement workflow without duplicating expenses |
+| Savings/investments | Pending | Define personal-only models, valuation basis and reports before schema changes |
+| Database safety | Improved | Commit Room schema snapshots and data-rich migration/backup compatibility tests |
+| Security | Improved | PIN, biometric and encrypted backups exist; live Room database remains unencrypted |
+| Performance/accessibility | Pending | Profile large histories, avoid loading all journal lines into UI, add accessibility/UI regression tests |
+| Play Store | Pending owner action | Publish privacy policy, replace support contact placeholder, complete accurate Data safety/SMS declarations and obtain Play review |
+| Device acceptance | Pending owner/device testing | Test upgrade over existing install, backups, permissions, biometrics, accounting scenarios and reports on physical devices |
 
-## Safety rules
-- Never reset, delete, or destructively migrate the user's Room database.
+## Non-negotiable safety rules
+- Never reset, delete or destructively migrate the user's Room database.
 - Never rewrite posted vouchers; correct them through linked reversal and replacement.
 - Never silently post ambiguous SMS or bank classifications.
-- Imported SMS and bank statement records remain separate from posted vouchers.
+- Imported SMS and bank statement rows remain separate from posted vouchers until user confirmation.
 - Reports, drill-downs and exports must use the shared posted-journal calculation source.
+- Use integer paise and checked arithmetic for accounting.
 - Do not add business sales, purchases, inventory, GST, payroll or supplier/customer workflows.
-- Do not merge untested code.
+- Do not merge untested changes.
 - Do not claim Play Store approval or physical-device acceptance without evidence.
 
 ## Validation record
-- PR #25 CI passed.
-- PR #26 PR CI passed. One earlier push-triggered run encountered external MavenArtifactFetcher network errors; a later main run passed.
-- PR #27 CI passed, including unit tests, debug build and Room schema artifact upload.
-- PR #28 CI passed.
-- PR #29 CI passed.
-- PR #30 CI passed.
-- PR #31 CI passed.
-- PR #32 CI passed, including unit tests and debug APK build. Physical-device biometric testing remains required.
-- PR #33 CI passed.
-- PR #34 privacy/manifest update is pending CI.
+- PRs #25–#35 were merged after their recorded CI checks passed.
+- PR #34 CI run #859 passed.
+- PR #35 CI run #861 passed.
+- Main baseline run #852 passed before PR #34/#35 merges.
+- The two PR branches passed CI; post-merge main CI must be checked separately.
 - A successful CI build is not a substitute for physical-device accounting and restore tests.
 
-## Next execution order
-1. Finish PR #34 and confirm Play policy documentation/manifest.
-2. Complete report catalogue and drill-down audit.
-3. Complete UI redesign using the existing five destinations and a shared Material 3 component system.
-4. Complete remaining SMS, bank and transaction automation.
-5. Complete loan/card and recurring commitment workflows.
-6. Complete family, assets and wealth features where justified.
-7. Add committed Room schema snapshots and data-rich migration fixtures.
-8. Complete privacy, permissions, performance, accessibility and final device acceptance.
+## Coordinated execution order
+1. Report navigation, export and calculation audit.
+2. Complete Activity, Reports and Settings UX; remove placeholders and expose every supported workflow.
+3. Complete transaction import, duplicate matching and confirmed posting across SMS and bank sources.
+4. Implement recurring commitments and complete loan/credit-card workflows only after accounting/data design.
+5. Complete family settlement and personal savings/wealth features where justified.
+6. Commit Room schema snapshots and expand migration/backup tests.
+7. Performance, accessibility and privacy/Play compliance checks.
+8. Physical-device acceptance and final signed release.
