@@ -9,6 +9,7 @@ on:
       - feature/final-personal-accounting-release
       - feature/v7-personal-accounting-complete-upgrade
       - feature/v8-opening-balance-correction-ui
+      - integration/v7-selective-reports
   pull_request:
     branches:
       - main
