@@ -1,8 +1,6 @@
 
 package com.acctnaveen.familyaccounting.domain.accounting
 
-import java.math.BigDecimal
-import java.math.RoundingMode
 import java.security.MessageDigest
 import java.time.LocalDate
 import java.time.LocalTime
@@ -314,35 +312,8 @@ object SmsTransactionParser {
         }
     }
 
-    private fun extractAmountPaise(message: String): Long? {
-        val matches = amountRegex.findAll(message).toList()
-        if (matches.isEmpty()) return null
-
-        val primaryMatch = matches.firstOrNull { match ->
-            val contextBefore = message.substring(
-                0,
-                match.range.first
-            ).lowercase(Locale.ROOT).takeLast(45)
-
-            !contextBefore.contains("bal") &&
-                !contextBefore.contains("balance") &&
-                !contextBefore.contains("limit") &&
-                !contextBefore.contains("outstanding")
-        } ?: return null
-
-        val rawAmount = primaryMatch.groupValues[1]
-            .replace(",", "")
-            .trim()
-
-        return try {
-            BigDecimal(rawAmount)
-                .setScale(2, RoundingMode.UNNECESSARY)
-                .movePointRight(2)
-                .longValueExact()
-        } catch (_: Exception) {
-            null
-        }
-    }
+    private fun extractAmountPaise(message: String): Long? =
+        SmsAmountExtractor.extractPaise(message)
 
     private fun extractReference(message: String): String? {
         for (regex in referenceRegexes) {
