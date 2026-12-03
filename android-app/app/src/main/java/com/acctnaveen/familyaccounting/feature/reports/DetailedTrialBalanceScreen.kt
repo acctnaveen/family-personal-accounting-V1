@@ -37,6 +37,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+import com.acctnaveen.familyaccounting.data.repository.FinancialReportRepository
+import com.acctnaveen.familyaccounting.domain.accounting.ReportIntegrityIssue
 import java.math.BigDecimal
 import java.text.NumberFormat
 import java.time.Instant
@@ -54,6 +56,13 @@ private data class TrialBalanceRow(
     val creditBalance: Long
 )
 
+private data class TrialBalanceCalculation(
+    val rows: List<TrialBalanceRow>,
+    val totalDebitPaise: Long,
+    val totalCreditPaise: Long,
+    val integrityIssues: List<ReportIntegrityIssue>
+)
+
 @Composable
 fun DetailedTrialBalanceScreen(externalRefreshKey: Int = 0) {
 
@@ -69,6 +78,10 @@ fun DetailedTrialBalanceScreen(externalRefreshKey: Int = 0) {
 
     var totalCredit by remember {
         mutableStateOf(0L)
+    }
+
+    var integrityIssues by remember {
+        mutableStateOf<List<ReportIntegrityIssue>>(emptyList())
     }
 
     var loading by remember {
@@ -104,122 +117,44 @@ fun DetailedTrialBalanceScreen(externalRefreshKey: Int = 0) {
 
         try {
 
+            val endTime = selectedDate?.let(::endOfSelectedDay)
             val calculated = withContext(Dispatchers.IO) {
-    
                 val database = DatabaseProvider.getDatabase(
                     context.applicationContext
                 )
-    
-                val ledgers = database.ledgerDao().getAll()
-                val entries = database.journalEntryDao().getAll()
-                val lines = database.journalLineDao().getAll()
-    
-                val endTime = selectedDate?.let {
-                    endOfSelectedDay(it)
-                }
-    
-                val eligibleEntryIds = entries
-                    .filter { entry ->
-                        endTime == null || entry.postingDate <= endTime
-                    }
-                    .map { it.entryId }
-                    .toSet()
-    
-                val eligibleLines = lines.filter {
-                    it.entryId in eligibleEntryIds
-                }
-    
-                val linesByLedger = eligibleLines.groupBy {
-                    it.ledgerId
-                }
-    
-                val result = mutableListOf<TrialBalanceRow>()
-    
-                var debitTotal = 0L
-                var creditTotal = 0L
-    
-                val sortedLedgers = ledgers.sortedBy {
-                    it.ledgerName.lowercase()
-                }
-    
-                for (ledger in sortedLedgers) {
-    
-                    val ledgerLines = linesByLedger[ledger.ledgerId]
-                        .orEmpty()
-    
-                    var debit = 0L
-                    var credit = 0L
-    
-                    for (line in ledgerLines) {
-    
-                        require(
-                            line.debitAmountPaise >= 0L &&
-                                line.creditAmountPaise >= 0L
-                        ) {
-                            "Negative amount found in journal entries."
-                        }
-    
-                        require(
-                            (line.debitAmountPaise == 0L) !=
-                                (line.creditAmountPaise == 0L)
-                        ) {
-                            "Invalid debit or credit entry found."
-                        }
-    
-                        debit = Math.addExact(
-                            debit,
-                            line.debitAmountPaise
-                        )
-    
-                        credit = Math.addExact(
-                            credit,
-                            line.creditAmountPaise
-                        )
-                    }
-    
-                    val netBalance = Math.subtractExact(
-                        debit,
-                        credit
-                    )
-    
-                    val closingDebit = if (netBalance > 0L) {
-                        netBalance
-                    } else {
-                        0L
-                    }
-    
-                    val closingCredit = if (netBalance < 0L) {
-                        Math.negateExact(netBalance)
-                    } else {
-                        0L
-                    }
-    
-                    result.add(
-                        TrialBalanceRow(
-                            ledgerId = ledger.ledgerId,
-                            ledgerName = ledger.ledgerName,
-                            ledgerCode = ledger.ledgerCode,
-                            accountType = ledger.accountType,
-                            debitBalance = closingDebit,
-                            creditBalance = closingCredit
-                        )
-                    )
-    
-                    debitTotal = Math.addExact(
-                        debitTotal,
-                        closingDebit
-                    )
-    
-                    creditTotal = Math.addExact(
-                        creditTotal,
-                        closingCredit
+                val ledgerById = database.ledgerDao()
+                    .getAll()
+                    .associateBy { it.ledgerId }
+
+                // Use the same calculator as the main Financial Reports
+                // screen so Trial Balance cannot drift into a second set
+                // of accounting formulas.
+                val report = FinancialReportRepository(
+                    context.applicationContext
+                ).getReports(toDateInclusive = endTime)
+
+                val mappedRows = report.trialBalance.rows.map { row ->
+                    TrialBalanceRow(
+                        ledgerId = row.ledgerId,
+                        ledgerName = row.ledgerName,
+                        ledgerCode = ledgerById[row.ledgerId]?.ledgerCode ?: "Unlinked",
+                        accountType = row.accountType,
+                        debitBalance = row.closingDebitPaise,
+                        creditBalance = row.closingCreditPaise
                     )
                 }
-                Triple(result, debitTotal, creditTotal)
+
+                TrialBalanceCalculation(
+                    rows = mappedRows,
+                    totalDebitPaise = report.trialBalance.totalDebitPaise,
+                    totalCreditPaise = report.trialBalance.totalCreditPaise,
+                    integrityIssues = report.integrityIssues
+                )
             }
-            rows = calculated.first
-            totalDebit = calculated.second
-            totalCredit = calculated.third
+            rows = calculated.rows
+            totalDebit = calculated.totalDebitPaise
+            totalCredit = calculated.totalCreditPaise
+            integrityIssues = calculated.integrityIssues
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: Exception) {
@@ -227,6 +162,7 @@ fun DetailedTrialBalanceScreen(externalRefreshKey: Int = 0) {
             rows = emptyList()
             totalDebit = 0L
             totalCredit = 0L
+            integrityIssues = emptyList()
 
             errorMessage = exception.message
                 ?: "Unable to calculate trial balance."
@@ -256,6 +192,34 @@ fun DetailedTrialBalanceScreen(externalRefreshKey: Int = 0) {
             text = "Ledger-wise closing debit and credit balances.",
             style = MaterialTheme.typography.bodyMedium
         )
+
+        if (integrityIssues.isNotEmpty()) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(
+                    Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        "Accounting data needs attention",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    integrityIssues.take(5).forEach { issue ->
+                        Text(
+                            issue.message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                    if (integrityIssues.size > 5) {
+                        Text(
+                            "${integrityIssues.size - 5} additional issues require review.",
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
+                }
+            }
+        }
 
         OutlinedButton(
             onClick = {
