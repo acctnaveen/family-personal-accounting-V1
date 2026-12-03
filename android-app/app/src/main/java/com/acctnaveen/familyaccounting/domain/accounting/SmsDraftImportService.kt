@@ -112,7 +112,11 @@ class SmsDraftImportService {
                  */
                 var bankAccountId: String? = null
 
-                if (bankName != null && accountLast4 != null) {
+                // Credit-card suffixes are not bank-account suffixes. Do not
+                // create or update a deposit-account mapping from card SMS.
+                val isCreditCardPurchase =
+                    classification.suggestedPurpose == SmsFinancialPurpose.CARD_PURCHASE
+                if (bankName != null && accountLast4 != null && !isCreditCardPurchase) {
 
                     val newAccount = BankAccountEntity(
                         accountId = UUID.randomUUID().toString(),
