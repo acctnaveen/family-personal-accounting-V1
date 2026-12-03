@@ -11,7 +11,7 @@ import java.util.Locale
  */
 object SmsAmountExtractor {
     private val amountRegex = Regex(
-        """(?i)(?:INR|Rs\\.?|₹)\\s*((?:\\d{1,2}(?:,\\d{2})*,\\d{3}|\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d{1,2})?)"""
+        """(?i)(?:INR|Rs\.?|₹)\s*((?:\d{1,2}(?:,\d{2})*,\d{3}|\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)"""
     )
 
     private val excludedContext = listOf(
@@ -48,8 +48,10 @@ object SmsAmountExtractor {
                 .takeLast(90).lowercase(Locale.ROOT)
             val after = message.substring(match.range.last + 1)
                 .take(65).lowercase(Locale.ROOT)
-            val context = "$before $after"
-            if (excludedContext.any(context::contains)) return@mapNotNull null
+            // Exclusion labels precede the non-transaction amount (e.g.
+            // "Bal INR 64.94"). Do not inspect the following SMS footer:
+            // a valid transaction often has "Bal INR ..." after it.
+            if (excludedContext.any(before::contains)) return@mapNotNull null
 
             val score = positiveContext.count { term ->
                 before.contains(term) || after.take(35).contains(term)
