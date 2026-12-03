@@ -680,6 +680,32 @@ fun SmsReviewScreen() {
                         }
                     }
                 },
+                onPostCardPurchase = { expenseLedgerId ->
+                    if (selectedCategory.isBlank()) {
+                        actionMessages[draft.draftId] = "Select the credit-card liability ledger first."
+                    } else if (expenseLedgerId.isBlank()) {
+                        actionMessages[draft.draftId] = "Select the expense category."
+                    } else {
+                        processingDrafts[draft.draftId] = true
+                        scope.launch {
+                            try {
+                                val result = postingService.postCardPurchaseDraft(
+                                    context = context,
+                                    draftId = draft.draftId,
+                                    cardLiabilityLedgerId = selectedCategory,
+                                    expenseLedgerId = expenseLedgerId
+                                )
+                                actionMessages[draft.draftId] = result.message
+                            } catch (exception: CancellationException) {
+                                throw exception
+                            } catch (exception: Exception) {
+                                actionMessages[draft.draftId] = exception.message ?: "Unable to post card purchase."
+                            } finally {
+                                processingDrafts[draft.draftId] = false
+                            }
+                        }
+                    }
+                },
                 onPostEmi = { principal, interest, charges, interestLedgerId, chargesLedgerId ->
                     if (selectedBank.isBlank()) {
                         actionMessages[draft.draftId] = "Select or link the bank account first."
@@ -714,6 +740,10 @@ fun SmsReviewScreen() {
                 onPost = {
                     if ((draft.confirmedPurpose ?: draft.suggestedPurpose) == "EMI_PAYMENT") {
                         actionMessages[draft.draftId] = "Use the EMI split panel to confirm principal, interest and charges."
+                        return@SmsDraftCard
+                    }
+                    if ((draft.confirmedPurpose ?: draft.suggestedPurpose) == "CARD_PURCHASE") {
+                        actionMessages[draft.draftId] = "Use the credit-card purchase panel to select the card liability and expense."
                         return@SmsDraftCard
                     }
                     if (selectedBank.isBlank()) { actionMessages[draft.draftId] = "Please select or create the bank account first."; return@SmsDraftCard }
@@ -780,6 +810,7 @@ private fun SmsDraftCard(
     onSaveCategoryRule: () -> Unit,
     onCreateBankAccount: (String) -> Unit,
     onPostEmi: (Long, Long, Long, String, String) -> Unit,
+    onPostCardPurchase: (String) -> Unit,
     onPost: () -> Unit,
     onIgnore: () -> Unit
 ) {
@@ -808,6 +839,7 @@ private fun SmsDraftCard(
 
     val chosenPurpose = selectedPurpose.ifBlank { draft.suggestedPurpose }
     val isEmiWorkflow = chosenPurpose == "EMI_PAYMENT"
+    val isCardPurchaseWorkflow = chosenPurpose == "CARD_PURCHASE"
     val specialWorkflowRequired = chosenPurpose in setOf(
         "CARD_PURCHASE", "OWN_ACCOUNT_TRANSFER",
         "LOAN_REPAYMENT_WITH_INTEREST", "REFUND", "REVERSAL", "OTHER"
@@ -815,7 +847,7 @@ private fun SmsDraftCard(
     val needsPurposeConfirmation = draft.requiresPurposeConfirmation ||
         draft.counterpartyType == "PERSON" || draft.suggestedPurpose == "UNKNOWN"
     val canPost = (direction == "DEBIT" || direction == "CREDIT") &&
-        !specialWorkflowRequired && !isEmiWorkflow &&
+        !specialWorkflowRequired && !isEmiWorkflow && !isCardPurchaseWorkflow &&
         (!needsPurposeConfirmation || selectedPurpose.isNotBlank())
 
     var editedAmount by remember(draft.draftId) {
@@ -1067,19 +1099,20 @@ private fun SmsDraftCard(
                 Text("Save Draft Corrections")
             }
 
-            Text(
-                text = "Select Bank Account",
-                style = MaterialTheme.typography.titleSmall
-            )
+            if (!isCardPurchaseWorkflow) {
+                Text(
+                    text = "Select Bank Account",
+                    style = MaterialTheme.typography.titleSmall
+                )
+                LedgerDropdown(
+                    ledgers = bankLedgers,
+                    selectedLedgerId = selectedBankLedgerId,
+                    placeholder = "Select bank / cash account",
+                    onSelected = onBankSelected
+                )
+            }
 
-            LedgerDropdown(
-                ledgers = bankLedgers,
-                selectedLedgerId = selectedBankLedgerId,
-                placeholder = "Select bank / cash account",
-                onSelected = onBankSelected
-            )
-
-            if (showCreateBankDialog) {
+            if (!isCardPurchaseWorkflow && showCreateBankDialog) {
                 AlertDialog(
                     onDismissRequest = { showCreateBankDialog = false },
                     title = { Text("Create bank account?") },
@@ -1206,7 +1239,41 @@ private fun SmsDraftCard(
                 ) { Text(if (isProcessing) "Posting EMI..." else "Confirm split and post EMI") }
             }
 
-            if ((direction == "DEBIT" || direction == "CREDIT") && !specialWorkflowRequired && !isEmiWorkflow) {
+            if (isCardPurchaseWorkflow) {
+                Text("Credit-card purchase accounting", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "This purchase increases the card liability. It must not reduce your bank balance; the bank is affected when the card bill is paid.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text("Credit-card liability ledger", style = MaterialTheme.typography.labelLarge)
+                LedgerDropdown(
+                    ledgers = categoryLedgers,
+                    selectedLedgerId = selectedCategoryLedgerId,
+                    placeholder = "Select credit-card payable ledger",
+                    onSelected = onCategorySelected
+                )
+                Text("Expense category", style = MaterialTheme.typography.labelLarge)
+                var selectedCardExpenseLedgerId by remember(draft.draftId) { mutableStateOf("") }
+                LedgerDropdown(
+                    ledgers = expenseLedgers,
+                    selectedLedgerId = selectedCardExpenseLedgerId,
+                    placeholder = "Select purchase expense",
+                    onSelected = { selectedCardExpenseLedgerId = it }
+                )
+                if (selectedCategoryLedgerId.isNotBlank() && selectedCardExpenseLedgerId.isNotBlank()) {
+                    Text("Dr Expense  ₹" + amount)
+                    Text("Cr Credit Card Liability  ₹" + amount)
+                }
+                Button(
+                    onClick = { onPostCardPurchase(selectedCardExpenseLedgerId) },
+                    enabled = !isProcessing && selectedCategoryLedgerId.isNotBlank() &&
+                        selectedCardExpenseLedgerId.isNotBlank() && draft.amountPaise > 0L,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (isProcessing) "Posting card purchase..." else "Confirm and post card purchase") }
+            }
+
+            if ((direction == "DEBIT" || direction == "CREDIT") && !specialWorkflowRequired && !isEmiWorkflow && !isCardPurchaseWorkflow) {
                 Text(
                     text = when (draft.confirmedPurpose ?: draft.suggestedPurpose) {
                         "CASH_WITHDRAWAL", "CASH_DEPOSIT" -> "Select cash-on-hand ledger"
@@ -1287,6 +1354,8 @@ private fun SmsDraftCard(
 
             if (isEmiWorkflow) {
                 Text("EMI split must match the SMS amount and the loan register before posting.")
+            } else if (isCardPurchaseWorkflow) {
+                Text("Credit-card purchase posts Dr Expense / Cr Card Liability.")
             } else if (direction == "DEBIT") {
                 Text("Debit: Selected Expense Ledger  ₹$amount")
                 Text("Credit: Selected Bank Ledger  ₹$amount")
@@ -1320,7 +1389,7 @@ private fun SmsDraftCard(
                 )
             }
 
-            if (!isEmiWorkflow) {
+            if (!isEmiWorkflow && !isCardPurchaseWorkflow) {
             Button(
                 onClick = {
                     if (selectedBankLedgerId.isBlank() && !draft.bankName.isNullOrBlank()) {
