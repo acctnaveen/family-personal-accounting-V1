@@ -160,6 +160,18 @@ object SmsFinancialEventClassifier {
         val isMerchantRail = lower.contains("p2m") || lower.contains("p2a")
         val ambiguousUpiCounterparty = isUpi && (explicitP2p || (hasVpa && !isMerchantRail))
 
+        // Merchant recharge confirmations (including HDFC's "Sent ... To Jio Prepaid Recharges"
+        // format) are completed service payments, not ambiguous person-to-person UPI transfers.
+        // Reminder and failed-message guards above still take precedence.
+        if (direction == SmsMoneyDirection.DEBIT &&
+            lower.contains("recharge") &&
+            containsAny(lower, listOf("jio", "reliance jio", "airtel", "bharti airtel", "vodafone", "idea", "vi ", "bsnl"))
+        ) return result(
+            SmsEventKind.ACTUAL_DEBIT, direction, SmsFinancialPurpose.BILL_PAYMENT,
+            SmsCounterpartyType.MERCHANT, false, true,
+            "A completed mobile recharge payment to a recognised telecom merchant was identified. Review the expense category before posting."
+        )
+
         if (direction == SmsMoneyDirection.DEBIT &&
             containsAny(lower, listOf("atm cash withdrawal", "atm withdrawal", "cash withdrawn", "cash withdrawal"))
         ) return result(
