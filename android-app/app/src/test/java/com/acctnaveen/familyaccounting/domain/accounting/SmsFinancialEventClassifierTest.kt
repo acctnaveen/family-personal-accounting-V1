@@ -111,4 +111,30 @@ class SmsFinancialEventClassifierTest {
         assertEquals(SmsEventKind.BALANCE_INFORMATION, r.eventKind)
         assertFalse(r.mayCreateVoucher)
     }
+
+    @Test fun creditCardPurchaseWordingWithoutDebitedKeywordIsStillDebitPurchase() {
+        val result = SmsFinancialEventClassifier.classify(
+            "Credit card purchase of Rs 1,200 at AMAZON."
+        )
+        assertEquals(SmsMoneyDirection.DEBIT, result.direction)
+        assertEquals(SmsFinancialPurpose.CARD_PURCHASE, result.suggestedPurpose)
+    }
+
+    @Test fun bankServiceFeeIsClassifiedAsExpenseNotGenericTransfer() {
+        val result = SmsFinancialEventClassifier.classify(
+            "Rs 250 debited towards annual fee from your bank account."
+        )
+        assertEquals(SmsFinancialPurpose.BANK_CHARGES, result.suggestedPurpose)
+        assertTrue(result.mayCreateVoucher)
+    }
+
+    @Test fun incomingLoanRecoveryRequiresBorrowerConfirmation() {
+        val result = SmsFinancialEventClassifier.classify(
+            "Loan repayment received Rs 2,000 from Rahul."
+        )
+        assertEquals(SmsFinancialPurpose.LOAN_RECOVERY, result.suggestedPurpose)
+        assertTrue(result.requiresPurposeConfirmation)
+        assertFalse(result.mayCreateVoucher)
+    }
+
 }
