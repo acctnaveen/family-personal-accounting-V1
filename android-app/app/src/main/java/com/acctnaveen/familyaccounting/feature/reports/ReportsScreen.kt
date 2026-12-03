@@ -385,6 +385,58 @@ fun ReportsScreen(externalRefreshKey: Int = 0) {
                     )
                 }
 
+                ReportSection(title = "Income by source") {
+                    val incomeRows = data.periodLedgerRows
+                        .filter { it.accountType.uppercase() in setOf("INCOME", "REVENUE", "SALES") }
+                        .map { it to Math.subtractExact(it.totalCreditPaise, it.totalDebitPaise) }
+                        .filter { it.second > 0L }
+                        .sortedByDescending { it.second }
+                    if (incomeRows.isEmpty()) {
+                        Text("No income posted in this reporting period.")
+                    } else {
+                        incomeRows.forEach { (ledger, amount) ->
+                            ReportValue(
+                                ledger.ledgerName,
+                                formatAmount(amount),
+                                onClick = {
+                                    drillDownRequest = ReportDrillDownRequest(
+                                        ledger.ledgerName + " income transactions",
+                                        setOf(ledger.ledgerId),
+                                        appliedFromDate?.let(::startOfSelectedDay),
+                                        appliedToDate?.let(::endOfSelectedDay)
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
+
+                ReportSection(title = "Spending by category") {
+                    val expenseRows = data.periodLedgerRows
+                        .filter { it.accountType.uppercase() in setOf("EXPENSE", "EXPENSES", "COST") }
+                        .map { it to Math.subtractExact(it.totalDebitPaise, it.totalCreditPaise) }
+                        .filter { it.second > 0L }
+                        .sortedByDescending { it.second }
+                    if (expenseRows.isEmpty()) {
+                        Text("No expenses posted in this reporting period.")
+                    } else {
+                        expenseRows.forEach { (ledger, amount) ->
+                            ReportValue(
+                                ledger.ledgerName,
+                                formatAmount(amount),
+                                onClick = {
+                                    drillDownRequest = ReportDrillDownRequest(
+                                        ledger.ledgerName + " expense transactions",
+                                        setOf(ledger.ledgerId),
+                                        appliedFromDate?.let(::startOfSelectedDay),
+                                        appliedToDate?.let(::endOfSelectedDay)
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
+
                 ReportSection(title = "Trial Balance") {
                     ReportValue(
                         "Total Debit",
