@@ -28,11 +28,17 @@ import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.feature.family.FamilyMembersScreen
 import com.acctnaveen.familyaccounting.feature.loans.LoansScreen
 
-private val accountSections = listOf("Chart", "Banking", "Assets", "Family", "Loans")
-
 @Composable
-fun AccountsScreen(externalRefreshKey: Int = 0) {
-    var selectedSection by rememberSaveable { mutableIntStateOf(0) }
+fun AccountsScreen(
+    externalRefreshKey: Int = 0,
+    professionalMode: Boolean = false
+) {
+    val accountSections = if (professionalMode) {
+        listOf("Chart", "Banking", "Assets", "Family", "Loans")
+    } else {
+        listOf("Banking", "Savings & Assets", "Family", "Loans & Cards", "Account setup")
+    }
+    var selectedSection by rememberSaveable(professionalMode) { mutableIntStateOf(0) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Card(
@@ -69,12 +75,12 @@ fun AccountsScreen(externalRefreshKey: Int = 0) {
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            when (selectedSection) {
-                0 -> {
+            when (accountSections[selectedSection]) {
+                "Chart" -> {
                     item {
                         Text("Chart of Accounts", style = MaterialTheme.typography.titleLarge)
                         Text(
-                            "Five account groups: Assets, Liabilities, Equity, Income and Expenses. Create personal ledgers under the correct group; group headings cannot receive postings.",
+                            "Professional ledger structure: Assets, Liabilities, Equity, Income and Expenses. Only posting ledgers accept transactions.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -87,8 +93,8 @@ fun AccountsScreen(externalRefreshKey: Int = 0) {
                     item { Text("Account statements", style = MaterialTheme.typography.titleLarge) }
                     item { LedgerStatementScreen() }
                 }
-                1 -> {
-                    item { Text("Banking", style = MaterialTheme.typography.titleLarge) }
+                "Banking" -> {
+                    item { Text("Banking and cash accounts", style = MaterialTheme.typography.titleLarge) }
                     item { BankAccountsScreen() }
                     item { SectionDivider() }
                     item { Text("Reconciliation", style = MaterialTheme.typography.titleLarge) }
@@ -100,12 +106,25 @@ fun AccountsScreen(externalRefreshKey: Int = 0) {
                     item { Text("Import bank statement", style = MaterialTheme.typography.titleLarge) }
                     item { BankStatementImportScreen() }
                 }
-                2 -> {
+                "Assets", "Savings & Assets" -> {
                     item { Text("Assets and investments", style = MaterialTheme.typography.titleLarge) }
                     item { AssetRegisterScreen() }
                 }
-                3 -> item { FamilyMembersScreen() }
-                else -> item { LoansScreen(externalRefreshKey = externalRefreshKey) }
+                "Family" -> item { FamilyMembersScreen() }
+                "Loans", "Loans & Cards" -> item { LoansScreen(externalRefreshKey = externalRefreshKey) }
+                "Account setup" -> {
+                    item {
+                        Text("Starting balances and account statements", style = MaterialTheme.typography.titleLarge)
+                        Text(
+                            "Enter the balance each account had on your chosen starting date. The app creates the balancing accounting entry automatically.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    item { OpeningBalanceScreen() }
+                    item { SectionDivider() }
+                    item { LedgerStatementScreen() }
+                }
             }
         }
     }
