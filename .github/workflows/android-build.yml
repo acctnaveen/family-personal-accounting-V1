@@ -14,6 +14,7 @@ on:
       - integration/simple-professional-mode
       - security/encrypted-backup-v1
       - security/pin-app-lock
+      - qa/room-migration-regression-tests
   pull_request:
     branches:
       - main
