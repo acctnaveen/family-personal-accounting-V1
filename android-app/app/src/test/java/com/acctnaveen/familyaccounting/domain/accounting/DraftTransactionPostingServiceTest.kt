@@ -270,6 +270,37 @@ class DraftTransactionPostingServiceTest {
     }
 
     @Test
+    fun loanGivenCreatesPersonRegisterInSamePostingTransaction() = runBlocking {
+        database.draftTransactionDao().insert(
+            draft("loan-given", "DEBIT").copy(
+                confirmedPurpose = "LOAN_GIVEN",
+                eventKind = "ACTUAL_DEBIT",
+                merchantOrParty = "Rahul"
+            )
+        )
+
+        val result = service.postDraft(
+            context,
+            "loan-given",
+            BANK_LEDGER,
+            LOAN_RECEIVABLE_LEDGER
+        )
+
+        assertTrue(result.message, result.success)
+        val loan = database.personalLoanAccountDao()
+            .findActiveByLedgerIdAndPartyName(LOAN_RECEIVABLE_LEDGER, "Rahul")
+        assertNotNull(loan)
+        assertEquals("GIVEN", loan?.loanDirection)
+        assertEquals(25_000L, loan?.principalPaise)
+        assertEquals(25_000L, loan?.outstandingPaise)
+        val lines = database.journalLineDao().getAll()
+        assertEquals(25_000L, lines.sumOf { it.debitAmountPaise })
+        assertEquals(25_000L, lines.sumOf { it.creditAmountPaise })
+        assertEquals(LOAN_RECEIVABLE_LEDGER, lines.first { it.debitAmountPaise > 0L }.ledgerId)
+        assertEquals(BANK_LEDGER, lines.first { it.creditAmountPaise > 0L }.ledgerId)
+    }
+
+    @Test
     fun postingSameDraftTwice_doesNotCreateSecondVoucher() = runBlocking {
         database.draftTransactionDao().insert(draft("once", "DEBIT"))
 
