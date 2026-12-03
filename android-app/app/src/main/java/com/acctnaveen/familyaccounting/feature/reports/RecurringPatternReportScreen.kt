@@ -51,18 +51,22 @@ fun RecurringPatternReportScreen(refreshKey: Int = 0) {
         error = ""
         try {
             rows = withContext(Dispatchers.IO) {
-                val cutoff = LocalDate.now().minusMonths(6)
+                val today = LocalDate.now()
+                val cutoff = today.minusMonths(6)
                     .atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                val endOfToday = today.plusDays(1).atStartOfDay(ZoneId.systemDefault())
+                    .toInstant().toEpochMilli() - 1L
                 val drafts = DatabaseProvider.getDatabase(context.applicationContext)
                     .draftTransactionDao().getAll().first()
                     .filter {
                         it.status == "POSTED" &&
-                            it.transactionDate >= cutoff &&
+                            it.transactionDate in cutoff..endOfToday &&
                             !it.merchantOrParty.isNullOrBlank() &&
                             it.confirmedPurpose !in setOf(
                                 "LOAN_GIVEN", "LOAN_RECEIVED", "LOAN_REPAYMENT",
                                 "LOAN_RECOVERY", "OWN_ACCOUNT_TRANSFER",
-                                "CASH_WITHDRAWAL", "CASH_DEPOSIT"
+                                "CASH_WITHDRAWAL", "CASH_DEPOSIT", "CARD_BILL_SETTLEMENT",
+                                "REFUND"
                             )
                     }
                 drafts.groupBy {
