@@ -77,9 +77,11 @@ fun ProfitLossDrilldownScreen(refreshKey: Int = 0) {
     var error by remember { mutableStateOf("") }
     var detailTitle by remember { mutableStateOf<String?>(null) }
     var detailVouchers by remember { mutableStateOf<List<ProfitLossVoucherDetail>>(emptyList()) }
+    var sharedDrillDownRequest by remember { mutableStateOf<ReportDrillDownRequest?>(null) }
+    var localRefreshKey by remember { mutableStateOf(0) }
     val money = remember { NumberFormat.getCurrencyInstance(Locale("en", "IN")) }
 
-    LaunchedEffect(refreshKey) {
+    LaunchedEffect(refreshKey, localRefreshKey) {
         loading = true
         error = ""
         try {
@@ -208,10 +210,13 @@ fun ProfitLossDrilldownScreen(refreshKey: Int = 0) {
             if (current.ledgers.isEmpty()) Text("No income or expense postings in this financial year.")
             current.ledgers.forEach { row ->
                 Card(modifier = Modifier.fillMaxWidth().clickable {
-                    detailTitle = "${row.ledgerName} — voucher details"
-                    detailVouchers = current.vouchers.filter { voucher ->
-                        voucher.lines.any { it.ledgerId == row.ledgerId }
-                    }
+                    val zone = ZoneId.systemDefault()
+                    sharedDrillDownRequest = ReportDrillDownRequest(
+                        title = "${row.ledgerName} — income and expense transactions",
+                        ledgerIds = setOf(row.ledgerId),
+                        fromDateInclusive = current.fromDate.atStartOfDay(zone).toInstant().toEpochMilli(),
+                        toDateInclusive = current.toDate.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1L
+                    )
                 }) {
                     Row(modifier = Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                         Column(modifier = Modifier.weight(1f)) {
@@ -225,8 +230,16 @@ fun ProfitLossDrilldownScreen(refreshKey: Int = 0) {
             Text("Source wise", style = MaterialTheme.typography.titleMedium)
             current.sources.forEach { row ->
                 Card(modifier = Modifier.fillMaxWidth().clickable {
-                    detailTitle = "${row.source} — voucher details"
-                    detailVouchers = current.vouchers.filter { it.source == row.source }
+                    val zone = ZoneId.systemDefault()
+                    val sourceVoucherIds = current.vouchers.filter { it.source == row.source }
+                        .map { it.voucher.voucherId }.toSet()
+                    sharedDrillDownRequest = ReportDrillDownRequest(
+                        title = "${row.source} — income and expense transactions",
+                        ledgerIds = emptySet(),
+                        fromDateInclusive = current.fromDate.atStartOfDay(zone).toInstant().toEpochMilli(),
+                        toDateInclusive = current.toDate.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1L,
+                        voucherIds = sourceVoucherIds
+                    )
                 }) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(row.source, style = MaterialTheme.typography.bodyLarge)
@@ -263,6 +276,17 @@ fun ProfitLossDrilldownScreen(refreshKey: Int = 0) {
                 }
             },
             confirmButton = { TextButton(onClick = { detailTitle = null }) { Text("Close") } }
+        )
+    }
+
+    sharedDrillDownRequest?.let { request ->
+        ReportDrillDownDialog(
+            request = request,
+            onDismiss = { sharedDrillDownRequest = null },
+            onDataChanged = {
+                sharedDrillDownRequest = null
+                localRefreshKey++
+            }
         )
     }
 }
