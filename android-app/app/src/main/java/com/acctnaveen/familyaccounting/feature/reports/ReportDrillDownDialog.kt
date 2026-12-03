@@ -379,9 +379,9 @@ fun ReportDrillDownDialog(
                                 }
                                 isCorrecting = false
                                 workingVoucherId = null
-                                pendingEdit = null
                                 resultMessage = result.message
                                 if (result.success) {
+                                    pendingEdit = null
                                     onDataChanged()
                                     reloadKey++
                                 }
