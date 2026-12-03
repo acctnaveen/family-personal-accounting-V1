@@ -65,7 +65,7 @@ object SmsAmountExtractor {
             ) return@mapNotNull null
 
             val score = positiveContext.count { term ->
-                before.contains(term) || after.take(35).contains(term)
+                containsTerm(before, term) || containsTerm(after.take(35), term)
             }
             Candidate(amount, score)
         }.toList()
@@ -80,6 +80,9 @@ object SmsAmountExtractor {
         }
         return best.first().amountPaise
     }
+
+    private fun containsTerm(text: String, term: String): Boolean =
+        Regex("""(?<![a-z])${Regex.escape(term)}(?![a-z])""").containsMatchIn(text)
 
     private data class Candidate(val amountPaise: Long, val score: Int)
 }
