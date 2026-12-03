@@ -37,7 +37,12 @@ data class CashFlowReport(
     val netCashMovementPaise: Long,
     val closingCashBalancePaise: Long,
     val isReconciled: Boolean,
-    val cashLedgerCount: Int
+    val cashLedgerCount: Int,
+    val entryIdsByCategory: Map<CashFlowCategory, Set<String>> = emptyMap(),
+    val inflowEntryIds: Set<String> = emptySet(),
+    val outflowEntryIds: Set<String> = emptySet(),
+    val openingBalanceEntryIds: Set<String> = emptySet(),
+    val closingBalanceEntryIds: Set<String> = emptySet()
 )
 
 class CashFlowCalculator {
@@ -131,6 +136,18 @@ class CashFlowCalculator {
 
         var totalInflow = 0L
         var totalOutflow = 0L
+        val entryIdsByCategory = CashFlowCategory.values().associateWith { mutableSetOf<String>() }
+        val inflowEntryIds = mutableSetOf<String>()
+        val outflowEntryIds = mutableSetOf<String>()
+        val openingBalanceEntryIds = openingEntries
+            .filter { entry -> linesByEntry[entry.entryId].orEmpty().any { it.ledgerId in detectedCashLedgerIds } }
+            .map { it.entryId }
+            .toSet()
+        val closingBalanceEntryIds = entries
+            .filter { toDateInclusive == null || it.postingDate <= toDateInclusive }
+            .filter { entry -> linesByEntry[entry.entryId].orEmpty().any { it.ledgerId in detectedCashLedgerIds } }
+            .map { it.entryId }
+            .toSet()
 
         for (entry in periodEntries) {
 
@@ -240,6 +257,7 @@ class CashFlowCalculator {
                     },
                     movement = allocation
                 )
+                if (allocation != 0L) entryIdsByCategory.getValue(category).add(entry.entryId)
             }
 
             if (cashMovement > 0L) {
@@ -247,11 +265,13 @@ class CashFlowCalculator {
                     totalInflow,
                     cashMovement
                 )
+                inflowEntryIds.add(entry.entryId)
             } else {
                 totalOutflow = Math.addExact(
                     totalOutflow,
                     Math.negateExact(cashMovement)
                 )
+                outflowEntryIds.add(entry.entryId)
             }
         }
 
@@ -304,7 +324,12 @@ class CashFlowCalculator {
             netCashMovementPaise = netMovement,
             closingCashBalancePaise = closingBalance,
             isReconciled = isReconciled,
-            cashLedgerCount = detectedCashLedgerIds.size
+            cashLedgerCount = detectedCashLedgerIds.size,
+            entryIdsByCategory = entryIdsByCategory.mapValues { it.value.toSet() },
+            inflowEntryIds = inflowEntryIds,
+            outflowEntryIds = outflowEntryIds,
+            openingBalanceEntryIds = openingBalanceEntryIds,
+            closingBalanceEntryIds = closingBalanceEntryIds
         )
     }
 
