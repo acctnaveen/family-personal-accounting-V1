@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -25,10 +24,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.room.InvalidationTracker
 import androidx.compose.ui.unit.dp
+import com.acctnaveen.familyaccounting.core.ui.components.FinanceEmptyStateCard
+import com.acctnaveen.familyaccounting.core.ui.components.FinanceSectionHeader
+import com.acctnaveen.familyaccounting.core.ui.components.FinancialMetricCard
 import com.acctnaveen.familyaccounting.core.ui.theme.CreditColor
 import com.acctnaveen.familyaccounting.core.ui.theme.DebitColor
 import com.acctnaveen.familyaccounting.data.repository.FinancialReportRepository
@@ -314,7 +315,7 @@ fun DashboardScreen(
             )
         }
 
-        Text("Quick actions", style = MaterialTheme.typography.titleLarge)
+        FinanceSectionHeader(title = "Quick actions")
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -398,19 +399,19 @@ fun DashboardScreen(
                 }
             }
 
-            Text("This month", style = MaterialTheme.typography.titleLarge)
+            FinanceSectionHeader(title = "This month")
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                MetricCard(
+                FinancialMetricCard(
                     title = "Income",
                     value = formatRupees(data.monthlyIncomePaise),
                     accent = CreditColor,
                     modifier = Modifier.weight(1f),
                     onClick = { drillDownRequest = ReportDrillDownRequest("This month's income transactions", data.incomeLedgerIds, fromDateInclusive = LocalDate.now().withDayOfMonth(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()) }
                 )
-                MetricCard(
+                FinancialMetricCard(
                     title = "Expenses",
                     value = formatRupees(data.monthlyExpensePaise),
                     accent = DebitColor,
@@ -418,7 +419,7 @@ fun DashboardScreen(
                     onClick = { drillDownRequest = ReportDrillDownRequest("This month's expense transactions", data.expenseLedgerIds, fromDateInclusive = LocalDate.now().withDayOfMonth(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()) }
                 )
             }
-            MetricCard(
+            FinancialMetricCard(
                 title = "Monthly surplus",
                 value = formatRupees(data.monthlySurplusPaise),
                 accent = if (data.monthlySurplusPaise >= 0L) CreditColor else DebitColor,
@@ -426,18 +427,18 @@ fun DashboardScreen(
                 onClick = { drillDownRequest = ReportDrillDownRequest("This month's income and expense transactions", data.incomeLedgerIds + data.expenseLedgerIds, fromDateInclusive = LocalDate.now().withDayOfMonth(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()) }
             )
 
-            Text("Your financial position", style = MaterialTheme.typography.titleLarge)
+            FinanceSectionHeader(title = "Your financial position")
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                MetricCard(
+                FinancialMetricCard(
                     title = "Assets",
                     value = formatRupees(data.totalAssetsPaise),
                     modifier = Modifier.weight(1f),
                     onClick = { drillDownRequest = ReportDrillDownRequest("Asset transactions", data.assetLedgerIds) }
                 )
-                MetricCard(
+                FinancialMetricCard(
                     title = "Liabilities",
                     value = formatRupees(data.totalLiabilitiesPaise),
                     modifier = Modifier.weight(1f),
@@ -445,8 +446,8 @@ fun DashboardScreen(
                 )
             }
 
-            Text("Asset register", style = MaterialTheme.typography.titleLarge)
-            MetricCard(
+            FinanceSectionHeader(title = "Asset register")
+            FinancialMetricCard(
                 title = "Recorded asset value • " + data.assetRegisterCount + " items",
                 value = formatRupees(data.assetRegisterValuePaise),
                 modifier = Modifier.fillMaxWidth()
@@ -457,32 +458,31 @@ fun DashboardScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            Text("Accounts overview", style = MaterialTheme.typography.titleLarge)
+            FinanceSectionHeader(title = "Accounts overview")
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                MetricCard(
+                FinancialMetricCard(
                     title = "Active ledgers",
                     value = data.activeLedgers.toString(),
                     modifier = Modifier.weight(1f)
                 )
-                MetricCard(
+                FinancialMetricCard(
                     title = "Posted vouchers",
                     value = data.totalVouchers.toString(),
                     modifier = Modifier.weight(1f)
                 )
             }
 
-            Text("Bank balances • account-wise", style = MaterialTheme.typography.titleLarge)
+            FinanceSectionHeader(title = "Bank balances • account-wise")
             if (data.bankAccounts.isEmpty()) {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        "No bank accounts identified yet. Import bank SMS and link each account to its Savings Bank ledger.",
-                        modifier = Modifier.padding(16.dp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                FinanceEmptyStateCard(
+                    title = "No bank accounts linked",
+                    description = "Import supported bank SMS or add your bank ledger in Accounts, then link the account to its Savings Bank ledger.",
+                    actionLabel = "Open Accounts",
+                    onAction = onOpenAccounts
+                )
             } else {
                 data.bankAccounts.forEach { account ->
                     Card(modifier = Modifier.fillMaxWidth().clickable(enabled = account.ledgerId != null) {
@@ -612,13 +612,13 @@ fun DashboardScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                MetricCard(
+                FinancialMetricCard(
                     title = "Drafts to review",
                     value = data.draftsAwaitingReview.toString(),
                     modifier = Modifier.weight(1f),
                     accent = if (data.draftsAwaitingReview > 0) DebitColor else CreditColor
                 )
-                MetricCard(
+                FinancialMetricCard(
                     title = "Possible duplicates",
                     value = data.possibleDuplicateDrafts.toString(),
                     modifier = Modifier.weight(1f),
@@ -626,15 +626,14 @@ fun DashboardScreen(
                 )
             }
 
-            Text("Recent activity", style = MaterialTheme.typography.titleLarge)
+            FinanceSectionHeader(title = "Recent activity")
             if (data.recentActivities.isEmpty()) {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        "Your latest income, expenses and transfers will appear here after you post them.",
-                        modifier = Modifier.padding(16.dp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                FinanceEmptyStateCard(
+                    title = "No posted activity yet",
+                    description = "Your latest income, expenses and transfers will appear here after you post your first transaction.",
+                    actionLabel = "Add transaction",
+                    onAction = onAddTransaction
+                )
             } else {
                 data.recentActivities.forEach { activity ->
                     Card(modifier = Modifier.fillMaxWidth().clickable {
@@ -704,40 +703,6 @@ fun DashboardScreen(
             onDismiss = { drillDownRequest = null },
             onDataChanged = { drillDownRequest = null }
         )
-    }
-}
-
-@Composable
-private fun MetricCard(
-    title: String,
-    value: String,
-    modifier: Modifier = Modifier,
-    accent: Color = MaterialTheme.colorScheme.primary,
-    onClick: (() -> Unit)? = null
-) {
-    Card(
-        modifier = if (onClick != null) modifier.clickable(onClick = onClick) else modifier,
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                title,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                value,
-                style = MaterialTheme.typography.titleLarge,
-                color = accent
-            )
-        }
     }
 }
 
