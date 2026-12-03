@@ -106,6 +106,30 @@ class SmsFinancialEventClassifierTest {
         assertFalse(r.mayCreateVoucher)
     }
 
+    @Test fun reversalRequiresOriginalVoucherReview() {
+        val r = SmsFinancialEventClassifier.classify(
+            "Your UPI transaction of Rs 500 has been reversed."
+        )
+        assertEquals(SmsEventKind.REVERSAL, r.eventKind)
+        assertTrue(r.requiresPurposeConfirmation)
+        assertFalse(r.mayCreateVoucher)
+    }
+
+    @Test fun transferredToIsDebitAndTransferredFromIsCredit() {
+        val debit = SmsFinancialEventClassifier.classify(
+            "Rs 2,000 transferred to Rahul by IMPS."
+        )
+        val credit = SmsFinancialEventClassifier.classify(
+            "Rs 2,000 transferred from Rahul by IMPS."
+        )
+        assertEquals(SmsMoneyDirection.DEBIT, debit.direction)
+        assertEquals(SmsMoneyDirection.CREDIT, credit.direction)
+        assertTrue(debit.requiresPurposeConfirmation)
+        assertTrue(credit.requiresPurposeConfirmation)
+        assertFalse(debit.mayCreateVoucher)
+        assertFalse(credit.mayCreateVoucher)
+    }
+
     @Test fun balanceAlertIsNotIncome() {
         val r = SmsFinancialEventClassifier.classify("A/c XX1234 available balance is Rs 25,000.")
         assertEquals(SmsEventKind.BALANCE_INFORMATION, r.eventKind)
