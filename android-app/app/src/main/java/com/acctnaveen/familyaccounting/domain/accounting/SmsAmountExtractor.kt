@@ -50,7 +50,7 @@ object SmsAmountExtractor {
                 rawBefore.lastIndexOf(';'),
                 rawBefore.lastIndexOf('!'),
                 rawBefore.lastIndexOf('?'),
-                rawBefore.lastIndexOf('\\n')
+                rawBefore.lastIndexOf('\n')
             ) + 1
             val before = rawBefore.substring(clauseStart)
                 .takeLast(90).lowercase(Locale.ROOT)
