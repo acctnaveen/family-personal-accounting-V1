@@ -102,9 +102,15 @@ fun QuickLoanTransactionSection() {
              it.ledgerCode.contains("CASH", true))
     }
     val expectedLoanType = if (action == PersonalLoanAction.GIVEN || action == PersonalLoanAction.RECOVERY) "ASSET" else "LIABILITY"
-    val loanLedgers = ledgers.filter { it.accountType == expectedLoanType }
+    val loanLedgers = ledgers.filter {
+        it.accountType == expectedLoanType &&
+            (it.ledgerName.contains("loan", true) ||
+             it.ledgerName.contains("receivable", true) ||
+             it.ledgerName.contains("borrowed", true) ||
+             it.ledgerName.contains("advance", true))
+    }
     val activeLoans = loans.filter {
-        it.status == "ACTIVE" &&
+        it.status == "ACTIVE" && !it.linkedLedgerId.isNullOrBlank() &&
             when (action) {
                 PersonalLoanAction.RECOVERY -> it.loanDirection == "GIVEN"
                 PersonalLoanAction.REPAYMENT -> it.loanDirection == "TAKEN"
@@ -129,18 +135,34 @@ fun QuickLoanTransactionSection() {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                PersonalLoanAction.values().forEach { option ->
-                    FilterChip(
-                        selected = action == option,
-                        onClick = {
-                            action = option
-                            selectedLoanId = ""
-                            loanLedgerId = ""
-                            message = ""
-                        },
-                        label = { Text(option.label) }
-                    )
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PersonalLoanAction.values().take(2).forEach { option ->
+                        FilterChip(
+                            selected = action == option,
+                            onClick = {
+                                action = option
+                                selectedLoanId = ""
+                                loanLedgerId = ""
+                                message = ""
+                            },
+                            label = { Text(option.label) }
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PersonalLoanAction.values().drop(2).forEach { option ->
+                        FilterChip(
+                            selected = action == option,
+                            onClick = {
+                                action = option
+                                selectedLoanId = ""
+                                loanLedgerId = ""
+                                message = ""
+                            },
+                            label = { Text(option.label) }
+                        )
+                    }
                 }
             }
 
