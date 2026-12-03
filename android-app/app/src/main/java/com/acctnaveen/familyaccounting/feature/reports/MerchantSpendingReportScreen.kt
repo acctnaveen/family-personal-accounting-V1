@@ -72,15 +72,15 @@ fun MerchantSpendingReportScreen(refreshKey: Int = 0) {
                     val voucher = draft.postedVoucherId?.let { vouchers[it] }
                     voucher != null && voucher.voucherDate in start..end &&
                         !draft.merchantOrParty.isNullOrBlank() &&
-                        draft.confirmedPurpose !in setOf("LOAN_GIVEN", "LOAN_RECEIVED", "LOAN_REPAYMENT", "LOAN_RECOVERY", "OWN_ACCOUNT_TRANSFER", "CASH_WITHDRAWAL", "CASH_DEPOSIT", "CARD_BILL_SETTLEMENT")
-                }
+                        draft.confirmedPurpose !in setOf("LOAN_GIVEN", "LOAN_RECEIVED", "LOAN_REPAYMENT", "LOAN_RECOVERY", "OWN_ACCOUNT_TRANSFER", "CASH_WITHDRAWAL", "CASH_DEPOSIT", "CARD_BILL_SETTLEMENT", "REFUND")
+                }.distinctBy { it.postedVoucherId }
                 val valid = drafts.mapNotNull { draft ->
                     val voucherId = draft.postedVoucherId ?: return@mapNotNull null
                     val expense = expenseByVoucher[voucherId] ?: 0L
                     if (expense <= 0L) null else draft to expense
                 }
                 val grouped = valid.groupBy { it.first.merchantOrParty!!.trim().lowercase(Locale.ROOT) }
-                    .map { (merchantKey, items) ->
+                    .map { (_, items) ->
                         MerchantSpendRow(
                             merchant = items.first().first.merchantOrParty!!.trim(),
                             totalExpensePaise = items.fold(0L) { sum, item -> Math.addExact(sum, item.second) },
