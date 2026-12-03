@@ -60,6 +60,7 @@ fun RecurringPatternReportScreen(refreshKey: Int = 0) {
                     .draftTransactionDao().getAll().first()
                     .filter {
                         it.status == "POSTED" &&
+                            it.sourceType == "SMS" &&
                             it.transactionDate in cutoff..endOfToday &&
                             !it.merchantOrParty.isNullOrBlank() &&
                             it.confirmedPurpose !in setOf(
