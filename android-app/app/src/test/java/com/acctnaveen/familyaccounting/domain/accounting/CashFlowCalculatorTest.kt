@@ -66,6 +66,8 @@ class CashFlowCalculatorTest {
         assertEquals(0L, result.totalOutflowPaise)
         assertEquals(1000L, result.operating.totalInflowPaise)
         assertEquals(1000L, result.netCashMovementPaise)
+        assertEquals(setOf("e1"), result.inflowEntryIds)
+        assertEquals(setOf("e1"), result.entryIdsByCategory[CashFlowCategory.OPERATING])
         assertTrue(result.isReconciled)
     }
 
@@ -87,6 +89,8 @@ class CashFlowCalculatorTest {
         assertEquals(300L, result.totalOutflowPaise)
         assertEquals(300L, result.operating.totalOutflowPaise)
         assertEquals(-300L, result.netCashMovementPaise)
+        assertEquals(setOf("e1"), result.outflowEntryIds)
+        assertEquals(setOf("e1"), result.entryIdsByCategory[CashFlowCategory.OPERATING])
         assertTrue(result.isReconciled)
     }
 
@@ -136,6 +140,8 @@ class CashFlowCalculatorTest {
         assertEquals(0L, result.totalOutflowPaise)
         assertEquals(2000L, result.netCashMovementPaise)
         assertEquals(7000L, result.closingCashBalancePaise)
+        assertEquals(setOf("opening"), result.openingBalanceEntryIds)
+        assertEquals(setOf("opening", "receipt"), result.closingBalanceEntryIds)
         assertTrue(result.isReconciled)
     }
 
