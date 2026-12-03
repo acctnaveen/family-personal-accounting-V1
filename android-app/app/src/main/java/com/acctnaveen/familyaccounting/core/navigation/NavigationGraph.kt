@@ -14,6 +14,7 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -25,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -42,6 +44,16 @@ fun NavigationGraph(
     isDarkTheme: Boolean,
     onThemeChanged: (Boolean) -> Unit
 ) {
+    val context = LocalContext.current
+    val preferences = remember(context) {
+        context.getSharedPreferences("family_accounting_preferences", android.content.Context.MODE_PRIVATE)
+    }
+    var professionalMode by remember {
+        mutableStateOf(preferences.getBoolean("professional_mode_enabled", false))
+    }
+    LaunchedEffect(professionalMode) {
+        preferences.edit().putBoolean("professional_mode_enabled", professionalMode).apply()
+    }
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
@@ -62,7 +74,7 @@ fun NavigationGraph(
         NavRoute.Transactions.route -> "Transactions"
         NavRoute.Accounts.route -> "Accounts & family"
         NavRoute.Reports.route -> "Financial reports"
-        NavRoute.Settings.route -> "Preferences"
+        NavRoute.Settings.route -> "More & Settings"
         NavRoute.ContactUs.route -> "Contact Us"
         else -> "Overview"
     }
@@ -72,7 +84,7 @@ fun NavigationGraph(
             TopAppBar(
                 title = {
                     Column {
-                        Text("Family Ledger", style = MaterialTheme.typography.titleLarge)
+                        Text("Family & Personal Accounting", style = MaterialTheme.typography.titleLarge)
                         Text(
                             pageTitle,
                             style = MaterialTheme.typography.labelMedium,
@@ -87,6 +99,11 @@ fun NavigationGraph(
                         tint = MaterialTheme.colorScheme.primary
                     )
                 },
+                actions = {
+                    TextButton(onClick = { professionalMode = !professionalMode }) {
+                        Text(if (professionalMode) "Professional" else "Simple")
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface
                 )
@@ -97,7 +114,15 @@ fun NavigationGraph(
                 containerColor = MaterialTheme.colorScheme.surface,
                 tonalElevation = 3.dp
             ) {
-                BottomNavItem.items.forEach { item ->
+                val navigationItems = BottomNavItem.items.map { item ->
+                    when (item.route) {
+                        NavRoute.Transactions.route -> item.copy(label = if (professionalMode) "Vouchers" else "Activity")
+                        NavRoute.Accounts.route -> item.copy(label = if (professionalMode) "Ledgers" else "Accounts")
+                        NavRoute.Settings.route -> item.copy(label = "More")
+                        else -> item
+                    }
+                }
+                navigationItems.forEach { item ->
                     NavigationBarItem(
                         selected = currentRoute == item.route,
                         onClick = {
@@ -142,7 +167,8 @@ fun NavigationGraph(
             composable(NavRoute.Transactions.route) { TransactionsScreen(
                 externalRefreshKey = transactionsRefreshKey,
                 openSmsReview = openSmsReviewRequested,
-                onSmsReviewOpened = { openSmsReviewRequested = false }
+                onSmsReviewOpened = { openSmsReviewRequested = false },
+                professionalMode = professionalMode
             ) }
             composable(NavRoute.Accounts.route) { AccountsScreen(externalRefreshKey = accountsRefreshKey) }
             composable(NavRoute.Reports.route) { ReportsHubScreen(refreshKey = reportsRefreshKey) }
