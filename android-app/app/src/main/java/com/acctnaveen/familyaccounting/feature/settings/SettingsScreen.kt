@@ -199,6 +199,7 @@ fun SettingsScreen(
                 Text("• Category budgets and spending limits")
                 Text("• Family members and expense allocations")
                 Text("• Learned merchant auto-categorisation rules")
+                Text("• Personal loan register and outstanding balances")
 
                 Text(
                     text = "Your backup is encrypted with AES-256-GCM. The app cannot recover a forgotten backup password. Older unencrypted JSON backups can still be restored.",
@@ -456,6 +457,7 @@ fun SettingsScreen(
                     onClick = {
                         showRestoreConfirmation = false
                         selectedRestoreUri = null
+                        restorePassphrase = ""
                     }
                 ) {
                     Text("Cancel")
