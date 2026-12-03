@@ -20,12 +20,12 @@ object TransactionIntelligenceEngine {
   }
   val rule=input.merchantRule
   val matched=rule!=null && normalizeMerchant(input.merchant).isNotEmpty() && normalizeMerchant(input.merchant)==normalizeMerchant(rule.merchantKey) && input.direction==rule.direction && rule.ledgerId.isNotBlank()
-  val confidence=if(!matched) 0 else when { rule!!.approvedPostingCount>=5 -> 95; rule.approvedPostingCount>=3 -> 90; rule.approvedPostingCount>=2 -> 85; else -> 75 }
+  val confidence=if(!matched) 0 else when { rule!!.approvedPostingCount>=5 -> 95; rule!!.approvedPostingCount>=3 -> 90; rule!!.approvedPostingCount>=2 -> 85; else -> 75 }
   val history=input.historicalAmountsPaise.filter{it>0L}.sorted()
   val med=median(history)
   val unusual=med!=null && input.amountPaise>maxOf(safeMultiply(med,3),safeAdd(med,50_000))
   val reasons=mutableListOf<String>()
-  if(matched) reasons += "Exact merchant and direction match an approved rule (\${rule!!.approvedPostingCount} prior approved postings)." else reasons += "No exact approved merchant-and-direction rule matched; choose the ledger manually."
+  if(matched) reasons += "Exact merchant and direction match an approved rule (" + rule!!.approvedPostingCount + " prior approved postings)." else reasons += "No exact approved merchant-and-direction rule matched; choose the ledger manually."
   if(unusual) reasons += "Amount is unusually high compared with the historical median; verify before posting."
   return TransactionIntelligenceResult(if(matched && !unusual) IntelligenceDecision.SUGGESTED else IntelligenceDecision.NEEDS_REVIEW,confidence,rule?.ledgerId?.takeIf{matched && !unusual},unusualAmount=unusual,reasons=reasons)
  }
