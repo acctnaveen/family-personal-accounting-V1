@@ -12,6 +12,8 @@ on:
     branches:
       - main
       - feature/v1-7-accounting-rules-smart-sms-reports
+      - feature/family-accounting-v4-complete
+      - feature/family-accounting-v5-intelligent-automation-security-ui
   workflow_dispatch:
     inputs:
       build_release:
