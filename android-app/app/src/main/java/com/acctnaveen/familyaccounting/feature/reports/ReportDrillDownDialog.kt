@@ -43,7 +43,8 @@ data class ReportDrillDownRequest(
     val ledgerIds: Set<String>,
     val fromDateInclusive: Long? = null,
     val toDateInclusive: Long? = null,
-    val entryIds: Set<String>? = null
+    val entryIds: Set<String>? = null,
+    val helperText: String? = null
 )
 
 private data class DrillDownVoucher(
@@ -133,7 +134,7 @@ fun ReportDrillDownDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "Transactions contributing to this report value. Open a voucher below to review its complete debit and credit lines.",
+                    request.helperText ?: "Transactions contributing to this report value. Open a voucher below to review its complete debit and credit lines.",
                     style = MaterialTheme.typography.bodySmall
                 )
                 resultMessage?.let {
