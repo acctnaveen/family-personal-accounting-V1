@@ -62,6 +62,14 @@ class DraftTransactionPostingServiceTest {
         )
         database.ledgerDao().insert(
             LedgerEntity(
+                ledgerId = CARD_LIABILITY_LEDGER,
+                ledgerCode = "CARD001",
+                ledgerName = "Credit Card Payable",
+                accountType = "LIABILITY"
+            )
+        )
+        database.ledgerDao().insert(
+            LedgerEntity(
                 ledgerId = LOAN_LIABILITY_LEDGER,
                 ledgerCode = "LOANPAY001",
                 ledgerName = "Home Loan Payable",
@@ -351,6 +359,34 @@ class DraftTransactionPostingServiceTest {
     }
 
 
+
+    @Test
+    fun creditCardPurchaseDebitsExpenseAndCreditsCardLiabilityWithoutBankMovement() = runBlocking {
+        database.draftTransactionDao().insert(
+            draft("card-purchase", "DEBIT").copy(
+                amountPaise = 12_500L,
+                eventKind = "ACTUAL_DEBIT",
+                suggestedPurpose = "CARD_PURCHASE",
+                merchantOrParty = "Amazon"
+            )
+        )
+
+        val result = service.postCardPurchaseDraft(
+            context, "card-purchase", CARD_LIABILITY_LEDGER, EXPENSE_LEDGER
+        )
+
+        assertTrue(result.message, result.success)
+        val voucher = database.voucherDao().getAll().single()
+        val lines = database.journalLineDao().getAll()
+        assertEquals("JOURNAL", voucher.voucherType)
+        assertEquals(12_500L, lines.sumOf { it.debitAmountPaise })
+        assertEquals(12_500L, lines.sumOf { it.creditAmountPaise })
+        assertEquals(12_500L, lines.single { it.ledgerId == EXPENSE_LEDGER }.debitAmountPaise)
+        assertEquals(12_500L, lines.single { it.ledgerId == CARD_LIABILITY_LEDGER }.creditAmountPaise)
+        assertFalse(lines.any { it.ledgerId == BANK_LEDGER })
+        assertEquals("POSTED", database.draftTransactionDao().getById("card-purchase")?.status)
+    }
+
     @Test
     fun emiPostingSplitsPrincipalInterestAndChargesAndReducesLoanRegister() = runBlocking {
         database.personalLoanAccountDao().insert(
@@ -457,6 +493,7 @@ class DraftTransactionPostingServiceTest {
         private const val INCOME_LEDGER = "income-ledger"
         private const val LOAN_RECEIVABLE_LEDGER = "loan-receivable-ledger"
         private const val LOAN_LIABILITY_LEDGER = "loan-liability-ledger"
+        private const val CARD_LIABILITY_LEDGER = "card-liability-ledger"
         private const val CHARGES_LEDGER = "charges-ledger"
         private const val SECOND_BANK_LEDGER = "second-bank-ledger"
     }
