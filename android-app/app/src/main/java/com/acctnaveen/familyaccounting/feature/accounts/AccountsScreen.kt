@@ -96,7 +96,7 @@ private fun AccountsOverview(onSelect: (Int) -> Unit) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Start here", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
                     Text("Set your starting balances first, then add or link accounts and record transactions.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    Button(onClick = { onSelect(1) }, modifier = Modifier.fillMaxWidth()) { Text("Enter / View Opening Balances") }
+                    Button(onClick = { onSelect(1) }, modifier = Modifier.fillMaxWidth()) { Text("Enter Opening Balances") }
                 }
             }
         }
