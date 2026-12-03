@@ -32,6 +32,8 @@ private enum class ReportDestination {
     PROFIT_LOSS_DETAIL,
     LOANS_AND_CARDS,
     FAMILY_SPENDING,
+    MERCHANT_SPENDING,
+    RECURRING_PATTERNS,
     ASSETS_AND_INVESTMENTS,
     BANK_RECONCILIATION,
     ACCOUNT_STATEMENT
@@ -64,6 +66,8 @@ fun ReportsHubScreen(
                 ReportDestination.PROFIT_LOSS_DETAIL -> ProfitLossDrilldownScreen(refreshKey = refreshKey)
                 ReportDestination.LOANS_AND_CARDS -> LoansScreen(externalRefreshKey = refreshKey)
                 ReportDestination.FAMILY_SPENDING -> FamilySpendingReportScreen(refreshKey = refreshKey)
+                ReportDestination.MERCHANT_SPENDING -> MerchantSpendingReportScreen(refreshKey = refreshKey)
+                ReportDestination.RECURRING_PATTERNS -> RecurringPatternReportScreen(refreshKey = refreshKey)
                 ReportDestination.ASSETS_AND_INVESTMENTS -> AssetRegisterScreen()
                 ReportDestination.BANK_RECONCILIATION -> BankReconciliationScreen()
                 ReportDestination.ACCOUNT_STATEMENT -> LedgerStatementScreen()
@@ -78,6 +82,8 @@ fun ReportsHubScreen(
         ReportLink("Budgets and spending limits", "Track category budgets, usage, alerts and overspending.", ReportDestination.BUDGETS),
         ReportLink("Loans and credit cards", "Person-wise loans, outstanding principal, EMI planner and card balances.", ReportDestination.LOANS_AND_CARDS),
         ReportLink("Family spending allocation", "Compare expenses explicitly allocated to each family member for the current financial year.", ReportDestination.FAMILY_SPENDING),
+        ReportLink("Spending by merchant / payee", "Analyse posted SMS transactions by confirmed merchant or payee without guessing from narration.", ReportDestination.MERCHANT_SPENDING),
+        ReportLink("Potential recurring payments", "Find repeated monthly patterns in posted transactions; suggestions never create automatic vouchers.", ReportDestination.RECURRING_PATTERNS),
         ReportLink("Assets and investments", "Maintain a register of property, vehicles, deposits and personal assets.", ReportDestination.ASSETS_AND_INVESTMENTS),
         ReportLink("Bank reconciliation", "Compare the bank statement balance with the posted book balance.", ReportDestination.BANK_RECONCILIATION),
         ReportLink("Account statement", "View account-wise opening balance, voucher movement and running balance.", ReportDestination.ACCOUNT_STATEMENT)
