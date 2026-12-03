@@ -7,8 +7,8 @@ Updated: 1 December 2026
 This integration branch continues the existing Family & Personal Accounting V1 Android application. It is strictly for Indian personal and household finance. Do not add business accounting, GST, sales/purchase invoicing, inventory, payroll, suppliers/customers or business operations.
 
 Repository: https://github.com/acctnaveen/family-personal-accounting-V1  
-Integration branch: `feature/final-personal-accounting-release`  
-Starting commit: `6a8d0bcd35b0a09abfd9f3a6c403f8956e5219d0` from `feature/personal-financial-event-engine`.
+Integration branch: `feature/family-ledger-drilldown-v2`  
+Current verified code checkpoint: `8817f04d8bfa7f821bb363e0e86f545360f07eae`.
 
 Do not merge to `main` until the full test and acceptance checklist passes.
 
@@ -45,6 +45,17 @@ Do not merge to `main` until the full test and acceptance checklist passes.
 - `android-app/app/src/main/java/com/acctnaveen/familyaccounting/feature/transactions/VoucherHistoryScreen.kt` — voucher history cards now show each debit and credit ledger name and amount.
 - `android-app/app/src/main/java/com/acctnaveen/familyaccounting/feature/transactions/SmsReviewScreen.kt` — posting preview shows the exact selected bank and counterpart ledgers; preview amount uses the persisted draft amount so it cannot misrepresent an unsaved edit.
 
+### 4. SMS amount, classification and posting upgrades
+
+- `SmsAmountExtractor.kt` — context-aware amount selection; excludes bank balances, card limits and statement due amounts; refuses equally plausible competing amounts.
+- `SmsFinancialEventClassifier.kt` — additional credit-card purchase, bank fee and loan-recovery recognition; ambiguous loan recovery still requires confirmation.
+- `DraftTransactionPostingService.kt` — dedicated credit-card purchase posting (Dr Expense / Cr Card Liability) and dedicated EMI split posting (Dr Loan Liability principal, Dr interest, Dr charges, Cr Bank).
+- EMI posting requires a confirmed purpose, exact split-to-SMS total, active posting ledgers and an unambiguous linked TAKEN loan register. Loan outstanding reduces by principal only.
+- `SmsReviewScreen.kt` — adds the EMI split review/post panel and credit-card purchase liability/expense selection.
+- `SmsDraftImportService.kt` — does not create a bank-account mapping from a credit-card suffix.
+- `SmsReceiver.kt` and new `SmsImportWorker.kt` — incoming SMS is queued for durable WorkManager processing; import consent checks and fingerprint duplicate protection remain in place.
+- Added parser/classifier and Room-backed posting regression tests.
+
 ### 4. CI
 
 - `.github/workflows/android-build.yml` — added this integration branch to push and pull-request triggers.
@@ -65,7 +76,7 @@ Do not merge to `main` until the full test and acceptance checklist passes.
 1. Extend Room-backed Contra tests for concurrent/double confirmation, late counterpart, duplicate/ambiguous pair, reminder exclusion, and reversal.
 2. Ensure duplicate/uncertain SMS evidence remains visible for review; do not hide potentially distinct transactions merely because amount/date/merchant match.
 3. Add a user-visible voucher-type decision in SMS review where more than one accounting workflow is valid; retain safe defaults and purpose-driven validation.
-4. Complete the exact same posting-plan object for preview and posting across manual and SMS workflows. The preview must never differ from the lines actually persisted.
+4. Complete the exact same posting-plan object for preview and posting across manual and all SMS workflows. The preview must never differ from the lines actually persisted.
 5. Extend Dr/Cr ledger visibility audit to all activity cards, ledger books, day book, trial balance and exports.
 6. Add P&L source matching tests and reconcile P&L, Trial Balance and Balance Sheet against hand-calculated books, reversals, refunds and transfers.
 7. Add migration tests from every supported Room version, especially v8→v9→v10 and any later schema upgrade.
@@ -89,18 +100,16 @@ Do not merge to `main` until the full test and acceptance checklist passes.
 
 ## Latest verification
 
-- GitHub Actions run #694: https://github.com/acctnaveen/family-personal-accounting-V1/actions/runs/46673087477
-- Verified commit: `479674a72f075adc13635b13db68d2e92316394a`
+- GitHub Actions run #742: https://github.com/acctnaveen/family-personal-accounting-V1/actions/runs/47062566841
+- Verified commit: `8817f04d8bfa7f821bb363e0e86f545360f07eae`
 - Unit tests: passed (`testDebugUnitTest`)
 - Android manifest and resource validation: passed
 - Debug APK build: passed
-- Release signing configuration: passed
-- Signed release APK build: passed; APK signature verified with APK Signature Scheme v2
-- Play Store AAB build: passed; JAR signature verification passed
-- Release artifact verification and upload: passed
-- Artifact bundle: `Family-Accounting-Play-Store-v1.0.694.zip` (includes `Family-Accounting-v1.0.694.apk` and `Family-Accounting-v1.0.694.aab`)
-- Artifact ID: `15502381331`; expires 31-Dec-2026
-- Room schema artifact ID: `15502346029`
-- Debug APK artifact ID: `15500508799`
-- Real-device acceptance: not yet performed
+- Room schema snapshot upload: passed
+- Debug APK artifact ID: `15697763015`; expires 17-Dec-2026
+- Room schema artifact ID: `15698745278`; expires 2-Jan-2027
+- Signed release APK/AAB steps were skipped in this run. This is not a signed Play Store release.
+- Real-device acceptance: not yet performed.
+
+See also `docs/SMS_AND_VOUCHER_V2_UPGRADE.md` for the detailed V2 change list and remaining release gates.
 
