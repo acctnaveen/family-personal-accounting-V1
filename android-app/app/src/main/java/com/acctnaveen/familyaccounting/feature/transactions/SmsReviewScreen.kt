@@ -1132,6 +1132,13 @@ private fun SmsDraftCard(
                     label = "Bank SMS total",
                     value = "₹" + BigDecimal.valueOf(draft.amountPaise, 2).toPlainString()
                 )
+                Text("Loan liability ledger", style = MaterialTheme.typography.labelLarge)
+                LedgerDropdown(
+                    ledgers = categoryLedgers,
+                    selectedLedgerId = selectedCategoryLedgerId,
+                    placeholder = "Select the linked loan payable ledger",
+                    onSelected = onCategorySelected
+                )
                 OutlinedTextField(
                     value = emiPrincipalText,
                     onValueChange = { emiPrincipalText = it },
