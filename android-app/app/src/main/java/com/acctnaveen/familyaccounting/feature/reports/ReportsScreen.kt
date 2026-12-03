@@ -236,6 +236,34 @@ fun ReportsScreen(externalRefreshKey: Int = 0) {
             style = MaterialTheme.typography.bodyMedium
         )
 
+        reports?.integrityIssues?.takeIf { it.isNotEmpty() }?.let { issues ->
+            Card(Modifier.fillMaxWidth()) {
+                Column(
+                    Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        "Accounting data needs attention",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    issues.take(5).forEach { issue ->
+                        Text(
+                            issue.message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                    if (issues.size > 5) {
+                        Text(
+                            "${issues.size - 5} additional issues require review.",
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
+                }
+            }
+        }
+
         ReportSection(title = "Report Period") {
             Text(
                 text = "Indian Financial Year",

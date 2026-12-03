@@ -48,12 +48,18 @@ data class BalanceSheetReport(
     val isBalanced: Boolean
 )
 
+data class ReportIntegrityIssue(
+    val code: String,
+    val message: String
+)
+
 data class FinancialReports(
     val dayBook: List<DayBookRow>,
     val ledgerRows: List<LedgerReportRow>,
     val trialBalance: TrialBalanceReport,
     val profitLoss: ProfitLossReport,
-    val balanceSheet: BalanceSheetReport
+    val balanceSheet: BalanceSheetReport,
+    val integrityIssues: List<ReportIntegrityIssue> = emptyList()
 )
 
 class FinancialReportCalculator {
@@ -92,6 +98,75 @@ class FinancialReportCalculator {
 
         val voucherMap = vouchers.associateBy {
             it.voucherId
+        }
+
+        // Reports must never silently hide malformed source records. Keep
+        // the calculated totals available, but surface integrity issues.
+        val integrityIssues = mutableListOf<ReportIntegrityIssue>()
+        val knownLedgerIds = ledgerMap.keys
+        val knownEntryIds = entries.map { it.entryId }.toSet()
+        val knownVoucherIds = voucherMap.keys
+
+        if (ledgers.map { it.ledgerId }.distinct().size != ledgers.size) {
+            integrityIssues += ReportIntegrityIssue(
+                "DUPLICATE_LEDGER_ID",
+                "Duplicate ledger identifiers were found. Verify the Chart of Accounts."
+            )
+        }
+        if (entries.map { it.entryId }.distinct().size != entries.size) {
+            integrityIssues += ReportIntegrityIssue(
+                "DUPLICATE_ENTRY_ID",
+                "Duplicate journal entry identifiers were found."
+            )
+        }
+        if (vouchers.map { it.voucherId }.distinct().size != vouchers.size) {
+            integrityIssues += ReportIntegrityIssue(
+                "DUPLICATE_VOUCHER_ID",
+                "Duplicate voucher identifiers were found."
+            )
+        }
+
+        lines.forEach { line ->
+            if (line.entryId !in knownEntryIds) {
+                integrityIssues += ReportIntegrityIssue(
+                    "ORPHAN_JOURNAL_LINE_ENTRY",
+                    "A journal line refers to a missing journal entry."
+                )
+            }
+            if (line.ledgerId !in knownLedgerIds) {
+                integrityIssues += ReportIntegrityIssue(
+                    "ORPHAN_JOURNAL_LINE_LEDGER",
+                    "A journal line refers to a ledger that does not exist."
+                )
+            }
+            if (
+                line.debitAmountPaise < 0L ||
+                line.creditAmountPaise < 0L ||
+                ((line.debitAmountPaise > 0L) == (line.creditAmountPaise > 0L))
+            ) {
+                integrityIssues += ReportIntegrityIssue(
+                    "INVALID_JOURNAL_LINE",
+                    "A journal line has a negative amount or an invalid debit/credit combination."
+                )
+            }
+        }
+
+        entries.filter { it.voucherId !in knownVoucherIds }.forEach {
+            integrityIssues += ReportIntegrityIssue(
+                "MISSING_VOUCHER",
+                "A journal entry is not linked to an existing voucher."
+            )
+        }
+
+        val usedLedgerIds = lines.map { it.ledgerId }.toSet()
+        ledgers.filter {
+            it.ledgerId in usedLedgerIds &&
+                normalAccountType(it.accountType) == AccountType.UNKNOWN
+        }.forEach { ledger ->
+            integrityIssues += ReportIntegrityIssue(
+                "UNKNOWN_ACCOUNT_TYPE",
+                "Ledger '${ledger.ledgerName}' has an unrecognised account type '${ledger.accountType}'. Its balance cannot be classified safely."
+            )
         }
 
         // Entries within the selected reporting period.
@@ -208,7 +283,8 @@ class FinancialReportCalculator {
             ledgerRows = cumulativeLedgerRows,
             trialBalance = trialBalance,
             profitLoss = profitLoss,
-            balanceSheet = balanceSheet
+            balanceSheet = balanceSheet,
+            integrityIssues = integrityIssues.distinctBy { it.code + it.message }
         )
     }
 
