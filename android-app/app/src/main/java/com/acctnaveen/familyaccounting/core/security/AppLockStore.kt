@@ -17,6 +17,7 @@ object AppLockStore {
     private const val HASH_KEY = "pin_hash"
     private const val FAILURES_KEY = "failed_attempts"
     private const val LOCKOUT_KEY = "lockout_until"
+    private const val BIOMETRIC_KEY = "biometric_enabled"
     private const val ITERATIONS = 310_000
     private const val KEY_BITS = 256
     private const val MIN_PIN_LENGTH = 6
@@ -27,6 +28,21 @@ object AppLockStore {
     fun isEnabled(context: Context): Boolean {
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         return prefs.getString(SALT_KEY, null) != null && prefs.getString(HASH_KEY, null) != null
+    }
+
+    fun isBiometricEnabled(context: Context): Boolean {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return isEnabled(context) && prefs.getBoolean(BIOMETRIC_KEY, false)
+    }
+
+    fun setBiometricEnabled(context: Context, enabled: Boolean) {
+        require(!enabled || isEnabled(context)) {
+            "Set an app PIN before enabling biometric unlock."
+        }
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(BIOMETRIC_KEY, enabled)
+            .apply()
     }
 
     fun setPin(context: Context, pin: CharArray) {
