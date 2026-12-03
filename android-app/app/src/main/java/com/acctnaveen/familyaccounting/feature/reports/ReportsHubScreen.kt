@@ -25,7 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
-private enum class ReportDestination { CATALOGUE, FINANCIAL_STATEMENTS, TRIAL_BALANCE, SPENDING, BUDGETS }
+private enum class ReportDestination { CATALOGUE, FINANCIAL_STATEMENTS, TRIAL_BALANCE, SPENDING, BUDGETS, FAMILY_SPENDING, MERCHANT_SPENDING, RECURRING_PATTERNS }
 private data class ReportLink(val name: String, val category: String, val description: String, val destination: ReportDestination)
 
 private val reportLinks = listOf(
@@ -37,7 +37,10 @@ private val reportLinks = listOf(
     ReportLink("Trial Balance", "Accounts", "Debit and credit balances used to verify the books.", ReportDestination.TRIAL_BALANCE),
     ReportLink("Detailed Ledger Balances", "Accounts", "Ledger-wise balance detail and debit/credit position.", ReportDestination.TRIAL_BALANCE),
     ReportLink("Income & Spending Analysis", "Spending", "Income and expense movement with category drill-down.", ReportDestination.SPENDING),
-    ReportLink("Budget vs Actual", "Planning", "Compare budget amounts with recorded spending.", ReportDestination.BUDGETS)
+    ReportLink("Budget vs Actual", "Planning", "Compare budget amounts with recorded spending.", ReportDestination.BUDGETS),
+    ReportLink("Family Member Spending", "Family", "Review expenses explicitly allocated to each family member.", ReportDestination.FAMILY_SPENDING),
+    ReportLink("Merchant-wise Spending", "Merchants", "Analyse posted SMS expenses by confirmed merchant or payee.", ReportDestination.MERCHANT_SPENDING),
+    ReportLink("Recurring Payment Patterns", "Planning", "Identify repeated posted transactions; suggestions never create automatic vouchers.", ReportDestination.RECURRING_PATTERNS)
 )
 
 @Composable
@@ -45,7 +48,7 @@ fun ReportsHubScreen(refreshKey: Int = 0) {
     var destination by rememberSaveable { mutableStateOf(ReportDestination.CATALOGUE) }
     var searchText by rememberSaveable { mutableStateOf("") }
     var selectedCategory by rememberSaveable { mutableStateOf("All") }
-    val categories = listOf("All", "Financial Statements", "Accounts", "Transactions", "Spending", "Planning")
+    val categories = listOf("All", "Financial Statements", "Accounts", "Transactions", "Spending", "Planning", "Family", "Merchants")
     val visibleReports = reportLinks.filter {
         (selectedCategory == "All" || it.category == selectedCategory) &&
             (searchText.isBlank() || it.name.contains(searchText, true) || it.description.contains(searchText, true))
@@ -104,6 +107,9 @@ fun ReportsHubScreen(refreshKey: Int = 0) {
                 ReportDestination.TRIAL_BALANCE -> DetailedTrialBalanceScreen(externalRefreshKey = refreshKey)
                 ReportDestination.SPENDING -> ProfitLossDrilldownScreen(refreshKey = refreshKey)
                 ReportDestination.BUDGETS -> BudgetScreen(externalRefreshKey = refreshKey)
+                ReportDestination.FAMILY_SPENDING -> FamilySpendingReportScreen(refreshKey = refreshKey)
+                ReportDestination.MERCHANT_SPENDING -> MerchantSpendingReportScreen(refreshKey = refreshKey)
+                ReportDestination.RECURRING_PATTERNS -> RecurringPatternReportScreen(refreshKey = refreshKey)
                 ReportDestination.CATALOGUE -> Unit
             }
         }
