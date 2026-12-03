@@ -86,11 +86,7 @@ fun AppLockSettingsCard(onAppLockChanged: (Boolean) -> Unit) {
                         } else {
                             AppLockStore.setBiometricEnabled(context, requested)
                             biometricEnabled = requested
-                            message = if (requested) {
-                                "Biometric unlock enabled."
-                            } else {
-                                "Biometric unlock disabled. Your app PIN is still active."
-                            }
+                            message = ""
                         }
                     }
                 )
