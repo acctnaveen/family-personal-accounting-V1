@@ -210,7 +210,7 @@ fun ReportDrillDownDialog(
             title = { Text("Correct posted voucher?") },
             text = {
                 Text(
-                    "Posted accounting entries are not overwritten. The app will create an equal and opposite reversal for ${voucher.voucherNumber}. Then enter a new voucher with the corrected details. The original record remains in the audit trail."
+                    "The posted voucher will not be overwritten. The app first creates an equal and opposite reversal for ${voucher.voucherNumber}; then create a replacement voucher with the corrected details from Transactions > Quick Add or Journal. The original and reversal remain in the audit trail."
                 )
             },
             confirmButton = {
