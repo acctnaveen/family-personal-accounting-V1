@@ -593,5 +593,8 @@ fun OpeningBalanceScreen() {
         ) {
             Text("Refresh Ledgers")
         }
+
+        androidx.compose.material3.HorizontalDivider()
+        PostedOpeningBalanceCorrectionScreen()
     }
 }
