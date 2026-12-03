@@ -11,6 +11,7 @@ on:
       - feature/v8-opening-balance-correction-ui
       - integration/v7-selective-reports
       - integration/v7-quick-personal-loan-entry
+      - integration/simple-professional-mode
   pull_request:
     branches:
       - main
