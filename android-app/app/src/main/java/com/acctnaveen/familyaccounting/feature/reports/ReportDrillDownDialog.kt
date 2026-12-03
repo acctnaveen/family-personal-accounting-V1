@@ -44,7 +44,8 @@ data class ReportDrillDownRequest(
     val fromDateInclusive: Long? = null,
     val toDateInclusive: Long? = null,
     val entryIds: Set<String>? = null,
-    val helperText: String? = null
+    val helperText: String? = null,
+    val voucherIds: Set<String>? = null
 )
 
 private data class DrillDownVoucher(
@@ -90,6 +91,7 @@ fun ReportDrillDownDialog(
                 val entriesByVoucher = entries
                     .filter { entry ->
                         (request.entryIds == null || entry.entryId in request.entryIds) &&
+                            (request.voucherIds == null || entry.voucherId in request.voucherIds) &&
                             (request.fromDateInclusive == null || entry.postingDate >= request.fromDateInclusive) &&
                             (request.toDateInclusive == null || entry.postingDate <= request.toDateInclusive)
                     }
