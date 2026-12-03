@@ -153,7 +153,7 @@ fun SmsReviewScreen() {
         val learnedCategories = mutableMapOf<String, MutableSet<String>>()
 
         postedDrafts.forEach { posted ->
-            val merchantKey = posted.merchantOrParty?.trim()?.lowercase(Locale.ROOT).orEmpty()
+            val merchantKey = merchantRuleService.normalizeMerchant(posted.merchantOrParty.orEmpty())
             val categoryType = when (posted.direction.uppercase(Locale.ROOT)) {
                 "DEBIT" -> "EXPENSE"
                 "CREDIT" -> "INCOME"
