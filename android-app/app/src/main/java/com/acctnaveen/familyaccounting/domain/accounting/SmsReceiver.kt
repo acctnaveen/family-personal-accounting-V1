@@ -8,10 +8,11 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.Telephony
 import android.util.Log
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
+import androidx.work.BackoffPolicy
+import androidx.work.Data
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import java.util.concurrent.TimeUnit
 
 class SmsReceiver : BroadcastReceiver() {
 
@@ -44,76 +45,47 @@ class SmsReceiver : BroadcastReceiver() {
             Context.MODE_PRIVATE
         )
 
-        val importEnabled = preferences.getBoolean(
-            "sms_import_enabled",
-            false
-        )
+        val importEnabled = preferences.getBoolean("sms_import_enabled", false)
+        val disclosureAccepted = preferences.getBoolean("sms_import_disclosure_accepted", false)
 
-        if (!importEnabled) {
+        if (!importEnabled || !disclosureAccepted) {
             Log.d(
                 "SmsReceiver",
-                "SMS import is disabled by user. Message ignored."
+                "SMS import is disabled or SMS disclosure consent is missing. Message ignored."
             )
             return
         }
 
-        val pendingResult = goAsync()
+        try {
+            val smsMessages = Telephony.Sms.Intents.getMessagesFromIntent(intent)
+            if (smsMessages.isNullOrEmpty()) return
 
-        CoroutineScope(
-            SupervisorJob() + Dispatchers.IO
-        ).launch {
+            // Reassemble all segments from this broadcast before scheduling.
+            val firstMessage = smsMessages.first()
+            val senderAddress = firstMessage.originatingAddress.orEmpty()
+            val receivedAtMillis = firstMessage.timestampMillis
+            val messageBody = smsMessages.joinToString(separator = "") {
+                it.messageBody.orEmpty()
+            }.trim()
+            if (messageBody.isBlank() || messageBody.length > 5000) return
 
-            try {
-                val smsMessages =
-                    Telephony.Sms.Intents.getMessagesFromIntent(intent)
-
-                if (smsMessages.isNullOrEmpty()) {
-                    return@launch
-                }
-
-                // All segments in this SMS broadcast belong to one
-                // incoming message. Preserve their original order.
-                val firstMessage = smsMessages.first()
-
-                val senderAddress =
-                    firstMessage.originatingAddress.orEmpty()
-
-                val receivedAtMillis =
-                    firstMessage.timestampMillis
-
-                val messageBody = smsMessages.joinToString(
-                    separator = ""
-                ) { sms ->
-                    sms.messageBody.orEmpty()
-                }.trim()
-
-                if (messageBody.isBlank()) {
-                    return@launch
-                }
-
-                val importService = SmsDraftImportService()
-
-                val result = importService.importSms(
-                    context = applicationContext,
-                    message = messageBody,
-                    senderAddress = senderAddress,
-                    receivedAtMillis = receivedAtMillis
+            val input = Data.Builder()
+                .putString(SmsImportWorker.KEY_MESSAGE, messageBody)
+                .putString(SmsImportWorker.KEY_SENDER, senderAddress)
+                .putLong(SmsImportWorker.KEY_RECEIVED_AT, receivedAtMillis)
+                .build()
+            val request = OneTimeWorkRequestBuilder<SmsImportWorker>()
+                .setInputData(input)
+                .setBackoffCriteria(
+                    BackoffPolicy.EXPONENTIAL,
+                    30,
+                    TimeUnit.SECONDS
                 )
+                .build()
 
-                Log.d(
-                    "SmsReceiver",
-                    "SMS import result: ${result.message}"
-                )
-
-            } catch (exception: Exception) {
-                Log.e(
-                    "SmsReceiver",
-                    "Unable to process incoming SMS",
-                    exception
-                )
-            } finally {
-                pendingResult.finish()
-            }
+            WorkManager.getInstance(applicationContext).enqueue(request)
+        } catch (exception: Exception) {
+            Log.e("SmsReceiver", "Unable to schedule incoming SMS import", exception)
         }
     }
 }

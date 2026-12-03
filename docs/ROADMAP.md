@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-Status snapshot: 30 November 2026. The Android project to build is `android-app/` at the repository root. Room database schema version: 8.
+Status snapshot: 3 December 2026. The Android project to build is `android-app/` at the repository root. Room database schema version: 10.
 
 ## Phase 1 — Project foundation
 **Status: Build foundation complete; end-to-end device acceptance remains open**
@@ -32,22 +32,25 @@ Status snapshot: 30 November 2026. The Android project to build is `android-app/
 
 ## Phase 4 — Bank and SMS import / reconciliation
 **Status: Partially implemented**
-- Bank SMS parsing, duplicate fingerprints and saved review drafts.
-- Inbox import, SMS receiver and user-controlled import settings.
+- Bank SMS parsing, context-aware transaction amount extraction, duplicate fingerprints and saved review drafts.
+- Inbox import, SMS receiver and user-controlled import settings; incoming SMS is now queued through WorkManager for durable background processing.
 - Review screen with original SMS, ledger selection and explicit approve/post or ignore.
+- Credit-card purchase SMS avoids creating a false bank-account mapping from the card's last four digits.
+- Dedicated card purchase posting debits the selected expense and credits the selected card liability; it does not reduce bank balance.
 - CSV bank-statement import and duplicate checks.
 - Bank balance reconciliation.
 - Transaction-level match suggestions using amount, direction, date and description.
 - Matching suggestions are exposed per linked bank account from the Banking tab.
 - User confirmation required; atomic one-to-one matching prevents reusing a journal entry.
-- Pending: real-device CSV variations, ambiguous matches, statement import assignment UX, full bank-specific SMS testing, and validation of bank-balance gap suggestions against real statements.
+- Pending: real-device CSV variations, ambiguous matches, statement import assignment UX, broader bank-specific SMS corpus testing, and validation of bank-balance gap suggestions against real statements.
+- Pending: refund/reversal matching and posting workflow; these remain non-postable until linked to original vouchers.
 
 ## Phase 5 — Backup and restore
 **Status: Implemented; CI verified, real-device restore test pending**
 - JSON backup/restore uses Android document picker and atomic Room transactions.
-- Version 8 backup/restore includes learned merchant auto-categorisation rules; older version 1–7 backup files remain readable.
-- Database version 8; includes ledgers, vouchers, journal entries/lines, SMS drafts, bank statement rows, bank-account metadata, personal assets, budgets, family members, expense allocations and merchant auto-categorisation rules.
-- Backup format accepts database versions 1–7 with compatibility checks.
+- Backup/restore model reports Room database version 10 and includes personal loan register records and SMS classification fields; the backup file format remains version 1 with backwards-compatible defaults.
+- Database version 10; includes ledgers, vouchers, journal entries/lines, SMS drafts, bank statement rows, bank-account metadata, personal assets, budgets, family members, expense allocations, merchant auto-categorisation rules and personal loan accounts.
+- Older backup compatibility remains supported by the codec; verify populated real-device round-trips before release.
 - Pending: verify export/restore on a real device with populated data and compare counts, balances and asset/budget records.
 
 ## Phase 6 — Family accounting
@@ -66,19 +69,22 @@ Status snapshot: 30 November 2026. The Android project to build is `android-app/
 - Quick entry supports credit-card purchases and bill payments through liability ledgers.
 - Loan EMI calculator estimates monthly instalments, total interest and a month-by-month principal/interest amortisation schedule.
 - Credit-card liability balances are summarised from posted journal lines in the Loans tab.
-- Pending: recurring income/expenses, subscriptions, reminders, persistent loan accounts and EMI payment schedules, credit-card statement cycles/due dates and automatic due-date reminders, investment performance and asset depreciation.
+- SMS review has a dedicated EMI split workflow: user enters lender-confirmed principal, interest and charges; total must equal the SMS debit; posting updates the linked TAKEN loan register by principal only.
+- Credit-card purchase SMS can post Dr Expense / Cr Card Liability; card settlement remains a separate liability reduction.
+- Pending: recurring income/expenses, subscriptions, persistent EMI schedules and reminders, credit-card statement cycles/due dates, investment performance and asset depreciation.
 
 ## Phase 8 — Security and audit
 **Status: Partially implemented**
 - Automatic Android cloud backup disabled for financial data.
-- Pending: PIN/biometric app lock, encrypted backup/database, audit history, safe correction/reversal, and data privacy review.
+- SMS import remains opt-in and requires disclosure consent; receiver now schedules durable WorkManager processing.
+- Pending: PIN/biometric app lock, local database encryption, expanded audit history, refund/reversal linking and data privacy review. Encrypted backup is not equivalent to encrypted live database.
 
 ## Phase 9 — Release and quality
 **Status: Partially complete**
-- Latest verified CI run #551 on 30 November 2026 passed unit tests, debug APK build, signed release APK build, Play Store AAB build, APK signature verification and AAB signature verification.
-- Merchant-rule backup round-trip, legacy version-7 compatibility and missing-ledger validation tests added after the previous release build; rerun CI after these changes.
-- Release signing configuration and APK/AAB workflow are committed.
-- Permanent release signing secrets are now configured and verified by CI; keep the upload keystore and recovery copy offline and private.
+- Latest verified CI run #742 on 3 December 2026 passed unit tests, Android manifest/resource validation, debug APK build and Room schema snapshot upload.
+- Run #742: https://github.com/acctnaveen/family-personal-accounting-V1/actions/runs/47062566841
+- Debug APK artifact: 15697763015; Room schema artifact: 15698745278.
+- The run skipped signed release APK/AAB creation; it is not a Play Store release build.
 - Pending: add Compose navigation/UI regression tests and Room migration tests; current CI covers JVM unit tests and Android compilation, not full device UI behaviour.
 - Pending: complete Google Play SMS-based money-management permission declaration and policy review before production publication.
 - Pending: real-device install, migration, backup/restore, SMS, bank matching and accounting acceptance tests.

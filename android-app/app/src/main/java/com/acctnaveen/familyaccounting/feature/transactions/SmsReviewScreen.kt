@@ -79,6 +79,15 @@ fun SmsReviewScreen() {
         initial = emptyList()
     )
 
+    val contraCandidates = remember(pendingDrafts) {
+        com.acctnaveen.familyaccounting.domain.accounting.SmsContraMatcher().suggest(pendingDrafts)
+    }
+    var selectedContraCandidate by remember {
+        mutableStateOf<com.acctnaveen.familyaccounting.domain.accounting.SmsContraCandidate?>(null)
+    }
+    var contraPosting by remember { mutableStateOf(false) }
+    var contraMessage by remember { mutableStateOf("") }
+
     var ledgers by remember {
         mutableStateOf<List<LedgerEntity>>(emptyList())
     }
@@ -134,6 +143,7 @@ fun SmsReviewScreen() {
         val postedLines = if (postedEntryIds.isEmpty()) emptyList()
             else database.journalLineDao().getByEntryIds(postedEntryIds)
         val ledgerById = ledgers.associateBy { it.ledgerId }
+        val parentLedgerIds = ledgers.mapNotNull { it.parentLedgerId }.toSet()
         val learnedCategories = mutableMapOf<String, MutableSet<String>>()
 
         postedDrafts.forEach { posted ->
@@ -156,17 +166,21 @@ fun SmsReviewScreen() {
             }
         }
         val activeAssetLedgerIds = ledgers.asSequence()
-            .filter { it.accountType.equals("ASSET", ignoreCase = true) }
+            .filter { it.accountType.equals("ASSET", ignoreCase = true) && it.ledgerId !in parentLedgerIds }
             .map { it.ledgerId }
             .toSet()
 
         pendingDrafts.forEach { draft ->
             if (selectedCategoryLedgers[draft.draftId].isNullOrBlank()) {
                 val merchantKey = draft.merchantOrParty?.trim()?.lowercase(Locale.ROOT).orEmpty()
-                val categoryType = when (draft.direction.uppercase(Locale.ROOT)) {
-                    "DEBIT" -> "EXPENSE"
-                    "CREDIT" -> "INCOME"
-                    else -> ""
+                val categoryType = when (draft.confirmedPurpose ?: draft.suggestedPurpose) {
+                    "LOAN_GIVEN", "LOAN_RECOVERY", "CASH_WITHDRAWAL", "CASH_DEPOSIT" -> "ASSET"
+                    "LOAN_RECEIVED", "LOAN_REPAYMENT", "CARD_BILL_SETTLEMENT", "CARD_PURCHASE" -> "LIABILITY"
+                    else -> when (draft.direction.uppercase(Locale.ROOT)) {
+                        "DEBIT" -> "EXPENSE"
+                        "CREDIT" -> "INCOME"
+                        else -> ""
+                    }
                 }
                 val savedRuleLedgerId = merchantRuleService.applyEnabledRule(
                     database = database,
@@ -319,6 +333,89 @@ fun SmsReviewScreen() {
         )
     }
 
+    if (selectedContraCandidate != null) {
+        val candidate = selectedContraCandidate!!
+        val outgoing = pendingDrafts.firstOrNull { it.draftId == candidate.outgoingDraftId }
+        val incoming = pendingDrafts.firstOrNull { it.draftId == candidate.incomingDraftId }
+        AlertDialog(
+            onDismissRequest = { if (!contraPosting) selectedContraCandidate = null },
+            title = { Text("Confirm transfer between your own accounts") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Both original bank SMS messages will be linked to ONE Contra voucher. No income or expense will be recorded.")
+                    Text("Money out — ${outgoing?.bankName ?: "Unknown bank"} XXXX${outgoing?.accountLast4 ?: "----"}")
+                    Text(outgoing?.originalMessage ?: "Original outgoing SMS unavailable.", style = MaterialTheme.typography.bodySmall)
+                    Text("Money in — ${incoming?.bankName ?: "Unknown bank"} XXXX${incoming?.accountLast4 ?: "----"}")
+                    Text(incoming?.originalMessage ?: "Original incoming SMS unavailable.", style = MaterialTheme.typography.bodySmall)
+                    Text("Amount: ₹" + BigDecimal.valueOf(candidate.amountPaise, 2).toPlainString())
+                    Text("Match confidence: ${candidate.confidenceScore}%")
+                    Text(candidate.matchReason, style = MaterialTheme.typography.bodySmall)
+                    Text("Verify both bank accounts and messages before confirming.")
+                    if (contraMessage.isNotBlank()) {
+                        Text(contraMessage, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !contraPosting && outgoing != null && incoming != null,
+                    onClick = {
+                        contraPosting = true
+                        contraMessage = ""
+                        scope.launch {
+                            try {
+                                val outBank = outgoing?.bankName?.let { bank ->
+                                    outgoing.accountLast4?.let { last4 ->
+                                        database.bankAccountDao().findByBankAndLast4(bank, last4)
+                                    }
+                                }
+                                val inBank = incoming?.bankName?.let { bank ->
+                                    incoming.accountLast4?.let { last4 ->
+                                        database.bankAccountDao().findByBankAndLast4(bank, last4)
+                                    }
+                                }
+                                val outLedgerId = outBank?.ledgerId
+                                val inLedgerId = inBank?.ledgerId
+                                if (outBank == null || inBank == null ||
+                                    !outBank.isActive || !inBank.isActive ||
+                                    outLedgerId.isNullOrBlank() || inLedgerId.isNullOrBlank()
+                                ) {
+                                    contraMessage = "Link both bank accounts to their own active bank ledgers in Accounts before posting this transfer."
+                                } else {
+                                    val result = postingService.postConfirmedContraPair(
+                                        context = context,
+                                        outgoingDraftId = candidate.outgoingDraftId,
+                                        incomingDraftId = candidate.incomingDraftId,
+                                        outgoingBankLedgerId = outLedgerId,
+                                        incomingBankLedgerId = inLedgerId,
+                                        userConfirmed = true
+                                    )
+                                    if (result.success) {
+                                        selectedContraCandidate = null
+                                        contraMessage = result.message
+                                    } else {
+                                        contraMessage = result.message
+                                    }
+                                }
+                            } catch (exception: CancellationException) {
+                                throw exception
+                            } catch (exception: Exception) {
+                                contraMessage = exception.message ?: "Unable to post the confirmed transfer."
+                            } finally {
+                                contraPosting = false
+                            }
+                        }
+                    }
+                ) { Text(if (contraPosting) "Posting..." else "Confirm and post one Contra") }
+            },
+            dismissButton = {
+                TextButton(enabled = !contraPosting, onClick = { selectedContraCandidate = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -358,6 +455,40 @@ fun SmsReviewScreen() {
             }
         }
 
+        if (contraCandidates.isNotEmpty()) {
+            item {
+                Text("Possible transfers between your own accounts", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Suggestions only. Check both original SMS messages. A confirmed pair creates one Contra voucher, never an expense or income.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                contraCandidates.forEach { candidate ->
+                    val outgoing = pendingDrafts.firstOrNull { it.draftId == candidate.outgoingDraftId }
+                    val incoming = pendingDrafts.firstOrNull { it.draftId == candidate.incomingDraftId }
+                    Card(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text("₹" + BigDecimal.valueOf(candidate.amountPaise, 2).toPlainString(), style = MaterialTheme.typography.titleLarge)
+                            Text("From: ${outgoing?.bankName ?: "Unknown"} XXXX${outgoing?.accountLast4 ?: "----"}")
+                            Text("To: ${incoming?.bankName ?: "Unknown"} XXXX${incoming?.accountLast4 ?: "----"}")
+                            Text(candidate.matchReason, style = MaterialTheme.typography.bodySmall)
+                            Button(
+                                onClick = {
+                                    contraMessage = ""
+                                    selectedContraCandidate = candidate
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Review both SMS and confirm") }
+                        }
+                    }
+                }
+            }
+        }
+
+
         if (loadingLedgers) {
             item { Text("Loading accounts...") }
         }
@@ -394,21 +525,28 @@ fun SmsReviewScreen() {
 
             val direction = draft.direction.uppercase()
 
+            val parentLedgerIds = ledgers.mapNotNull { it.parentLedgerId }.toSet()
             val bankLedgers = ledgers.filter {
-                it.accountType.equals("ASSET", ignoreCase = true)
+                it.accountType.equals("ASSET", ignoreCase = true) &&
+                    it.ledgerId !in parentLedgerIds
             }
 
-            val expectedCategoryType = when (direction) {
-                "DEBIT" -> "EXPENSE"
-                "CREDIT" -> "INCOME"
-                else -> ""
+            val purpose = draft.confirmedPurpose ?: draft.suggestedPurpose
+            val expectedCategoryType = when (purpose) {
+                "LOAN_GIVEN", "LOAN_RECOVERY", "CASH_WITHDRAWAL", "CASH_DEPOSIT" -> "ASSET"
+                "LOAN_RECEIVED", "LOAN_REPAYMENT", "CARD_BILL_SETTLEMENT", "EMI_PAYMENT", "CARD_PURCHASE" -> "LIABILITY"
+                else -> when (direction) {
+                    "DEBIT" -> "EXPENSE"
+                    "CREDIT" -> "INCOME"
+                    else -> ""
+                }
             }
 
             val categoryLedgers = ledgers.filter {
                 it.accountType.equals(
                     expectedCategoryType,
                     ignoreCase = true
-                )
+                ) && it.ledgerId !in parentLedgerIds
             }
 
             val selectedBank =
@@ -424,10 +562,30 @@ fun SmsReviewScreen() {
                 draft = draft,
                 bankLedgers = bankLedgers,
                 categoryLedgers = categoryLedgers,
+                expenseLedgers = ledgers.filter { it.accountType.equals("EXPENSE", true) && it.ledgerId !in parentLedgerIds },
                 selectedBankLedgerId = selectedBank,
                 selectedCategoryLedgerId = selectedCategory,
                 isProcessing = isProcessing,
                 actionMessage = actionMessages[draft.draftId].orEmpty(),
+                selectedPurpose = draft.confirmedPurpose.orEmpty(),
+                onPurposeSelected = { purpose ->
+                    selectedCategoryLedgers.remove(draft.draftId)
+                    scope.launch {
+                        try {
+                            val current = draftDao.getById(draft.draftId)
+                            if (current != null && current.status != "POSTED") {
+                                draftDao.update(current.copy(
+                                    confirmedPurpose = purpose,
+                                    requiresPurposeConfirmation = false,
+                                    updatedAt = System.currentTimeMillis()
+                                ))
+                                actionMessages[draft.draftId] = "Purpose saved. Please verify the account/category before posting."
+                            }
+                        } catch (exception: Exception) {
+                            actionMessages[draft.draftId] = exception.message ?: "Unable to save purpose."
+                        }
+                    }
+                },
                 onSaveDraft = { amountPaise, party, narration ->
                     if (amountPaise <= 0L || narration.isBlank()) {
                         actionMessages[draft.draftId] = "Enter a valid amount and narration."
@@ -522,7 +680,72 @@ fun SmsReviewScreen() {
                         }
                     }
                 },
+                onPostCardPurchase = { expenseLedgerId ->
+                    if (selectedCategory.isBlank()) {
+                        actionMessages[draft.draftId] = "Select the credit-card liability ledger first."
+                    } else if (expenseLedgerId.isBlank()) {
+                        actionMessages[draft.draftId] = "Select the expense category."
+                    } else {
+                        processingDrafts[draft.draftId] = true
+                        scope.launch {
+                            try {
+                                val result = postingService.postCardPurchaseDraft(
+                                    context = context,
+                                    draftId = draft.draftId,
+                                    cardLiabilityLedgerId = selectedCategory,
+                                    expenseLedgerId = expenseLedgerId
+                                )
+                                actionMessages[draft.draftId] = result.message
+                            } catch (exception: CancellationException) {
+                                throw exception
+                            } catch (exception: Exception) {
+                                actionMessages[draft.draftId] = exception.message ?: "Unable to post card purchase."
+                            } finally {
+                                processingDrafts[draft.draftId] = false
+                            }
+                        }
+                    }
+                },
+                onPostEmi = { principal, interest, charges, interestLedgerId, chargesLedgerId ->
+                    if (selectedBank.isBlank()) {
+                        actionMessages[draft.draftId] = "Select or link the bank account first."
+                    } else if (selectedCategory.isBlank()) {
+                        actionMessages[draft.draftId] = "Select the loan liability ledger linked to your loan register."
+                    } else {
+                        processingDrafts[draft.draftId] = true
+                        scope.launch {
+                            try {
+                                val result = postingService.postEmiDraft(
+                                    context = context,
+                                    draftId = draft.draftId,
+                                    bankLedgerId = selectedBank,
+                                    loanLiabilityLedgerId = selectedCategory,
+                                    interestExpenseLedgerId = interestLedgerId.ifBlank { null },
+                                    chargesExpenseLedgerId = chargesLedgerId.ifBlank { null },
+                                    principalPaise = principal,
+                                    interestPaise = interest,
+                                    chargesPaise = charges
+                                )
+                                actionMessages[draft.draftId] = result.message
+                            } catch (exception: CancellationException) {
+                                throw exception
+                            } catch (exception: Exception) {
+                                actionMessages[draft.draftId] = exception.message ?: "Unable to post EMI."
+                            } finally {
+                                processingDrafts[draft.draftId] = false
+                            }
+                        }
+                    }
+                },
                 onPost = {
+                    if ((draft.confirmedPurpose ?: draft.suggestedPurpose) == "EMI_PAYMENT") {
+                        actionMessages[draft.draftId] = "Use the EMI split panel to confirm principal, interest and charges."
+                        return@SmsDraftCard
+                    }
+                    if ((draft.confirmedPurpose ?: draft.suggestedPurpose) == "CARD_PURCHASE") {
+                        actionMessages[draft.draftId] = "Use the credit-card purchase panel to select the card liability and expense."
+                        return@SmsDraftCard
+                    }
                     if (selectedBank.isBlank()) { actionMessages[draft.draftId] = "Please select or create the bank account first."; return@SmsDraftCard }
                     if (selectedCategory.isBlank()) { actionMessages[draft.draftId] = "Please select an income or expense category."; return@SmsDraftCard }
                     if (direction != "DEBIT" && direction != "CREDIT") { actionMessages[draft.draftId] = "This transaction type requires manual accounting review."; return@SmsDraftCard }
@@ -574,15 +797,20 @@ private fun SmsDraftCard(
     draft: DraftTransactionEntity,
     bankLedgers: List<LedgerEntity>,
     categoryLedgers: List<LedgerEntity>,
+    expenseLedgers: List<LedgerEntity>,
     selectedBankLedgerId: String,
     selectedCategoryLedgerId: String,
     isProcessing: Boolean,
     actionMessage: String,
+    selectedPurpose: String,
+    onPurposeSelected: (String) -> Unit,
     onSaveDraft: (Long, String, String) -> Unit,
     onBankSelected: (String) -> Unit,
     onCategorySelected: (String) -> Unit,
     onSaveCategoryRule: () -> Unit,
     onCreateBankAccount: (String) -> Unit,
+    onPostEmi: (Long, Long, Long, String, String) -> Unit,
+    onPostCardPurchase: (String) -> Unit,
     onPost: () -> Unit,
     onIgnore: () -> Unit
 ) {
@@ -590,12 +818,18 @@ private fun SmsDraftCard(
     val direction = draft.direction.uppercase()
 
     val directionLabel = when (direction) {
-        "DEBIT" -> "Money Out / Expense"
-        "CREDIT" -> "Money In / Income"
-        "REFUND" -> "Refund - Manual Review Required"
-        "REVERSAL" -> "Reversal - Manual Review Required"
+        "DEBIT" -> if (draft.suggestedPurpose == "CASH_WITHDRAWAL") "Cash withdrawal / Bank to cash" else "Money Out / Expense"
+        "CREDIT" -> if (draft.suggestedPurpose == "CASH_DEPOSIT") "Cash deposit / Cash to bank" else "Money In / Income"
+        "REFUND" -> "Refund - Match original purchase before posting"
+        "REVERSAL" -> "Reversal - Match original voucher before posting"
         "TRANSFER" -> "Own Account Transfer - Manual Review Required"
-        else -> "Unknown - Manual Review Required"
+        "REMINDER" -> "Upcoming payment reminder - Not a completed transaction"
+        else -> when (draft.eventKind) {
+            "FAILED_TRANSACTION" -> "Failed payment - Not posted"
+            "REFUND" -> "Refund - Match original purchase before posting"
+            "REVERSAL" -> "Reversal - Match original voucher before posting"
+            else -> "Unknown - Manual Review Required"
+        }
     }
 
     val directionColor = when (direction) {
@@ -603,7 +837,18 @@ private fun SmsDraftCard(
         else -> MaterialTheme.colorScheme.error
     }
 
-    val canPost = direction == "DEBIT" || direction == "CREDIT"
+    val chosenPurpose = selectedPurpose.ifBlank { draft.suggestedPurpose }
+    val isEmiWorkflow = chosenPurpose == "EMI_PAYMENT"
+    val isCardPurchaseWorkflow = chosenPurpose == "CARD_PURCHASE"
+    val specialWorkflowRequired = chosenPurpose in setOf(
+        "CARD_PURCHASE", "OWN_ACCOUNT_TRANSFER",
+        "LOAN_REPAYMENT_WITH_INTEREST", "REFUND", "REVERSAL", "OTHER"
+    )
+    val needsPurposeConfirmation = draft.requiresPurposeConfirmation ||
+        draft.counterpartyType == "PERSON" || draft.suggestedPurpose == "UNKNOWN"
+    val canPost = (direction == "DEBIT" || direction == "CREDIT") &&
+        !specialWorkflowRequired && !isEmiWorkflow && !isCardPurchaseWorkflow &&
+        (!needsPurposeConfirmation || selectedPurpose.isNotBlank())
 
     var editedAmount by remember(draft.draftId) {
         mutableStateOf(BigDecimal.valueOf(draft.amountPaise, 2).toPlainString())
@@ -618,6 +863,24 @@ private fun SmsDraftCard(
     var accountLast4Input by remember(draft.draftId) {
         mutableStateOf(draft.accountLast4.orEmpty())
     }
+
+    var emiPrincipalText by remember(draft.draftId) { mutableStateOf("") }
+    var emiInterestText by remember(draft.draftId) { mutableStateOf("") }
+    var emiChargesText by remember(draft.draftId) { mutableStateOf("0.00") }
+    var emiInterestLedgerId by remember(draft.draftId) { mutableStateOf("") }
+    var emiChargesLedgerId by remember(draft.draftId) { mutableStateOf("") }
+
+    fun parseEmiAmount(value: String): Long? = runCatching {
+        BigDecimal(value.trim()).setScale(2, java.math.RoundingMode.UNNECESSARY)
+            .movePointRight(2).longValueExact()
+    }.getOrNull()
+
+    val emiPrincipalPaise = parseEmiAmount(emiPrincipalText)
+    val emiInterestPaise = parseEmiAmount(emiInterestText)
+    val emiChargesPaise = parseEmiAmount(emiChargesText)
+    val emiSplitTotal = if (emiPrincipalPaise != null && emiInterestPaise != null && emiChargesPaise != null) {
+        runCatching { Math.addExact(Math.addExact(emiPrincipalPaise, emiInterestPaise), emiChargesPaise) }.getOrNull()
+    } else null
 
     val editedAmountPaise = runCatching {
         BigDecimal(editedAmount.trim())
@@ -680,10 +943,102 @@ private fun SmsDraftCard(
                 value = draft.sourceType
             )
 
+            if (!draft.classificationReason.isNullOrBlank()) {
+                Text(
+                    text = draft.classificationReason,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            if (specialWorkflowRequired) {
+                Text(
+                    when (chosenPurpose) {
+                        "CARD_PURCHASE" -> "Card purchase needs a credit-card liability account. It must not reduce your bank balance as an ordinary payment."
+                        "EMI_PAYMENT", "LOAN_REPAYMENT_WITH_INTEREST" -> "Confirm the principal, interest and charges from your lender schedule before posting. The SMS total alone is not enough."
+                        "REFUND", "REVERSAL" -> "Match this refund/reversal to the original transaction before posting. No new income voucher should be created."
+                        "OTHER" -> "This purpose needs manual review. No automatic voucher will be created."
+                        else -> "This transfer needs both account sides matched and must be posted as a single Contra voucher."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+
             DraftDetailRow(
                 label = "Confidence",
                 value = "${draft.confidenceScore}%"
             )
+
+            if (needsPurposeConfirmation) {
+                var purposeMenuExpanded by remember(draft.draftId) { mutableStateOf(false) }
+                val purposeChoices = listOf(
+                    "PERSONAL_EXPENSE" to "Personal expense / service",
+                    "PURCHASE" to "Purchase",
+                    "SHARED_EXPENSE" to "Shared expense / contribution",
+                    "FAMILY_TRANSFER" to "Family transfer",
+                    "GIFT_OR_SUPPORT" to "Gift / family support",
+                    "CASH_WITHDRAWAL" to "ATM cash withdrawal (bank to cash)",
+                    "CASH_DEPOSIT" to "Cash deposit (cash to bank)",
+                    "OWN_ACCOUNT_TRANSFER" to "Transfer between my own accounts (Contra)",
+                    "LOAN_GIVEN" to "Loan given (principal)",
+                    "LOAN_RECEIVED" to "Loan received (principal)",
+                    "LOAN_REPAYMENT" to "Principal repayment only (excludes interest)",
+                    "LOAN_REPAYMENT_WITH_INTEREST" to "Repayment including interest (split required)",
+                    "EMI_PAYMENT" to "EMI total (principal / interest split required)",
+                    "LOAN_RECOVERY" to "Recover principal from borrower",
+                    "REIMBURSEMENT" to "Reimbursement received",
+                    "REFUND" to "Refund",
+                    "CARD_BILL_SETTLEMENT" to "Credit card bill payment",
+                    "BILL_PAYMENT" to "Bill payment",
+                    "BANK_CHARGES" to "Bank charges",
+                    "SALARY_OR_INCOME" to "Income",
+                    "OTHER" to "Other / review manually"
+                ).filter { (value, _) ->
+                    when (direction) {
+                        "DEBIT" -> value !in setOf(
+                            "LOAN_RECEIVED", "LOAN_RECOVERY", "CASH_DEPOSIT", "REIMBURSEMENT",
+                            "REFUND", "SALARY_OR_INCOME", "INTEREST_INCOME"
+                        )
+                        "CREDIT" -> value !in setOf(
+                            "PERSONAL_EXPENSE", "PURCHASE", "CASH_WITHDRAWAL", "LOAN_GIVEN",
+                            "LOAN_REPAYMENT", "LOAN_REPAYMENT_WITH_INTEREST",
+                            "EMI_PAYMENT", "CARD_BILL_SETTLEMENT", "BILL_PAYMENT", "BANK_CHARGES", "REFUND"
+                        )
+                        else -> false
+                    }
+                }
+                Text(
+                    "Confirm the purpose of this UPI/person transaction",
+                    style = MaterialTheme.typography.titleSmall
+                )
+                Text(
+                    "The payment direction and UPI ID do not tell us whether this is a loan, expense, gift or shared payment.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedButton(
+                    onClick = { purposeMenuExpanded = true },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(purposeChoices.firstOrNull { it.first == selectedPurpose }?.second
+                        ?: "Select transaction purpose")
+                }
+                DropdownMenu(
+                    expanded = purposeMenuExpanded,
+                    onDismissRequest = { purposeMenuExpanded = false }
+                ) {
+                    purposeChoices.forEach { (value, label) ->
+                        DropdownMenuItem(
+                            text = { Text(label) },
+                            onClick = {
+                                purposeMenuExpanded = false
+                                onPurposeSelected(value)
+                            }
+                        )
+                    }
+                }
+            }
 
             if (!draft.accountLast4.isNullOrBlank()) {
                 DraftDetailRow(
@@ -744,19 +1099,20 @@ private fun SmsDraftCard(
                 Text("Save Draft Corrections")
             }
 
-            Text(
-                text = "Select Bank Account",
-                style = MaterialTheme.typography.titleSmall
-            )
+            if (!isCardPurchaseWorkflow) {
+                Text(
+                    text = "Select Bank Account",
+                    style = MaterialTheme.typography.titleSmall
+                )
+                LedgerDropdown(
+                    ledgers = bankLedgers,
+                    selectedLedgerId = selectedBankLedgerId,
+                    placeholder = "Select bank / cash account",
+                    onSelected = onBankSelected
+                )
+            }
 
-            LedgerDropdown(
-                ledgers = bankLedgers,
-                selectedLedgerId = selectedBankLedgerId,
-                placeholder = "Select bank / cash account",
-                onSelected = onBankSelected
-            )
-
-            if (showCreateBankDialog) {
+            if (!isCardPurchaseWorkflow && showCreateBankDialog) {
                 AlertDialog(
                     onDismissRequest = { showCreateBankDialog = false },
                     title = { Text("Create bank account?") },
@@ -798,29 +1154,183 @@ private fun SmsDraftCard(
                 )
             }
 
-            if (direction == "DEBIT" || direction == "CREDIT") {
+            if (isEmiWorkflow) {
+                Text("EMI accounting split", style = MaterialTheme.typography.titleSmall)
                 Text(
-                    text = if (direction == "DEBIT") {
-                        "Select Expense Category"
-                    } else {
-                        "Select Income Category"
+                    "Use the lender statement or amortisation schedule. Do not estimate principal or interest from the bank SMS.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                DraftDetailRow(
+                    label = "Bank SMS total",
+                    value = "₹" + BigDecimal.valueOf(draft.amountPaise, 2).toPlainString()
+                )
+                Text("Loan liability ledger", style = MaterialTheme.typography.labelLarge)
+                LedgerDropdown(
+                    ledgers = categoryLedgers,
+                    selectedLedgerId = selectedCategoryLedgerId,
+                    placeholder = "Select the linked loan payable ledger",
+                    onSelected = onCategorySelected
+                )
+                OutlinedTextField(
+                    value = emiPrincipalText,
+                    onValueChange = { emiPrincipalText = it },
+                    label = { Text("Principal repaid (₹)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = emiInterestText,
+                    onValueChange = { emiInterestText = it },
+                    label = { Text("Interest (₹)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                LedgerDropdown(
+                    ledgers = expenseLedgers,
+                    selectedLedgerId = emiInterestLedgerId,
+                    placeholder = "Select interest expense ledger",
+                    onSelected = { emiInterestLedgerId = it }
+                )
+                OutlinedTextField(
+                    value = emiChargesText,
+                    onValueChange = { emiChargesText = it },
+                    label = { Text("Other charges (₹, enter 0 if none)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                LedgerDropdown(
+                    ledgers = expenseLedgers,
+                    selectedLedgerId = emiChargesLedgerId,
+                    placeholder = "Select charges expense ledger (if charges > 0)",
+                    onSelected = { emiChargesLedgerId = it }
+                )
+                val splitMatches = emiSplitTotal == draft.amountPaise && (emiPrincipalPaise ?: 0L) > 0L &&
+                    (emiInterestPaise ?: -1L) >= 0L && (emiChargesPaise ?: -1L) >= 0L &&
+                    ((emiInterestPaise ?: 0L) == 0L || emiInterestLedgerId.isNotBlank()) &&
+                    ((emiChargesPaise ?: 0L) == 0L || emiChargesLedgerId.isNotBlank())
+                Text(
+                    if (emiSplitTotal != null) {
+                        "Split total: ₹" + BigDecimal.valueOf(emiSplitTotal, 2).toPlainString() +
+                            if (splitMatches) " — matches SMS" else " — does not match SMS"
+                    } else "Enter valid amounts with up to two decimal places.",
+                    color = if (splitMatches) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                )
+                if (splitMatches) {
+                    Text("Dr Loan Liability  ₹" + BigDecimal.valueOf(emiPrincipalPaise!!, 2).toPlainString())
+                    if (emiInterestPaise!! > 0L) Text("Dr Interest Expense  ₹" + BigDecimal.valueOf(emiInterestPaise, 2).toPlainString())
+                    if (emiChargesPaise!! > 0L) Text("Dr Charges Expense  ₹" + BigDecimal.valueOf(emiChargesPaise, 2).toPlainString())
+                    Text("Cr Bank  ₹" + BigDecimal.valueOf(draft.amountPaise, 2).toPlainString())
+                }
+                Button(
+                    onClick = {
+                        onPostEmi(
+                            emiPrincipalPaise!!, emiInterestPaise!!, emiChargesPaise!!,
+                            emiInterestLedgerId, emiChargesLedgerId
+                        )
+                    },
+                    enabled = !isProcessing && splitMatches &&
+                        selectedBankLedgerId.isNotBlank() && selectedCategoryLedgerId.isNotBlank() &&
+                        (!needsPurposeConfirmation || selectedPurpose == "EMI_PAYMENT"),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (isProcessing) "Posting EMI..." else "Confirm split and post EMI") }
+            }
+
+            if (isCardPurchaseWorkflow) {
+                Text("Credit-card purchase accounting", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "This purchase increases the card liability. It must not reduce your bank balance; the bank is affected when the card bill is paid.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text("Credit-card liability ledger", style = MaterialTheme.typography.labelLarge)
+                LedgerDropdown(
+                    ledgers = categoryLedgers,
+                    selectedLedgerId = selectedCategoryLedgerId,
+                    placeholder = "Select credit-card payable ledger",
+                    onSelected = onCategorySelected
+                )
+                Text("Expense category", style = MaterialTheme.typography.labelLarge)
+                var selectedCardExpenseLedgerId by remember(draft.draftId) { mutableStateOf("") }
+                LedgerDropdown(
+                    ledgers = expenseLedgers,
+                    selectedLedgerId = selectedCardExpenseLedgerId,
+                    placeholder = "Select purchase expense",
+                    onSelected = { selectedCardExpenseLedgerId = it }
+                )
+                if (selectedCategoryLedgerId.isNotBlank() && selectedCardExpenseLedgerId.isNotBlank()) {
+                    Text("Dr Expense  ₹" + amount)
+                    Text("Cr Credit Card Liability  ₹" + amount)
+                }
+                Button(
+                    onClick = { onPostCardPurchase(selectedCardExpenseLedgerId) },
+                    enabled = !isProcessing && selectedCategoryLedgerId.isNotBlank() &&
+                        selectedCardExpenseLedgerId.isNotBlank() && draft.amountPaise > 0L,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (isProcessing) "Posting card purchase..." else "Confirm and post card purchase") }
+            }
+
+            if ((direction == "DEBIT" || direction == "CREDIT") && !specialWorkflowRequired && !isEmiWorkflow && !isCardPurchaseWorkflow) {
+                Text(
+                    text = when (draft.confirmedPurpose ?: draft.suggestedPurpose) {
+                        "CASH_WITHDRAWAL", "CASH_DEPOSIT" -> "Select cash-on-hand ledger"
+                        "LOAN_GIVEN" -> "Select loan receivable account"
+                        "LOAN_RECEIVED" -> "Select loan payable account"
+                        "LOAN_REPAYMENT" -> "Select loan liability account"
+                        "LOAN_RECOVERY" -> "Select loan receivable account"
+                        "CARD_BILL_SETTLEMENT" -> "Select credit card liability"
+                        "CARD_PURCHASE" -> "Credit card liability workflow required"
+                        else -> if (direction == "DEBIT") "Select Expense Category" else "Select Income Category"
                     },
                     style = MaterialTheme.typography.titleSmall
                 )
-            } else {
+            } else if (!isEmiWorkflow && !isCardPurchaseWorkflow) {
                 Text(
                     text = "Category selection is disabled for this transaction type. Verify it manually before posting.",
                     color = MaterialTheme.colorScheme.error
                 )
             }
 
-            if (direction == "DEBIT" || direction == "CREDIT") {
+            if ((direction == "DEBIT" || direction == "CREDIT") && !specialWorkflowRequired && !isEmiWorkflow && !isCardPurchaseWorkflow) {
                 LedgerDropdown(
                     ledgers = categoryLedgers,
                     selectedLedgerId = selectedCategoryLedgerId,
                     placeholder = "Select category",
                     onSelected = onCategorySelected
                 )
+
+                val previewBankLedger = bankLedgers.firstOrNull {
+                    it.ledgerId == selectedBankLedgerId
+                }
+                val previewCategoryLedger = categoryLedgers.firstOrNull {
+                    it.ledgerId == selectedCategoryLedgerId
+                }
+                if (previewBankLedger != null && previewCategoryLedger != null) {
+                    val debitLedger = if (direction == "DEBIT") previewCategoryLedger else previewBankLedger
+                    val creditLedger = if (direction == "DEBIT") previewBankLedger else previewCategoryLedger
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text("Accounting preview", style = MaterialTheme.typography.titleSmall)
+                            Text("Dr  ${debitLedger.ledgerName}", color = MaterialTheme.colorScheme.primary)
+                            Text("Cr  ${creditLedger.ledgerName}", color = MaterialTheme.colorScheme.tertiary)
+                            Text(
+                                "₹" + BigDecimal.valueOf(draft.amountPaise, 2).toPlainString(),
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Text(
+                                "The same debit and credit ledgers will be used when this voucher is posted.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
                 OutlinedButton(
                     onClick = onSaveCategoryRule,
                     enabled = !isProcessing &&
@@ -842,7 +1352,11 @@ private fun SmsDraftCard(
                 style = MaterialTheme.typography.titleSmall
             )
 
-            if (direction == "DEBIT") {
+            if (isEmiWorkflow) {
+                Text("EMI split must match the SMS amount and the loan register before posting.")
+            } else if (isCardPurchaseWorkflow) {
+                Text("Credit-card purchase posts Dr Expense / Cr Card Liability.")
+            } else if (direction == "DEBIT") {
                 Text("Debit: Selected Expense Ledger  ₹$amount")
                 Text("Credit: Selected Bank Ledger  ₹$amount")
             } else if (direction == "CREDIT") {
@@ -875,6 +1389,7 @@ private fun SmsDraftCard(
                 )
             }
 
+            if (!isEmiWorkflow && !isCardPurchaseWorkflow) {
             Button(
                 onClick = {
                     if (selectedBankLedgerId.isBlank() && !draft.bankName.isNullOrBlank()) {
@@ -889,7 +1404,8 @@ private fun SmsDraftCard(
                     bankLedgers.isNotEmpty() &&
                     categoryLedgers.isNotEmpty() &&
                     (selectedBankLedgerId.isNotBlank() || !draft.bankName.isNullOrBlank()) &&
-                    selectedCategoryLedgerId.isNotBlank(),
+                    selectedCategoryLedgerId.isNotBlank() &&
+                    (!needsPurposeConfirmation || selectedPurpose.isNotBlank()),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
@@ -903,6 +1419,7 @@ private fun SmsDraftCard(
                 )
             }
 
+            }
             TextButton(
                 onClick = onIgnore,
                 enabled = !isProcessing,

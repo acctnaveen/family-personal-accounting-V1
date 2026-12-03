@@ -330,4 +330,82 @@ class FinancialReportCalculatorTest {
 
         assertTrue(exceptionThrown)
     }
+
+    @Test
+    fun balanceSheet_classifiesAssetsLiabilitiesAndEquityByAccountTypeNotName() {
+        val bank = cash.copy(
+            ledgerId = "bank",
+            ledgerName = "HDFC Salary Account"
+        )
+        val homeLoan = LedgerEntity(
+            ledgerId = "home-loan",
+            ledgerCode = "2020",
+            ledgerName = "My Home Loan",
+            accountType = "LIABILITY"
+        )
+        val personalCapital = capital.copy(
+            ledgerId = "personal-capital",
+            ledgerName = "Personal Capital"
+        )
+        val entries = listOf(
+            entry("opening", "v1", 100L),
+            entry("loan", "v2", 200L)
+        )
+        val lines = listOf(
+            line("l1", "opening", "bank", debit = 500000L),
+            line("l2", "opening", "personal-capital", credit = 500000L),
+            line("l3", "loan", "bank", debit = 200000L),
+            line("l4", "loan", "home-loan", credit = 200000L)
+        )
+
+        val result = calculator.calculate(
+            ledgers = listOf(bank, homeLoan, personalCapital),
+            vouchers = emptyList(),
+            entries = entries,
+            lines = lines
+        )
+
+        assertEquals(700000L, result.balanceSheet.totalAssetsPaise)
+        assertEquals(200000L, result.balanceSheet.totalLiabilitiesPaise)
+        assertEquals(500000L, result.balanceSheet.totalEquityPaise)
+        assertEquals(700000L, result.balanceSheet.totalLiabilitiesAndEquityPaise)
+        assertTrue(result.balanceSheet.isBalanced)
+    }
+
+    @Test
+    fun periodProfitLoss_doesNotIncludeOpeningCapitalOrPriorPeriodIncome() {
+        val entries = listOf(
+            entry("opening", "v1", 10L),
+            entry("prior-income", "v2", 20L),
+            entry("current-income", "v3", 30L),
+            entry("current-expense", "v4", 40L)
+        )
+        val lines = listOf(
+            line("l1", "opening", "cash", debit = 100000L),
+            line("l2", "opening", "capital", credit = 100000L),
+            line("l3", "prior-income", "cash", debit = 20000L),
+            line("l4", "prior-income", "sales", credit = 20000L),
+            line("l5", "current-income", "cash", debit = 50000L),
+            line("l6", "current-income", "sales", credit = 50000L),
+            line("l7", "current-expense", "expense", debit = 15000L),
+            line("l8", "current-expense", "cash", credit = 15000L)
+        )
+
+        val result = calculator.calculate(
+            ledgers = listOf(cash, sales, expense, capital),
+            vouchers = emptyList(),
+            entries = entries,
+            lines = lines,
+            fromDateInclusive = 30L,
+            toDateInclusive = 40L
+        )
+
+        assertEquals(50000L, result.profitLoss.totalIncomePaise)
+        assertEquals(15000L, result.profitLoss.totalExpensePaise)
+        assertEquals(35000L, result.profitLoss.netProfitPaise)
+        // The Balance Sheet carries all earnings from inception through the closing date.
+        assertEquals(55000L, result.balanceSheet.accumulatedProfitPaise)
+        assertTrue(result.balanceSheet.isBalanced)
+    }
+
 }

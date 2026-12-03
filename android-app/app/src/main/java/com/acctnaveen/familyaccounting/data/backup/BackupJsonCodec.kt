@@ -12,6 +12,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.data.local.entity.MerchantCategoryRuleEntity
+import com.acctnaveen.familyaccounting.data.local.entity.PersonalLoanAccountEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 import com.acctnaveen.familyaccounting.domain.accounting.FamilyExpenseAllocationValidator
 import com.acctnaveen.familyaccounting.domain.accounting.FamilyExpenseShare
@@ -21,7 +22,7 @@ import org.json.JSONObject
 object BackupJsonCodec {
 
     private const val CURRENT_BACKUP_FORMAT_VERSION = 1
-    private const val CURRENT_DATABASE_VERSION = 8
+    private const val CURRENT_DATABASE_VERSION = 10
 
     fun toJson(model: BackupFileModel): String {
         validateModel(model)
@@ -102,6 +103,12 @@ object BackupJsonCodec {
                     put("createdAt", draft.createdAt)
                     put("updatedAt", draft.updatedAt)
                     putNullable("postedVoucherId", draft.postedVoucherId)
+                    put("eventKind", draft.eventKind)
+                    put("suggestedPurpose", draft.suggestedPurpose)
+                    put("counterpartyType", draft.counterpartyType)
+                    put("requiresPurposeConfirmation", draft.requiresPurposeConfirmation)
+                    putNullable("confirmedPurpose", draft.confirmedPurpose)
+                    putNullable("classificationReason", draft.classificationReason)
                 })
             }
         })
@@ -224,6 +231,27 @@ object BackupJsonCodec {
             }
         })
 
+        root.put("personalLoanAccounts", JSONArray().apply {
+            model.personalLoanAccounts.forEach { loan ->
+                put(JSONObject().apply {
+                    put("loanId", loan.loanId)
+                    put("partyName", loan.partyName)
+                    put("loanDirection", loan.loanDirection)
+                    put("principalPaise", loan.principalPaise)
+                    put("outstandingPaise", loan.outstandingPaise)
+                    putNullable("annualInterestRatePercent", loan.annualInterestRatePercent)
+                    put("startDate", loan.startDate)
+                    put("nextDueDate", loan.nextDueDate ?: JSONObject.NULL)
+                    put("emiAmountPaise", loan.emiAmountPaise ?: JSONObject.NULL)
+                    putNullable("linkedLedgerId", loan.linkedLedgerId)
+                    putNullable("notes", loan.notes)
+                    put("status", loan.status)
+                    put("createdAt", loan.createdAt)
+                    put("updatedAt", loan.updatedAt)
+                })
+            }
+        })
+
         return root.toString(2)
     }
 
@@ -276,7 +304,13 @@ object BackupJsonCodec {
                         duplicateOfDraftId = item.nullableString("duplicateOfDraftId"),
                         createdAt = item.getLong("createdAt"),
                         updatedAt = item.getLong("updatedAt"),
-                        postedVoucherId = item.nullableString("postedVoucherId")
+                        postedVoucherId = item.nullableString("postedVoucherId"),
+                        eventKind = item.optString("eventKind", "UNKNOWN"),
+                        suggestedPurpose = item.optString("suggestedPurpose", "UNKNOWN"),
+                        counterpartyType = item.optString("counterpartyType", "UNKNOWN"),
+                        requiresPurposeConfirmation = item.optBoolean("requiresPurposeConfirmation", false),
+                        confirmedPurpose = item.nullableString("confirmedPurpose"),
+                        classificationReason = item.nullableString("classificationReason")
                     )
                 }
             } else {
@@ -446,6 +480,33 @@ object BackupJsonCodec {
                 emptyList()
             }
 
+        val personalLoanAccounts =
+            if (root.has("personalLoanAccounts")) {
+                root.requiredArray("personalLoanAccounts").toList { item ->
+                    PersonalLoanAccountEntity(
+                        loanId = item.requiredString("loanId"),
+                        partyName = item.requiredString("partyName"),
+                        loanDirection = item.requiredString("loanDirection"),
+                        principalPaise = item.getLong("principalPaise"),
+                        outstandingPaise = item.getLong("outstandingPaise"),
+                        annualInterestRatePercent = item.nullableString("annualInterestRatePercent"),
+                        startDate = item.getLong("startDate"),
+                        nextDueDate = if (item.isNull("nextDueDate")) null else item.getLong("nextDueDate"),
+                        emiAmountPaise = if (item.isNull("emiAmountPaise")) null else item.getLong("emiAmountPaise"),
+                        linkedLedgerId = item.nullableString("linkedLedgerId"),
+                        notes = item.nullableString("notes"),
+                        status = item.optString("status", "ACTIVE"),
+                        createdAt = item.getLong("createdAt"),
+                        updatedAt = item.getLong("updatedAt")
+                    )
+                }
+            } else {
+                require(databaseVersion < 10) {
+                    "The version 10 backup is missing its personal loan accounts section."
+                }
+                emptyList()
+            }
+
         val model = BackupFileModel(
             backupFormatVersion = formatVersion,
             databaseVersion = databaseVersion,
@@ -497,7 +558,8 @@ object BackupJsonCodec {
             budgets = budgets,
             familyMembers = familyMembers,
             expenseAllocations = expenseAllocations,
-            merchantCategoryRules = merchantCategoryRules
+            merchantCategoryRules = merchantCategoryRules,
+            personalLoanAccounts = personalLoanAccounts
         )
 
         validateModel(model)
@@ -532,11 +594,24 @@ object BackupJsonCodec {
         requireUniqueIds(model.familyMembers.map { it.memberId }, "family member")
         requireUniqueIds(model.expenseAllocations.map { it.allocationId }, "expense allocation")
         requireUniqueIds(model.merchantCategoryRules.map { it.ruleId }, "merchant category rule")
+        requireUniqueIds(model.personalLoanAccounts.map { it.loanId }, "personal loan account")
 
         val ledgerIds = model.ledgers.map { it.ledgerId }.toSet()
         val voucherIds = model.vouchers.map { it.voucherId }.toSet()
         val entryIds = model.journalEntries.map { it.entryId }.toSet()
         val draftIds = model.draftTransactions.map { it.draftId }.toSet()
+
+        model.personalLoanAccounts.forEach { loan ->
+            require(loan.partyName.isNotBlank()) { "A personal loan has an empty party name." }
+            require(loan.loanDirection in setOf("GIVEN", "TAKEN")) { "A personal loan has an invalid direction." }
+            require(loan.principalPaise > 0L && loan.outstandingPaise >= 0L &&
+                loan.outstandingPaise <= loan.principalPaise
+            ) { "A personal loan has invalid principal or outstanding values." }
+            require(loan.startDate > 0L) { "A personal loan has an invalid start date." }
+            require(loan.linkedLedgerId == null || loan.linkedLedgerId in ledgerIds) {
+                "A personal loan refers to a missing ledger."
+            }
+        }
 
         val merchantRuleKeys = model.merchantCategoryRules.map {
             it.merchantKey.trim().lowercase() + "|" + it.direction.trim().uppercase()

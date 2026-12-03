@@ -23,7 +23,8 @@ object SmsTransactionGrouping {
             merchantKey.isBlank() ||
             bankKey.isBlank() ||
             accountLast4.length != 4 ||
-            anchor.direction.uppercase(Locale.ROOT) !in setOf("DEBIT", "CREDIT")
+            anchor.direction.uppercase(Locale.ROOT) !in setOf("DEBIT", "CREDIT") ||
+            anchor.requiresPurposeConfirmation
         ) {
             return listOf(anchor)
         }
@@ -31,6 +32,8 @@ object SmsTransactionGrouping {
         return pendingDrafts.filter { candidate ->
             candidate.sourceType == "SMS" &&
                 candidate.direction.equals(anchor.direction, ignoreCase = true) &&
+                !candidate.requiresPurposeConfirmation &&
+                candidate.confirmedPurpose == anchor.confirmedPurpose &&
                 normalize(candidate.merchantOrParty) == merchantKey &&
                 normalize(candidate.bankName) == bankKey &&
                 candidate.accountLast4 == accountLast4

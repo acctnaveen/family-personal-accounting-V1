@@ -1,5 +1,6 @@
 package com.acctnaveen.familyaccounting.feature.dashboard
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,6 +16,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,6 +32,8 @@ import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.core.ui.theme.CreditColor
 import com.acctnaveen.familyaccounting.core.ui.theme.DebitColor
 import com.acctnaveen.familyaccounting.data.repository.FinancialReportRepository
+import com.acctnaveen.familyaccounting.feature.reports.ReportDrillDownDialog
+import com.acctnaveen.familyaccounting.feature.reports.ReportDrillDownRequest
 import com.acctnaveen.familyaccounting.domain.accounting.BankLedgerBalanceCalculator
 import com.acctnaveen.familyaccounting.domain.accounting.BankBalanceGapAnalyzer
 import com.acctnaveen.familyaccounting.domain.accounting.BankGapAnalysis
@@ -53,6 +57,7 @@ import java.time.ZoneId
 import java.util.Locale
 
 private data class DashboardActivity(
+    val entryId: String,
     val voucherNumber: String,
     val narration: String,
     val voucherType: String,
@@ -62,6 +67,7 @@ private data class DashboardActivity(
 
 private data class DashboardBankAccount(
     val bankName: String,
+    val ledgerId: String?,
     val accountLast4: String,
     val ledgerBalancePaise: Long?,
     val lastSmsBalancePaise: Long?,
@@ -85,7 +91,11 @@ private data class DashboardData(
     val draftsAwaitingReview: Int = 0,
     val possibleDuplicateDrafts: Int = 0,
     val bankAccounts: List<DashboardBankAccount> = emptyList(),
-    val recentActivities: List<DashboardActivity> = emptyList()
+    val recentActivities: List<DashboardActivity> = emptyList(),
+    val incomeLedgerIds: Set<String> = emptySet(),
+    val expenseLedgerIds: Set<String> = emptySet(),
+    val assetLedgerIds: Set<String> = emptySet(),
+    val liabilityLedgerIds: Set<String> = emptySet()
 ) {
     val monthlySurplusPaise: Long
         get() = monthlyIncomePaise - monthlyExpensePaise
@@ -95,11 +105,18 @@ private data class DashboardData(
 }
 
 @Composable
-fun DashboardScreen(refreshKey: Int = 0) {
+fun DashboardScreen(
+    refreshKey: Int = 0,
+    onAddTransaction: () -> Unit = {},
+    onOpenSmsReview: () -> Unit = {},
+    onOpenAccounts: () -> Unit = {},
+    onOpenReports: () -> Unit = {}
+) {
     val context = LocalContext.current
     var dashboardData by remember { mutableStateOf<DashboardData?>(null) }
     var isLoading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var drillDownRequest by remember { mutableStateOf<ReportDrillDownRequest?>(null) }
 
     LaunchedEffect(refreshKey) {
         val database = withContext(Dispatchers.IO) {
@@ -202,6 +219,7 @@ fun DashboardScreen(refreshKey: Int = 0) {
                             } else null
                             DashboardBankAccount(
                                 bankName = account.bankName,
+                                ledgerId = validBankLedger?.ledgerId,
                                 accountLast4 = account.accountLast4,
                                 ledgerBalancePaise = currentLedgerBalance,
                                 lastSmsBalancePaise = account.lastSmsBalancePaise,
@@ -232,6 +250,7 @@ fun DashboardScreen(refreshKey: Int = 0) {
                                 val amount = debitTotalByEntryId[entry.entryId] ?: 0L
                                 if (amount <= 0L) return@mapNotNull null
                                 DashboardActivity(
+                                    entryId = entry.entryId,
                                     voucherNumber = voucher.voucherNumber,
                                     narration = voucher.narration,
                                     voucherType = voucher.voucherType,
@@ -258,7 +277,11 @@ fun DashboardScreen(refreshKey: Int = 0) {
                             draftsAwaitingReview = draftsAwaitingReview,
                             possibleDuplicateDrafts = possibleDuplicateDrafts,
                             bankAccounts = bankAccountSummaries,
-                            recentActivities = recentActivities
+                            recentActivities = recentActivities,
+                            incomeLedgerIds = ledgers.filter { it.isActive && it.ledgerId !in parentLedgerIds && it.accountType.equals("INCOME", true) }.map { it.ledgerId }.toSet(),
+                            expenseLedgerIds = ledgers.filter { it.isActive && it.ledgerId !in parentLedgerIds && it.accountType.equals("EXPENSE", true) }.map { it.ledgerId }.toSet(),
+                            assetLedgerIds = ledgers.filter { it.isActive && it.ledgerId !in parentLedgerIds && it.accountType.equals("ASSET", true) }.map { it.ledgerId }.toSet(),
+                            liabilityLedgerIds = ledgers.filter { it.isActive && it.ledgerId !in parentLedgerIds && it.accountType.equals("LIABILITY", true) }.map { it.ledgerId }.toSet()
                         )
                     }
                     dashboardData = result
@@ -281,14 +304,38 @@ fun DashboardScreen(refreshKey: Int = 0) {
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                text = "Good money habits start here",
+                text = "Family Finance Overview",
                 style = MaterialTheme.typography.headlineSmall
             )
             Text(
-                text = "Your family and personal finance at a glance",
+                text = "One clear view of your money, accounts, loans and everyday spending",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+        }
+
+        Text("Quick actions", style = MaterialTheme.typography.titleLarge)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedButton(onClick = onAddTransaction, modifier = Modifier.weight(1f)) {
+                Text("＋ Add entry")
+            }
+            OutlinedButton(onClick = onOpenSmsReview, modifier = Modifier.weight(1f)) {
+                Text("Review UPI / SMS")
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedButton(onClick = onOpenAccounts, modifier = Modifier.weight(1f)) {
+                Text("Accounts")
+            }
+            OutlinedButton(onClick = onOpenReports, modifier = Modifier.weight(1f)) {
+                Text("Reports")
+            }
         }
 
         if (isLoading) {
@@ -318,7 +365,12 @@ fun DashboardScreen(refreshKey: Int = 0) {
             val data = dashboardData ?: DashboardData()
 
             Card(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().clickable {
+                    drillDownRequest = ReportDrillDownRequest(
+                        title = "Net worth — asset and liability transactions",
+                        ledgerIds = data.assetLedgerIds + data.liabilityLedgerIds
+                    )
+                },
                 shape = RoundedCornerShape(24.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.primary
@@ -329,7 +381,7 @@ fun DashboardScreen(refreshKey: Int = 0) {
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        "NET WORTH",
+                        "NET WORTH  ·  TAP FOR TRANSACTIONS",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f)
                     )
@@ -355,20 +407,23 @@ fun DashboardScreen(refreshKey: Int = 0) {
                     title = "Income",
                     value = formatRupees(data.monthlyIncomePaise),
                     accent = CreditColor,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    onClick = { drillDownRequest = ReportDrillDownRequest("This month's income transactions", data.incomeLedgerIds, fromDateInclusive = LocalDate.now().withDayOfMonth(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()) }
                 )
                 MetricCard(
                     title = "Expenses",
                     value = formatRupees(data.monthlyExpensePaise),
                     accent = DebitColor,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    onClick = { drillDownRequest = ReportDrillDownRequest("This month's expense transactions", data.expenseLedgerIds, fromDateInclusive = LocalDate.now().withDayOfMonth(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()) }
                 )
             }
             MetricCard(
                 title = "Monthly surplus",
                 value = formatRupees(data.monthlySurplusPaise),
                 accent = if (data.monthlySurplusPaise >= 0L) CreditColor else DebitColor,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { drillDownRequest = ReportDrillDownRequest("This month's income and expense transactions", data.incomeLedgerIds + data.expenseLedgerIds, fromDateInclusive = LocalDate.now().withDayOfMonth(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()) }
             )
 
             Text("Your financial position", style = MaterialTheme.typography.titleLarge)
@@ -379,12 +434,14 @@ fun DashboardScreen(refreshKey: Int = 0) {
                 MetricCard(
                     title = "Assets",
                     value = formatRupees(data.totalAssetsPaise),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    onClick = { drillDownRequest = ReportDrillDownRequest("Asset transactions", data.assetLedgerIds) }
                 )
                 MetricCard(
                     title = "Liabilities",
                     value = formatRupees(data.totalLiabilitiesPaise),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    onClick = { drillDownRequest = ReportDrillDownRequest("Liability transactions", data.liabilityLedgerIds) }
                 )
             }
 
@@ -428,7 +485,14 @@ fun DashboardScreen(refreshKey: Int = 0) {
                 }
             } else {
                 data.bankAccounts.forEach { account ->
-                    Card(modifier = Modifier.fillMaxWidth()) {
+                    Card(modifier = Modifier.fillMaxWidth().clickable(enabled = account.ledgerId != null) {
+                        account.ledgerId?.let { id ->
+                            drillDownRequest = ReportDrillDownRequest(
+                                title = account.bankName + " bank transactions",
+                                ledgerIds = setOf(id)
+                            )
+                        }
+                    }) {
                         Column(
                             modifier = Modifier.padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -573,7 +637,13 @@ fun DashboardScreen(refreshKey: Int = 0) {
                 }
             } else {
                 data.recentActivities.forEach { activity ->
-                    Card(modifier = Modifier.fillMaxWidth()) {
+                    Card(modifier = Modifier.fillMaxWidth().clickable {
+                        drillDownRequest = ReportDrillDownRequest(
+                            title = activity.voucherNumber + " transaction details",
+                            ledgerIds = emptySet(),
+                            entryIds = setOf(activity.entryId)
+                        )
+                    }) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(14.dp),
                             horizontalArrangement = Arrangement.SpaceBetween
@@ -627,6 +697,14 @@ fun DashboardScreen(refreshKey: Int = 0) {
         }
         Spacer(modifier = Modifier.height(8.dp))
     }
+
+    drillDownRequest?.let { request ->
+        ReportDrillDownDialog(
+            request = request,
+            onDismiss = { drillDownRequest = null },
+            onDataChanged = { drillDownRequest = null }
+        )
+    }
 }
 
 @Composable
@@ -634,10 +712,11 @@ private fun MetricCard(
     title: String,
     value: String,
     modifier: Modifier = Modifier,
-    accent: Color = MaterialTheme.colorScheme.primary
+    accent: Color = MaterialTheme.colorScheme.primary,
+    onClick: (() -> Unit)? = null
 ) {
     Card(
-        modifier = modifier,
+        modifier = if (onClick != null) modifier.clickable(onClick = onClick) else modifier,
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface

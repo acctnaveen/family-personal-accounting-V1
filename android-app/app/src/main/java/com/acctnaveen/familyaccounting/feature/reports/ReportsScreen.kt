@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.withContext
 import com.acctnaveen.familyaccounting.data.repository.FinancialReportRepository
 import com.acctnaveen.familyaccounting.domain.accounting.CashFlowReport
+import com.acctnaveen.familyaccounting.domain.accounting.CashFlowCategory
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialReports
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialYearCalculator
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialYearPeriod
@@ -560,6 +561,16 @@ fun ReportsScreen(externalRefreshKey: Int = 0) {
                         }
                     } else {
                         val cashFlow = cashFlowReport
+                        fun openCashFlowDetails(label: String, entryIds: Set<String>, includePriorEntries: Boolean = false) {
+                            drillDownRequest = ReportDrillDownRequest(
+                                title = "$label — contributing cash flow transactions",
+                                ledgerIds = emptySet(),
+                                entryIds = entryIds,
+                                fromDateInclusive = if (includePriorEntries) null else appliedFromDate?.let(::startOfSelectedDay),
+                                toDateInclusive = appliedToDate?.let(::endOfSelectedDay),
+                                helperText = "These are the journal entries used to calculate this cash flow figure or balance. Open each voucher to see its full debit and credit lines."
+                            )
+                        }
 
                         if (cashFlow == null) {
                             Text("No Cash Flow data available.")
@@ -570,49 +581,58 @@ fun ReportsScreen(externalRefreshKey: Int = 0) {
                             )
                             ReportValue(
                                 "Opening Cash Balance",
-                                formatAmount(cashFlow.openingCashBalancePaise)
+                                formatAmount(cashFlow.openingCashBalancePaise),
+                                onClick = { openCashFlowDetails("Opening cash balance", cashFlow.openingBalanceEntryIds, includePriorEntries = true) }
                             )
 
                             CashFlowCategorySection(
                                 title = "Operating Activities",
                                 inflow = cashFlow.operating.totalInflowPaise,
                                 outflow = cashFlow.operating.totalOutflowPaise,
-                                net = cashFlow.operating.netFlowPaise
+                                net = cashFlow.operating.netFlowPaise,
+                                onValueClick = { openCashFlowDetails("Operating activities", cashFlow.entryIdsByCategory[CashFlowCategory.OPERATING].orEmpty()) }
                             )
                             CashFlowCategorySection(
                                 title = "Investing Activities",
                                 inflow = cashFlow.investing.totalInflowPaise,
                                 outflow = cashFlow.investing.totalOutflowPaise,
-                                net = cashFlow.investing.netFlowPaise
+                                net = cashFlow.investing.netFlowPaise,
+                                onValueClick = { openCashFlowDetails("Investing activities", cashFlow.entryIdsByCategory[CashFlowCategory.INVESTING].orEmpty()) }
                             )
                             CashFlowCategorySection(
                                 title = "Financing Activities",
                                 inflow = cashFlow.financing.totalInflowPaise,
                                 outflow = cashFlow.financing.totalOutflowPaise,
-                                net = cashFlow.financing.netFlowPaise
+                                net = cashFlow.financing.netFlowPaise,
+                                onValueClick = { openCashFlowDetails("Financing activities", cashFlow.entryIdsByCategory[CashFlowCategory.FINANCING].orEmpty()) }
                             )
                             CashFlowCategorySection(
                                 title = "Unclassified Activities",
                                 inflow = cashFlow.unclassified.totalInflowPaise,
                                 outflow = cashFlow.unclassified.totalOutflowPaise,
-                                net = cashFlow.unclassified.netFlowPaise
+                                net = cashFlow.unclassified.netFlowPaise,
+                                onValueClick = { openCashFlowDetails("Unclassified activities", cashFlow.entryIdsByCategory[CashFlowCategory.UNCLASSIFIED].orEmpty()) }
                             )
 
                             ReportValue(
                                 "Total Inflow",
-                                formatAmount(cashFlow.totalInflowPaise)
+                                formatAmount(cashFlow.totalInflowPaise),
+                                onClick = { openCashFlowDetails("Total Inflow", cashFlow.inflowEntryIds) }
                             )
                             ReportValue(
                                 "Total Outflow",
-                                formatAmount(cashFlow.totalOutflowPaise)
+                                formatAmount(cashFlow.totalOutflowPaise),
+                                onClick = { openCashFlowDetails("Total Outflow", cashFlow.outflowEntryIds) }
                             )
                             ReportValue(
                                 "Net Cash Movement",
-                                formatAmount(cashFlow.netCashMovementPaise)
+                                formatAmount(cashFlow.netCashMovementPaise),
+                                onClick = { openCashFlowDetails("Net Cash Movement", cashFlow.inflowEntryIds + cashFlow.outflowEntryIds) }
                             )
                             ReportValue(
                                 "Closing Cash Balance",
-                                formatAmount(cashFlow.closingCashBalancePaise)
+                                formatAmount(cashFlow.closingCashBalancePaise),
+                                onClick = { openCashFlowDetails("Closing Cash Balance", cashFlow.closingBalanceEntryIds, includePriorEntries = true) }
                             )
 
                             Text(
@@ -670,7 +690,8 @@ private fun CashFlowCategorySection(
     title: String,
     inflow: Long,
     outflow: Long,
-    net: Long
+    net: Long,
+    onValueClick: (() -> Unit)? = null
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
@@ -681,9 +702,9 @@ private fun CashFlowCategorySection(
                 text = title,
                 style = MaterialTheme.typography.titleSmall
             )
-            ReportValue("Inflow", formatAmount(inflow))
-            ReportValue("Outflow", formatAmount(outflow))
-            ReportValue("Net Movement", formatAmount(net))
+            ReportValue("Inflow", formatAmount(inflow), onClick = onValueClick)
+            ReportValue("Outflow", formatAmount(outflow), onClick = onValueClick)
+            ReportValue("Net Movement", formatAmount(net), onClick = onValueClick)
         }
     }
 }

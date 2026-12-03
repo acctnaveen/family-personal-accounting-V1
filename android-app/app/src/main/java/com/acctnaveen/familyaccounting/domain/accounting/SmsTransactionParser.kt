@@ -1,8 +1,6 @@
 
 package com.acctnaveen.familyaccounting.domain.accounting
 
-import java.math.BigDecimal
-import java.math.RoundingMode
 import java.security.MessageDigest
 import java.time.LocalDate
 import java.time.LocalTime
@@ -35,18 +33,12 @@ data class ParsedSmsTransaction(
 
 object SmsTransactionParser {
 
-    // Supports both international and Indian comma grouping:
-    // 1,250.50 | 1,25,000.75 | 12,34,567.89
-    private val amountRegex = Regex(
-        """(?i)(?:INR|Rs\.?|₹)\s*((?:\d{1,2}(?:,\d{2})*,\d{3}|\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)"""
-    )
-
     private val debitRegex = Regex(
         """(?i)\b(debited|debit|deducted|spent|withdrawn|withdrawal|paid|purchase|purchased|sent|charged)\b"""
     )
 
     private val creditRegex = Regex(
-        """(?i)\b(credited|credit|received|deposited|deposit|refund|refunded|reversed|cashback)\b"""
+        """(?i)\b(credited|credit(?!\s+card)|received|deposited|deposit|refund|refunded|reversed|cashback)\b"""
     )
 
     private val referenceRegexes = listOf(
@@ -177,11 +169,24 @@ object SmsTransactionParser {
             return null
         }
 
-        if (isNonTransactionMessage(text)) {
+        val eventClassification = SmsFinancialEventClassifier.classify(text)
+        val isAllowedFinancialEvidence =
+            eventClassification.eventKind == SmsEventKind.UPCOMING_REMINDER ||
+                eventClassification.eventKind == SmsEventKind.FAILED_TRANSACTION ||
+                eventClassification.eventKind == SmsEventKind.REFUND ||
+                eventClassification.eventKind == SmsEventKind.REVERSAL ||
+                (eventClassification.eventKind == SmsEventKind.ACTUAL_DEBIT &&
+                    eventClassification.suggestedPurpose == SmsFinancialPurpose.CARD_BILL_SETTLEMENT)
+
+        if (isNonTransactionMessage(text) && !isAllowedFinancialEvidence) {
             return null
         }
 
-        val direction = detectDirection(text) ?: return null
+        val direction = when (eventClassification.eventKind) {
+            SmsEventKind.UPCOMING_REMINDER -> "REMINDER"
+            SmsEventKind.FAILED_TRANSACTION -> "FAILED"
+            else -> detectDirection(text) ?: return null
+        }
         val amountPaise = extractAmountPaise(text) ?: return null
 
         if (amountPaise <= 0L) {
@@ -301,35 +306,8 @@ object SmsTransactionParser {
         }
     }
 
-    private fun extractAmountPaise(message: String): Long? {
-        val matches = amountRegex.findAll(message).toList()
-        if (matches.isEmpty()) return null
-
-        val primaryMatch = matches.firstOrNull { match ->
-            val contextBefore = message.substring(
-                0,
-                match.range.first
-            ).lowercase(Locale.ROOT).takeLast(45)
-
-            !contextBefore.contains("bal") &&
-                !contextBefore.contains("balance") &&
-                !contextBefore.contains("limit") &&
-                !contextBefore.contains("outstanding")
-        } ?: return null
-
-        val rawAmount = primaryMatch.groupValues[1]
-            .replace(",", "")
-            .trim()
-
-        return try {
-            BigDecimal(rawAmount)
-                .setScale(2, RoundingMode.UNNECESSARY)
-                .movePointRight(2)
-                .longValueExact()
-        } catch (_: Exception) {
-            null
-        }
-    }
+    private fun extractAmountPaise(message: String): Long? =
+        SmsAmountExtractor.extractPaise(message)
 
     private fun extractReference(message: String): String? {
         for (regex in referenceRegexes) {

@@ -4,8 +4,10 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.acctnaveen.familyaccounting.data.local.database.AppDatabase
+import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
+import com.acctnaveen.familyaccounting.data.local.entity.PersonalLoanAccountEntity
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -58,11 +60,82 @@ class DraftTransactionPostingServiceTest {
                 accountType = "INCOME"
             )
         )
+        database.ledgerDao().insert(
+            LedgerEntity(
+                ledgerId = CARD_LIABILITY_LEDGER,
+                ledgerCode = "CARD001",
+                ledgerName = "Credit Card Payable",
+                accountType = "LIABILITY"
+            )
+        )
+        database.ledgerDao().insert(
+            LedgerEntity(
+                ledgerId = LOAN_LIABILITY_LEDGER,
+                ledgerCode = "LOANPAY001",
+                ledgerName = "Home Loan Payable",
+                accountType = "LIABILITY"
+            )
+        )
+        database.ledgerDao().insert(
+            LedgerEntity(
+                ledgerId = CHARGES_LEDGER,
+                ledgerCode = "CHG001",
+                ledgerName = "Bank Charges",
+                accountType = "EXPENSE"
+            )
+        )
+        database.ledgerDao().insert(
+            LedgerEntity(
+                ledgerId = LOAN_RECEIVABLE_LEDGER,
+                ledgerCode = "LOANREC001",
+                ledgerName = "Loans Given",
+                accountType = "ASSET"
+            )
+        )
     }
 
     @After
     fun tearDown() {
         database.close()
+    }
+
+    @Test
+    fun personToPersonTransferCannotPostBeforePurposeConfirmation() = runBlocking {
+        database.draftTransactionDao().insert(
+            draft("p2p", "DEBIT").copy(
+                counterpartyType = "PERSON",
+                requiresPurposeConfirmation = true,
+                eventKind = "ACTUAL_DEBIT"
+            )
+        )
+
+        val result = service.postDraft(context, "p2p", BANK_LEDGER, EXPENSE_LEDGER)
+
+        assertFalse(result.success)
+        assertTrue(result.message.contains("confirm"))
+        assertTrue(database.voucherDao().getAll().isEmpty())
+    }
+
+    @Test
+    fun unknownPurposeCannotPostUntilUserConfirmsClassification() = runBlocking {
+        database.draftTransactionDao().insert(
+            draft("unknown-purpose", "DEBIT").copy(
+                suggestedPurpose = "UNKNOWN",
+                confirmedPurpose = null,
+                requiresPurposeConfirmation = false
+            )
+        )
+
+        val result = service.postDraft(
+            context,
+            "unknown-purpose",
+            BANK_LEDGER,
+            EXPENSE_LEDGER
+        )
+
+        assertFalse(result.success)
+        assertTrue(result.message.contains("purpose", ignoreCase = true))
+        assertTrue(database.voucherDao().getAll().isEmpty())
     }
 
     @Test
@@ -111,6 +184,113 @@ class DraftTransactionPostingServiceTest {
         assertEquals(25_000L, lines.sumOf { it.debitAmountPaise })
         assertEquals(25_000L, lines.sumOf { it.creditAmountPaise })
         assertEquals(2, lines.size)
+    }
+
+    @Test
+    fun confirmedOwnAccountTransferPostsExactlyOneContraAndLinksBothSmsDrafts() = runBlocking {
+        database.ledgerDao().insert(
+            LedgerEntity(
+                ledgerId = SECOND_BANK_LEDGER,
+                ledgerCode = "BANK002",
+                ledgerName = "Second Bank",
+                accountType = "ASSET"
+            )
+        )
+        database.bankAccountDao().insertIfNotExists(
+            BankAccountEntity(
+                accountId = "bank-account-one",
+                bankName = "Test Bank",
+                accountLast4 = "1111",
+                ledgerId = BANK_LEDGER
+            )
+        )
+        database.bankAccountDao().insertIfNotExists(
+            BankAccountEntity(
+                accountId = "bank-account-two",
+                bankName = "Second Bank",
+                accountLast4 = "2222",
+                ledgerId = SECOND_BANK_LEDGER
+            )
+        )
+        database.draftTransactionDao().insert(
+            draft("outgoing-transfer", "DEBIT").copy(
+                bankName = "Test Bank",
+                accountLast4 = "1111",
+                transactionReference = "UTR-12345",
+                eventKind = "ACTUAL_DEBIT"
+            )
+        )
+        database.draftTransactionDao().insert(
+            draft("incoming-transfer", "CREDIT").copy(
+                bankName = "Second Bank",
+                accountLast4 = "2222",
+                transactionReference = "UTR-12345",
+                eventKind = "ACTUAL_CREDIT"
+            )
+        )
+
+        val result = service.postConfirmedContraPair(
+            context = context,
+            outgoingDraftId = "outgoing-transfer",
+            incomingDraftId = "incoming-transfer",
+            outgoingBankLedgerId = BANK_LEDGER,
+            incomingBankLedgerId = SECOND_BANK_LEDGER,
+            userConfirmed = true
+        )
+
+        assertTrue(result.message, result.success)
+        val vouchers = database.voucherDao().getAll()
+        val lines = database.journalLineDao().getAll()
+        val outgoing = database.draftTransactionDao().getById("outgoing-transfer")
+        val incoming = database.draftTransactionDao().getById("incoming-transfer")
+        assertEquals(1, vouchers.size)
+        assertEquals("CONTRA", vouchers.single().voucherType)
+        assertEquals(2, lines.size)
+        assertEquals(25_000L, lines.sumOf { it.debitAmountPaise })
+        assertEquals(25_000L, lines.sumOf { it.creditAmountPaise })
+        assertEquals(result.voucherId, outgoing?.postedVoucherId)
+        assertEquals(result.voucherId, incoming?.postedVoucherId)
+        assertEquals("POSTED", outgoing?.status)
+        assertEquals("POSTED", incoming?.status)
+        assertEquals(1, database.journalEntryDao().getAll().size)
+    }
+
+    @Test
+    fun loanRecoveryReducesLinkedPersonalLoanOutstandingAtomically() = runBlocking {
+        database.personalLoanAccountDao().insert(
+            PersonalLoanAccountEntity(
+                loanId = "loan-given-1",
+                partyName = "Rahul",
+                loanDirection = "GIVEN",
+                principalPaise = 50_000L,
+                outstandingPaise = 30_000L,
+                startDate = 1_700_000_000_000L,
+                linkedLedgerId = LOAN_RECEIVABLE_LEDGER
+            )
+        )
+        database.draftTransactionDao().insert(
+            draft("loan-recovery", "CREDIT").copy(
+                confirmedPurpose = "LOAN_RECOVERY",
+                eventKind = "ACTUAL_CREDIT",
+                merchantOrParty = "Rahul"
+            )
+        )
+
+        val result = service.postDraft(
+            context,
+            "loan-recovery",
+            BANK_LEDGER,
+            LOAN_RECEIVABLE_LEDGER
+        )
+
+        assertTrue(result.message, result.success)
+        assertEquals(
+            5_000L,
+            database.personalLoanAccountDao().getById("loan-given-1")?.outstandingPaise
+        )
+        val lines = database.journalLineDao().getAll()
+        assertEquals(25_000L, lines.sumOf { it.debitAmountPaise })
+        assertEquals(25_000L, lines.sumOf { it.creditAmountPaise })
     }
 
     @Test
@@ -178,6 +358,161 @@ class DraftTransactionPostingServiceTest {
         assertEquals("READY", database.draftTransactionDao().getById("second")?.status)
     }
 
+
+
+    @Test
+    fun creditCardPurchaseDebitsExpenseAndCreditsCardLiabilityWithoutBankMovement() = runBlocking {
+        database.draftTransactionDao().insert(
+            draft("card-purchase", "DEBIT").copy(
+                amountPaise = 12_500L,
+                eventKind = "ACTUAL_DEBIT",
+                suggestedPurpose = "CARD_PURCHASE",
+                merchantOrParty = "Amazon"
+            )
+        )
+
+        val result = service.postCardPurchaseDraft(
+            context, "card-purchase", CARD_LIABILITY_LEDGER, EXPENSE_LEDGER
+        )
+
+        assertTrue(result.message, result.success)
+        val voucher = database.voucherDao().getAll().single()
+        val lines = database.journalLineDao().getAll()
+        assertEquals("JOURNAL", voucher.voucherType)
+        assertEquals(12_500L, lines.sumOf { it.debitAmountPaise })
+        assertEquals(12_500L, lines.sumOf { it.creditAmountPaise })
+        assertEquals(12_500L, lines.single { it.ledgerId == EXPENSE_LEDGER }.debitAmountPaise)
+        assertEquals(12_500L, lines.single { it.ledgerId == CARD_LIABILITY_LEDGER }.creditAmountPaise)
+        assertFalse(lines.any { it.ledgerId == BANK_LEDGER })
+        assertEquals("POSTED", database.draftTransactionDao().getById("card-purchase")?.status)
+    }
+
+    @Test
+    fun emiPostingSplitsPrincipalInterestAndChargesAndReducesLoanRegister() = runBlocking {
+        database.personalLoanAccountDao().insert(
+            PersonalLoanAccountEntity(
+                loanId = "home-loan",
+                partyName = "HDFC Home Loan",
+                loanDirection = "TAKEN",
+                principalPaise = 100_000L,
+                outstandingPaise = 80_000L,
+                startDate = 1_700_000_000_000L,
+                linkedLedgerId = LOAN_LIABILITY_LEDGER
+            )
+        )
+        database.draftTransactionDao().insert(
+            draft("emi", "DEBIT").copy(
+                amountPaise = 25_000L,
+                eventKind = "ACTUAL_DEBIT",
+                suggestedPurpose = "EMI_PAYMENT",
+                confirmedPurpose = "EMI_PAYMENT",
+                requiresPurposeConfirmation = true,
+                merchantOrParty = "HDFC Home Loan"
+            )
+        )
+
+        val result = service.postEmiDraft(
+            context = context,
+            draftId = "emi",
+            bankLedgerId = BANK_LEDGER,
+            loanLiabilityLedgerId = LOAN_LIABILITY_LEDGER,
+            interestExpenseLedgerId = EXPENSE_LEDGER,
+            chargesExpenseLedgerId = CHARGES_LEDGER,
+            principalPaise = 18_000L,
+            interestPaise = 6_000L,
+            chargesPaise = 1_000L
+        )
+
+        assertTrue(result.message, result.success)
+        val lines = database.journalLineDao().getAll()
+        assertEquals(4, lines.size)
+        assertEquals(25_000L, lines.sumOf { it.debitAmountPaise })
+        assertEquals(25_000L, lines.sumOf { it.creditAmountPaise })
+        assertEquals(18_000L, lines.single { it.ledgerId == LOAN_LIABILITY_LEDGER }.debitAmountPaise)
+        assertEquals(6_000L, lines.single { it.ledgerId == EXPENSE_LEDGER }.debitAmountPaise)
+        assertEquals(1_000L, lines.single { it.ledgerId == CHARGES_LEDGER }.debitAmountPaise)
+        assertEquals(62_000L, database.personalLoanAccountDao().getById("home-loan")?.outstandingPaise)
+        assertEquals("POSTED", database.draftTransactionDao().getById("emi")?.status)
+    }
+
+
+    @Test
+    fun emiPostingRequiresPartyWhenMultipleLoansShareOneLiabilityLedger() = runBlocking {
+        database.personalLoanAccountDao().insert(
+            PersonalLoanAccountEntity(
+                loanId = "loan-one", partyName = "HDFC",
+                loanDirection = "TAKEN", principalPaise = 100_000L,
+                outstandingPaise = 80_000L, startDate = 1_700_000_000_000L,
+                linkedLedgerId = LOAN_LIABILITY_LEDGER
+            )
+        )
+        database.personalLoanAccountDao().insert(
+            PersonalLoanAccountEntity(
+                loanId = "loan-two", partyName = "SBI",
+                loanDirection = "TAKEN", principalPaise = 200_000L,
+                outstandingPaise = 180_000L, startDate = 1_700_000_000_000L,
+                linkedLedgerId = LOAN_LIABILITY_LEDGER
+            )
+        )
+        database.draftTransactionDao().insert(
+            draft("emi-ambiguous-loan", "DEBIT").copy(
+                amountPaise = 25_000L,
+                eventKind = "ACTUAL_DEBIT",
+                suggestedPurpose = "EMI_PAYMENT",
+                confirmedPurpose = "EMI_PAYMENT",
+                requiresPurposeConfirmation = true,
+                merchantOrParty = null
+            )
+        )
+
+        val result = service.postEmiDraft(
+            context, "emi-ambiguous-loan", BANK_LEDGER, LOAN_LIABILITY_LEDGER,
+            EXPENSE_LEDGER, CHARGES_LEDGER,
+            principalPaise = 18_000L, interestPaise = 6_000L, chargesPaise = 1_000L
+        )
+
+        assertFalse(result.success)
+        assertTrue(result.message.contains("More than one loan"))
+        assertTrue(database.voucherDao().getAll().isEmpty())
+        assertEquals(80_000L, database.personalLoanAccountDao().getById("loan-one")?.outstandingPaise)
+        assertEquals(180_000L, database.personalLoanAccountDao().getById("loan-two")?.outstandingPaise)
+    }
+
+    @Test
+    fun emiPostingRejectsSplitThatDoesNotEqualBankSmsAmount() = runBlocking {
+        database.personalLoanAccountDao().insert(
+            PersonalLoanAccountEntity(
+                loanId = "home-loan",
+                partyName = "HDFC Home Loan",
+                loanDirection = "TAKEN",
+                principalPaise = 100_000L,
+                outstandingPaise = 80_000L,
+                startDate = 1_700_000_000_000L,
+                linkedLedgerId = LOAN_LIABILITY_LEDGER
+            )
+        )
+        database.draftTransactionDao().insert(
+            draft("emi-mismatch", "DEBIT").copy(
+                amountPaise = 25_000L,
+                eventKind = "ACTUAL_DEBIT",
+                suggestedPurpose = "EMI_PAYMENT",
+                confirmedPurpose = "EMI_PAYMENT",
+                requiresPurposeConfirmation = true
+            )
+        )
+
+        val result = service.postEmiDraft(
+            context, "emi-mismatch", BANK_LEDGER, LOAN_LIABILITY_LEDGER,
+            EXPENSE_LEDGER, CHARGES_LEDGER,
+            principalPaise = 18_000L, interestPaise = 6_000L, chargesPaise = 500L
+        )
+
+        assertFalse(result.success)
+        assertTrue(result.message.contains("equal", ignoreCase = true))
+        assertTrue(database.voucherDao().getAll().isEmpty())
+        assertEquals(80_000L, database.personalLoanAccountDao().getById("home-loan")?.outstandingPaise)
+    }
+
     private fun draft(
         id: String,
         direction: String,
@@ -191,12 +526,18 @@ class DraftTransactionPostingServiceTest {
         currencyCode = "INR",
         direction = direction,
         narration = "Test transaction",
-        status = "READY"
+        status = "READY",
+        suggestedPurpose = if (direction.equals("DEBIT", true)) "PERSONAL_EXPENSE" else "SALARY_OR_INCOME"
     )
 
     companion object {
         private const val BANK_LEDGER = "bank-ledger"
         private const val EXPENSE_LEDGER = "expense-ledger"
         private const val INCOME_LEDGER = "income-ledger"
+        private const val LOAN_RECEIVABLE_LEDGER = "loan-receivable-ledger"
+        private const val LOAN_LIABILITY_LEDGER = "loan-liability-ledger"
+        private const val CARD_LIABILITY_LEDGER = "card-liability-ledger"
+        private const val CHARGES_LEDGER = "charges-ledger"
+        private const val SECOND_BANK_LEDGER = "second-bank-ledger"
     }
 }

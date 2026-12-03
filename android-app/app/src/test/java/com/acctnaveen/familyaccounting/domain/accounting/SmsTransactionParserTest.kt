@@ -14,12 +14,14 @@ import java.time.ZoneId
 class SmsTransactionParserTest {
 
     @Test
-    fun ignoresFutureScheduledDebitNotification() {
+    fun retainsFutureScheduledDebitNotificationAsReminder() {
         val result = SmsTransactionParser.parse(
             "Your account will be debited Rs. 499 on 01-12-2026 for scheduled payment.",
             "HDFCBK"
         )
-        assertNull(result)
+        assertNotNull(result)
+        assertEquals("REMINDER", result!!.direction)
+        assertEquals(SmsEventKind.UPCOMING_REMINDER, SmsFinancialEventClassifier.classify(result.originalMessage).eventKind)
     }
 
     @Test
@@ -395,7 +397,7 @@ class SmsTransactionParserTest {
     // Non-transaction SMS messages must never become candidates.
 
     @Test
-    fun rejectsKreditBeePaymentDueReminder() {
+    fun retainsKreditBeePaymentDueReminderAsNonPostableEvidence() {
         val message =
             "Dear customer, payment of Rs. 8223 is due by 2026-12-02 " +
                 "for your loan with KBNBFC. Pay on time to improve your " +
@@ -403,18 +405,24 @@ class SmsTransactionParserTest {
                 "https://kreditbee.in?p=Q3UIKYVG&p1=4 Pay via KreditBee app, " +
                 "ignore if paid. https://krdt.be/KRZBEE/app"
 
-        assertNull(SmsTransactionParser.parse(message))
+        val result = SmsTransactionParser.parse(message)
+        assertNotNull(result)
+        assertEquals("REMINDER", result!!.direction)
+        assertEquals(SmsEventKind.UPCOMING_REMINDER, SmsFinancialEventClassifier.classify(message).eventKind)
     }
 
     @Test
-    fun rejectsKreditBeeEmiReminder() {
+    fun retainsKreditBeeEmiReminderAsNonPostableEvidence() {
         val message =
             "Dear customer, this is a friendly reminder of your " +
                 "KreditBee EMI of Rs. 8223 due on 2026-12-02. " +
                 "Your EMI will be automatically debited from your " +
                 "registered bank account. Please ensure sufficient funds."
 
-        assertNull(SmsTransactionParser.parse(message))
+        val result = SmsTransactionParser.parse(message)
+        assertNotNull(result)
+        assertEquals("REMINDER", result!!.direction)
+        assertEquals(SmsEventKind.UPCOMING_REMINDER, SmsFinancialEventClassifier.classify(message).eventKind)
     }
 
     @Test
@@ -428,17 +436,23 @@ class SmsTransactionParserTest {
     }
 
     @Test
-    fun rejectsUpcomingCreditCardBillReminder() {
+    fun retainsUpcomingCreditCardBillAsNonPostableReminder() {
         val message = "Your HDFC credit card bill of Rs. 18,450 is due on 05-Dec-2026. Please pay the total amount due before the due date."
 
-        assertNull(SmsTransactionParser.parse(message, senderAddress = "HDFCBK"))
+        val result = SmsTransactionParser.parse(message, senderAddress = "HDFCBK")
+        assertNotNull(result)
+        assertEquals("REMINDER", result!!.direction)
+        assertEquals(SmsEventKind.UPCOMING_REMINDER, SmsFinancialEventClassifier.classify(message).eventKind)
     }
 
     @Test
-    fun rejectsUpcomingEmiDueReminderWithDebitWording() {
+    fun retainsUpcomingEmiDueReminderWithDebitWording() {
         val message = "Reminder: Your loan EMI of Rs. 8,223 will be due on 05-Dec-2026 and will be automatically debited from your account."
 
-        assertNull(SmsTransactionParser.parse(message, senderAddress = "KBNBFC"))
+        val result = SmsTransactionParser.parse(message, senderAddress = "KBNBFC")
+        assertNotNull(result)
+        assertEquals("REMINDER", result!!.direction)
+        assertEquals(SmsEventKind.UPCOMING_REMINDER, SmsFinancialEventClassifier.classify(message).eventKind)
     }
 
     @Test
@@ -471,6 +485,46 @@ class SmsTransactionParserTest {
         messages.forEach { message ->
             assertNull(SmsTransactionParser.parse(message))
         }
+    }
+
+    @Test
+    fun amountBearingUpcomingEmiIsRetainedAsReminderNotDebit() {
+        val result = SmsTransactionParser.parse(
+            "Your EMI of Rs 12,000 is due on 05-12-2026 and will be debited."
+        )
+        assertNotNull(result)
+        assertEquals("REMINDER", result!!.direction)
+        assertEquals(1_200_000L, result.amountPaise)
+        assertEquals(
+            SmsEventKind.UPCOMING_REMINDER,
+            SmsFinancialEventClassifier.classify(result.originalMessage).eventKind
+        )
+    }
+
+    @Test
+    fun failedPaymentSmsIsRetainedAsNonPostableEvidence() {
+        val result = SmsTransactionParser.parse(
+            "Your UPI payment of Rs 500 to SHOP@OKHDFC has failed."
+        )
+        assertNotNull(result)
+        assertEquals("FAILED", result!!.direction)
+        assertEquals(
+            SmsEventKind.FAILED_TRANSACTION,
+            SmsFinancialEventClassifier.classify(result.originalMessage).eventKind
+        )
+    }
+
+    @Test
+    fun creditCardBillDebitIsRetainedForLiabilitySettlement() {
+        val result = SmsTransactionParser.parse(
+            "Rs 5,000 debited from A/c XX1234 towards credit card bill payment."
+        )
+        assertNotNull(result)
+        assertEquals("DEBIT", result!!.direction)
+        assertEquals(
+            SmsFinancialPurpose.CARD_BILL_SETTLEMENT,
+            SmsFinancialEventClassifier.classify(result.originalMessage).suggestedPurpose
+        )
     }
 
     @Test
@@ -662,4 +716,43 @@ class SmsTransactionParserTest {
             .toInstant()
             .toEpochMilli()
     }
+
+    @Test
+    fun extractsTransactionAmountWhenBalanceFooterContainsAnotherRupeeAmount() {
+        val result = SmsTransactionParser.parse(
+            "A/c X2708 debited INR 14.00 Dt 29-11-26 to Lalita thru UPI. Bal INR 64.94",
+            "PNB"
+        )
+        assertNotNull(result)
+        assertEquals(1_400L, result!!.amountPaise)
+    }
+
+    @Test
+    fun rejectsSmsWithTwoEquallyPlausibleFinancialAmounts() {
+        assertNull(
+            SmsAmountExtractor.extractPaise(
+                "Amounts Rs 500 and Rs 700."
+            )
+        )
+    }
+
+    @Test
+    fun ignoresStatementMinimumDueAndTotalDueAmounts() {
+        assertNull(
+            SmsAmountExtractor.extractPaise(
+                "Minimum amount due Rs. 2,500 and total amount due Rs. 12,500."
+            )
+        )
+    }
+
+    @Test
+    fun selectsAmountExplicitlyAssociatedWithDebitAmongOtherAmounts() {
+        assertEquals(
+            25_000L,
+            SmsAmountExtractor.extractPaise(
+                "Your card limit is Rs 50,000. Amount debited Rs 250.00. Available balance Rs 8,000."
+            )
+        )
+    }
+
 }

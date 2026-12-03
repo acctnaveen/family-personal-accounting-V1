@@ -8,8 +8,10 @@ import com.acctnaveen.familyaccounting.data.local.entity.FamilyMemberEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactionEntity
+import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.data.local.entity.MerchantCategoryRuleEntity
+import com.acctnaveen.familyaccounting.data.local.entity.PersonalLoanAccountEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import org.json.JSONObject
@@ -62,7 +64,7 @@ class BackupJsonCodecTest {
     private fun sampleModel(): BackupFileModel {
         return BackupFileModel(
             backupFormatVersion = 1,
-            databaseVersion = 8,
+            databaseVersion = 10,
             exportedAt = 1735776000000L,
             ledgers = listOf(
                 LedgerEntity(
@@ -92,6 +94,24 @@ class BackupJsonCodecTest {
                     entryId = "ENTRY-001",
                     voucherId = "VOUCHER-001",
                     postingDate = 1735776000000L
+                )
+            ),
+            draftTransactions = listOf(
+                DraftTransactionEntity(
+                    draftId = "DRAFT-P2P",
+                    sourceType = "SMS",
+                    sourceFingerprint = "P2P-FINGERPRINT",
+                    transactionDate = 1735776000000L,
+                    amountPaise = 500000L,
+                    direction = "DEBIT",
+                    merchantOrParty = "Rahul",
+                    narration = "UPI transfer",
+                    eventKind = "ACTUAL_DEBIT",
+                    suggestedPurpose = "UNKNOWN",
+                    counterpartyType = "PERSON",
+                    requiresPurposeConfirmation = true,
+                    confirmedPurpose = "LOAN_GIVEN",
+                    classificationReason = "Person-to-person UPI purpose confirmed by user."
                 )
             ),
             journalLines = listOf(
@@ -168,6 +188,21 @@ class BackupJsonCodecTest {
                     alertPercent = 80
                 )
             ),
+            personalLoanAccounts = listOf(
+                PersonalLoanAccountEntity(
+                    loanId = "LOAN-001",
+                    partyName = "Rahul",
+                    loanDirection = "GIVEN",
+                    principalPaise = 5000000L,
+                    outstandingPaise = 3500000L,
+                    annualInterestRatePercent = "0",
+                    startDate = 1735776000000L,
+                    nextDueDate = 1738368000000L,
+                    emiAmountPaise = 500000L,
+                    linkedLedgerId = "LEDGER-001",
+                    notes = "Personal loan"
+                )
+            ),
             merchantCategoryRules = listOf(
                 MerchantCategoryRuleEntity(
                     ruleId = "RULE-001",
@@ -188,6 +223,8 @@ class BackupJsonCodecTest {
         val restored = BackupJsonCodec.fromJson(json)
 
         assertEquals(original.ledgers, restored.ledgers)
+        assertEquals(original.draftTransactions, restored.draftTransactions)
+        assertEquals(original.personalLoanAccounts, restored.personalLoanAccounts)
         assertEquals(original.bankAccounts, restored.bankAccounts)
         assertEquals(original.assets, restored.assets)
         assertEquals(original.budgets, restored.budgets)

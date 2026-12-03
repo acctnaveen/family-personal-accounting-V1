@@ -84,6 +84,8 @@ class SmsDraftImportService {
             }
         }
 
+        val classification = SmsFinancialEventClassifier.classify(parsed.originalMessage)
+
         val database = DatabaseProvider.getDatabase(
             context.applicationContext
         )
@@ -110,7 +112,11 @@ class SmsDraftImportService {
                  */
                 var bankAccountId: String? = null
 
-                if (bankName != null && accountLast4 != null) {
+                // Credit-card suffixes are not bank-account suffixes. Do not
+                // create or update a deposit-account mapping from card SMS.
+                val isCreditCardPurchase =
+                    classification.suggestedPurpose == SmsFinancialPurpose.CARD_PURCHASE
+                if (bankName != null && accountLast4 != null && !isCreditCardPurchase) {
 
                     val newAccount = BankAccountEntity(
                         accountId = UUID.randomUUID().toString(),
@@ -192,6 +198,11 @@ class SmsDraftImportService {
                     narration = parsed.narration,
                     status = "PENDING_REVIEW",
                     confidenceScore = parsed.confidenceScore,
+                    eventKind = classification.eventKind.name,
+                    suggestedPurpose = classification.suggestedPurpose.name,
+                    counterpartyType = classification.counterpartyType.name,
+                    requiresPurposeConfirmation = classification.requiresPurposeConfirmation,
+                    classificationReason = classification.reason,
                     createdAt = now,
                     updatedAt = now
                 )

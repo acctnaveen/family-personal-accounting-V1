@@ -78,6 +78,60 @@ class DraftTransactionPostingService(
                     )
                 }
 
+                if (draft.requiresPurposeConfirmation && draft.confirmedPurpose.isNullOrBlank()) {
+                    return@withTransaction rejected(
+                        "Please confirm what this person-to-person or unclear transfer was for before posting. UPI direction alone is not a loan or expense."
+                    )
+                }
+
+                val purpose = (draft.confirmedPurpose
+                    ?: draft.suggestedPurpose.takeIf { it != "UNKNOWN" }
+                    ?: "UNKNOWN").uppercase()
+
+                val direction = draft.direction.trim().uppercase()
+
+                if (purpose == "UNKNOWN" || purpose.isBlank()) {
+                    return@withTransaction rejected(
+                        "Please confirm the transaction purpose before posting. Money direction alone does not identify whether it is income, expense, loan or transfer."
+                    )
+                }
+
+                if (draft.eventKind in setOf(
+                        "UPCOMING_REMINDER", "FAILED_TRANSACTION",
+                        "BALANCE_INFORMATION", "MANDATE_INFORMATION", "NON_FINANCIAL",
+                        "REFUND", "REVERSAL"
+                    )
+                ) {
+                    return@withTransaction rejected(
+                        "This SMS is a reminder, failed transaction, refund or reversal that must be matched before posting."
+                    )
+                }
+
+                val purposeDirectionIsValid = when (purpose) {
+                    "PERSONAL_EXPENSE", "PURCHASE", "BILL_PAYMENT", "BANK_CHARGES",
+                    "CASH_WITHDRAWAL", "LOAN_GIVEN", "LOAN_REPAYMENT", "CARD_BILL_SETTLEMENT" -> direction == "DEBIT"
+                    "CASH_DEPOSIT", "LOAN_RECEIVED", "LOAN_RECOVERY", "SALARY_OR_INCOME",
+                    "INTEREST_INCOME", "REFUND", "REIMBURSEMENT" -> direction == "CREDIT"
+                    else -> true
+                }
+                if (!purposeDirectionIsValid) {
+                    return@withTransaction rejected(
+                        "The selected purpose does not match the SMS money direction. Please correct the purpose before posting."
+                    )
+                }
+
+                if (purpose == "EMI_PAYMENT" || purpose == "CARD_PURCHASE" ||
+                    purpose == "OWN_ACCOUNT_TRANSFER"
+                ) {
+                    return@withTransaction rejected(
+                        when (purpose) {
+                            "EMI_PAYMENT" -> "EMI posting needs a confirmed principal, interest and charges split. The SMS total alone is not enough."
+                            "CARD_PURCHASE" -> "Card purchase needs a card-liability posting, not a bank payment. Use the card transaction workflow."
+                            else -> "Own-account transfer must be matched to both accounts and posted as one Contra voucher."
+                        }
+                    )
+                }
+
                 if (draft.amountPaise <= 0L) {
                     return@withTransaction rejected(
                         "Transaction amount must be greater than zero."
@@ -95,8 +149,6 @@ class DraftTransactionPostingService(
                         "Only INR transactions can be posted currently."
                     )
                 }
-
-                val direction = draft.direction.trim().uppercase()
 
                 if (direction != "DEBIT" && direction != "CREDIT") {
                     return@withTransaction rejected(
@@ -184,10 +236,18 @@ class DraftTransactionPostingService(
                     )
                 }
 
-                val expectedCategoryType = if (direction == "DEBIT") {
-                    "EXPENSE"
-                } else {
-                    "INCOME"
+                val expectedCategoryType = when (purpose) {
+                    "LOAN_GIVEN", "LOAN_RECOVERY", "CASH_WITHDRAWAL", "CASH_DEPOSIT" -> "ASSET"
+                    "LOAN_RECEIVED", "LOAN_REPAYMENT", "CARD_BILL_SETTLEMENT" -> "LIABILITY"
+                    "PERSONAL_EXPENSE", "PURCHASE", "SHARED_EXPENSE", "GIFT_OR_SUPPORT",
+                    "FAMILY_TRANSFER", "BILL_PAYMENT", "BANK_CHARGES" ->
+                        if (direction == "DEBIT") "EXPENSE" else "INCOME"
+                    "SALARY_OR_INCOME", "INTEREST_INCOME", "REFUND", "REIMBURSEMENT" ->
+                        if (direction == "CREDIT") "INCOME" else "EXPENSE"
+                    "UNKNOWN" -> if (direction == "DEBIT") "EXPENSE" else "INCOME"
+                    else -> return@withTransaction rejected(
+                        "This transaction purpose is not supported by the current posting workflow. No voucher was created."
+                    )
                 }
 
                 if (
@@ -323,6 +383,53 @@ class DraftTransactionPostingService(
                     )
                 }
 
+                // If a personal loan register is linked to this ledger and counterparty,
+                // keep principal outstanding in step with repayments/recoveries.
+                when (purpose) {
+                    "LOAN_REPAYMENT" -> {
+                        val partyName = draft.merchantOrParty?.trim().orEmpty()
+                        val loan = if (partyName.isBlank()) null else
+                            database.personalLoanAccountDao().findActiveByLedgerIdAndPartyName(categoryLedgerId, partyName)
+                        if (loan != null) {
+                            if (loan.loanDirection != "TAKEN") {
+                                return@withTransaction rejected("The selected loan register is not a loan borrowed by you.")
+                            }
+                            if (draft.amountPaise > loan.outstandingPaise) {
+                                return@withTransaction rejected("Repayment exceeds the loan register's outstanding principal.")
+                            }
+                            val remaining = loan.outstandingPaise - draft.amountPaise
+                            database.personalLoanAccountDao().update(
+                                loan.copy(
+                                    outstandingPaise = remaining,
+                                    status = if (remaining == 0L) "SETTLED" else loan.status,
+                                    updatedAt = now
+                                )
+                            )
+                        }
+                    }
+                    "LOAN_RECOVERY" -> {
+                        val partyName = draft.merchantOrParty?.trim().orEmpty()
+                        val loan = if (partyName.isBlank()) null else
+                            database.personalLoanAccountDao().findActiveByLedgerIdAndPartyName(categoryLedgerId, partyName)
+                        if (loan != null) {
+                            if (loan.loanDirection != "GIVEN") {
+                                return@withTransaction rejected("The selected loan register is not a loan you gave.")
+                            }
+                            if (draft.amountPaise > loan.outstandingPaise) {
+                                return@withTransaction rejected("Recovery exceeds the loan register's outstanding principal.")
+                            }
+                            val remaining = loan.outstandingPaise - draft.amountPaise
+                            database.personalLoanAccountDao().update(
+                                loan.copy(
+                                    outstandingPaise = remaining,
+                                    status = if (remaining == 0L) "SETTLED" else loan.status,
+                                    updatedAt = now
+                                )
+                            )
+                        }
+                    }
+                }
+
                 // Save all records atomically.
                 database.voucherDao().insert(voucher)
 
@@ -355,6 +462,484 @@ class DraftTransactionPostingService(
             )
         }
     }
+
+
+
+    /**
+     * Posts a credit-card purchase as expense against the card liability.
+     * It deliberately does not touch a bank ledger: the bank is affected
+     * only when the card bill is settled.
+     */
+    suspend fun postCardPurchaseDraft(
+        context: Context,
+        draftId: String,
+        cardLiabilityLedgerId: String,
+        expenseLedgerId: String
+    ): DraftPostingResult {
+        if (draftId.isBlank() || cardLiabilityLedgerId.isBlank() || expenseLedgerId.isBlank()) {
+            return rejected("Select the card liability and expense ledgers.")
+        }
+        if (cardLiabilityLedgerId == expenseLedgerId) {
+            return rejected("Card liability and expense ledgers must be different.")
+        }
+        val database = databaseProvider(context.applicationContext)
+        return try {
+            database.withTransaction {
+                val drafts = database.draftTransactionDao()
+                val draft = drafts.getById(draftId)
+                    ?: return@withTransaction rejected("Card purchase draft not found.")
+                if (draft.status !in setOf("PENDING_REVIEW", "READY") ||
+                    !draft.postedVoucherId.isNullOrBlank()) {
+                    return@withTransaction rejected("This draft is no longer available for posting.")
+                }
+                if (draft.eventKind != "ACTUAL_DEBIT" ||
+                    !draft.direction.equals("DEBIT", true) ||
+                    (draft.confirmedPurpose ?: draft.suggestedPurpose) != "CARD_PURCHASE") {
+                    return@withTransaction rejected("Confirm this as a credit-card purchase before posting.")
+                }
+                if (draft.amountPaise <= 0L || draft.transactionDate < 0L ||
+                    !draft.currencyCode.equals("INR", true)) {
+                    return@withTransaction rejected("Enter a valid INR card purchase amount and date.")
+                }
+                val fingerprint = draft.sourceFingerprint
+                if (!fingerprint.isNullOrBlank() &&
+                    (drafts.hasOtherPostedFingerprint(fingerprint, draft.draftId) ||
+                        drafts.hasOtherNonIgnoredFingerprint(fingerprint, draft.draftId))) {
+                    return@withTransaction rejected("A matching SMS draft or posted transaction already exists.")
+                }
+                val ledgerDao = database.ledgerDao()
+                val ids = listOf(cardLiabilityLedgerId, expenseLedgerId)
+                val activeIds = ledgerDao.getActivePostableLedgerIds(ids).toSet()
+                if (ids.any { it !in activeIds }) {
+                    return@withTransaction rejected("Select active individual posting ledgers, not group accounts.")
+                }
+                val cardLedger = ledgerDao.getById(cardLiabilityLedgerId)
+                val expenseLedger = ledgerDao.getById(expenseLedgerId)
+                if (!cardLedger?.accountType.equals("LIABILITY", true)) {
+                    return@withTransaction rejected("The credit-card ledger must be a Liability.")
+                }
+                if (!expenseLedger?.accountType.equals("EXPENSE", true)) {
+                    return@withTransaction rejected("The purchase category must be an Expense ledger.")
+                }
+
+                val voucherDao = database.voucherDao()
+                val voucherType = VoucherType.JOURNAL.name
+                val stem = VoucherNumberGenerator.numberStem(voucherType, draft.transactionDate)
+                val number = VoucherNumberGenerator.nextNumber(
+                    voucherType, draft.transactionDate, voucherDao.getByVoucherNumberPrefix(stem)
+                )
+                if (voucherDao.getByVoucherNumber(number) != null) {
+                    return@withTransaction rejected("Voucher number already exists. Please retry.")
+                }
+                val voucherId = UUID.randomUUID().toString()
+                val entryId = UUID.randomUUID().toString()
+                val lines = listOf(
+                    JournalLineEntity(
+                        lineId = UUID.randomUUID().toString(), entryId = entryId,
+                        ledgerId = expenseLedgerId,
+                        debitAmountPaise = draft.amountPaise, creditAmountPaise = 0L
+                    ),
+                    JournalLineEntity(
+                        lineId = UUID.randomUUID().toString(), entryId = entryId,
+                        ledgerId = cardLiabilityLedgerId,
+                        debitAmountPaise = 0L, creditAmountPaise = draft.amountPaise
+                    )
+                )
+                if (!validator.validate(lines)) {
+                    return@withTransaction rejected("Card purchase journal is not balanced.")
+                }
+                voucherDao.insert(VoucherEntity(
+                    voucherId = voucherId, voucherNumber = number,
+                    voucherType = voucherType, voucherDate = draft.transactionDate,
+                    narration = "Credit-card purchase - " +
+                        (draft.merchantOrParty ?: draft.narration) + " [SMS reviewed]"
+                ))
+                database.journalEntryDao().insert(JournalEntryEntity(
+                    entryId = entryId, voucherId = voucherId, postingDate = draft.transactionDate
+                ))
+                database.journalLineDao().insertAll(lines)
+                drafts.update(draft.copy(
+                    status = "POSTED", postedVoucherId = voucherId,
+                    confirmedPurpose = "CARD_PURCHASE", updatedAt = System.currentTimeMillis()
+                ))
+                DraftPostingResult(true, "Credit-card purchase posted to expense and card liability.", voucherId)
+            }
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: Exception) {
+            rejected(exception.message ?: "Unable to post credit-card purchase.")
+        }
+    }
+
+    /**
+     * Posts an EMI only after the user supplies the lender-confirmed split.
+     * Principal reduces the linked TAKEN loan register; interest and charges
+     * are expensed separately. The SMS total is never treated as principal.
+     */
+    suspend fun postEmiDraft(
+        context: Context,
+        draftId: String,
+        bankLedgerId: String,
+        loanLiabilityLedgerId: String,
+        interestExpenseLedgerId: String?,
+        chargesExpenseLedgerId: String?,
+        principalPaise: Long,
+        interestPaise: Long,
+        chargesPaise: Long
+    ): DraftPostingResult {
+        if (draftId.isBlank()) return rejected("Invalid EMI draft.")
+        if (bankLedgerId.isBlank() || loanLiabilityLedgerId.isBlank()) {
+            return rejected("Select the bank account and the loan liability ledger.")
+        }
+        if (principalPaise <= 0L || interestPaise < 0L || chargesPaise < 0L) {
+            return rejected("Principal must be positive; interest and charges cannot be negative.")
+        }
+        if (interestPaise > 0L && interestExpenseLedgerId.isNullOrBlank()) {
+            return rejected("Select an interest expense ledger.")
+        }
+        if (chargesPaise > 0L && chargesExpenseLedgerId.isNullOrBlank()) {
+            return rejected("Select a bank/processing charges expense ledger.")
+        }
+
+        val totalPaise = try {
+            Math.addExact(Math.addExact(principalPaise, interestPaise), chargesPaise)
+        } catch (_: ArithmeticException) {
+            return rejected("EMI split total is too large.")
+        }
+
+        val database = databaseProvider(context.applicationContext)
+        return try {
+            database.withTransaction {
+                val drafts = database.draftTransactionDao()
+                val draft = drafts.getById(draftId)
+                    ?: return@withTransaction rejected("EMI draft not found.")
+                if (draft.status !in setOf("PENDING_REVIEW", "READY") ||
+                    !draft.postedVoucherId.isNullOrBlank()) {
+                    return@withTransaction rejected("This draft is no longer available for posting.")
+                }
+                if (draft.eventKind != "ACTUAL_DEBIT" ||
+                    !draft.direction.equals("DEBIT", true) ||
+                    (draft.confirmedPurpose ?: draft.suggestedPurpose) != "EMI_PAYMENT") {
+                    return@withTransaction rejected("Confirm this as an actual EMI debit before posting.")
+                }
+                if (draft.requiresPurposeConfirmation && draft.confirmedPurpose != "EMI_PAYMENT") {
+                    return@withTransaction rejected("Confirm the EMI purpose before posting.")
+                }
+                if (draft.amountPaise != totalPaise) {
+                    return@withTransaction rejected(
+                        "Principal + interest + charges must equal the SMS debit of Rs " +
+                            java.math.BigDecimal.valueOf(draft.amountPaise, 2).toPlainString() + "."
+                    )
+                }
+                if (draft.transactionDate < 0L || !draft.currencyCode.equals("INR", true)) {
+                    return@withTransaction rejected("Only valid INR EMI transactions can be posted.")
+                }
+                val fingerprint = draft.sourceFingerprint
+                if (!fingerprint.isNullOrBlank() &&
+                    (drafts.hasOtherPostedFingerprint(fingerprint, draft.draftId) ||
+                        drafts.hasOtherNonIgnoredFingerprint(fingerprint, draft.draftId))) {
+                    return@withTransaction rejected("A matching SMS draft or posted transaction already exists.")
+                }
+
+                val ledgerDao = database.ledgerDao()
+                val requiredIds = buildList {
+                    add(bankLedgerId)
+                    add(loanLiabilityLedgerId)
+                    if (interestPaise > 0L) add(interestExpenseLedgerId!!)
+                    if (chargesPaise > 0L) add(chargesExpenseLedgerId!!)
+                }.distinct()
+                val activePostableIds = ledgerDao.getActivePostableLedgerIds(requiredIds).toSet()
+                if (requiredIds.any { it !in activePostableIds }) {
+                    return@withTransaction rejected("One or more selected ledgers are missing, inactive or group accounts.")
+                }
+
+                val bank = ledgerDao.getById(bankLedgerId)
+                    ?: return@withTransaction rejected("Bank ledger not found.")
+                val loanLedger = ledgerDao.getById(loanLiabilityLedgerId)
+                    ?: return@withTransaction rejected("Loan liability ledger not found.")
+                if (!bank.accountType.equals("ASSET", true)) {
+                    return@withTransaction rejected("The bank ledger must be an Asset.")
+                }
+                if (!loanLedger.accountType.equals("LIABILITY", true)) {
+                    return@withTransaction rejected("The loan ledger must be a Liability.")
+                }
+                if (interestPaise > 0L &&
+                    ledgerDao.getById(interestExpenseLedgerId!!)?.accountType?.equals("EXPENSE", true) != true) {
+                    return@withTransaction rejected("Interest must be posted to an Expense ledger.")
+                }
+                if (chargesPaise > 0L &&
+                    ledgerDao.getById(chargesExpenseLedgerId!!)?.accountType?.equals("EXPENSE", true) != true) {
+                    return@withTransaction rejected("Charges must be posted to an Expense ledger.")
+                }
+
+                if (!draft.bankName.isNullOrBlank() && !draft.accountLast4.isNullOrBlank()) {
+                    val account = database.bankAccountDao().findByBankAndLast4(
+                        draft.bankName, draft.accountLast4
+                    )
+                    if (account?.ledgerId != null && account.ledgerId != bankLedgerId) {
+                        return@withTransaction rejected("This SMS is mapped to a different bank ledger.")
+                    }
+                }
+
+                val loanDao = database.personalLoanAccountDao()
+                val loanCandidates = loanDao.findAllActiveByLedgerId(loanLiabilityLedgerId)
+                val partyName = draft.merchantOrParty?.trim().orEmpty()
+                val loan = if (partyName.isNotBlank()) {
+                    loanDao.findActiveByLedgerIdAndPartyName(loanLiabilityLedgerId, partyName)
+                } else {
+                    loanCandidates.singleOrNull()
+                } ?: return@withTransaction rejected(
+                    when {
+                        loanCandidates.isEmpty() ->
+                            "Create or link the active personal loan register to this liability ledger first."
+                        partyName.isNotBlank() ->
+                            "No active loan register on this liability ledger matches the lender/party name. Correct the draft party or select the correct loan ledger."
+                        else ->
+                            "More than one loan uses this liability ledger. Identify the lender/loan party in the SMS or use a separate liability ledger for each loan."
+                    }
+                )
+                if (loan.loanDirection != "TAKEN") {
+                    return@withTransaction rejected("The selected loan register must be a loan borrowed by the household.")
+                }
+                if (principalPaise > loan.outstandingPaise) {
+                    return@withTransaction rejected("Principal repayment exceeds the loan register outstanding balance.")
+                }
+
+                val now = System.currentTimeMillis()
+                val voucherDao = database.voucherDao()
+                val voucherType = VoucherType.PAYMENT.name
+                val numberStem = VoucherNumberGenerator.numberStem(voucherType, draft.transactionDate)
+                val number = VoucherNumberGenerator.nextNumber(
+                    voucherType, draft.transactionDate, voucherDao.getByVoucherNumberPrefix(numberStem)
+                )
+                if (voucherDao.getByVoucherNumber(number) != null) {
+                    return@withTransaction rejected("Voucher number already exists. Please retry.")
+                }
+
+                val voucherId = UUID.randomUUID().toString()
+                val entryId = UUID.randomUUID().toString()
+                val lines = buildList {
+                    add(JournalLineEntity(
+                        lineId = UUID.randomUUID().toString(), entryId = entryId,
+                        ledgerId = loanLiabilityLedgerId,
+                        debitAmountPaise = principalPaise, creditAmountPaise = 0L
+                    ))
+                    if (interestPaise > 0L) add(JournalLineEntity(
+                        lineId = UUID.randomUUID().toString(), entryId = entryId,
+                        ledgerId = interestExpenseLedgerId!!,
+                        debitAmountPaise = interestPaise, creditAmountPaise = 0L
+                    ))
+                    if (chargesPaise > 0L) add(JournalLineEntity(
+                        lineId = UUID.randomUUID().toString(), entryId = entryId,
+                        ledgerId = chargesExpenseLedgerId!!,
+                        debitAmountPaise = chargesPaise, creditAmountPaise = 0L
+                    ))
+                    add(JournalLineEntity(
+                        lineId = UUID.randomUUID().toString(), entryId = entryId,
+                        ledgerId = bankLedgerId,
+                        debitAmountPaise = 0L, creditAmountPaise = totalPaise
+                    ))
+                }
+                if (!validator.validate(lines)) {
+                    return@withTransaction rejected("EMI journal is not balanced. No voucher was posted.")
+                }
+
+                voucherDao.insert(VoucherEntity(
+                    voucherId = voucherId, voucherNumber = number,
+                    voucherType = voucherType, voucherDate = draft.transactionDate,
+                    narration = "EMI repayment - " + (draft.merchantOrParty ?: loan.partyName) + " [SMS reviewed]"
+                ))
+                database.journalEntryDao().insert(JournalEntryEntity(
+                    entryId = entryId, voucherId = voucherId, postingDate = draft.transactionDate
+                ))
+                database.journalLineDao().insertAll(lines)
+                val remainingPrincipal = Math.subtractExact(loan.outstandingPaise, principalPaise)
+                database.personalLoanAccountDao().update(loan.copy(
+                    outstandingPaise = remainingPrincipal,
+                    status = if (remainingPrincipal == 0L) "SETTLED" else loan.status,
+                    updatedAt = now
+                ))
+                drafts.update(draft.copy(
+                    status = "POSTED", postedVoucherId = voucherId, updatedAt = now
+                ))
+                DraftPostingResult(true, "EMI posted with separate principal, interest and charges.", voucherId)
+            }
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: Exception) {
+            rejected(exception.message ?: "Unable to post EMI transaction.")
+        }
+    }
+
+    suspend fun postConfirmedContraPair(
+        context: Context,
+        outgoingDraftId: String,
+        incomingDraftId: String,
+        outgoingBankLedgerId: String,
+        incomingBankLedgerId: String,
+        userConfirmed: Boolean
+    ): DraftPostingResult {
+        if (!userConfirmed) return rejected("Please confirm the proposed own-account transfer before posting.")
+        if (outgoingDraftId.isBlank() || incomingDraftId.isBlank() || outgoingDraftId == incomingDraftId) {
+            return rejected("Select two different SMS transactions for the transfer.")
+        }
+        if (outgoingBankLedgerId.isBlank() || incomingBankLedgerId.isBlank() ||
+            outgoingBankLedgerId == incomingBankLedgerId) {
+            return rejected("Select two different bank ledgers for the transfer.")
+        }
+
+        val database = databaseProvider(context.applicationContext)
+        return try {
+            database.withTransaction {
+                val draftDao = database.draftTransactionDao()
+                val outgoing = draftDao.getById(outgoingDraftId)
+                    ?: return@withTransaction rejected("Outgoing SMS draft not found.")
+                val incoming = draftDao.getById(incomingDraftId)
+                    ?: return@withTransaction rejected("Incoming SMS draft not found.")
+
+                val eligibleStatuses = setOf("PENDING_REVIEW", "READY")
+                if (outgoing.status !in eligibleStatuses || incoming.status !in eligibleStatuses ||
+                    !outgoing.postedVoucherId.isNullOrBlank() ||
+                    !incoming.postedVoucherId.isNullOrBlank()) {
+                    return@withTransaction rejected("Both SMS transactions must be unposted and awaiting review.")
+                }
+                if (!outgoing.sourceType.equals("SMS", true) || !incoming.sourceType.equals("SMS", true)) {
+                    return@withTransaction rejected("Contra matching is available only for imported SMS transactions.")
+                }
+                val nonPostableKinds = setOf(
+                    "UPCOMING_REMINDER", "FAILED_TRANSACTION", "BALANCE_INFORMATION",
+                    "MANDATE_INFORMATION", "NON_FINANCIAL", "REFUND", "REVERSAL"
+                )
+                if (outgoing.eventKind in nonPostableKinds || incoming.eventKind in nonPostableKinds) {
+                    return@withTransaction rejected("Reminders, failed transactions, refunds and reversals cannot be posted as an own-account Contra transfer.")
+                }
+                if (!outgoing.direction.equals("DEBIT", true) || !incoming.direction.equals("CREDIT", true)) {
+                    return@withTransaction rejected("Contra requires one outgoing DEBIT SMS and one incoming CREDIT SMS.")
+                }
+                if (outgoing.transactionDate < 0L || incoming.transactionDate < 0L) {
+                    return@withTransaction rejected("Both bank transaction dates must be valid.")
+                }
+                if (outgoing.amountPaise <= 0L || outgoing.amountPaise != incoming.amountPaise) {
+                    return@withTransaction rejected("The two bank SMS amounts must be equal and greater than zero.")
+                }
+                if (!outgoing.currencyCode.equals("INR", true) || !incoming.currencyCode.equals("INR", true)) {
+                    return@withTransaction rejected("Only INR own-account transfers can be posted as Contra.")
+                }
+                if (outgoing.bankName.isNullOrBlank() || incoming.bankName.isNullOrBlank() ||
+                    outgoing.accountLast4?.matches(Regex("\\d{4}")) != true ||
+                    incoming.accountLast4?.matches(Regex("\\d{4}")) != true) {
+                    return@withTransaction rejected("Both bank names and last four account digits must be identified before Contra posting.")
+                }
+                val outgoingAccountKey = outgoing.bankName.trim().lowercase() + "|" + outgoing.accountLast4
+                val incomingAccountKey = incoming.bankName.trim().lowercase() + "|" + incoming.accountLast4
+                if (outgoingAccountKey == incomingAccountKey) {
+                    return@withTransaction rejected("The two SMS transactions appear to belong to the same bank account.")
+                }
+                val outRef = outgoing.transactionReference?.trim()?.uppercase()?.filter { it.isLetterOrDigit() }
+                val inRef = incoming.transactionReference?.trim()?.uppercase()?.filter { it.isLetterOrDigit() }
+                if (!outRef.isNullOrBlank() && !inRef.isNullOrBlank() && outRef != inRef) {
+                    return@withTransaction rejected("The bank references do not match. Do not post this pair as Contra.")
+                }
+                val dateDifference = if (outgoing.transactionDate >= incoming.transactionDate)
+                    outgoing.transactionDate - incoming.transactionDate
+                else incoming.transactionDate - outgoing.transactionDate
+                if (dateDifference > SmsContraMatcher.DEFAULT_TOLERANCE_MILLIS) {
+                    return@withTransaction rejected("The two transactions are more than three days apart. Review them manually.")
+                }
+
+                if (outgoing.sourceFingerprint == incoming.sourceFingerprint &&
+                    !outgoing.sourceFingerprint.isNullOrBlank()) {
+                    return@withTransaction rejected("These SMS records share a duplicate fingerprint and cannot be paired.")
+                }
+
+                val bankAccounts = database.bankAccountDao()
+                val outgoingAccount = bankAccounts.findByBankAndLast4(outgoing.bankName!!, outgoing.accountLast4!!)
+                val incomingAccount = bankAccounts.findByBankAndLast4(incoming.bankName!!, incoming.accountLast4!!)
+                if (outgoingAccount == null || incomingAccount == null ||
+                    !outgoingAccount.isActive || !incomingAccount.isActive ||
+                    outgoingAccount.ledgerId != outgoingBankLedgerId ||
+                    incomingAccount.ledgerId != incomingBankLedgerId) {
+                    return@withTransaction rejected("Each SMS must use the bank ledger linked to its own bank account.")
+                }
+
+                val ledgers = database.ledgerDao()
+                val outgoingLedger = ledgers.getById(outgoingBankLedgerId)
+                val incomingLedger = ledgers.getById(incomingBankLedgerId)
+                if (outgoingLedger == null || incomingLedger == null ||
+                    !outgoingLedger.isActive || !incomingLedger.isActive ||
+                    !outgoingLedger.accountType.equals("ASSET", true) ||
+                    !incomingLedger.accountType.equals("ASSET", true)) {
+                    return@withTransaction rejected("Both selected bank ledgers must be active ASSET posting ledgers.")
+                }
+                val allLedgers = ledgers.getAll()
+                val groupIds = allLedgers.mapNotNull { it.parentLedgerId }.toSet()
+                if (outgoingBankLedgerId in groupIds || incomingBankLedgerId in groupIds) {
+                    return@withTransaction rejected("Select individual bank ledgers, not account group headings.")
+                }
+
+                val now = System.currentTimeMillis()
+                val voucherId = UUID.randomUUID().toString()
+                val entryId = UUID.randomUUID().toString()
+                val voucherDao = database.voucherDao()
+                val voucherType = VoucherType.CONTRA.name
+                val numberStem = VoucherNumberGenerator.numberStem(voucherType, outgoing.transactionDate)
+                val voucherNumber = VoucherNumberGenerator.nextNumber(
+                    voucherType, outgoing.transactionDate, voucherDao.getByVoucherNumberPrefix(numberStem)
+                )
+                if (voucherDao.getByVoucherNumber(voucherNumber) != null) {
+                    return@withTransaction rejected("Contra voucher number already exists. Please retry.")
+                }
+                val voucher = VoucherEntity(
+                    voucherId = voucherId,
+                    voucherNumber = voucherNumber,
+                    voucherType = voucherType,
+                    voucherDate = outgoing.transactionDate,
+                    narration = "Own account transfer: ${outgoing.bankName} XXXX${outgoing.accountLast4} to ${incoming.bankName} XXXX${incoming.accountLast4} [SMS pair]"
+                )
+                val entry = JournalEntryEntity(
+                    entryId = entryId,
+                    voucherId = voucherId,
+                    postingDate = maxOf(outgoing.transactionDate, incoming.transactionDate)
+                )
+                val lines = listOf(
+                    JournalLineEntity(
+                        lineId = UUID.randomUUID().toString(),
+                        entryId = entryId,
+                        ledgerId = incomingBankLedgerId,
+                        debitAmountPaise = outgoing.amountPaise,
+                        creditAmountPaise = 0L
+                    ),
+                    JournalLineEntity(
+                        lineId = UUID.randomUUID().toString(),
+                        entryId = entryId,
+                        ledgerId = outgoingBankLedgerId,
+                        debitAmountPaise = 0L,
+                        creditAmountPaise = outgoing.amountPaise
+                    )
+                )
+                if (!validator.validate(lines)) {
+                    return@withTransaction rejected("Contra entry is not balanced. No voucher was posted.")
+                }
+
+                voucherDao.insert(voucher)
+                database.journalEntryDao().insert(entry)
+                database.journalLineDao().insertAll(lines)
+                draftDao.update(outgoing.copy(status = "POSTED", postedVoucherId = voucherId, updatedAt = now))
+                draftDao.update(incoming.copy(status = "POSTED", postedVoucherId = voucherId, updatedAt = now))
+
+                DraftPostingResult(
+                    success = true,
+                    message = "Contra voucher $voucherNumber posted. Both SMS transactions are linked to one voucher.",
+                    voucherId = voucherId
+                )
+            }
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: Exception) {
+            rejected(exception.message ?: "Unable to post the confirmed Contra transfer.")
+        }
+    }
+
 
     suspend fun ignoreDraft(
         context: Context,

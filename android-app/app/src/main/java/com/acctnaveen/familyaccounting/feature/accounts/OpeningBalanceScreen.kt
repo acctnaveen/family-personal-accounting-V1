@@ -130,8 +130,10 @@ fun OpeningBalanceScreen() {
         mutableStateOf(0)
     }
 
+    val parentLedgerIds = ledgers.mapNotNull { it.parentLedgerId }.toSet()
+    // Opening balances belong to postable leaf ledgers, never to chart groups.
     val activeLedgers = ledgers.filter {
-        it.isActive
+        it.isActive && it.ledgerId !in parentLedgerIds
     }
 
     val equityLedgers = activeLedgers.filter {
@@ -277,7 +279,7 @@ fun OpeningBalanceScreen() {
                         DropdownMenuItem(
                             text = {
                                 Text(
-                                    "${ledger.ledgerName} (${ledger.accountType})"
+                                    "${ledger.ledgerName} (${ledger.accountType} • Code ${ledger.ledgerCode})"
                                 )
                             },
                             onClick = {

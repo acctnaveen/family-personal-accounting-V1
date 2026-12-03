@@ -138,13 +138,23 @@ fun CreateLedgerScreen() {
         )
 
         OutlinedTextField(
-            value = ledgerCode,
-            onValueChange = {
-                ledgerCode = it.uppercase()
-                message = null
+            value = if (editingLedgerId == null) {
+                nextAutomaticLedgerCode(selectedAccountType, ledgers)
+            } else {
+                ledgerCode
             },
-            label = { Text("Ledger Code") },
-            placeholder = { Text("Example: BANK001") },
+            onValueChange = {},
+            readOnly = true,
+            label = { Text("Automatic Ledger Code") },
+            supportingText = {
+                Text(
+                    if (editingLedgerId == null) {
+                        "Assigned automatically when saved. Existing ledger codes are never renumbered."
+                    } else {
+                        "Existing code is locked to preserve voucher and report references."
+                    }
+                )
+            },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
         )
@@ -243,8 +253,8 @@ fun CreateLedgerScreen() {
         Button(
             onClick = {
                 val name = ledgerName.trim()
-                val code = ledgerCode.trim()
                 val currentId = editingLedgerId
+                val code = if (currentId == null) nextAutomaticLedgerCode(selectedAccountType, ledgers) else ledgerCode.trim()
 
                 when {
                     name.isBlank() -> {
@@ -264,6 +274,7 @@ fun CreateLedgerScreen() {
                         scope.launch {
                             try {
                                 val existingLedgers = repository.getAllLedgers()
+                                val code = if (currentId == null) nextAutomaticLedgerCode(selectedAccountType, existingLedgers) else ledgerCode.trim()
 
                                 val duplicateCode = existingLedgers.any {
                                     it.ledgerId != currentId &&
@@ -326,7 +337,8 @@ fun CreateLedgerScreen() {
                                                 repository.updateLedger(
                                                     existing.copy(
                                                         ledgerName = name,
-                                                        ledgerCode = code,
+                                                        // Preserve the original code for every existing ledger.
+                                                        ledgerCode = existing.ledgerCode,
                                                         accountType = selectedAccountType,
                                                         parentLedgerId = selectedParentLedgerId
                                                     )
@@ -445,12 +457,44 @@ fun CreateLedgerScreen() {
                         modifier = Modifier.padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        val ancestors = mutableListOf<LedgerEntity>()
+                        var ancestor = ledger
+                        while (ancestor.parentLedgerId != null) {
+                            val parent = ledgers.firstOrNull { it.ledgerId == ancestor.parentLedgerId } ?: break
+                            ancestors.add(parent)
+                            ancestor = parent
+                        }
+                        val depth = ancestors.size
                         Text(
-                            text = ledger.ledgerName,
-                            style = MaterialTheme.typography.titleMedium
+                            text = (if (depth == 0) "" else "   ".repeat(depth) + "↳ ") + ledger.ledgerName,
+                            style = if (ledger.ledgerId in parentLedgerIds) {
+                                MaterialTheme.typography.titleMedium
+                            } else {
+                                MaterialTheme.typography.bodyLarge
+                            },
+                            color = if (ledger.ledgerId in parentLedgerIds) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            }
                         )
-
+                        val accountGroup = ancestors.lastOrNull()?.ledgerName ?: "—"
+                        val accountSubGroup = ancestors.getOrNull(ancestors.lastIndex - 1)?.ledgerName
+                            ?: if (ancestors.size == 1) "—" else "—"
+                        val financialStatement = when (ledger.accountType.uppercase()) {
+                            "ASSET", "LIABILITY", "EQUITY" -> "Balance Sheet"
+                            "INCOME", "EXPENSE" -> "Profit & Loss"
+                            else -> "—"
+                        }
+                        val normalBalance = when (ledger.accountType.uppercase()) {
+                            "ASSET", "EXPENSE" -> "Debit"
+                            "LIABILITY", "EQUITY", "INCOME" -> "Credit"
+                            else -> "—"
+                        }
                         Text("Code: ${ledger.ledgerCode}")
+                        Text("Financial Statement: ${financialStatement}")
+                        Text("Group: ${accountGroup}  •  Sub-Group: ${accountSubGroup}")
+                        Text("Normally: ${normalBalance}")
                         Text("Type: ${ledger.accountType}")
                         Text(
                             if (ledger.ledgerId in parentLedgerIds) "Group • cannot be posted directly" else "Postable ledger",
@@ -544,4 +588,32 @@ fun CreateLedgerScreen() {
         }
     }
 }
+}
+
+/**
+ * Generate the next unused numeric code in the personal chart's account range.
+ * Seeded chart codes are preserved; custom ledgers use the next available
+ * ten-step code within their account class.
+ */
+private fun nextAutomaticLedgerCode(
+    accountType: String,
+    ledgers: List<LedgerEntity>
+): String {
+    val root = when (accountType.uppercase()) {
+        "ASSET" -> 1000
+        "LIABILITY" -> 2000
+        "EQUITY" -> 3000
+        "INCOME" -> 4000
+        "EXPENSE" -> 5000
+        else -> 9000
+    }
+    val used = ledgers.mapNotNull { it.ledgerCode.toIntOrNull() }.toSet()
+    var candidate = root + 10
+    while (candidate in used && candidate < root + 1000) candidate += 10
+    if (candidate >= root + 1000) {
+        candidate = root + 1
+        while (candidate in used && candidate < root + 1000) candidate++
+    }
+    require(candidate < root + 1000) { "No automatic ledger codes remain for $accountType." }
+    return candidate.toString()
 }

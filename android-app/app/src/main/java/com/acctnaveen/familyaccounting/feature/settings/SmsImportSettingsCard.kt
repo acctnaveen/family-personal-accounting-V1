@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -47,6 +49,7 @@ import java.util.Locale
 internal object SmsImportPreferences {
     const val PREFS_NAME = "sms_import_settings"
     const val KEY_ENABLED = "sms_import_enabled"
+    const val KEY_DISCLOSURE_ACCEPTED = "sms_import_disclosure_accepted"
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -83,10 +86,8 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
     var importEnabled by remember(context) {
         mutableStateOf(
             receivePermissionGranted &&
-                preferences.getBoolean(
-                    SmsImportPreferences.KEY_ENABLED,
-                    false
-                )
+                preferences.getBoolean(SmsImportPreferences.KEY_ENABLED, false) &&
+                preferences.getBoolean(SmsImportPreferences.KEY_DISCLOSURE_ACCEPTED, false)
         )
     }
 
@@ -110,6 +111,9 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
     var showStartDatePicker by remember { mutableStateOf(false) }
     var showEndDatePicker by remember { mutableStateOf(false) }
     var dateRangeError by remember { mutableStateOf("") }
+    var showSmsDisclosure by remember { mutableStateOf(false) }
+    var disclosureChecked by remember { mutableStateOf(false) }
+    var pendingPermissionAction by remember { mutableStateOf("") }
 
     fun runInboxImport() {
         if (isImporting) return
@@ -203,6 +207,30 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
             }
         }
 
+    fun requestSmsPermissionAfterDisclosure(action: String) {
+        if (preferences.getBoolean(SmsImportPreferences.KEY_DISCLOSURE_ACCEPTED, false)) {
+            when (action) {
+                "READ_SMS" -> {
+                    if (readPermissionGranted) runInboxImport()
+                    else readPermissionLauncher.launch(Manifest.permission.READ_SMS)
+                }
+                "RECEIVE_SMS" -> {
+                    if (receivePermissionGranted) {
+                        importEnabled = true
+                        preferences.edit().putBoolean(SmsImportPreferences.KEY_ENABLED, true).apply()
+                        permissionMessage = "Automatic SMS import enabled."
+                    } else {
+                        receivePermissionLauncher.launch(Manifest.permission.RECEIVE_SMS)
+                    }
+                }
+            }
+        } else {
+            pendingPermissionAction = action
+            disclosureChecked = false
+            showSmsDisclosure = true
+        }
+    }
+
     DisposableEffect(lifecycleOwner, context, preferences) {
 
         val observer = LifecycleEventObserver { _, event ->
@@ -232,10 +260,9 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
 
                     importEnabled = false
                 } else {
-                    importEnabled = preferences.getBoolean(
-                        SmsImportPreferences.KEY_ENABLED,
-                        false
-                    )
+                    importEnabled =
+                        preferences.getBoolean(SmsImportPreferences.KEY_ENABLED, false) &&
+                        preferences.getBoolean(SmsImportPreferences.KEY_DISCLOSURE_ACCEPTED, false)
                 }
             }
         }
@@ -245,6 +272,72 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
         }
+    }
+
+    if (showSmsDisclosure) {
+        AlertDialog(
+            onDismissRequest = { showSmsDisclosure = false; pendingPermissionAction = "" },
+            title = { Text("How Family Accounting uses SMS") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "If you allow access, the app reads SMS messages to identify bank and UPI transaction notifications for your personal and family accounts."
+                    )
+                    Text(
+                        "Relevant financial messages (including completed transactions, amount-bearing reminders and failed-payment alerts) and extracted transaction details are stored locally on this device for your review. OTPs, promotional messages and unrelated notifications are filtered out. SMS content is not sent to a server by this app.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        "SMS import is optional. You can turn off automatic import in Settings or use manual entry and bank statement import instead.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = disclosureChecked,
+                            onCheckedChange = { disclosureChecked = it }
+                        )
+                        Text(
+                            "I have read and agree to this SMS access disclosure.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = disclosureChecked,
+                    onClick = {
+                        preferences.edit()
+                            .putBoolean(SmsImportPreferences.KEY_DISCLOSURE_ACCEPTED, true)
+                            .apply()
+                        val action = pendingPermissionAction
+                        pendingPermissionAction = ""
+                        showSmsDisclosure = false
+                        when (action) {
+                            "READ_SMS" -> {
+                                if (readPermissionGranted) runInboxImport()
+                                else readPermissionLauncher.launch(Manifest.permission.READ_SMS)
+                            }
+                            "RECEIVE_SMS" -> {
+                                if (receivePermissionGranted) {
+                                    importEnabled = true
+                                    preferences.edit().putBoolean(SmsImportPreferences.KEY_ENABLED, true).apply()
+                                    permissionMessage = "Automatic SMS import enabled."
+                                } else {
+                                    receivePermissionLauncher.launch(Manifest.permission.RECEIVE_SMS)
+                                }
+                            }
+                        }
+                    }
+                ) { Text("Continue") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showSmsDisclosure = false
+                    pendingPermissionAction = ""
+                }) { Text("Not now") }
+            }
+        )
     }
 
     if (showStartDatePicker) {
@@ -269,11 +362,11 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
             )
 
             Text(
-                text = "Import only recognised bank/UPI transaction SMS as drafts. OTPs, offers, reminders, service alerts and other non-transaction messages are ignored. Explicit bank balance-only SMS can update a saved bank account balance but never create a voucher."
+                text = "Import recognised bank/UPI transaction SMS as drafts. Amount-bearing upcoming EMI/bill reminders and failed-payment alerts are retained as non-postable review items. OTPs, offers and unrelated notifications are ignored. Explicit bank balance-only SMS can update a saved bank account balance but never create a voucher."
             )
 
             Text(
-                text = "Android inbox access is streamed one message at a time. The app classifies each message locally and saves only recognised completed transactions; it does not upload or store unrelated notifications. New incoming messages are handled separately when automatic import is enabled.",
+                text = "Android inbox access is streamed one message at a time. The app classifies each message locally, keeps relevant financial evidence for review and filters unrelated notifications; it does not upload raw SMS to a server. New incoming messages are handled separately when automatic import is enabled.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -327,23 +420,8 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
                             permissionMessage =
                                 "Automatic SMS import turned off."
 
-                        } else if (receivePermissionGranted) {
-                            importEnabled = true
-
-                            preferences.edit()
-                                .putBoolean(
-                                    SmsImportPreferences.KEY_ENABLED,
-                                    true
-                                )
-                                .apply()
-
-                            permissionMessage =
-                                "Automatic SMS import enabled."
-
                         } else {
-                            receivePermissionLauncher.launch(
-                                Manifest.permission.RECEIVE_SMS
-                            )
+                            requestSmsPermissionAfterDisclosure("RECEIVE_SMS")
                         }
                     }
                 )
@@ -378,13 +456,9 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
                 onClick = {
                     if (selectedStartDate != null && selectedEndDate != null && selectedStartDate!! > selectedEndDate!!) {
                         dateRangeError = "Start date cannot be after end date."
-                    } else if (readPermissionGranted) {
-                        dateRangeError = ""
-                        runInboxImport()
                     } else {
-                        readPermissionLauncher.launch(
-                            Manifest.permission.READ_SMS
-                        )
+                        dateRangeError = ""
+                        requestSmsPermissionAfterDisclosure("READ_SMS")
                     }
                 },
                 enabled = !isImporting,

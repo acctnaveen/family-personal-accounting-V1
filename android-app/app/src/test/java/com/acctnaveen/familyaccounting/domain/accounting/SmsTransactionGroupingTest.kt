@@ -49,6 +49,31 @@ class SmsTransactionGroupingTest {
     }
 
     @Test
+    fun doesNotGroupUnconfirmedOrDifferentlyPurposedPersonTransfers() {
+        val unconfirmed = draft("unconfirmed").copy(
+            counterpartyType = "PERSON",
+            requiresPurposeConfirmation = true
+        )
+        val loanGiven = draft("loan-given").copy(confirmedPurpose = "LOAN_GIVEN")
+        val expense = draft("expense").copy(confirmedPurpose = "PERSONAL_EXPENSE")
+
+        assertEquals(
+            listOf("unconfirmed"),
+            SmsTransactionGrouping.findSimilarPendingDrafts(
+                unconfirmed,
+                listOf(unconfirmed, draft("other"))
+            ).map { it.draftId }
+        )
+        assertEquals(
+            listOf("loan-given"),
+            SmsTransactionGrouping.findSimilarPendingDrafts(
+                loanGiven,
+                listOf(loanGiven, expense)
+            ).map { it.draftId }
+        )
+    }
+
+    @Test
     fun doesNotGroupDifferentMerchantBankAccountOrDirection() {
         val anchor = draft("anchor")
         val candidates = listOf(
