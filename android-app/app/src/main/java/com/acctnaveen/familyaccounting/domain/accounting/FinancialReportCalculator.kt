@@ -53,7 +53,8 @@ data class FinancialReports(
     val ledgerRows: List<LedgerReportRow>,
     val trialBalance: TrialBalanceReport,
     val profitLoss: ProfitLossReport,
-    val balanceSheet: BalanceSheetReport
+    val balanceSheet: BalanceSheetReport,
+    val periodLedgerRows: List<LedgerReportRow> = emptyList()
 )
 
 class FinancialReportCalculator {
@@ -208,7 +209,8 @@ class FinancialReportCalculator {
             ledgerRows = cumulativeLedgerRows,
             trialBalance = trialBalance,
             profitLoss = profitLoss,
-            balanceSheet = balanceSheet
+            balanceSheet = balanceSheet,
+            periodLedgerRows = periodLedgerRows
         )
     }
 
