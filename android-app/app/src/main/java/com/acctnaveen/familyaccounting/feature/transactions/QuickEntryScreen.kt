@@ -144,6 +144,8 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
+        QuickLoanTransactionSection()
+
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             FilterChip(
                 selected = kind == QuickEntryKind.EXPENSE,
