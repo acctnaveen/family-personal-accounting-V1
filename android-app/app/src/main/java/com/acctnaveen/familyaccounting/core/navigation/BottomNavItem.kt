@@ -17,7 +17,7 @@ data class BottomNavItem(
         val items = listOf(
             BottomNavItem(NavRoute.Dashboard.route, "Home", Icons.Outlined.Dashboard),
             BottomNavItem(NavRoute.Transactions.route, "Activity", Icons.Outlined.ReceiptLong),
-            BottomNavItem(NavRoute.Accounts.route, "Manage", Icons.Outlined.AccountBalanceWallet),
+            BottomNavItem(NavRoute.Accounts.route, "Accounts", Icons.Outlined.AccountBalanceWallet),
             BottomNavItem(NavRoute.Reports.route, "Reports", Icons.Outlined.Assessment),
             BottomNavItem(NavRoute.Settings.route, "Settings", Icons.Outlined.Settings)
         )

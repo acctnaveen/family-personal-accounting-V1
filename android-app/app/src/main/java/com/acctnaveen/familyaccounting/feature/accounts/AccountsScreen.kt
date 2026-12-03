@@ -34,8 +34,8 @@ fun AccountsScreen(externalRefreshKey: Int = 0, professionalMode: Boolean = fals
     var selectedSection by rememberSaveable(professionalMode) { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Manage Your Money", style = MaterialTheme.typography.headlineSmall)
-            Text("Choose what you want to manage. Opening balances and every major account area have their own visible section.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Accounts", style = MaterialTheme.typography.headlineSmall)
+            Text("Manage opening balances, ledgers, bank accounts, assets, family records and personal loans from clearly separated sections.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         ScrollableTabRow(selectedTabIndex = selectedSection, edgePadding = 12.dp) {
             accountSections.forEachIndexed { index, title ->
