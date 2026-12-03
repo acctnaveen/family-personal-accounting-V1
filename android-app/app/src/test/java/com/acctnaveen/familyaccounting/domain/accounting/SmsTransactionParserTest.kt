@@ -716,4 +716,43 @@ class SmsTransactionParserTest {
             .toInstant()
             .toEpochMilli()
     }
+
+    @Test
+    fun extractsTransactionAmountWhenBalanceFooterContainsAnotherRupeeAmount() {
+        val result = SmsTransactionParser.parse(
+            "A/c X2708 debited INR 14.00 Dt 29-11-26 to Lalita thru UPI. Bal INR 64.94",
+            "PNB"
+        )
+        assertNotNull(result)
+        assertEquals(1_400L, result!!.amountPaise)
+    }
+
+    @Test
+    fun rejectsSmsWithTwoEquallyPlausibleFinancialAmounts() {
+        assertNull(
+            SmsAmountExtractor.extractPaise(
+                "Transaction amount Rs 500 and settlement amount Rs 700 debited."
+            )
+        )
+    }
+
+    @Test
+    fun ignoresStatementMinimumDueAndTotalDueAmounts() {
+        assertNull(
+            SmsAmountExtractor.extractPaise(
+                "Minimum amount due Rs. 2,500 and total amount due Rs. 12,500."
+            )
+        )
+    }
+
+    @Test
+    fun selectsAmountExplicitlyAssociatedWithDebitAmongOtherAmounts() {
+        assertEquals(
+            25_000L,
+            SmsAmountExtractor.extractPaise(
+                "Your card limit is Rs 50,000. Amount debited Rs 250.00. Available balance Rs 8,000."
+            )
+        )
+    }
+
 }
