@@ -243,8 +243,8 @@ fun CreateLedgerScreen() {
         Button(
             onClick = {
                 val name = ledgerName.trim()
-                val code = ledgerCode.trim()
                 val currentId = editingLedgerId
+                val code = if (currentId == null) nextAutomaticLedgerCode(selectedAccountType, ledgers) else ledgerCode.trim()
 
                 when {
                     name.isBlank() -> {
