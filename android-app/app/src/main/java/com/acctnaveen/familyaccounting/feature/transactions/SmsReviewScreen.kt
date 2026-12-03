@@ -143,6 +143,7 @@ fun SmsReviewScreen() {
         val postedLines = if (postedEntryIds.isEmpty()) emptyList()
             else database.journalLineDao().getByEntryIds(postedEntryIds)
         val ledgerById = ledgers.associateBy { it.ledgerId }
+        val parentLedgerIds = ledgers.mapNotNull { it.parentLedgerId }.toSet()
         val learnedCategories = mutableMapOf<String, MutableSet<String>>()
 
         postedDrafts.forEach { posted ->
