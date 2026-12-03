@@ -546,3 +546,31 @@ fun CreateLedgerScreen() {
     }
 }
 }
+
+/**
+ * Generate the next unused numeric code in the personal chart's account range.
+ * Seeded chart codes are preserved; custom ledgers use the next available
+ * ten-step code within their account class.
+ */
+private fun nextAutomaticLedgerCode(
+    accountType: String,
+    ledgers: List<LedgerEntity>
+): String {
+    val root = when (accountType.uppercase()) {
+        "ASSET" -> 1000
+        "LIABILITY" -> 2000
+        "EQUITY" -> 3000
+        "INCOME" -> 4000
+        "EXPENSE" -> 5000
+        else -> 9000
+    }
+    val used = ledgers.mapNotNull { it.ledgerCode.toIntOrNull() }.toSet()
+    var candidate = root + 10
+    while (candidate in used && candidate < root + 1000) candidate += 10
+    if (candidate >= root + 1000) {
+        candidate = root + 1
+        while (candidate in used && candidate < root + 1000) candidate++
+    }
+    require(candidate < root + 1000) { "No automatic ledger codes remain for $accountType." }
+    return candidate.toString()
+}
