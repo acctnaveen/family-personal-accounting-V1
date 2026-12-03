@@ -451,7 +451,30 @@ fun CreateLedgerScreen() {
                             style = MaterialTheme.typography.titleMedium
                         )
 
+                        val ancestors = mutableListOf<LedgerEntity>()
+                        var ancestor = ledger
+                        while (ancestor.parentLedgerId != null) {
+                            val parent = ledgers.firstOrNull { it.ledgerId == ancestor.parentLedgerId } ?: break
+                            ancestors.add(parent)
+                            ancestor = parent
+                        }
+                        val accountGroup = ancestors.lastOrNull()?.ledgerName ?: "—"
+                        val accountSubGroup = ancestors.getOrNull(ancestors.lastIndex - 1)?.ledgerName
+                            ?: if (ancestors.size == 1) "—" else "—"
+                        val financialStatement = when (ledger.accountType.uppercase()) {
+                            "ASSET", "LIABILITY", "EQUITY" -> "Balance Sheet"
+                            "INCOME", "EXPENSE" -> "Profit & Loss"
+                            else -> "—"
+                        }
+                        val normalBalance = when (ledger.accountType.uppercase()) {
+                            "ASSET", "EXPENSE" -> "Debit"
+                            "LIABILITY", "EQUITY", "INCOME" -> "Credit"
+                            else -> "—"
+                        }
                         Text("Code: ${ledger.ledgerCode}")
+                        Text("Financial Statement: ${financialStatement}")
+                        Text("Group: ${accountGroup}  •  Sub-Group: ${accountSubGroup}")
+                        Text("Normally: ${normalBalance}")
                         Text("Type: ${ledger.accountType}")
                         Text(
                             if (ledger.ledgerId in parentLedgerIds) "Group • cannot be posted directly" else "Postable ledger",
