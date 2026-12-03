@@ -232,7 +232,7 @@ fun ReportsScreen(externalRefreshKey: Int = 0, initialReport: String? = null) {
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text(
-            text = "Financial Reports",
+            text = if (selectedReport == "All Reports") "Financial Reports" else selectedReport,
             style = MaterialTheme.typography.headlineMedium
         )
 
