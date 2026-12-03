@@ -1287,14 +1287,14 @@ private fun SmsDraftCard(
                     },
                     style = MaterialTheme.typography.titleSmall
                 )
-            } else {
+            } else if (!isEmiWorkflow && !isCardPurchaseWorkflow) {
                 Text(
                     text = "Category selection is disabled for this transaction type. Verify it manually before posting.",
                     color = MaterialTheme.colorScheme.error
                 )
             }
 
-            if ((direction == "DEBIT" || direction == "CREDIT") && !specialWorkflowRequired && !isEmiWorkflow) {
+            if ((direction == "DEBIT" || direction == "CREDIT") && !specialWorkflowRequired && !isEmiWorkflow && !isCardPurchaseWorkflow) {
                 LedgerDropdown(
                     ledgers = categoryLedgers,
                     selectedLedgerId = selectedCategoryLedgerId,
