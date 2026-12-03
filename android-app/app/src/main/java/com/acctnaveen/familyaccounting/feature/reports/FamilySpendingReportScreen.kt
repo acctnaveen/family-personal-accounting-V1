@@ -80,7 +80,9 @@ fun FamilySpendingReportScreen(refreshKey: Int = 0) {
                     items.fold(0L) { total, item -> Math.addExact(total, item.allocatedAmountPaise) }
                 }
                 val invalidVoucherIds = allocationTotalsByVoucher.filter { (voucherId, allocated) ->
-                    allocated < 0L || allocated > (expenseByVoucher[voucherId] ?: 0L)
+                    allocated < 0L ||
+                        periodAllocations.any { it.voucherId == voucherId && it.allocatedAmountPaise < 0L } ||
+                        allocated > (expenseByVoucher[voucherId] ?: 0L)
                 }.keys
                 val allocations = periodAllocations.filter { it.voucherId !in invalidVoucherIds }
                 val grouped = allocations.groupBy { it.memberId }.map { (memberId, memberAllocations) ->
