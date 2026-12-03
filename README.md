@@ -73,3 +73,6 @@ Never commit a keystore, password or signing backup to the repository. Keep the 
 - docs/ARCHITECTURE.md — app structure
 - docs/DATABASE_DESIGN.md — Room data model
 - docs/CHART_OF_ACCOUNTS.md — seeded chart and posting examples
+## V7 complete personal accounting upgrade
+
+See `docs/V7_COMPLETE_PERSONAL_ACCOUNTING_UPGRADE.md` for the dual-mode product design, transaction-purpose catalogue, personal loan accounting rules, intelligent SMS/bank receiver, report catalogue, security requirements and release acceptance gates. V7 keeps Simple Mode for non-accountants and Professional Mode for accountants on the same accounting engine.
