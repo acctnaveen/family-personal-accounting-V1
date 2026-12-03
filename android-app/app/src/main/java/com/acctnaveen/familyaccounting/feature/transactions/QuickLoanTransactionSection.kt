@@ -319,31 +319,26 @@ fun QuickLoanTransactionSection() {
                                     narration = narration.trim().ifBlank { action.label + " - " + party }
                                 )
                                 val entry = JournalEntryEntity(entryId = entryId, voucherId = voucherId, postingDate = dateMillis)
-                                val result = postingService.postVoucher(context, voucher, entry, lines)
-                                if (!result.success) {
-                                    message = result.message
-                                } else {
-                                    val loanDao = database.personalLoanAccountDao()
+                                val result = postingService.postVoucher(context, voucher, entry, lines) { txDatabase ->
+                                    val loanDao = txDatabase.personalLoanAccountDao()
                                     val now = System.currentTimeMillis()
                                     when (action) {
                                         PersonalLoanAction.GIVEN, PersonalLoanAction.RECEIVED -> {
                                             val direction = if (action == PersonalLoanAction.GIVEN) "GIVEN" else "TAKEN"
                                             val existing = loanDao.findActiveByLedgerIdAndPartyName(loanLedger.ledgerId, party)
                                             if (existing == null) {
-                                                loanDao.insert(
-                                                    PersonalLoanAccountEntity(
-                                                        loanId = UUID.randomUUID().toString(),
-                                                        partyName = party,
-                                                        loanDirection = direction,
-                                                        principalPaise = validAmount,
-                                                        outstandingPaise = validAmount,
-                                                        startDate = dateMillis,
-                                                        linkedLedgerId = loanLedger.ledgerId,
-                                                        notes = narration.trim().ifBlank { null },
-                                                        createdAt = now,
-                                                        updatedAt = now
-                                                    )
-                                                )
+                                                loanDao.insert(PersonalLoanAccountEntity(
+                                                    loanId = UUID.randomUUID().toString(),
+                                                    partyName = party,
+                                                    loanDirection = direction,
+                                                    principalPaise = validAmount,
+                                                    outstandingPaise = validAmount,
+                                                    startDate = dateMillis,
+                                                    linkedLedgerId = loanLedger.ledgerId,
+                                                    notes = narration.trim().ifBlank { null },
+                                                    createdAt = now,
+                                                    updatedAt = now
+                                                ))
                                             } else {
                                                 require(existing.loanDirection == direction) { "Existing loan direction does not match." }
                                                 loanDao.update(existing.copy(
@@ -354,7 +349,13 @@ fun QuickLoanTransactionSection() {
                                             }
                                         }
                                         PersonalLoanAction.RECOVERY, PersonalLoanAction.REPAYMENT -> {
-                                            val loan = selectedLoan ?: error("Selected loan record is no longer available.")
+                                            val loan = loanDao.getById(selectedLoan!!.loanId)
+                                                ?: error("Selected loan record no longer exists.")
+                                            val expectedDirection = if (action == PersonalLoanAction.RECOVERY) "GIVEN" else "TAKEN"
+                                            require(loan.loanDirection == expectedDirection && loan.linkedLedgerId == loanLedger.ledgerId) {
+                                                "Selected loan no longer matches this transaction."
+                                            }
+                                            require(validAmount <= loan.outstandingPaise) { "Amount exceeds the current outstanding principal." }
                                             val remaining = Math.subtractExact(loan.outstandingPaise, validAmount)
                                             loanDao.update(loan.copy(
                                                 outstandingPaise = remaining,
@@ -363,7 +364,11 @@ fun QuickLoanTransactionSection() {
                                             ))
                                         }
                                     }
-                                    loans = loanDao.observeAll().first()
+                                }
+                                if (!result.success) {
+                                    message = result.message
+                                } else {
+                                    loans = database.personalLoanAccountDao().observeAll().first()
                                     amount = ""
                                     narration = ""
                                     partyName = ""
@@ -374,7 +379,7 @@ fun QuickLoanTransactionSection() {
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
-                                message = "Voucher may already be posted, but the loan register update needs checking: " + (e.message ?: "unknown error")
+                                message = "Loan transaction was not saved: " + (e.message ?: "Please review the selected accounts and try again.")
                             } finally {
                                 saving = false
                             }
