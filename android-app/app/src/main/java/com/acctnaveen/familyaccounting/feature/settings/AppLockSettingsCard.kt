@@ -49,17 +49,7 @@ fun AppLockSettingsCard(onAppLockChanged: (Boolean) -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Button(onClick = { message = ""; showPinDialog = true }, modifier = Modifier.fillMaxWidth()) {
-                Text(if (enabled) "Change App PIN" else "Set App PIN")
-            }
-            if (enabled) {
-                OutlinedButton(
-                    onClick = {
-                        message = ""
-                        currentPin = ""
-                        showPinDialog = true
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("Manage PIN / Disable Lock") }
+                Text(if (enabled) "Change or Disable App PIN" else "Set App PIN")
             }
             if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error)
         }

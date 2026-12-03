@@ -72,7 +72,7 @@ fun AppLockScreen(onUnlocked: () -> Unit) {
                             }
                         }
                     },
-                    enabled = !checking && lockout == 0L && pin.length in 6..12,
+                    enabled = !checking && pin.length in 6..12,
                     modifier = Modifier.fillMaxWidth()
                 ) { Text(if (checking) "Checking..." else "Unlock") }
                 if (lockout > 0L) Text("Temporarily locked after repeated incorrect attempts. Please wait before trying again.", color = MaterialTheme.colorScheme.error)

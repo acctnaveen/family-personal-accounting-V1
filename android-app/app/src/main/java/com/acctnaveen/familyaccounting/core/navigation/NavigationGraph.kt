@@ -63,7 +63,6 @@ fun NavigationGraph(
     LaunchedEffect(professionalMode) {
         preferences.edit().putBoolean("professional_mode_enabled", professionalMode).apply()
     }
-    val context = LocalContext.current
     var appLockEnabled by remember { mutableStateOf(AppLockStore.isEnabled(context)) }
     var appUnlocked by remember { mutableStateOf(!AppLockStore.isEnabled(context)) }
     val lifecycleOwner = LocalLifecycleOwner.current
