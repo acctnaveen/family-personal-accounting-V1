@@ -51,7 +51,10 @@ object SmsAmountExtractor {
             // Exclusion labels precede the non-transaction amount (e.g.
             // "Bal INR 64.94"). Do not inspect the following SMS footer:
             // a valid transaction often has "Bal INR ..." after it.
-            if (excludedContext.any(before::contains)) return@mapNotNull null
+            if (excludedContext.any(before::contains) ||
+                Regex("""\\b(?:avl\\.?\\s*bal|bal(?:ance)?)\\b""", RegexOption.IGNORE_CASE)
+                    .containsMatchIn(before)
+            ) return@mapNotNull null
 
             val score = positiveContext.count { term ->
                 before.contains(term) || after.take(35).contains(term)
