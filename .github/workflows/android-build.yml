@@ -12,6 +12,7 @@ on:
       - integration/v7-selective-reports
       - integration/v7-quick-personal-loan-entry
       - integration/simple-professional-mode
+      - security/encrypted-backup-v1
   pull_request:
     branches:
       - main

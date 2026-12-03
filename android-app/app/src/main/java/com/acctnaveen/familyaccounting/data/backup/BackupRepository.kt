@@ -66,7 +66,7 @@ class BackupRepository(context: Context) {
     /**
      * Exports a consistent snapshot of all database tables.
      */
-    suspend fun exportToUri(uri: Uri): BackupExportResult =
+    suspend fun exportToUri(uri: Uri, passphrase: CharArray): BackupExportResult =
         withContext(Dispatchers.IO) {
 
             val model = database.withTransaction {
@@ -101,15 +101,24 @@ class BackupRepository(context: Context) {
 
             val json = BackupJsonCodec.toJson(model)
 
+            val encryptedBackup = BackupEncryptionCodec.encrypt(
+                json.toByteArray(Charsets.UTF_8),
+                passphrase
+            )
+
             val outputStream = appContext.contentResolver
                 .openOutputStream(uri, "wt")
                 ?: throw IOException(
                     "Unable to open the selected backup file."
                 )
 
-            outputStream.use { stream ->
-                stream.write(json.toByteArray(Charsets.UTF_8))
-                stream.flush()
+            try {
+                outputStream.use { stream ->
+                    stream.write(encryptedBackup)
+                    stream.flush()
+                }
+            } finally {
+                encryptedBackup.fill(0)
             }
 
             BackupExportResult(
@@ -140,7 +149,7 @@ class BackupRepository(context: Context) {
      * inside one Room transaction. If an insertion fails,
      * Room rolls back the complete restore operation.
      */
-    suspend fun restoreFromUri(uri: Uri): BackupRestoreResult =
+    suspend fun restoreFromUri(uri: Uri, passphrase: CharArray? = null): BackupRestoreResult =
         withContext(Dispatchers.IO) {
 
             val inputStream = appContext.contentResolver
@@ -149,12 +158,23 @@ class BackupRepository(context: Context) {
                     "Unable to open the selected backup file."
                 )
 
-            val json = inputStream.bufferedReader(Charsets.UTF_8).use {
-                it.readText()
+            val backupBytes = inputStream.use { it.readBytes() }
+            require(backupBytes.size <= 100 * 1024 * 1024) { "Backup file is larger than the supported 100 MB limit." }
+            val plainBytes = if (BackupEncryptionCodec.isEncrypted(backupBytes)) {
+                val password = passphrase ?: throw IllegalArgumentException("This backup is encrypted. Enter its backup password to continue.")
+                BackupEncryptionCodec.decrypt(backupBytes, password)
+            } else {
+                backupBytes // Backward compatibility for older plain JSON backups.
+            }
+            val json = plainBytes.toString(Charsets.UTF_8)
+            val model = try {
+                BackupJsonCodec.fromJson(json)
+            } finally {
+                plainBytes.fill(0)
+                backupBytes.fill(0)
             }
 
             // Validate the complete backup before deleting existing records.
-            val model = BackupJsonCodec.fromJson(json)
 
             database.withTransaction {
 

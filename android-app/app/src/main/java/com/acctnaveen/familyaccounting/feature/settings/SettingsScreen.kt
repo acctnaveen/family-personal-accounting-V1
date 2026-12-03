@@ -20,6 +20,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Switch
@@ -32,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.acctnaveen.familyaccounting.data.backup.BackupRepository
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialYearCalculator
 import kotlinx.coroutines.CancellationException
@@ -60,6 +62,11 @@ fun SettingsScreen(
     var statusMessage by remember { mutableStateOf("") }
     var selectedRestoreUri by remember { mutableStateOf<Uri?>(null) }
     var showRestoreConfirmation by remember { mutableStateOf(false) }
+    var showExportPasswordDialog by remember { mutableStateOf(false) }
+    var showRestorePasswordDialog by remember { mutableStateOf(false) }
+    var backupPassphrase by remember { mutableStateOf("") }
+    var backupPassphraseConfirm by remember { mutableStateOf("") }
+    var restorePassphrase by remember { mutableStateOf("") }
 
     val dateFormat = remember {
         SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault())
@@ -74,7 +81,7 @@ fun SettingsScreen(
     }
 
     val exportLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/json")
+        contract = ActivityResultContracts.CreateDocument("application/octet-stream")
     ) { uri ->
         if (uri != null) {
             scope.launch {
@@ -82,7 +89,7 @@ fun SettingsScreen(
                 statusMessage = "Creating backup..."
 
                 try {
-                    val result = repository.exportToUri(uri)
+                    val result = repository.exportToUri(uri, backupPassphrase.toCharArray())
 
                     statusMessage = """
                         Backup created successfully.
@@ -111,8 +118,13 @@ fun SettingsScreen(
                         "Backup failed: ${exception.message ?: "Unknown error"}"
                 } finally {
                     isWorking = false
+                    backupPassphrase = ""
+                    backupPassphraseConfirm = ""
                 }
             }
+        } else {
+            backupPassphrase = ""
+            backupPassphraseConfirm = ""
         }
     }
 
@@ -121,7 +133,8 @@ fun SettingsScreen(
     ) { uri ->
         if (uri != null) {
             selectedRestoreUri = uri
-            showRestoreConfirmation = true
+            restorePassphrase = ""
+            showRestorePasswordDialog = true
         }
     }
 
@@ -175,7 +188,7 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.titleLarge
                 )
 
-                Text("Create a JSON backup containing your accounting records:")
+                Text("Create an encrypted backup file. Choose a strong password and keep it separately; it is required to restore this backup.")
                 Text("• Ledgers and opening balances")
                 Text("• Vouchers and journal entries")
                 Text("• Journal lines")
@@ -186,25 +199,20 @@ fun SettingsScreen(
                 Text("• Category budgets and spending limits")
                 Text("• Family members and expense allocations")
                 Text("• Learned merchant auto-categorisation rules")
+                Text("• Personal loan register and outstanding balances")
 
                 Text(
-                    text = "Backup files contain sensitive financial information. " +
-                        "Store them securely.",
+                    text = "Your backup is encrypted with AES-256-GCM. The app cannot recover a forgotten backup password. Older unencrypted JSON backups can still be restored.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error
                 )
 
                 Button(
-                    onClick = {
-                        val fileName = "FamilyAccountingBackup_" +
-                            dateFormat.format(Date()) + ".json"
-
-                        exportLauncher.launch(fileName)
-                    },
+                    onClick = { showExportPasswordDialog = true },
                     enabled = !isWorking,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Create Backup")
+                    Text("Create Encrypted Backup")
                 }
 
                 OutlinedButton(
@@ -326,12 +334,51 @@ fun SettingsScreen(
         Spacer(modifier = Modifier.height(8.dp))
     }
 
+    if (showExportPasswordDialog) {
+        AlertDialog(
+            onDismissRequest = { showExportPasswordDialog = false; backupPassphrase = ""; backupPassphraseConfirm = "" },
+            title = { Text("Protect your backup") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Enter a password of at least 12 characters. You will need this exact password to restore the file on any device.")
+                    OutlinedTextField(value = backupPassphrase, onValueChange = { backupPassphrase = it }, label = { Text("Backup password") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = backupPassphraseConfirm, onValueChange = { backupPassphraseConfirm = it }, label = { Text("Confirm password") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
+                    if (backupPassphrase.isNotEmpty() && backupPassphraseConfirm.isNotEmpty() && backupPassphrase != backupPassphraseConfirm) Text("Passwords do not match.", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = backupPassphrase.length >= 12 && backupPassphrase == backupPassphraseConfirm && !isWorking, onClick = {
+                    showExportPasswordDialog = false
+                    val fileName = "FamilyAccountingBackup_" + dateFormat.format(Date()) + ".fabak"
+                    exportLauncher.launch(fileName)
+                }) { Text("Continue") }
+            },
+            dismissButton = { TextButton(onClick = { showExportPasswordDialog = false; backupPassphrase = ""; backupPassphraseConfirm = "" }) { Text("Cancel") } }
+        )
+    }
+
+    if (showRestorePasswordDialog) {
+        AlertDialog(
+            onDismissRequest = { showRestorePasswordDialog = false; selectedRestoreUri = null; restorePassphrase = "" },
+            title = { Text("Backup password") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Enter the password used when this encrypted backup was created. If you selected an older unencrypted JSON backup, leave this blank.")
+                    OutlinedTextField(value = restorePassphrase, onValueChange = { restorePassphrase = it }, label = { Text("Backup password (if encrypted)") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
+                }
+            },
+            confirmButton = { TextButton(onClick = { showRestorePasswordDialog = false; showRestoreConfirmation = true }) { Text("Continue") } },
+            dismissButton = { TextButton(onClick = { showRestorePasswordDialog = false; selectedRestoreUri = null; restorePassphrase = "" }) { Text("Cancel") } }
+        )
+    }
+
     if (showRestoreConfirmation) {
         AlertDialog(
             onDismissRequest = {
                 if (!isWorking) {
                     showRestoreConfirmation = false
                     selectedRestoreUri = null
+                    restorePassphrase = ""
                 }
             },
             title = {
@@ -342,7 +389,7 @@ fun SettingsScreen(
                     "Restoring this backup will replace all current accounting " +
                         "records on this device.\n\n" +
                         "This includes ledgers, vouchers, journal entries, " +
-                        "draft transactions, bank accounts, assets, budgets, family members and expense allocations, and imported bank statement records.\n\n" +
+                        "draft transactions, bank accounts, personal loan register, assets, budgets, family members, expense allocations, merchant rules and imported bank statement records.\n\n" +
                         "Current data will be deleted and replaced by the selected " +
                         "backup. This action cannot be undone from the app.\n\n" +
                         "Create a backup of your current data before continuing.\n\n" +
@@ -365,7 +412,7 @@ fun SettingsScreen(
 
                                 try {
                                     val result =
-                                        repository.restoreFromUri(uri)
+                                        repository.restoreFromUri(uri, restorePassphrase.takeIf { it.isNotEmpty() }?.toCharArray())
 
                                     statusMessage = """
                                         Backup restored successfully.
@@ -395,6 +442,7 @@ fun SettingsScreen(
                                 } finally {
                                     isWorking = false
                                     selectedRestoreUri = null
+                                    restorePassphrase = ""
                                 }
                             }
                         }
@@ -409,6 +457,7 @@ fun SettingsScreen(
                     onClick = {
                         showRestoreConfirmation = false
                         selectedRestoreUri = null
+                        restorePassphrase = ""
                     }
                 ) {
                     Text("Cancel")
