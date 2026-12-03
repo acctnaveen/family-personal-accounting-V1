@@ -52,7 +52,7 @@ object SmsAmountExtractor {
             // "Bal INR 64.94"). Do not inspect the following SMS footer:
             // a valid transaction often has "Bal INR ..." after it.
             if (excludedContext.any(before::contains) ||
-                Regex("""\\b(?:avl\\.?\\s*bal|bal(?:ance)?)\\b""", RegexOption.IGNORE_CASE)
+                Regex("""\b(?:avl\.?\s*bal|bal(?:ance)?)\b""", RegexOption.IGNORE_CASE)
                     .containsMatchIn(before)
             ) return@mapNotNull null
 
