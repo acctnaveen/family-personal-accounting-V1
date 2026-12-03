@@ -31,6 +31,7 @@ private enum class ReportDestination {
     TRIAL_BALANCE,
     PROFIT_LOSS_DETAIL,
     LOANS_AND_CARDS,
+    FAMILY_SPENDING,
     ASSETS_AND_INVESTMENTS,
     BANK_RECONCILIATION,
     ACCOUNT_STATEMENT
@@ -62,6 +63,7 @@ fun ReportsHubScreen(
                 ReportDestination.TRIAL_BALANCE -> DetailedTrialBalanceScreen(externalRefreshKey = refreshKey)
                 ReportDestination.PROFIT_LOSS_DETAIL -> ProfitLossDrilldownScreen(refreshKey = refreshKey)
                 ReportDestination.LOANS_AND_CARDS -> LoansScreen(externalRefreshKey = refreshKey)
+                ReportDestination.FAMILY_SPENDING -> FamilySpendingReportScreen(refreshKey = refreshKey)
                 ReportDestination.ASSETS_AND_INVESTMENTS -> AssetRegisterScreen()
                 ReportDestination.BANK_RECONCILIATION -> BankReconciliationScreen()
                 ReportDestination.ACCOUNT_STATEMENT -> LedgerStatementScreen()
@@ -75,6 +77,7 @@ fun ReportsHubScreen(
         ReportLink("Financial overview", "Income, spending, surplus, balance sheet and cash-flow summary.", ReportDestination.FINANCIAL_OVERVIEW),
         ReportLink("Budgets and spending limits", "Track category budgets, usage, alerts and overspending.", ReportDestination.BUDGETS),
         ReportLink("Loans and credit cards", "Person-wise loans, outstanding principal, EMI planner and card balances.", ReportDestination.LOANS_AND_CARDS),
+        ReportLink("Family spending allocation", "Compare expenses explicitly allocated to each family member for the current financial year.", ReportDestination.FAMILY_SPENDING),
         ReportLink("Assets and investments", "Maintain a register of property, vehicles, deposits and personal assets.", ReportDestination.ASSETS_AND_INVESTMENTS),
         ReportLink("Bank reconciliation", "Compare the bank statement balance with the posted book balance.", ReportDestination.BANK_RECONCILIATION),
         ReportLink("Account statement", "View account-wise opening balance, voucher movement and running balance.", ReportDestination.ACCOUNT_STATEMENT)
