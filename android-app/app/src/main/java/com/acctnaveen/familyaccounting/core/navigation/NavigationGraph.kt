@@ -171,7 +171,7 @@ fun NavigationGraph(
                 professionalMode = professionalMode
             ) }
             composable(NavRoute.Accounts.route) { AccountsScreen(externalRefreshKey = accountsRefreshKey) }
-            composable(NavRoute.Reports.route) { ReportsHubScreen(refreshKey = reportsRefreshKey) }
+            composable(NavRoute.Reports.route) { ReportsHubScreen(refreshKey = reportsRefreshKey, professionalMode = professionalMode) }
             composable(NavRoute.Settings.route) {
                 SettingsScreen(
                     isDarkTheme = isDarkTheme,
