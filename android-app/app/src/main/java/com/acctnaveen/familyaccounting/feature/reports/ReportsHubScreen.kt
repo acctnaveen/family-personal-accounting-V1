@@ -97,6 +97,9 @@ fun ReportsHubScreen(refreshKey: Int = 0) {
                         ReportDestination.TRIAL_BALANCE -> "Trial Balance"
                         ReportDestination.SPENDING -> "Income & Spending"
                         ReportDestination.BUDGETS -> "Budget vs Actual"
+                        ReportDestination.FAMILY_SPENDING -> "Family Member Spending"
+                        ReportDestination.MERCHANT_SPENDING -> "Merchant-wise Spending"
+                        ReportDestination.RECURRING_PATTERNS -> "Recurring Payment Patterns"
                         ReportDestination.CATALOGUE -> "Reports"
                     },
                     style = MaterialTheme.typography.titleMedium
