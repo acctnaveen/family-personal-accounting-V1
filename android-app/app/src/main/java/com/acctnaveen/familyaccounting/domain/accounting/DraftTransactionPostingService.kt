@@ -557,11 +557,11 @@ class DraftTransactionPostingService(
                     return@withTransaction rejected("The loan ledger must be a Liability.")
                 }
                 if (interestPaise > 0L &&
-                    !ledgerDao.getById(interestExpenseLedgerId!!)?.accountType.equals("EXPENSE", true)) {
+                    ledgerDao.getById(interestExpenseLedgerId!!)?.accountType?.equals("EXPENSE", true) != true) {
                     return@withTransaction rejected("Interest must be posted to an Expense ledger.")
                 }
                 if (chargesPaise > 0L &&
-                    !ledgerDao.getById(chargesExpenseLedgerId!!)?.accountType.equals("EXPENSE", true)) {
+                    ledgerDao.getById(chargesExpenseLedgerId!!)?.accountType?.equals("EXPENSE", true) != true) {
                     return@withTransaction rejected("Charges must be posted to an Expense ledger.")
                 }
 
