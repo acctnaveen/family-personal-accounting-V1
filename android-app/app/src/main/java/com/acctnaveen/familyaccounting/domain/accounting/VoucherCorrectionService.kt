@@ -2,6 +2,7 @@ package com.acctnaveen.familyaccounting.domain.accounting
 
 import android.content.Context
 import androidx.room.withTransaction
+import com.acctnaveen.familyaccounting.data.local.database.AppDatabase
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
@@ -20,7 +21,11 @@ data class VoucherCorrectionResult(
  * one reversal and one corrected replacement are committed in the same
  * Room transaction. If either posting fails, neither is saved.
  */
-class VoucherCorrectionService {
+class VoucherCorrectionService(
+    private val databaseProvider: (Context) -> AppDatabase = {
+        DatabaseProvider.getDatabase(it.applicationContext)
+    }
+) {
     private val validator = AccountingValidator()
 
     suspend fun correctVoucher(
@@ -35,7 +40,7 @@ class VoucherCorrectionService {
         if (correctionDate < 0L) return failure("Invalid correction date.")
         if (correctedLines.isEmpty()) return failure("At least two balanced journal lines are required.")
 
-        val database = DatabaseProvider.getDatabase(context.applicationContext)
+        val database = databaseProvider(context.applicationContext)
         return try {
             database.withTransaction {
                 val voucherDao = database.voucherDao()
