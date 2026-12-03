@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.acctnaveen.familyaccounting.core.ui.components.FinanceSectionHeader
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.feature.family.FamilyMembersScreen
 import com.acctnaveen.familyaccounting.feature.loans.LoansScreen
@@ -34,8 +35,10 @@ fun AccountsScreen(externalRefreshKey: Int = 0, professionalMode: Boolean = fals
     var selectedSection by rememberSaveable(professionalMode) { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Accounts", style = MaterialTheme.typography.headlineSmall)
-            Text("Manage opening balances, ledgers, bank accounts, assets, family records and personal loans from clearly separated sections.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            FinanceSectionHeader(
+                title = "Accounts",
+                subtitle = "Manage opening balances, ledgers, bank accounts, assets, family records and personal loans from clearly separated sections."
+            )
         }
         ScrollableTabRow(selectedTabIndex = selectedSection, edgePadding = 12.dp) {
             accountSections.forEachIndexed { index, title ->
