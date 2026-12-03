@@ -457,11 +457,6 @@ fun CreateLedgerScreen() {
                         modifier = Modifier.padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text(
-                            text = ledger.ledgerName,
-                            style = MaterialTheme.typography.titleMedium
-                        )
-
                         val ancestors = mutableListOf<LedgerEntity>()
                         var ancestor = ledger
                         while (ancestor.parentLedgerId != null) {
@@ -469,6 +464,20 @@ fun CreateLedgerScreen() {
                             ancestors.add(parent)
                             ancestor = parent
                         }
+                        val depth = ancestors.size
+                        Text(
+                            text = (if (depth == 0) "" else "   ".repeat(depth) + "↳ ") + ledger.ledgerName,
+                            style = if (ledger.ledgerId in parentLedgerIds) {
+                                MaterialTheme.typography.titleMedium
+                            } else {
+                                MaterialTheme.typography.bodyLarge
+                            },
+                            color = if (ledger.ledgerId in parentLedgerIds) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            }
+                        )
                         val accountGroup = ancestors.lastOrNull()?.ledgerName ?: "—"
                         val accountSubGroup = ancestors.getOrNull(ancestors.lastIndex - 1)?.ledgerName
                             ?: if (ancestors.size == 1) "—" else "—"
