@@ -193,6 +193,36 @@ class FinancialReportCalculatorTest {
     }
 
     @Test
+    fun periodLedgerRowsContainOnlySelectedDateRangeForCategoryReports() {
+        val entries = listOf(
+            entry("old-sale", "v1", 50L),
+            entry("current-sale", "v2", 150L),
+            entry("current-expense", "v3", 160L)
+        )
+        val lines = listOf(
+            line("l1", "old-sale", "cash", debit = 9000L),
+            line("l2", "old-sale", "sales", credit = 9000L),
+            line("l3", "current-sale", "cash", debit = 2000L),
+            line("l4", "current-sale", "sales", credit = 2000L),
+            line("l5", "current-expense", "expense", debit = 700L),
+            line("l6", "current-expense", "cash", credit = 700L)
+        )
+
+        val result = calculator.calculate(
+            ledgers = listOf(cash, sales, expense),
+            vouchers = emptyList(),
+            entries = entries,
+            lines = lines,
+            fromDateInclusive = 100L,
+            toDateInclusive = 200L
+        )
+
+        assertEquals(2000L, result.periodLedgerRows.single { it.ledgerId == "sales" }.totalCreditPaise)
+        assertEquals(700L, result.periodLedgerRows.single { it.ledgerId == "expense" }.totalDebitPaise)
+        assertEquals(11000L, result.ledgerRows.single { it.ledgerId == "sales" }.totalCreditPaise)
+    }
+
+    @Test
     fun dayBook_isSortedByNewestPostingDateFirst() {
         val entries = listOf(
             entry("e1", "v1", 100L),
