@@ -49,7 +49,8 @@ fun SettingsScreen(
     isDarkTheme: Boolean,
     onThemeChanged: (Boolean) -> Unit,
     onOpenSmsReview: () -> Unit = {},
-    onOpenContactUs: () -> Unit = {}
+    onOpenContactUs: () -> Unit = {},
+    onAppLockChanged: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -174,6 +175,8 @@ fun SettingsScreen(
                 )
             }
         }
+
+        AppLockSettingsCard(onAppLockChanged = onAppLockChanged)
 
         // Automatic bank and UPI SMS import configuration.
         SmsImportSettingsCard(onOpenReview = onOpenSmsReview)
