@@ -286,8 +286,28 @@ Every report must have date/financial-year filters, clear definitions, export wh
 - Test install-over-existing-data, SMS permission flows, backup/restore and navigation on physical Android devices.
 - Play Store SMS permission approval, privacy policy and Data Safety declarations are release gates; a passing CI build alone is not production acceptance.
 
-## Current branch implementation notes
+## Current branch implementation notes — V7 delivery status
 
-This V7 branch is assembled on top of the existing final personal-finance integration branch so that previously developed loan register, purpose-aware SMS classification, transfer matching and detailed P&L work are retained. It also adds a manual Quick Add loan workflow and exposes the posted opening-balance correction UI.
+### Implemented in the V7 development branch
+- Persistent Simple / Professional mode switch in the main app bar.
+- Simple Mode uses plain-language bottom navigation (Home, Activity, Accounts, Reports, More) and hides manual Journal/Voucher entry from the ordinary Activity tabs.
+- Professional Mode exposes Vouchers and Ledgers navigation labels, Journal/Voucher entry and the Professional Reports catalogue.
+- Account workspace uses plain-language sections in Simple Mode; Professional Mode retains Chart of Accounts, ledger creation and opening-balance tools.
+- Report catalogue now routes to existing financial statements, cash flow, day book, budgets, trial balance, P&L drill-down, account statement, bank reconciliation, loan/card register and asset register.
+- Added date-period ledger movement output to the report calculator and period-filtered **Income by source** and **Spending by category** breakdowns with voucher drill-down.
+- Added a family-member spending allocation report. It checks allocations against the posted expense amount and excludes over-allocated or non-expense vouchers.
+- Added merchant/payee spending analysis using posted SMS drafts with confirmed payees and actual expense-ledger movements. It explicitly avoids guessing merchants from narration.
+- Added potential recurring payment/income pattern detection from posted SMS history. It is an insight only; it does not create mandates or automatically post transactions.
+- Bank statement matching now reserves a clear top voucher suggestion so one posted voucher is not suggested against multiple imported statement rows in the same batch; ambiguous matches remain review-only.
+- SMS classifier now recognises explicit transfer-to/from wording and prevents a reversal from becoming a standalone postable voucher without original-voucher review.
+- Added regression tests for date-filtered ledger movements, one-to-one statement matching, SMS reversal gating and transfer direction wording.
+- Manual and SMS personal-loan register changes are designed to execute inside the same Room posting transaction, with outstanding-principal checks.
 
-The following remain verification or further implementation gates rather than claims of completion: full Simple/Professional navigation redesign, every report in the catalogue, a shared atomic loan-register/posting transaction, comprehensive Compose UI tests, migration/device acceptance, backup encryption and Play Store compliance. Do not label the whole V7 programme complete until these gates pass.
+### Still required before calling V7 production complete
+- The report catalogue still does not implement every aspirational report in the original list. In particular, a complete audit-trail report, full merchant analysis for manually entered transactions, detailed EMI principal/interest/charges actual-vs-schedule report, recurring-payment management/scheduling, complete investment performance and cash-flow drill-down require further work.
+- Full UI acceptance testing of Simple/Professional mode and all navigation paths.
+- Additional SMS and bank formats, reference-number-based cross-source matching and physical-device validation. No uncertain SMS should auto-post.
+- Room migration tests against real populated historical databases, encrypted backup/restore, app-lock verification and Play Store SMS permission/privacy compliance.
+- Run and inspect the latest CI to completion; then install over an existing test database and reconcile all financial reports against source vouchers before merge/release.
+
+Do not call the programme complete or publish a release until these acceptance gates pass.
