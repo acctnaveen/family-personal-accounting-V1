@@ -1,0 +1,50 @@
+# Report Drill-Down, Ledger Coding and Safe Correction
+
+## Product scope
+
+This application is for personal and family bookkeeping in India. It is not a business accounting, GST, inventory, sales or purchase platform.
+
+## One accounting source of truth
+
+Every displayed balance must ultimately be derived from posted voucher journal lines. Dashboard cards, Trial Balance, Profit & Loss, Balance Sheet, Cash Flow, ledger statements and bank account views must not maintain separate manually edited totals.
+
+For each report value, the UI should retain the ledger IDs, date range and (where applicable) journal-entry IDs used to calculate that value. A drill-down must use those exact filters and show the contributing posted vouchers with all debit and credit lines.
+
+## Drill-down interaction rules
+
+- Dashboard net worth opens asset and liability transactions.
+- Dashboard income and expense cards open the current month's corresponding ledger transactions.
+- Dashboard bank account cards open the transactions for the linked bank ledger.
+- Dashboard recent activity opens the exact journal entry behind that voucher.
+- Trial Balance summary values and each ledger's debit/credit closing values open the relevant ledger transactions.
+- Profit & Loss and Balance Sheet values open the ledger transactions used by the report.
+- Cash Flow values open the cash/bank ledger transaction view for the selected report period. This view is a supporting transaction list; the report's category allocation remains calculated by CashFlowCalculator.
+- Every drill-down shows the full voucher, not just the selected report line, so the user can see the counter-ledger and double-entry impact.
+
+## Safe editing of posted transactions
+
+A posted voucher must not be silently overwritten or deleted. The current correction action creates a reversing voucher and retains the original voucher in the audit trail. The user then posts a corrected replacement voucher. Opening-balance vouchers use the dedicated opening-balance correction workflow.
+
+The same correction action should be reachable from dashboard activity, report drill-down, ledger statements and voucher history. A future editor may prefill a replacement voucher, but it must still preserve the reversal/audit trail and revalidate debit equals credit before posting.
+
+## Ledger code rules
+
+- Codes are generated automatically for new ledgers.
+- Personal chart numeric ranges: Assets 1xxx, Liabilities 2xxx, Equity 3xxx, Income 4xxx, Expenses 5xxx.
+- Existing seeded codes and existing user ledger codes are preserved.
+- Editing a ledger name does not change its code.
+- Parent/group ledgers are non-postable; journal lines must point to leaf/postable ledgers.
+- Duplicate codes must be rejected.
+
+## Acceptance checks
+
+1. A dashboard value opens a list whose voucher lines reconcile to the report filter.
+2. Opening a voucher from any report shows all its debit and credit lines.
+3. Correcting a posted voucher creates a reversal; the original remains visible.
+4. Reversal and replacement are reflected in all report totals after Room invalidation/refresh.
+5. A Trial Balance ledger displays its actual ledger code (not its internal ledger ID).
+6. New ledgers receive a unique code automatically in the correct account-type range.
+7. No dashboard or report card uses a separately maintained balance that can drift from journal lines.
+8. A bank transfer between the user's own accounts is not treated as income or expense.
+9. Loan proceeds are liabilities; principal repayment reduces loan outstanding; interest is an expense.
+10. All voucher postings remain balanced and existing local database records survive app upgrades.
