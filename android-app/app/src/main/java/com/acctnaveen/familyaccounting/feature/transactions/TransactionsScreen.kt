@@ -72,6 +72,10 @@ fun TransactionsScreen(
     var selectedTab by remember { mutableStateOf(0) }
     var childRefreshKey by remember { mutableStateOf(0) }
 
+    LaunchedEffect(professionalMode) {
+        selectedTab = 0
+    }
+
     LaunchedEffect(openSmsReview) {
         if (openSmsReview) {
             selectedTab = if (professionalMode) 3 else 2
