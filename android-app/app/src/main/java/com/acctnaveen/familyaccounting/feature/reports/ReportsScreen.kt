@@ -572,7 +572,8 @@ fun ReportsScreen(externalRefreshKey: Int = 0) {
                                 title = "$label — cash and bank transactions",
                                 ledgerIds = cashBankLedgerIds,
                                 fromDateInclusive = appliedFromDate?.let(::startOfSelectedDay),
-                                toDateInclusive = appliedToDate?.let(::endOfSelectedDay)
+                                toDateInclusive = appliedToDate?.let(::endOfSelectedDay),
+                                helperText = "Full cash/bank ledger transaction list for this report period. The counter-ledger on each voucher explains the activity; Cash Flow category allocation is calculated separately."
                             )
                         }
 
