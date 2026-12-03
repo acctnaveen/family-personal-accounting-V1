@@ -18,7 +18,7 @@ For each report value, the UI should retain the ledger IDs, date range and (wher
 - Dashboard recent activity opens the exact journal entry behind that voucher.
 - Trial Balance summary values and each ledger's debit/credit closing values open the relevant ledger transactions.
 - Profit & Loss and Balance Sheet values open the ledger transactions used by the report.
-- Cash Flow values open the cash/bank ledger transaction view for the selected report period. This view is a supporting transaction list; the report's category allocation remains calculated by CashFlowCalculator.
+- Cash Flow values open the exact journal-entry IDs allocated by CashFlowCalculator to that category or total. Opening and closing cash balance links include the correct pre-period entries.
 - Every drill-down shows the full voucher, not just the selected report line, so the user can see the counter-ledger and double-entry impact.
 
 ## Safe editing of posted transactions
