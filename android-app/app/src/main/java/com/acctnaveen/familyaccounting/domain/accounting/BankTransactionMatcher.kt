@@ -123,7 +123,6 @@ class BankTransactionMatcher {
                 // imported statement rows in the same reconciliation batch. Only
                 // reserve a clear top candidate; ambiguous matches remain review-only.
                 if (candidates.isNotEmpty() &&
-                    candidates.first().confidenceScore >= 85 &&
                     (candidates.size == 1 ||
                         candidates.first().confidenceScore > candidates[1].confidenceScore)
                 ) {
