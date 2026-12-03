@@ -62,6 +62,22 @@ class DraftTransactionPostingServiceTest {
         )
         database.ledgerDao().insert(
             LedgerEntity(
+                ledgerId = LOAN_LIABILITY_LEDGER,
+                ledgerCode = "LOANPAY001",
+                ledgerName = "Home Loan Payable",
+                accountType = "LIABILITY"
+            )
+        )
+        database.ledgerDao().insert(
+            LedgerEntity(
+                ledgerId = CHARGES_LEDGER,
+                ledgerCode = "CHG001",
+                ledgerName = "Bank Charges",
+                accountType = "EXPENSE"
+            )
+        )
+        database.ledgerDao().insert(
+            LedgerEntity(
                 ledgerId = LOAN_RECEIVABLE_LEDGER,
                 ledgerCode = "LOANREC001",
                 ledgerName = "Loans Given",
@@ -334,6 +350,90 @@ class DraftTransactionPostingServiceTest {
         assertEquals("READY", database.draftTransactionDao().getById("second")?.status)
     }
 
+
+    @Test
+    fun emiPostingSplitsPrincipalInterestAndChargesAndReducesLoanRegister() = runBlocking {
+        database.personalLoanAccountDao().insert(
+            PersonalLoanAccountEntity(
+                loanId = "home-loan",
+                partyName = "HDFC Home Loan",
+                loanDirection = "TAKEN",
+                principalPaise = 100_000L,
+                outstandingPaise = 80_000L,
+                startDate = 1_700_000_000_000L,
+                linkedLedgerId = LOAN_LIABILITY_LEDGER
+            )
+        )
+        database.draftTransactionDao().insert(
+            draft("emi", "DEBIT").copy(
+                amountPaise = 25_000L,
+                eventKind = "ACTUAL_DEBIT",
+                suggestedPurpose = "EMI_PAYMENT",
+                confirmedPurpose = "EMI_PAYMENT",
+                requiresPurposeConfirmation = true,
+                merchantOrParty = "HDFC Home Loan"
+            )
+        )
+
+        val result = service.postEmiDraft(
+            context = context,
+            draftId = "emi",
+            bankLedgerId = BANK_LEDGER,
+            loanLiabilityLedgerId = LOAN_LIABILITY_LEDGER,
+            interestExpenseLedgerId = EXPENSE_LEDGER,
+            chargesExpenseLedgerId = CHARGES_LEDGER,
+            principalPaise = 18_000L,
+            interestPaise = 6_000L,
+            chargesPaise = 1_000L
+        )
+
+        assertTrue(result.message, result.success)
+        val lines = database.journalLineDao().getAll()
+        assertEquals(4, lines.size)
+        assertEquals(25_000L, lines.sumOf { it.debitAmountPaise })
+        assertEquals(25_000L, lines.sumOf { it.creditAmountPaise })
+        assertEquals(18_000L, lines.single { it.ledgerId == LOAN_LIABILITY_LEDGER }.debitAmountPaise)
+        assertEquals(6_000L, lines.single { it.ledgerId == EXPENSE_LEDGER }.debitAmountPaise)
+        assertEquals(1_000L, lines.single { it.ledgerId == CHARGES_LEDGER }.debitAmountPaise)
+        assertEquals(62_000L, database.personalLoanAccountDao().getById("home-loan")?.outstandingPaise)
+        assertEquals("POSTED", database.draftTransactionDao().getById("emi")?.status)
+    }
+
+    @Test
+    fun emiPostingRejectsSplitThatDoesNotEqualBankSmsAmount() = runBlocking {
+        database.personalLoanAccountDao().insert(
+            PersonalLoanAccountEntity(
+                loanId = "home-loan",
+                partyName = "HDFC Home Loan",
+                loanDirection = "TAKEN",
+                principalPaise = 100_000L,
+                outstandingPaise = 80_000L,
+                startDate = 1_700_000_000_000L,
+                linkedLedgerId = LOAN_LIABILITY_LEDGER
+            )
+        )
+        database.draftTransactionDao().insert(
+            draft("emi-mismatch", "DEBIT").copy(
+                amountPaise = 25_000L,
+                eventKind = "ACTUAL_DEBIT",
+                suggestedPurpose = "EMI_PAYMENT",
+                confirmedPurpose = "EMI_PAYMENT",
+                requiresPurposeConfirmation = true
+            )
+        )
+
+        val result = service.postEmiDraft(
+            context, "emi-mismatch", BANK_LEDGER, LOAN_LIABILITY_LEDGER,
+            EXPENSE_LEDGER, CHARGES_LEDGER,
+            principalPaise = 18_000L, interestPaise = 6_000L, chargesPaise = 500L
+        )
+
+        assertFalse(result.success)
+        assertTrue(result.message.contains("equal", ignoreCase = true))
+        assertTrue(database.voucherDao().getAll().isEmpty())
+        assertEquals(80_000L, database.personalLoanAccountDao().getById("home-loan")?.outstandingPaise)
+    }
+
     private fun draft(
         id: String,
         direction: String,
@@ -356,6 +456,8 @@ class DraftTransactionPostingServiceTest {
         private const val EXPENSE_LEDGER = "expense-ledger"
         private const val INCOME_LEDGER = "income-ledger"
         private const val LOAN_RECEIVABLE_LEDGER = "loan-receivable-ledger"
+        private const val LOAN_LIABILITY_LEDGER = "loan-liability-ledger"
+        private const val CHARGES_LEDGER = "charges-ledger"
         private const val SECOND_BANK_LEDGER = "second-bank-ledger"
     }
 }
