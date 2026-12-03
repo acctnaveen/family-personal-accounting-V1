@@ -60,8 +60,8 @@ fun NavigationGraph(
     val pageTitle = when (currentRoute) {
         NavRoute.Dashboard.route -> "Overview"
         NavRoute.Transactions.route -> "Transactions"
-        NavRoute.Accounts.route -> "Accounts & family"
-        NavRoute.Reports.route -> "Financial reports"
+        NavRoute.Accounts.route -> "Manage your money"
+        NavRoute.Reports.route -> "Reports Centre"
         NavRoute.Settings.route -> "Preferences"
         NavRoute.ContactUs.route -> "Contact Us"
         else -> "Overview"
