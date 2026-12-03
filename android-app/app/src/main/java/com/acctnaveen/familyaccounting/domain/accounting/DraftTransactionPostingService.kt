@@ -689,10 +689,13 @@ class DraftTransactionPostingService(
                 } else {
                     loanCandidates.singleOrNull()
                 } ?: return@withTransaction rejected(
-                    if (loanCandidates.isEmpty()) {
-                        "Create or link the active personal loan register to this liability ledger first."
-                    } else {
-                        "More than one loan uses this liability ledger. Identify the lender/loan party in the SMS or use a separate liability ledger for each loan."
+                    when {
+                        loanCandidates.isEmpty() ->
+                            "Create or link the active personal loan register to this liability ledger first."
+                        partyName.isNotBlank() ->
+                            "No active loan register on this liability ledger matches the lender/party name. Correct the draft party or select the correct loan ledger."
+                        else ->
+                            "More than one loan uses this liability ledger. Identify the lender/loan party in the SMS or use a separate liability ledger for each loan."
                     }
                 )
                 if (loan.loanDirection != "TAKEN") {
