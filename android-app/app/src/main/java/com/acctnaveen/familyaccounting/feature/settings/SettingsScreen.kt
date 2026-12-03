@@ -259,11 +259,12 @@ fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = "Family & Personal Profile",
+                    text = "Family management",
                     style = MaterialTheme.typography.titleMedium
                 )
                 Text(
-                    "Profile and family settings will be developed in a later stage."
+                    "Family members and household expense allocations are available under Accounts > Family. " +
+                        "Open that section to add or update family members and review shared expense splits."
                 )
             }
         }
