@@ -681,8 +681,20 @@ class DraftTransactionPostingService(
                     }
                 }
 
-                val loan = database.personalLoanAccountDao().findActiveByLedgerId(loanLiabilityLedgerId)
-                    ?: return@withTransaction rejected("Create or link the active personal loan register to this liability ledger first.")
+                val loanDao = database.personalLoanAccountDao()
+                val loanCandidates = loanDao.findAllActiveByLedgerId(loanLiabilityLedgerId)
+                val partyName = draft.merchantOrParty?.trim().orEmpty()
+                val loan = if (partyName.isNotBlank()) {
+                    loanDao.findActiveByLedgerIdAndPartyName(loanLiabilityLedgerId, partyName)
+                } else {
+                    loanCandidates.singleOrNull()
+                } ?: return@withTransaction rejected(
+                    if (loanCandidates.isEmpty()) {
+                        "Create or link the active personal loan register to this liability ledger first."
+                    } else {
+                        "More than one loan uses this liability ledger. Identify the lender/loan party in the SMS or use a separate liability ledger for each loan."
+                    }
+                )
                 if (loan.loanDirection != "TAKEN") {
                     return@withTransaction rejected("The selected loan register must be a loan borrowed by the household.")
                 }
