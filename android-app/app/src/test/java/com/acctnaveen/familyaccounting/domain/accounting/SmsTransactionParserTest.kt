@@ -716,4 +716,39 @@ class SmsTransactionParserTest {
             .toInstant()
             .toEpochMilli()
     }
+    
+    @Test
+    fun parsesActualHdfcJioPrepaidRechargeSmsAndClassifiesItAsBillPayment() {
+        val message = """
+            Sent Rs.399.00
+            From HDFC Bank A/C *0468
+            To Jio Prepaid Recharges
+            On 03/12/26
+            Ref 486601042251
+            Not You?
+            Call 18002586161/SMS BLOCK UPI to 7308080808
+        """.trimIndent()
+
+        val parsed = SmsTransactionParser.parse(
+            message = message,
+            senderAddress = "HDFCBK"
+        )
+        assertNotNull(parsed)
+        assertEquals(39900L, parsed!!.amountPaise)
+        assertEquals("DEBIT", parsed.direction)
+        assertEquals("0468", parsed.accountLast4)
+        assertEquals("486601042251", parsed.transactionReference)
+        assertEquals("HDFC Bank", parsed.bankName)
+        assertEquals("Jio Prepaid Recharges", parsed.merchantOrParty)
+        assertEquals(expectedDateTime(2026, 12, 3, 0, 0, 0), parsed.transactionDate)
+
+        val classification = SmsFinancialEventClassifier.classify(message)
+        assertEquals(SmsEventKind.ACTUAL_DEBIT, classification.eventKind)
+        assertEquals(SmsMoneyDirection.DEBIT, classification.direction)
+        assertEquals(SmsFinancialPurpose.BILL_PAYMENT, classification.suggestedPurpose)
+        assertEquals(SmsCounterpartyType.MERCHANT, classification.counterpartyType)
+        assertFalse(classification.requiresPurposeConfirmation)
+        assertTrue(classification.mayCreateVoucher)
+    }
+
 }
