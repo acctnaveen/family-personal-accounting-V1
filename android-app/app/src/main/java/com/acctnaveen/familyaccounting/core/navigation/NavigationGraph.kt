@@ -138,7 +138,24 @@ fun NavigationGraph(
             startDestination = NavRoute.Dashboard.route,
             modifier = Modifier.padding(innerPadding)
         ) {
-            composable(NavRoute.Dashboard.route) { DashboardScreen(refreshKey = dashboardRefreshKey) }
+            composable(NavRoute.Dashboard.route) {
+                DashboardScreen(
+                    refreshKey = dashboardRefreshKey,
+                    onAddTransaction = {
+                        navController.navigate(NavRoute.Transactions.route) { launchSingleTop = true }
+                    },
+                    onOpenSmsReview = {
+                        openSmsReviewRequested = true
+                        navController.navigate(NavRoute.Transactions.route) { launchSingleTop = true }
+                    },
+                    onOpenAccounts = {
+                        navController.navigate(NavRoute.Accounts.route) { launchSingleTop = true }
+                    },
+                    onOpenReports = {
+                        navController.navigate(NavRoute.Reports.route) { launchSingleTop = true }
+                    }
+                )
+            }
             composable(NavRoute.Transactions.route) { TransactionsScreen(
                 externalRefreshKey = transactionsRefreshKey,
                 openSmsReview = openSmsReviewRequested,
