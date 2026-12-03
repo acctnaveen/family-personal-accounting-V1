@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.withContext
 import com.acctnaveen.familyaccounting.data.repository.FinancialReportRepository
 import com.acctnaveen.familyaccounting.domain.accounting.CashFlowReport
+import com.acctnaveen.familyaccounting.domain.accounting.CashFlowCategory
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialReports
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialYearCalculator
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialYearPeriod
@@ -560,20 +561,14 @@ fun ReportsScreen(externalRefreshKey: Int = 0) {
                         }
                     } else {
                         val cashFlow = cashFlowReport
-                        val cashBankLedgerIds = data.ledgerRows.filter { ledger ->
-                            ledger.accountType.equals("ASSET", true) &&
-                                (ledger.ledgerName.contains("cash", true) ||
-                                    ledger.ledgerName.contains("bank", true) ||
-                                    ledger.ledgerName.contains("wallet", true) ||
-                                    ledger.ledgerName.contains("upi", true))
-                        }.map { it.ledgerId }.toSet()
-                        fun openCashFlowDetails(label: String) {
+                        fun openCashFlowDetails(label: String, entryIds: Set<String>) {
                             drillDownRequest = ReportDrillDownRequest(
-                                title = "$label — cash and bank transactions",
-                                ledgerIds = cashBankLedgerIds,
+                                title = "$label — contributing cash flow transactions",
+                                ledgerIds = emptySet(),
+                                entryIds = entryIds,
                                 fromDateInclusive = appliedFromDate?.let(::startOfSelectedDay),
                                 toDateInclusive = appliedToDate?.let(::endOfSelectedDay),
-                                helperText = "Full cash/bank ledger transaction list for this report period. The counter-ledger on each voucher explains the activity; Cash Flow category allocation is calculated separately."
+                                helperText = "These are the exact journal entries allocated to this cash flow figure. Open each voucher to see its full debit and credit lines."
                             )
                         }
 
@@ -587,7 +582,7 @@ fun ReportsScreen(externalRefreshKey: Int = 0) {
                             ReportValue(
                                 "Opening Cash Balance",
                                 formatAmount(cashFlow.openingCashBalancePaise),
-                                onClick = { openCashFlowDetails("Opening cash balance") }
+                                onClick = { openCashFlowDetails("Opening cash balance", cashFlow.openingBalanceEntryIds) }
                             )
 
                             CashFlowCategorySection(
@@ -595,49 +590,49 @@ fun ReportsScreen(externalRefreshKey: Int = 0) {
                                 inflow = cashFlow.operating.totalInflowPaise,
                                 outflow = cashFlow.operating.totalOutflowPaise,
                                 net = cashFlow.operating.netFlowPaise,
-                                onValueClick = { openCashFlowDetails("Operating activities") }
+                                onValueClick = { openCashFlowDetails("Operating activities", cashFlow.entryIdsByCategory[CashFlowCategory.OPERATING].orEmpty()) }
                             )
                             CashFlowCategorySection(
                                 title = "Investing Activities",
                                 inflow = cashFlow.investing.totalInflowPaise,
                                 outflow = cashFlow.investing.totalOutflowPaise,
                                 net = cashFlow.investing.netFlowPaise,
-                                onValueClick = { openCashFlowDetails("Investing activities") }
+                                onValueClick = { openCashFlowDetails("Investing activities", cashFlow.entryIdsByCategory[CashFlowCategory.INVESTING].orEmpty()) }
                             )
                             CashFlowCategorySection(
                                 title = "Financing Activities",
                                 inflow = cashFlow.financing.totalInflowPaise,
                                 outflow = cashFlow.financing.totalOutflowPaise,
                                 net = cashFlow.financing.netFlowPaise,
-                                onValueClick = { openCashFlowDetails("Financing activities") }
+                                onValueClick = { openCashFlowDetails("Financing activities", cashFlow.entryIdsByCategory[CashFlowCategory.FINANCING].orEmpty()) }
                             )
                             CashFlowCategorySection(
                                 title = "Unclassified Activities",
                                 inflow = cashFlow.unclassified.totalInflowPaise,
                                 outflow = cashFlow.unclassified.totalOutflowPaise,
                                 net = cashFlow.unclassified.netFlowPaise,
-                                onValueClick = { openCashFlowDetails("Unclassified activities") }
+                                onValueClick = { openCashFlowDetails("Unclassified activities", cashFlow.entryIdsByCategory[CashFlowCategory.UNCLASSIFIED].orEmpty()) }
                             )
 
                             ReportValue(
                                 "Total Inflow",
                                 formatAmount(cashFlow.totalInflowPaise),
-                                onClick = { openCashFlowDetails("Total Inflow") }
+                                onClick = { openCashFlowDetails("Total Inflow", cashFlow.inflowEntryIds) }
                             )
                             ReportValue(
                                 "Total Outflow",
                                 formatAmount(cashFlow.totalOutflowPaise),
-                                onClick = { openCashFlowDetails("Total Outflow") }
+                                onClick = { openCashFlowDetails("Total Outflow", cashFlow.outflowEntryIds) }
                             )
                             ReportValue(
                                 "Net Cash Movement",
                                 formatAmount(cashFlow.netCashMovementPaise),
-                                onClick = { openCashFlowDetails("Net Cash Movement") }
+                                onClick = { openCashFlowDetails("Net Cash Movement", cashFlow.inflowEntryIds + cashFlow.outflowEntryIds) }
                             )
                             ReportValue(
                                 "Closing Cash Balance",
                                 formatAmount(cashFlow.closingCashBalancePaise),
-                                onClick = { openCashFlowDetails("Closing Cash Balance") }
+                                onClick = { openCashFlowDetails("Closing Cash Balance", cashFlow.closingBalanceEntryIds) }
                             )
 
                             Text(
