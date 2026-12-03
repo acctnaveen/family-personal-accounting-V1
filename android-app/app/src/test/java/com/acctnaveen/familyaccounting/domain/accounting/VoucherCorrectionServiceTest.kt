@@ -1,0 +1,148 @@
+package com.acctnaveen.familyaccounting.domain.accounting
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.acctnaveen.familyaccounting.data.local.database.AppDatabase
+import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
+import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
+import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
+import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class VoucherCorrectionServiceTest {
+    private lateinit var context: Context
+    private lateinit var database: AppDatabase
+    private lateinit var service: VoucherCorrectionService
+
+    @Before
+    fun setUp() = runBlocking {
+        context = ApplicationProvider.getApplicationContext()
+        database = Room.inMemoryDatabaseBuilder(
+            context,
+            AppDatabase::class.java
+        ).allowMainThreadQueries().build()
+        service = VoucherCorrectionService { database }
+
+        database.ledgerDao().insert(
+            LedgerEntity(ledgerId = "bank", ledgerCode = "1010", ledgerName = "Savings Bank", accountType = "ASSET")
+        )
+        database.ledgerDao().insert(
+            LedgerEntity(ledgerId = "expense", ledgerCode = "5010", ledgerName = "Groceries", accountType = "EXPENSE")
+        )
+    }
+
+    @After
+    fun tearDown() {
+        database.close()
+    }
+
+    @Test
+    fun correctionAtomicallyReversesOriginalAndPostsReplacement() = runBlocking {
+        insertOriginalVoucher()
+
+        val correctedLines = listOf(
+            JournalLineEntity("new-bank", "preview", "bank", 0L, 17_000L),
+            JournalLineEntity("new-expense", "preview", "expense", 17_000L, 0L)
+        )
+        val result = service.correctVoucher(
+            context = context,
+            originalVoucherId = "original",
+            correctedNarration = "Corrected grocery purchase",
+            correctedLines = correctedLines,
+            correctionDate = 1_800_000_000_000L
+        )
+
+        assertTrue(result.message, result.success)
+        assertEquals(3, database.voucherDao().getAll().size)
+        assertEquals("PAYMENT", database.voucherDao().getById("original")?.voucherType)
+        val replacement = database.voucherDao().getAll().single {
+            it.voucherId != "original" && it.voucherType == "PAYMENT"
+        }
+        assertTrue(replacement.narration.contains("Corrected grocery purchase"))
+        val replacementEntry = database.journalEntryDao().getByVoucherId(replacement.voucherId).single()
+        val replacementLines = database.journalLineDao().getByEntryIds(listOf(replacementEntry.entryId))
+        assertEquals(17_000L, replacementLines.sumOf { it.debitAmountPaise })
+        assertEquals(17_000L, replacementLines.sumOf { it.creditAmountPaise })
+
+        val reversal = database.voucherDao().getAll().single { it.voucherType == "REVERSAL" }
+        val reversalEntry = database.journalEntryDao().getByVoucherId(reversal.voucherId).single()
+        val reversalLines = database.journalLineDao().getByEntryIds(listOf(reversalEntry.entryId))
+        assertEquals(15_000L, reversalLines.sumOf { it.debitAmountPaise })
+        assertEquals(15_000L, reversalLines.sumOf { it.creditAmountPaise })
+        assertEquals(3, database.journalEntryDao().getAll().size)
+    }
+
+    @Test
+    fun unbalancedReplacementIsRejectedWithoutReversingOriginal() = runBlocking {
+        insertOriginalVoucher()
+        val result = service.correctVoucher(
+            context = context,
+            originalVoucherId = "original",
+            correctedNarration = "Invalid replacement",
+            correctedLines = listOf(
+                JournalLineEntity("new-bank", "preview", "bank", 0L, 17_000L),
+                JournalLineEntity("new-expense", "preview", "expense", 16_000L, 0L)
+            ),
+            correctionDate = 1_800_000_000_000L
+        )
+
+        assertFalse(result.success)
+        assertEquals(1, database.voucherDao().getAll().size)
+        assertEquals(1, database.journalEntryDao().getAll().size)
+        assertEquals(2, database.journalLineDao().getAll().size)
+    }
+
+    @Test
+    fun openingBalanceCannotUseGeneralVoucherCorrection() = runBlocking {
+        insertOriginalVoucher(type = "OPENING_BALANCE")
+        val result = service.correctVoucher(
+            context = context,
+            originalVoucherId = "original",
+            correctedNarration = "Opening correction",
+            correctedLines = listOf(
+                JournalLineEntity("new-bank", "preview", "bank", 0L, 15_000L),
+                JournalLineEntity("new-expense", "preview", "expense", 15_000L, 0L)
+            ),
+            correctionDate = 1_800_000_000_000L
+        )
+
+        assertFalse(result.success)
+        assertTrue(result.message.contains("opening-balance"))
+        assertEquals(1, database.voucherDao().getAll().size)
+    }
+
+    private suspend fun insertOriginalVoucher(type: String = "PAYMENT") {
+        database.voucherDao().insert(
+            VoucherEntity(
+                voucherId = "original",
+                voucherNumber = "PV-2026-00001",
+                voucherType = type,
+                voucherDate = 1_700_000_000_000L,
+                narration = "Original grocery purchase"
+            )
+        )
+        database.journalEntryDao().insert(
+            JournalEntryEntity(
+                entryId = "original-entry",
+                voucherId = "original",
+                postingDate = 1_700_000_000_000L
+            )
+        )
+        database.journalLineDao().insertAll(
+            listOf(
+                JournalLineEntity("bank-line", "original-entry", "bank", 0L, 15_000L),
+                JournalLineEntity("expense-line", "original-entry", "expense", 15_000L, 0L)
+            )
+        )
+    }
+}
