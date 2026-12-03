@@ -50,10 +50,6 @@ class VoucherCorrectionService(
                 if (original.voucherType.equals("REVERSAL", true)) {
                     return@withTransaction failure("A reversal voucher cannot be edited.")
                 }
-                if (original.voucherType.equals("OPENING_BALANCE", true)) {
-                    return@withTransaction failure("Use the dedicated opening-balance correction workflow.")
-                }
-
                 val reversalMarker = "Reversal of ${original.voucherNumber} |"
                 if (voucherDao.getReversalForOriginalVoucher(reversalMarker) != null) {
                     return@withTransaction failure("This voucher has already been corrected or reversed.")
