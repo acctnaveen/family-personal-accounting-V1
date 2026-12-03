@@ -1,0 +1,269 @@
+package com.acctnaveen.familyaccounting.feature.accounts
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
+import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
+import com.acctnaveen.familyaccounting.domain.accounting.OpeningBalanceCorrectionPreview
+import com.acctnaveen.familyaccounting.domain.accounting.OpeningBalanceCorrectionService
+import kotlinx.coroutines.launch
+import java.math.BigDecimal
+import java.math.RoundingMode
+
+private data class EditableOpeningLine(
+    val original: JournalLineEntity,
+    val ledgerName: String,
+    val amountText: String,
+    val isDebit: Boolean
+)
+
+@Composable
+fun PostedOpeningBalanceCorrectionScreen() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val database = remember(context) { DatabaseProvider.getDatabase(context.applicationContext) }
+    val correctionService = remember { OpeningBalanceCorrectionService() }
+    val rows = remember { mutableStateListOf<EditableOpeningLine>() }
+
+    var voucher by remember { mutableStateOf<VoucherEntity?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var alreadyCorrected by remember { mutableStateOf(false) }
+    var preview by remember { mutableStateOf<OpeningBalanceCorrectionPreview?>(null) }
+    var status by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+
+    fun load() {
+        scope.launch {
+            loading = true
+            try {
+                val openingVoucher = database.voucherDao().getAll()
+                    .filter { it.voucherType.equals("OPENING_BALANCE", true) }
+                    .maxByOrNull { it.voucherDate }
+                voucher = openingVoucher
+                rows.clear()
+                alreadyCorrected = false
+                if (openingVoucher != null) {
+                    val marker = "Reversal of ${openingVoucher.voucherNumber} |"
+                    alreadyCorrected = database.voucherDao().getReversalForOriginalVoucher(marker) != null
+                    val entries = database.journalEntryDao().getByVoucherId(openingVoucher.voucherId)
+                    val lines = database.journalLineDao().getByEntryIds(entries.map { it.entryId })
+                    val ledgers = database.ledgerDao().getAll().associateBy { it.ledgerId }
+                    rows.addAll(lines.mapNotNull { line ->
+                        val ledger = ledgers[line.ledgerId] ?: return@mapNotNull null
+                        val debit = line.debitAmountPaise > 0L
+                        val paise = if (debit) line.debitAmountPaise else line.creditAmountPaise
+                        EditableOpeningLine(
+                            original = line,
+                            ledgerName = ledger.ledgerName,
+                            amountText = BigDecimal.valueOf(paise, 2).toPlainString(),
+                            isDebit = debit
+                        )
+                    })
+                }
+                status = null
+            } catch (exception: Exception) {
+                status = exception.message ?: "Unable to load the posted opening balance."
+                error = true
+            } finally {
+                loading = false
+            }
+        }
+    }
+
+    LaunchedEffect(database) { load() }
+
+    fun buildCorrectedLines(): List<JournalLineEntity>? {
+        return try {
+            rows.map { row ->
+                val paise = BigDecimal(row.amountText.trim())
+                    .setScale(2, RoundingMode.UNNECESSARY)
+                    .movePointRight(2)
+                    .longValueExact()
+                require(paise > 0L) { "Every opening-balance line must have an amount greater than zero." }
+                row.original.copy(
+                    lineId = "preview-${row.original.lineId}",
+                    debitAmountPaise = if (row.isDebit) paise else 0L,
+                    creditAmountPaise = if (row.isDebit) 0L else paise
+                )
+            }
+        } catch (_: Exception) {
+            status = "Enter a valid positive amount with up to 2 decimal places for every line."
+            error = true
+            null
+        }
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text("Posted Opening Balance", style = MaterialTheme.typography.titleLarge)
+        Text(
+            "Already-posted opening balances are shown here. Corrections create an audit-safe reversal and replacement; the original voucher is never overwritten.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        if (loading) {
+            Text("Loading posted opening balance…")
+        } else if (voucher == null) {
+            Text("No opening-balance voucher has been posted yet. Enter the starting balances above.")
+        } else {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("Voucher ${voucher!!.voucherNumber}", style = MaterialTheme.typography.titleMedium)
+                    Text(voucher!!.narration, style = MaterialTheme.typography.bodyMedium)
+                    if (alreadyCorrected) {
+                        Text(
+                            "This opening balance has already been corrected. The original and correction vouchers remain in your audit history.",
+                            color = MaterialTheme.colorScheme.primary,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    } else {
+                        Text("Edit the amounts below, then review the debit/credit totals before confirming.")
+                    }
+                }
+            }
+
+            if (!alreadyCorrected) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    itemsIndexed(rows, key = { _, row -> row.original.lineId }) { index, row ->
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Text(row.ledgerName, style = MaterialTheme.typography.titleMedium)
+                                OutlinedTextField(
+                                    value = row.amountText,
+                                    onValueChange = { value ->
+                                        rows[index] = row.copy(amountText = value.filter { it.isDigit() || it == '.' })
+                                    },
+                                    label = { Text("Correct amount (₹)") },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(
+                                        onClick = { rows[index] = row.copy(isDebit = true) },
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text(if (row.isDebit) "✓ Debit" else "Debit") }
+                                    OutlinedButton(
+                                        onClick = { rows[index] = row.copy(isDebit = false) },
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text(if (!row.isDebit) "✓ Credit" else "Credit") }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Button(
+                    onClick = {
+                        val original = voucher ?: return@Button
+                        val corrected = buildCorrectedLines() ?: return@Button
+                        busy = true
+                        scope.launch {
+                            try {
+                                val result = correctionService.preview(context, original.voucherId, corrected)
+                                if (result.success) {
+                                    preview = result
+                                    error = false
+                                    status = null
+                                } else {
+                                    status = result.message
+                                    error = true
+                                }
+                            } catch (exception: Exception) {
+                                status = exception.message ?: "Unable to prepare correction preview."
+                                error = true
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy && rows.isNotEmpty()
+                ) { Text(if (busy) "Preparing review…" else "Review Correction") }
+            }
+        }
+
+        if (status != null) {
+            Text(status.orEmpty(), color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+        }
+        TextButton(onClick = { load() }, enabled = !loading && !busy) { Text("Refresh Posted Opening Balance") }
+    }
+
+    preview?.let { review ->
+        AlertDialog(
+            onDismissRequest = { if (!busy) preview = null },
+            title = { Text("Confirm Opening Balance Correction") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Original voucher: ${review.originalVoucherNumber}")
+                    Text("Original totals — Dr ₹${BigDecimal.valueOf(review.oldDebitPaise, 2)} / Cr ₹${BigDecimal.valueOf(review.oldCreditPaise, 2)}")
+                    Text("Corrected totals — Dr ₹${BigDecimal.valueOf(review.newDebitPaise, 2)} / Cr ₹${BigDecimal.valueOf(review.newCreditPaise, 2)}")
+                    Text("The app will post a reversal and a replacement voucher together. The original entry will remain in history.")
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val original = voucher ?: return@Button
+                        val corrected = buildCorrectedLines() ?: return@Button
+                        busy = true
+                        scope.launch {
+                            try {
+                                val result = correctionService.correct(
+                                    context = context,
+                                    originalVoucherId = original.voucherId,
+                                    correctedNarration = "Opening balance correction",
+                                    correctedLines = corrected
+                                )
+                                status = result.message
+                                error = !result.success
+                                preview = null
+                                if (result.success) load()
+                            } catch (exception: Exception) {
+                                status = exception.message ?: "Correction failed."
+                                error = true
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    },
+                    enabled = !busy
+                ) { Text(if (busy) "Saving…" else "Confirm Correction") }
+            },
+            dismissButton = {
+                TextButton(onClick = { preview = null }, enabled = !busy) { Text("Cancel") }
+            }
+        )
+    }
+}

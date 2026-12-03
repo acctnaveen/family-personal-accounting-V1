@@ -7,7 +7,8 @@ on:
       - feature/v1-7-accounting-rules-smart-sms-reports
       - feature/family-accounting-v4-complete
       - feature/final-personal-accounting-release
-      - feature/family-accounting-v4-complete
+      - feature/v7-personal-accounting-complete-upgrade
+      - feature/v8-opening-balance-correction-ui
   pull_request:
     branches:
       - main
