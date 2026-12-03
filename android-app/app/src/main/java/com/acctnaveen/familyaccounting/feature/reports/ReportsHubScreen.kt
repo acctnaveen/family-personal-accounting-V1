@@ -1,116 +1,110 @@
 package com.acctnaveen.familyaccounting.feature.reports
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
-private data class ReportArea(
-    val title: String,
-    val description: String
-)
+private enum class ReportDestination { CATALOGUE, FINANCIAL_STATEMENTS, TRIAL_BALANCE, SPENDING, BUDGETS }
+private data class ReportLink(val name: String, val category: String, val description: String, val destination: ReportDestination)
 
-private val reportAreas = listOf(
-    ReportArea("Overview", "Your financial position, statements and cash movement"),
-    ReportArea("Ledgers", "Account-wise balances and debit-credit verification"),
-    ReportArea("Spending", "Income, expenses and category-wise analysis"),
-    ReportArea("Planning", "Budgets and personal financial planning")
+private val reportLinks = listOf(
+    ReportLink("Profit & Loss", "Financial Statements", "Income, expenses and net surplus or deficit.", ReportDestination.FINANCIAL_STATEMENTS),
+    ReportLink("Balance Sheet", "Financial Statements", "Assets, liabilities and accumulated surplus.", ReportDestination.FINANCIAL_STATEMENTS),
+    ReportLink("Cash Flow Statement", "Financial Statements", "Cash movement grouped by operating, investing and financing activity.", ReportDestination.FINANCIAL_STATEMENTS),
+    ReportLink("Day Book", "Transactions", "Posted vouchers and journal activity for the selected period.", ReportDestination.FINANCIAL_STATEMENTS),
+    ReportLink("Ledger Balances", "Accounts", "Closing debit and credit balances for individual ledgers.", ReportDestination.FINANCIAL_STATEMENTS),
+    ReportLink("Trial Balance", "Accounts", "Debit and credit balances used to verify the books.", ReportDestination.TRIAL_BALANCE),
+    ReportLink("Detailed Ledger Balances", "Accounts", "Ledger-wise balance detail and debit/credit position.", ReportDestination.TRIAL_BALANCE),
+    ReportLink("Income & Spending Analysis", "Spending", "Income and expense movement with category drill-down.", ReportDestination.SPENDING),
+    ReportLink("Budget vs Actual", "Planning", "Compare budget amounts with recorded spending.", ReportDestination.BUDGETS)
 )
 
 @Composable
 fun ReportsHubScreen(refreshKey: Int = 0) {
-    var selectedArea by rememberSaveable { mutableIntStateOf(0) }
+    var destination by rememberSaveable { mutableStateOf(ReportDestination.CATALOGUE) }
+    var searchText by rememberSaveable { mutableStateOf("") }
+    var selectedCategory by rememberSaveable { mutableStateOf("All") }
+    val categories = listOf("All", "Financial Statements", "Accounts", "Transactions", "Spending", "Planning")
+    val visibleReports = reportLinks.filter {
+        (selectedCategory == "All" || it.category == selectedCategory) &&
+            (searchText.isBlank() || it.name.contains(searchText, true) || it.description.contains(searchText, true))
+    }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(top = 8.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Text(
-                text = "Reports & Insights",
-                style = MaterialTheme.typography.headlineSmall
-            )
-            Text(
-                text = "Understand your money, accounts and financial progress.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 12.dp)
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            reportAreas.forEachIndexed { index, area ->
-                FilterChip(
-                    selected = selectedArea == index,
-                    onClick = { selectedArea = index },
-                    label = { Text(area.title) }
-                )
+    Column(Modifier.fillMaxSize().padding(top = 8.dp)) {
+        if (destination == ReportDestination.CATALOGUE) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("Reports Centre", style = MaterialTheme.typography.headlineSmall)
+                Text("Find reports by name or category. Open a report to choose a period and inspect supporting transactions.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-        }
-
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            OutlinedTextField(
+                value = searchText,
+                onValueChange = { searchText = it },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                label = { Text("Search reports") },
+                placeholder = { Text("Balance Sheet, Cash Flow, Trial Balance…") },
+                singleLine = true
             )
-        ) {
-            Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                categories.forEach { category ->
+                    FilterChip(selected = selectedCategory == category, onClick = { selectedCategory = category }, label = { Text(category) })
+                }
+            }
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(visibleReports.size.toString() + " reports listed", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                visibleReports.forEach { report ->
+                    Card(Modifier.fillMaxWidth().clickable { destination = report.destination }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+                        Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text(report.name, style = MaterialTheme.typography.titleMedium)
+                            Text(report.category, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            Text(report.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Open report →", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
+                if (visibleReports.isEmpty()) Text("No report matches this search. Try another name or select All.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Some reports are grouped in the Financial Statements screen. Their individual sections and date filters are available there.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        } else {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton(onClick = { destination = ReportDestination.CATALOGUE }) { Text("← All Reports") }
                 Text(
-                    text = reportAreas[selectedArea].title,
+                    when (destination) {
+                        ReportDestination.FINANCIAL_STATEMENTS -> "Financial Statements"
+                        ReportDestination.TRIAL_BALANCE -> "Trial Balance"
+                        ReportDestination.SPENDING -> "Income & Spending"
+                        ReportDestination.BUDGETS -> "Budget vs Actual"
+                        ReportDestination.CATALOGUE -> "Reports"
+                    },
                     style = MaterialTheme.typography.titleMedium
                 )
-                Text(
-                    text = reportAreas[selectedArea].description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
-        }
-
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-        ) {
-            when (selectedArea) {
-                0 -> ReportsScreen(externalRefreshKey = refreshKey)
-                1 -> DetailedTrialBalanceScreen(externalRefreshKey = refreshKey)
-                2 -> ProfitLossDrilldownScreen(refreshKey = refreshKey)
-                else -> BudgetScreen(externalRefreshKey = refreshKey)
+            when (destination) {
+                ReportDestination.FINANCIAL_STATEMENTS -> ReportsScreen(externalRefreshKey = refreshKey)
+                ReportDestination.TRIAL_BALANCE -> DetailedTrialBalanceScreen(externalRefreshKey = refreshKey)
+                ReportDestination.SPENDING -> ProfitLossDrilldownScreen(refreshKey = refreshKey)
+                ReportDestination.BUDGETS -> BudgetScreen(externalRefreshKey = refreshKey)
+                ReportDestination.CATALOGUE -> Unit
             }
         }
     }
