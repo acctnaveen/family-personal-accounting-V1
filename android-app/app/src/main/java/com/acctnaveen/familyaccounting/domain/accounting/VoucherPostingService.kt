@@ -4,6 +4,7 @@ package com.acctnaveen.familyaccounting.domain.accounting
 import android.content.Context
 import androidx.room.withTransaction
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+import com.acctnaveen.familyaccounting.data.local.database.AppDatabase
 import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
@@ -28,7 +29,8 @@ class VoucherPostingService {
         context: Context,
         voucher: VoucherEntity,
         entry: JournalEntryEntity,
-        lines: List<JournalLineEntity>
+        lines: List<JournalLineEntity>,
+        afterPost: (suspend (AppDatabase) -> Unit)? = null
     ): VoucherPostingResult {
 
         if (voucher.voucherId.isBlank()) {
@@ -129,6 +131,7 @@ class VoucherPostingService {
                 database.voucherDao().insert(finalVoucher)
                 database.journalEntryDao().insert(entry)
                 database.journalLineDao().insertAll(lines)
+                afterPost?.invoke(database)
             }
 
             VoucherPostingResult(
