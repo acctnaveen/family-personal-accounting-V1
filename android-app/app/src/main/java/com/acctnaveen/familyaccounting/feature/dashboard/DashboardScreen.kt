@@ -16,6 +16,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -104,7 +105,13 @@ private data class DashboardData(
 }
 
 @Composable
-fun DashboardScreen(refreshKey: Int = 0) {
+fun DashboardScreen(
+    refreshKey: Int = 0,
+    onAddTransaction: () -> Unit = {},
+    onOpenSmsReview: () -> Unit = {},
+    onOpenAccounts: () -> Unit = {},
+    onOpenReports: () -> Unit = {}
+) {
     val context = LocalContext.current
     var dashboardData by remember { mutableStateOf<DashboardData?>(null) }
     var isLoading by remember { mutableStateOf(true) }
@@ -297,14 +304,38 @@ fun DashboardScreen(refreshKey: Int = 0) {
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                text = "Good money habits start here",
+                text = "Family Finance Overview",
                 style = MaterialTheme.typography.headlineSmall
             )
             Text(
-                text = "Your family and personal finance at a glance",
+                text = "One clear view of your money, accounts, loans and everyday spending",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+        }
+
+        Text("Quick actions", style = MaterialTheme.typography.titleLarge)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedButton(onClick = onAddTransaction, modifier = Modifier.weight(1f)) {
+                Text("＋ Add entry")
+            }
+            OutlinedButton(onClick = onOpenSmsReview, modifier = Modifier.weight(1f)) {
+                Text("Review UPI / SMS")
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedButton(onClick = onOpenAccounts, modifier = Modifier.weight(1f)) {
+                Text("Accounts")
+            }
+            OutlinedButton(onClick = onOpenReports, modifier = Modifier.weight(1f)) {
+                Text("Reports")
+            }
         }
 
         if (isLoading) {
