@@ -51,6 +51,19 @@ class OpeningBalanceCorrectionService {
             if (!validator.validate(correctedLines)) {
                 return failure("Corrected debit and credit totals must be equal and non-zero.")
             }
+            val allLedgers = database.ledgerDao().getAll()
+            val parentIds = allLedgers.mapNotNull { it.parentLedgerId }.toSet()
+            val ledgerById = allLedgers.associateBy { it.ledgerId }
+            for (line in correctedLines) {
+                val ledger = ledgerById[line.ledgerId]
+                    ?: return failure("A corrected ledger no longer exists.")
+                if (!ledger.isActive || ledger.ledgerId in parentIds) {
+                    return failure("Corrected opening balances must use active postable ledgers.")
+                }
+                if (ledger.accountType.uppercase() !in setOf("ASSET", "LIABILITY", "EQUITY")) {
+                    return failure("Opening balances can only use Asset, Liability or Equity ledgers.")
+                }
+            }
 
             val oldDebit = total(originalLines) { it.debitAmountPaise }
             val oldCredit = total(originalLines) { it.creditAmountPaise }
@@ -65,8 +78,8 @@ class OpeningBalanceCorrectionService {
                 oldCreditPaise = oldCredit,
                 newDebitPaise = newDebit,
                 newCreditPaise = newCredit,
-                debitChangePaise = newDebit - oldDebit,
-                creditChangePaise = newCredit - oldCredit
+                debitChangePaise = Math.subtractExact(newDebit, oldDebit),
+                creditChangePaise = Math.subtractExact(newCredit, oldCredit)
             )
         } catch (exception: ArithmeticException) {
             failure("The opening-balance total is too large to calculate safely.")
@@ -91,7 +104,8 @@ class OpeningBalanceCorrectionService {
             originalVoucherId = originalVoucherId,
             correctedNarration = correctedNarration,
             correctedLines = correctedLines,
-            correctionDate = correctionDate
+            correctionDate = correctionDate,
+            allowOpeningBalance = true
         )
     }
 
