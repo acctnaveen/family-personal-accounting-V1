@@ -192,6 +192,22 @@ object SmsFinancialEventClassifier {
             "Loan repayment wording was found. Confirm that the full amount is principal only; if it includes interest or charges, split it using the lender schedule."
         )
 
+        if (direction == SmsMoneyDirection.DEBIT &&
+            containsAny(lower, listOf("bank charges", "service charge", "sms charge", "annual fee", "processing fee"))
+        ) return result(
+            SmsEventKind.ACTUAL_DEBIT, direction, SmsFinancialPurpose.BANK_CHARGES,
+            SmsCounterpartyType.BANK_OR_LENDER, false, true,
+            "A bank fee or charge was identified; classify it as an expense, not a transfer."
+        )
+
+        if (direction == SmsMoneyDirection.CREDIT &&
+            containsAny(lower, listOf("loan repayment received", "repayment received", "emi refund"))
+        ) return result(
+            SmsEventKind.ACTUAL_CREDIT, direction, SmsFinancialPurpose.LOAN_RECOVERY,
+            SmsCounterpartyType.PERSON, true, false,
+            "A loan repayment/recovery may have been received. Confirm the borrower and linked loan before posting."
+        )
+
         if (lower.contains("emi") && direction == SmsMoneyDirection.DEBIT) return result(
             SmsEventKind.ACTUAL_DEBIT, direction, SmsFinancialPurpose.EMI_PAYMENT,
             SmsCounterpartyType.BANK_OR_LENDER, true, false,
@@ -268,7 +284,7 @@ object SmsFinancialEventClassifier {
     }
 
     private fun directionFromWords(text: String): SmsMoneyDirection {
-        val debit = Regex("\\b(debited|debit|deducted|spent|withdrawn|withdrawal|paid|sent)\\b").containsMatchIn(text)
+        val debit = Regex("\\b(debited|debit|deducted|spent|withdrawn|withdrawal|paid|sent|purchase|purchased|charged)\\b").containsMatchIn(text)
         val credit = Regex("\\b(credited|credit(?!\\s+card)|received|deposited|refunded)\\b").containsMatchIn(text)
         return when {
             debit && credit -> SmsMoneyDirection.UNKNOWN
