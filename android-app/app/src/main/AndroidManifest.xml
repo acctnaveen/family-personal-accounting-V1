@@ -4,10 +4,15 @@
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
     <uses-permission android:name="android.permission.READ_SMS" />
 
+    <!-- SMS import is optional; devices without telephony can still use manual entry and CSV imports. -->
+    <uses-feature
+        android:name="android.hardware.telephony"
+        android:required="false" />
+
     <application
         android:name=".FamilyAccountingApplication"
         android:allowBackup="false"
-        android:label="Family Accounting"
+        android:label="Family Personal Accounting"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true">
