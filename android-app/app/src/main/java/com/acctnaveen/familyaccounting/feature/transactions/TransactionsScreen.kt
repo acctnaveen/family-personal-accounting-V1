@@ -66,7 +66,8 @@ private data class VoucherLineInput(
 fun TransactionsScreen(
     externalRefreshKey: Int = 0,
     openSmsReview: Boolean = false,
-    onSmsReviewOpened: () -> Unit = {}
+    onSmsReviewOpened: () -> Unit = {},
+    professionalMode: Boolean = false
 ) {
     var selectedTab by remember { mutableStateOf(0) }
     var childRefreshKey by remember { mutableStateOf(0) }
@@ -85,7 +86,7 @@ fun TransactionsScreen(
     Column(modifier = Modifier.fillMaxSize()) {
 
         Text(
-            text = "Transactions",
+            text = if (professionalMode) "Voucher Management" else "Transactions",
             style = MaterialTheme.typography.headlineMedium,
             modifier = Modifier.padding(
                 start = 16.dp,
@@ -98,17 +99,17 @@ fun TransactionsScreen(
             Tab(
                 selected = selectedTab == 0,
                 onClick = { selectedTab = 0 },
-                text = { Text("Quick Add") }
+                text = { Text(if (professionalMode) "Quick Entry" else "Quick Add") }
             )
             Tab(
                 selected = selectedTab == 1,
                 onClick = { selectedTab = 1 },
-                text = { Text("Journal") }
+                text = { Text(if (professionalMode) "Vouchers" else "Journal") }
             )
             Tab(
                 selected = selectedTab == 2,
                 onClick = { selectedTab = 2 },
-                text = { Text("History") }
+                text = { Text(if (professionalMode) "Voucher History" else "History") }
             )
             Tab(
                 selected = selectedTab == 3,

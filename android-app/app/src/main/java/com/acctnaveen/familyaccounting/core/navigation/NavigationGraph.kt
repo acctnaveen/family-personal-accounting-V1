@@ -1,6 +1,8 @@
 
 package com.acctnaveen.familyaccounting.core.navigation
 
+import android.content.Context
+
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -14,6 +16,7 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -24,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -42,6 +46,16 @@ fun NavigationGraph(
     isDarkTheme: Boolean,
     onThemeChanged: (Boolean) -> Unit
 ) {
+    val context = LocalContext.current
+    val preferences = remember(context) {
+        context.getSharedPreferences("family_accounting_preferences", Context.MODE_PRIVATE)
+    }
+    var professionalMode by remember {
+        mutableStateOf(preferences.getBoolean("professional_mode_enabled", false))
+    }
+    LaunchedEffect(professionalMode) {
+        preferences.edit().putBoolean("professional_mode_enabled", professionalMode).apply()
+    }
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
@@ -87,6 +101,11 @@ fun NavigationGraph(
                         tint = MaterialTheme.colorScheme.primary
                     )
                 },
+                actions = {
+                    TextButton(onClick = { professionalMode = !professionalMode }) {
+                        Text(if (professionalMode) "Switch to Simple" else "Switch to Pro")
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface
                 )
@@ -97,7 +116,15 @@ fun NavigationGraph(
                 containerColor = MaterialTheme.colorScheme.surface,
                 tonalElevation = 3.dp
             ) {
-                BottomNavItem.items.forEach { item ->
+                val navigationItems = BottomNavItem.items.map { item ->
+                    when (item.route) {
+                        NavRoute.Transactions.route -> item.copy(label = if (professionalMode) "Vouchers" else "Activity")
+                        NavRoute.Accounts.route -> item.copy(label = if (professionalMode) "Ledgers" else "Accounts")
+                        NavRoute.Settings.route -> item.copy(label = "More")
+                        else -> item
+                    }
+                }
+                navigationItems.forEach { item ->
                     NavigationBarItem(
                         selected = currentRoute == item.route,
                         onClick = {
@@ -159,10 +186,11 @@ fun NavigationGraph(
             composable(NavRoute.Transactions.route) { TransactionsScreen(
                 externalRefreshKey = transactionsRefreshKey,
                 openSmsReview = openSmsReviewRequested,
-                onSmsReviewOpened = { openSmsReviewRequested = false }
+                onSmsReviewOpened = { openSmsReviewRequested = false },
+                professionalMode = professionalMode
             ) }
-            composable(NavRoute.Accounts.route) { AccountsScreen(externalRefreshKey = accountsRefreshKey) }
-            composable(NavRoute.Reports.route) { ReportsHubScreen(refreshKey = reportsRefreshKey) }
+            composable(NavRoute.Accounts.route) { AccountsScreen(externalRefreshKey = accountsRefreshKey, professionalMode = professionalMode) }
+            composable(NavRoute.Reports.route) { ReportsHubScreen(refreshKey = reportsRefreshKey, professionalMode = professionalMode) }
             composable(NavRoute.Settings.route) {
                 SettingsScreen(
                     isDarkTheme = isDarkTheme,

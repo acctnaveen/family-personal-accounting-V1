@@ -28,11 +28,10 @@ import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.feature.family.FamilyMembersScreen
 import com.acctnaveen.familyaccounting.feature.loans.LoansScreen
 
-private val accountSections = listOf("Overview", "Opening Balances", "Chart of Accounts", "Banking", "Assets", "Family", "Loans & Cards")
-
 @Composable
-fun AccountsScreen(externalRefreshKey: Int = 0) {
-    var selectedSection by rememberSaveable { mutableIntStateOf(0) }
+fun AccountsScreen(externalRefreshKey: Int = 0, professionalMode: Boolean = false) {
+    val accountSections = if (professionalMode) listOf("Overview", "Opening Balances", "Ledgers", "Banking", "Assets", "Family", "Loans & Cards") else listOf("Overview", "Opening Balances", "Chart of Accounts", "Banking", "Assets", "Family", "Loans & Cards")
+    var selectedSection by rememberSaveable(professionalMode) { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Manage Your Money", style = MaterialTheme.typography.headlineSmall)
