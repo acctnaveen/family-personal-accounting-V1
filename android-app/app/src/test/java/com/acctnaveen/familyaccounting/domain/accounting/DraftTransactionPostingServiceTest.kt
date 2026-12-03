@@ -435,6 +435,49 @@ class DraftTransactionPostingServiceTest {
         assertEquals("POSTED", database.draftTransactionDao().getById("emi")?.status)
     }
 
+
+    @Test
+    fun emiPostingRequiresPartyWhenMultipleLoansShareOneLiabilityLedger() = runBlocking {
+        database.personalLoanAccountDao().insert(
+            PersonalLoanAccountEntity(
+                loanId = "loan-one", partyName = "HDFC",
+                loanDirection = "TAKEN", principalPaise = 100_000L,
+                outstandingPaise = 80_000L, startDate = 1_700_000_000_000L,
+                linkedLedgerId = LOAN_LIABILITY_LEDGER
+            )
+        )
+        database.personalLoanAccountDao().insert(
+            PersonalLoanAccountEntity(
+                loanId = "loan-two", partyName = "SBI",
+                loanDirection = "TAKEN", principalPaise = 200_000L,
+                outstandingPaise = 180_000L, startDate = 1_700_000_000_000L,
+                linkedLedgerId = LOAN_LIABILITY_LEDGER
+            )
+        )
+        database.draftTransactionDao().insert(
+            draft("emi-ambiguous-loan", "DEBIT").copy(
+                amountPaise = 25_000L,
+                eventKind = "ACTUAL_DEBIT",
+                suggestedPurpose = "EMI_PAYMENT",
+                confirmedPurpose = "EMI_PAYMENT",
+                requiresPurposeConfirmation = true,
+                merchantOrParty = null
+            )
+        )
+
+        val result = service.postEmiDraft(
+            context, "emi-ambiguous-loan", BANK_LEDGER, LOAN_LIABILITY_LEDGER,
+            EXPENSE_LEDGER, CHARGES_LEDGER,
+            principalPaise = 18_000L, interestPaise = 6_000L, chargesPaise = 1_000L
+        )
+
+        assertFalse(result.success)
+        assertTrue(result.message.contains("More than one loan"))
+        assertTrue(database.voucherDao().getAll().isEmpty())
+        assertEquals(80_000L, database.personalLoanAccountDao().getById("loan-one")?.outstandingPaise)
+        assertEquals(180_000L, database.personalLoanAccountDao().getById("loan-two")?.outstandingPaise)
+    }
+
     @Test
     fun emiPostingRejectsSplitThatDoesNotEqualBankSmsAmount() = runBlocking {
         database.personalLoanAccountDao().insert(
