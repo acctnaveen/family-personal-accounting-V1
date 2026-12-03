@@ -101,7 +101,7 @@ fun NavigationGraph(
                 },
                 actions = {
                     TextButton(onClick = { professionalMode = !professionalMode }) {
-                        Text(if (professionalMode) "Professional" else "Simple")
+                        Text(if (professionalMode) "Switch to Simple" else "Switch to Pro")
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -170,7 +170,7 @@ fun NavigationGraph(
                 onSmsReviewOpened = { openSmsReviewRequested = false },
                 professionalMode = professionalMode
             ) }
-            composable(NavRoute.Accounts.route) { AccountsScreen(externalRefreshKey = accountsRefreshKey) }
+            composable(NavRoute.Accounts.route) { AccountsScreen(externalRefreshKey = accountsRefreshKey, professionalMode = professionalMode) }
             composable(NavRoute.Reports.route) { ReportsHubScreen(refreshKey = reportsRefreshKey, professionalMode = professionalMode) }
             composable(NavRoute.Settings.route) {
                 SettingsScreen(
