@@ -534,7 +534,7 @@ fun SmsReviewScreen() {
             val purpose = draft.confirmedPurpose ?: draft.suggestedPurpose
             val expectedCategoryType = when (purpose) {
                 "LOAN_GIVEN", "LOAN_RECOVERY", "CASH_WITHDRAWAL", "CASH_DEPOSIT" -> "ASSET"
-                "LOAN_RECEIVED", "LOAN_REPAYMENT", "CARD_BILL_SETTLEMENT" -> "LIABILITY"
+                "LOAN_RECEIVED", "LOAN_REPAYMENT", "CARD_BILL_SETTLEMENT", "EMI_PAYMENT", "CARD_PURCHASE" -> "LIABILITY"
                 else -> when (direction) {
                     "DEBIT" -> "EXPENSE"
                     "CREDIT" -> "INCOME"
@@ -562,6 +562,7 @@ fun SmsReviewScreen() {
                 draft = draft,
                 bankLedgers = bankLedgers,
                 categoryLedgers = categoryLedgers,
+                expenseLedgers = ledgers.filter { it.accountType.equals("EXPENSE", true) && it.ledgerId !in parentLedgerIds },
                 selectedBankLedgerId = selectedBank,
                 selectedCategoryLedgerId = selectedCategory,
                 isProcessing = isProcessing,
@@ -679,7 +680,42 @@ fun SmsReviewScreen() {
                         }
                     }
                 },
+                onPostEmi = { principal, interest, charges, interestLedgerId, chargesLedgerId ->
+                    if (selectedBank.isBlank()) {
+                        actionMessages[draft.draftId] = "Select or link the bank account first."
+                    } else if (selectedCategory.isBlank()) {
+                        actionMessages[draft.draftId] = "Select the loan liability ledger linked to your loan register."
+                    } else {
+                        processingDrafts[draft.draftId] = true
+                        scope.launch {
+                            try {
+                                val result = postingService.postEmiDraft(
+                                    context = context,
+                                    draftId = draft.draftId,
+                                    bankLedgerId = selectedBank,
+                                    loanLiabilityLedgerId = selectedCategory,
+                                    interestExpenseLedgerId = interestLedgerId.ifBlank { null },
+                                    chargesExpenseLedgerId = chargesLedgerId.ifBlank { null },
+                                    principalPaise = principal,
+                                    interestPaise = interest,
+                                    chargesPaise = charges
+                                )
+                                actionMessages[draft.draftId] = result.message
+                            } catch (exception: CancellationException) {
+                                throw exception
+                            } catch (exception: Exception) {
+                                actionMessages[draft.draftId] = exception.message ?: "Unable to post EMI."
+                            } finally {
+                                processingDrafts[draft.draftId] = false
+                            }
+                        }
+                    }
+                },
                 onPost = {
+                    if ((draft.confirmedPurpose ?: draft.suggestedPurpose) == "EMI_PAYMENT") {
+                        actionMessages[draft.draftId] = "Use the EMI split panel to confirm principal, interest and charges."
+                        return@SmsDraftCard
+                    }
                     if (selectedBank.isBlank()) { actionMessages[draft.draftId] = "Please select or create the bank account first."; return@SmsDraftCard }
                     if (selectedCategory.isBlank()) { actionMessages[draft.draftId] = "Please select an income or expense category."; return@SmsDraftCard }
                     if (direction != "DEBIT" && direction != "CREDIT") { actionMessages[draft.draftId] = "This transaction type requires manual accounting review."; return@SmsDraftCard }
@@ -731,6 +767,7 @@ private fun SmsDraftCard(
     draft: DraftTransactionEntity,
     bankLedgers: List<LedgerEntity>,
     categoryLedgers: List<LedgerEntity>,
+    expenseLedgers: List<LedgerEntity>,
     selectedBankLedgerId: String,
     selectedCategoryLedgerId: String,
     isProcessing: Boolean,
@@ -742,6 +779,7 @@ private fun SmsDraftCard(
     onCategorySelected: (String) -> Unit,
     onSaveCategoryRule: () -> Unit,
     onCreateBankAccount: (String) -> Unit,
+    onPostEmi: (Long, Long, Long, String, String) -> Unit,
     onPost: () -> Unit,
     onIgnore: () -> Unit
 ) {
@@ -769,14 +807,15 @@ private fun SmsDraftCard(
     }
 
     val chosenPurpose = selectedPurpose.ifBlank { draft.suggestedPurpose }
+    val isEmiWorkflow = chosenPurpose == "EMI_PAYMENT"
     val specialWorkflowRequired = chosenPurpose in setOf(
-        "EMI_PAYMENT", "CARD_PURCHASE", "OWN_ACCOUNT_TRANSFER",
+        "CARD_PURCHASE", "OWN_ACCOUNT_TRANSFER",
         "LOAN_REPAYMENT_WITH_INTEREST", "REFUND", "REVERSAL", "OTHER"
     )
     val needsPurposeConfirmation = draft.requiresPurposeConfirmation ||
         draft.counterpartyType == "PERSON" || draft.suggestedPurpose == "UNKNOWN"
     val canPost = (direction == "DEBIT" || direction == "CREDIT") &&
-        !specialWorkflowRequired &&
+        !specialWorkflowRequired && !isEmiWorkflow &&
         (!needsPurposeConfirmation || selectedPurpose.isNotBlank())
 
     var editedAmount by remember(draft.draftId) {
@@ -792,6 +831,24 @@ private fun SmsDraftCard(
     var accountLast4Input by remember(draft.draftId) {
         mutableStateOf(draft.accountLast4.orEmpty())
     }
+
+    var emiPrincipalText by remember(draft.draftId) { mutableStateOf("") }
+    var emiInterestText by remember(draft.draftId) { mutableStateOf("") }
+    var emiChargesText by remember(draft.draftId) { mutableStateOf("0.00") }
+    var emiInterestLedgerId by remember(draft.draftId) { mutableStateOf("") }
+    var emiChargesLedgerId by remember(draft.draftId) { mutableStateOf("") }
+
+    fun parseEmiAmount(value: String): Long? = runCatching {
+        BigDecimal(value.trim()).setScale(2, java.math.RoundingMode.UNNECESSARY)
+            .movePointRight(2).longValueExact()
+    }.getOrNull()
+
+    val emiPrincipalPaise = parseEmiAmount(emiPrincipalText)
+    val emiInterestPaise = parseEmiAmount(emiInterestText)
+    val emiChargesPaise = parseEmiAmount(emiChargesText)
+    val emiSplitTotal = if (emiPrincipalPaise != null && emiInterestPaise != null && emiChargesPaise != null) {
+        runCatching { Math.addExact(Math.addExact(emiPrincipalPaise, emiInterestPaise), emiChargesPaise) }.getOrNull()
+    } else null
 
     val editedAmountPaise = runCatching {
         BigDecimal(editedAmount.trim())
@@ -1064,7 +1121,85 @@ private fun SmsDraftCard(
                 )
             }
 
-            if ((direction == "DEBIT" || direction == "CREDIT") && !specialWorkflowRequired) {
+            if (isEmiWorkflow) {
+                Text("EMI accounting split", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "Use the lender statement or amortisation schedule. Do not estimate principal or interest from the bank SMS.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                DraftDetailRow(
+                    label = "Bank SMS total",
+                    value = "₹" + BigDecimal.valueOf(draft.amountPaise, 2).toPlainString()
+                )
+                OutlinedTextField(
+                    value = emiPrincipalText,
+                    onValueChange = { emiPrincipalText = it },
+                    label = { Text("Principal repaid (₹)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = emiInterestText,
+                    onValueChange = { emiInterestText = it },
+                    label = { Text("Interest (₹)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                LedgerDropdown(
+                    ledgers = expenseLedgers,
+                    selectedLedgerId = emiInterestLedgerId,
+                    placeholder = "Select interest expense ledger",
+                    onSelected = { emiInterestLedgerId = it }
+                )
+                OutlinedTextField(
+                    value = emiChargesText,
+                    onValueChange = { emiChargesText = it },
+                    label = { Text("Other charges (₹, enter 0 if none)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                LedgerDropdown(
+                    ledgers = expenseLedgers,
+                    selectedLedgerId = emiChargesLedgerId,
+                    placeholder = "Select charges expense ledger (if charges > 0)",
+                    onSelected = { emiChargesLedgerId = it }
+                )
+                val splitMatches = emiSplitTotal == draft.amountPaise && (emiPrincipalPaise ?: 0L) > 0L &&
+                    (emiInterestPaise ?: -1L) >= 0L && (emiChargesPaise ?: -1L) >= 0L &&
+                    ((emiInterestPaise ?: 0L) == 0L || emiInterestLedgerId.isNotBlank()) &&
+                    ((emiChargesPaise ?: 0L) == 0L || emiChargesLedgerId.isNotBlank())
+                Text(
+                    if (emiSplitTotal != null) {
+                        "Split total: ₹" + BigDecimal.valueOf(emiSplitTotal, 2).toPlainString() +
+                            if (splitMatches) " — matches SMS" else " — does not match SMS"
+                    } else "Enter valid amounts with up to two decimal places.",
+                    color = if (splitMatches) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                )
+                if (splitMatches) {
+                    Text("Dr Loan Liability  ₹" + BigDecimal.valueOf(emiPrincipalPaise!!, 2).toPlainString())
+                    if (emiInterestPaise!! > 0L) Text("Dr Interest Expense  ₹" + BigDecimal.valueOf(emiInterestPaise, 2).toPlainString())
+                    if (emiChargesPaise!! > 0L) Text("Dr Charges Expense  ₹" + BigDecimal.valueOf(emiChargesPaise, 2).toPlainString())
+                    Text("Cr Bank  ₹" + BigDecimal.valueOf(draft.amountPaise, 2).toPlainString())
+                }
+                Button(
+                    onClick = {
+                        onPostEmi(
+                            emiPrincipalPaise!!, emiInterestPaise!!, emiChargesPaise!!,
+                            emiInterestLedgerId, emiChargesLedgerId
+                        )
+                    },
+                    enabled = !isProcessing && splitMatches &&
+                        selectedBankLedgerId.isNotBlank() && selectedCategoryLedgerId.isNotBlank() &&
+                        (!needsPurposeConfirmation || selectedPurpose == "EMI_PAYMENT"),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (isProcessing) "Posting EMI..." else "Confirm split and post EMI") }
+            }
+
+            if ((direction == "DEBIT" || direction == "CREDIT") && !specialWorkflowRequired && !isEmiWorkflow) {
                 Text(
                     text = when (draft.confirmedPurpose ?: draft.suggestedPurpose) {
                         "CASH_WITHDRAWAL", "CASH_DEPOSIT" -> "Select cash-on-hand ledger"
@@ -1085,7 +1220,7 @@ private fun SmsDraftCard(
                 )
             }
 
-            if ((direction == "DEBIT" || direction == "CREDIT") && !specialWorkflowRequired) {
+            if ((direction == "DEBIT" || direction == "CREDIT") && !specialWorkflowRequired && !isEmiWorkflow) {
                 LedgerDropdown(
                     ledgers = categoryLedgers,
                     selectedLedgerId = selectedCategoryLedgerId,
@@ -1143,7 +1278,9 @@ private fun SmsDraftCard(
                 style = MaterialTheme.typography.titleSmall
             )
 
-            if (direction == "DEBIT") {
+            if (isEmiWorkflow) {
+                Text("EMI split must match the SMS amount and the loan register before posting.")
+            } else if (direction == "DEBIT") {
                 Text("Debit: Selected Expense Ledger  ₹$amount")
                 Text("Credit: Selected Bank Ledger  ₹$amount")
             } else if (direction == "CREDIT") {
@@ -1176,6 +1313,7 @@ private fun SmsDraftCard(
                 )
             }
 
+            if (!isEmiWorkflow) {
             Button(
                 onClick = {
                     if (selectedBankLedgerId.isBlank() && !draft.bankName.isNullOrBlank()) {
@@ -1205,6 +1343,7 @@ private fun SmsDraftCard(
                 )
             }
 
+            }
             TextButton(
                 onClick = onIgnore,
                 enabled = !isProcessing,
