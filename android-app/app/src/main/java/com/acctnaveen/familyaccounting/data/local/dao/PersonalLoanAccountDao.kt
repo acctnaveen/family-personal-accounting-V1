@@ -27,6 +27,13 @@ interface PersonalLoanAccountDao {
 
     @Query("""
         SELECT * FROM personal_loan_accounts
+        WHERE linkedLedgerId = :ledgerId AND status = 'ACTIVE'
+        ORDER BY startDate DESC
+    """)
+    suspend fun findAllActiveByLedgerId(ledgerId: String): List<PersonalLoanAccountEntity>
+
+    @Query("""
+        SELECT * FROM personal_loan_accounts
         WHERE linkedLedgerId = :ledgerId
           AND LOWER(TRIM(partyName)) = LOWER(TRIM(:partyName))
           AND status = 'ACTIVE'
