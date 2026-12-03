@@ -33,12 +33,6 @@ data class ParsedSmsTransaction(
 
 object SmsTransactionParser {
 
-    // Supports both international and Indian comma grouping:
-    // 1,250.50 | 1,25,000.75 | 12,34,567.89
-    private val amountRegex = Regex(
-        """(?i)(?:INR|Rs\.?|₹)\s*((?:\d{1,2}(?:,\d{2})*,\d{3}|\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)"""
-    )
-
     private val debitRegex = Regex(
         """(?i)\b(debited|debit|deducted|spent|withdrawn|withdrawal|paid|purchase|purchased|sent|charged)\b"""
     )
