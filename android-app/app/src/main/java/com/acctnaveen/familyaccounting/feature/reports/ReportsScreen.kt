@@ -561,12 +561,12 @@ fun ReportsScreen(externalRefreshKey: Int = 0) {
                         }
                     } else {
                         val cashFlow = cashFlowReport
-                        fun openCashFlowDetails(label: String, entryIds: Set<String>) {
+                        fun openCashFlowDetails(label: String, entryIds: Set<String>, includePriorEntries: Boolean = false) {
                             drillDownRequest = ReportDrillDownRequest(
                                 title = "$label — contributing cash flow transactions",
                                 ledgerIds = emptySet(),
                                 entryIds = entryIds,
-                                fromDateInclusive = appliedFromDate?.let(::startOfSelectedDay),
+                                fromDateInclusive = if (includePriorEntries) null else appliedFromDate?.let(::startOfSelectedDay),
                                 toDateInclusive = appliedToDate?.let(::endOfSelectedDay),
                                 helperText = "These are the exact journal entries allocated to this cash flow figure. Open each voucher to see its full debit and credit lines."
                             )
@@ -582,7 +582,7 @@ fun ReportsScreen(externalRefreshKey: Int = 0) {
                             ReportValue(
                                 "Opening Cash Balance",
                                 formatAmount(cashFlow.openingCashBalancePaise),
-                                onClick = { openCashFlowDetails("Opening cash balance", cashFlow.openingBalanceEntryIds) }
+                                onClick = { openCashFlowDetails("Opening cash balance", cashFlow.openingBalanceEntryIds, includePriorEntries = true) }
                             )
 
                             CashFlowCategorySection(
@@ -632,7 +632,7 @@ fun ReportsScreen(externalRefreshKey: Int = 0) {
                             ReportValue(
                                 "Closing Cash Balance",
                                 formatAmount(cashFlow.closingCashBalancePaise),
-                                onClick = { openCashFlowDetails("Closing Cash Balance", cashFlow.closingBalanceEntryIds) }
+                                onClick = { openCashFlowDetails("Closing Cash Balance", cashFlow.closingBalanceEntryIds, includePriorEntries = true) }
                             )
 
                             Text(
