@@ -1,6 +1,13 @@
 
 package com.acctnaveen.familyaccounting.core.navigation
 
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.acctnaveen.familyaccounting.core.security.AppLockStore
+import com.acctnaveen.familyaccounting.core.security.AppLockScreen
+
 import android.content.Context
 
 import androidx.compose.foundation.layout.Column
@@ -56,6 +63,27 @@ fun NavigationGraph(
     LaunchedEffect(professionalMode) {
         preferences.edit().putBoolean("professional_mode_enabled", professionalMode).apply()
     }
+    val context = LocalContext.current
+    var appLockEnabled by remember { mutableStateOf(AppLockStore.isEnabled(context)) }
+    var appUnlocked by remember { mutableStateOf(!AppLockStore.isEnabled(context)) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    LaunchedEffect(appLockEnabled) {
+        if (!appLockEnabled) appUnlocked = true
+    }
+    DisposableEffect(lifecycleOwner, appLockEnabled) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && appLockEnabled) {
+                appUnlocked = false
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    if (appLockEnabled && !appUnlocked) {
+        AppLockScreen(onUnlocked = { appUnlocked = true })
+    } else {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
@@ -203,10 +231,15 @@ fun NavigationGraph(
                     },
                     onOpenContactUs = {
                         navController.navigate(NavRoute.ContactUs.route)
+                    },
+                    onAppLockChanged = { enabled ->
+                        appLockEnabled = enabled
+                        if (!enabled) appUnlocked = true
                     }
                 )
             }
             composable(NavRoute.ContactUs.route) { ContactUsScreen() }
         }
+    }
     }
 }
