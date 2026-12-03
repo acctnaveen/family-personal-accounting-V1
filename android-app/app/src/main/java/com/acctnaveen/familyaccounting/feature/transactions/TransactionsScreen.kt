@@ -66,14 +66,15 @@ private data class VoucherLineInput(
 fun TransactionsScreen(
     externalRefreshKey: Int = 0,
     openSmsReview: Boolean = false,
-    onSmsReviewOpened: () -> Unit = {}
+    onSmsReviewOpened: () -> Unit = {},
+    professionalMode: Boolean = false
 ) {
     var selectedTab by remember { mutableStateOf(0) }
     var childRefreshKey by remember { mutableStateOf(0) }
 
     LaunchedEffect(openSmsReview) {
         if (openSmsReview) {
-            selectedTab = 3
+            selectedTab = if (professionalMode) 3 else 2
             onSmsReviewOpened()
         }
     }
@@ -100,28 +101,31 @@ fun TransactionsScreen(
                 onClick = { selectedTab = 0 },
                 text = { Text("Quick Add") }
             )
+            if (professionalMode) {
+                Tab(
+                    selected = selectedTab == 1,
+                    onClick = { selectedTab = 1 },
+                    text = { Text("Journal / Vouchers") }
+                )
+            }
             Tab(
-                selected = selectedTab == 1,
-                onClick = { selectedTab = 1 },
-                text = { Text("Journal") }
+                selected = selectedTab == if (professionalMode) 2 else 1,
+                onClick = { selectedTab = if (professionalMode) 2 else 1 },
+                text = { Text(if (professionalMode) "Register" else "History") }
             )
             Tab(
-                selected = selectedTab == 2,
-                onClick = { selectedTab = 2 },
-                text = { Text("History") }
-            )
-            Tab(
-                selected = selectedTab == 3,
-                onClick = { selectedTab = 3 },
-                text = { Text("SMS Review") }
+                selected = selectedTab == if (professionalMode) 3 else 2,
+                onClick = { selectedTab = if (professionalMode) 3 else 2 },
+                text = { Text("SMS & Bank Review") }
             )
         }
 
-        when (selectedTab) {
-            0 -> QuickEntryScreen(externalRefreshKey = childRefreshKey)
-            1 -> NewVoucherScreen(externalRefreshKey = childRefreshKey)
-            2 -> VoucherHistoryScreen(externalRefreshKey = childRefreshKey)
-            3 -> SmsReviewScreen()
+        when {
+            selectedTab == 0 -> QuickEntryScreen(externalRefreshKey = childRefreshKey)
+            professionalMode && selectedTab == 1 -> NewVoucherScreen(externalRefreshKey = childRefreshKey)
+            professionalMode && selectedTab == 2 -> VoucherHistoryScreen(externalRefreshKey = childRefreshKey)
+            !professionalMode && selectedTab == 1 -> VoucherHistoryScreen(externalRefreshKey = childRefreshKey)
+            (professionalMode && selectedTab == 3) || (!professionalMode && selectedTab == 2) -> SmsReviewScreen()
         }
     }
 }
