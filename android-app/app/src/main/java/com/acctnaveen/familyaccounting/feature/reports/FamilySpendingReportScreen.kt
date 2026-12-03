@@ -64,7 +64,7 @@ fun FamilySpendingReportScreen(refreshKey: Int = 0) {
                         it.accountType.equals("COST", true)
                 }.map { it.ledgerId }.toSet()
                 val expenseByVoucher = journalLines.groupBy { line ->
-                    entries.firstOrNull { it.entryId == line.entryId }?.voucherId.orEmpty()
+                    voucherIdByEntryId[line.entryId].orEmpty()
                 }.mapValues { (_, voucherLines) ->
                     voucherLines.filter { it.ledgerId in expenseLedgerIds }.fold(0L) { total, line ->
                         Math.addExact(total, Math.subtractExact(line.debitAmountPaise, line.creditAmountPaise))
