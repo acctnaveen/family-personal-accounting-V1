@@ -102,7 +102,7 @@ fun ReportDrillDownDialog(
                     val voucher = vouchers[voucherId] ?: return@mapNotNull null
                     val entryIds = matchingEntries.map { it.entryId }.toSet()
                     val voucherLines = entryIds.flatMap { linesByEntry[it].orEmpty() }
-                    val reportLines = if (request.entryIds != null) voucherLines else voucherLines.filter { it.ledgerId in request.ledgerIds }
+                    val reportLines = if (request.entryIds != null || request.voucherIds != null) voucherLines else voucherLines.filter { it.ledgerId in request.ledgerIds }
                     if (reportLines.isEmpty()) return@mapNotNull null
 
                     val reportDebit = reportLines.fold(0L) { total, line ->
