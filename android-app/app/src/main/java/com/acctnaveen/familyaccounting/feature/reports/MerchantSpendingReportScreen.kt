@@ -73,7 +73,7 @@ fun MerchantSpendingReportScreen(refreshKey: Int = 0) {
                     voucher != null && voucher.voucherDate in start..end &&
                         !draft.merchantOrParty.isNullOrBlank() &&
                         draft.direction.equals("DEBIT", ignoreCase = true) &&
-                        draft.confirmedPurpose !in setOf("LOAN_GIVEN", "LOAN_RECEIVED", "LOAN_REPAYMENT", "LOAN_RECOVERY", "OWN_ACCOUNT_TRANSFER", "CASH_WITHDRAWAL", "CASH_DEPOSIT", "CARD_BILL_SETTLEMENT", "REFUND")
+                        draft.confirmedPurpose.orEmpty() !in setOf("LOAN_GIVEN", "LOAN_RECEIVED", "LOAN_REPAYMENT", "LOAN_RECOVERY", "OWN_ACCOUNT_TRANSFER", "CASH_WITHDRAWAL", "CASH_DEPOSIT", "CARD_BILL_SETTLEMENT", "REFUND")
                 }.distinctBy { it.postedVoucherId }
                 val valid = drafts.mapNotNull { draft ->
                     val voucherId = draft.postedVoucherId ?: return@mapNotNull null
