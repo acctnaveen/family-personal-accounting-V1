@@ -43,6 +43,7 @@ object BackupEncryptionCodec {
                 .put(magic).put(salt).put(nonce).put(encrypted).array()
         } finally {
             key.fill(0)
+            passphrase.fill('\u0000')
         }
     }
 
@@ -68,6 +69,7 @@ object BackupEncryptionCodec {
             salt.fill(0)
             nonce.fill(0)
             encrypted.fill(0)
+            passphrase.fill('\u0000')
         }
     }
 

@@ -112,9 +112,13 @@ class BackupRepository(context: Context) {
                     "Unable to open the selected backup file."
                 )
 
-            outputStream.use { stream ->
-                stream.write(encryptedBackup)
-                stream.flush()
+            try {
+                outputStream.use { stream ->
+                    stream.write(encryptedBackup)
+                    stream.flush()
+                }
+            } finally {
+                encryptedBackup.fill(0)
             }
 
             BackupExportResult(
@@ -163,9 +167,14 @@ class BackupRepository(context: Context) {
                 backupBytes // Backward compatibility for older plain JSON backups.
             }
             val json = plainBytes.toString(Charsets.UTF_8)
+            val model = try {
+                BackupJsonCodec.fromJson(json)
+            } finally {
+                plainBytes.fill(0)
+                backupBytes.fill(0)
+            }
 
             // Validate the complete backup before deleting existing records.
-            val model = BackupJsonCodec.fromJson(json)
 
             database.withTransaction {
 

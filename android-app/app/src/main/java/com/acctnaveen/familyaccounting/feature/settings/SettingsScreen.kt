@@ -122,6 +122,9 @@ fun SettingsScreen(
                     backupPassphraseConfirm = ""
                 }
             }
+        } else {
+            backupPassphrase = ""
+            backupPassphraseConfirm = ""
         }
     }
 
@@ -374,6 +377,7 @@ fun SettingsScreen(
                 if (!isWorking) {
                     showRestoreConfirmation = false
                     selectedRestoreUri = null
+                    restorePassphrase = ""
                 }
             },
             title = {
@@ -384,7 +388,7 @@ fun SettingsScreen(
                     "Restoring this backup will replace all current accounting " +
                         "records on this device.\n\n" +
                         "This includes ledgers, vouchers, journal entries, " +
-                        "draft transactions, bank accounts, assets, budgets, family members and expense allocations, and imported bank statement records.\n\n" +
+                        "draft transactions, bank accounts, personal loan register, assets, budgets, family members, expense allocations, merchant rules and imported bank statement records.\n\n" +
                         "Current data will be deleted and replaced by the selected " +
                         "backup. This action cannot be undone from the app.\n\n" +
                         "Create a backup of your current data before continuing.\n\n" +
