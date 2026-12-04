@@ -437,6 +437,38 @@ class FinancialReportCalculatorTest {
     }
 
     @Test
+    fun reportIntegrity_flagsExpenseLedgerMisclassifiedUnderAssetParent() {
+        val assetsGroup = LedgerEntity(
+            ledgerId = "assets-group",
+            ledgerCode = "1000",
+            ledgerName = "ASSETS",
+            accountType = "ASSET"
+        )
+        val expensesGroup = LedgerEntity(
+            ledgerId = "expenses-group",
+            ledgerCode = "5000",
+            ledgerName = "EXPENSES",
+            accountType = "EXPENSE"
+        )
+        val misclassifiedExpense = LedgerEntity(
+            ledgerId = "misclassified-expense",
+            ledgerCode = "5010",
+            ledgerName = "Groceries",
+            accountType = "ASSET",
+            parentLedgerId = "expenses-group"
+        )
+
+        val result = calculator.calculate(
+            ledgers = listOf(assetsGroup, expensesGroup, misclassifiedExpense),
+            vouchers = emptyList(),
+            entries = listOf(entry("e1", "v1", 100L)),
+            lines = listOf(line("l1", "e1", "misclassified-expense", debit = 1000L))
+        )
+
+        assertTrue(result.integrityIssues.any { it.code == "ACCOUNT_TYPE_PARENT_MISMATCH" })
+    }
+
+    @Test
     fun calculate_rejectsInvalidDateRange() {
         var exceptionThrown = false
 
