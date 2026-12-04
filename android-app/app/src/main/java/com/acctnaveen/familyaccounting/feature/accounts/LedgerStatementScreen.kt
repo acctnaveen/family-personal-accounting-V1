@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
@@ -187,12 +188,13 @@ fun LedgerStatementScreen() {
                         val voucher = voucherMap[entry.voucherId] ?: return@mapNotNull null
                         val debit = lines.fold(0L) { total, line -> Math.addExact(total, line.debitAmountPaise) }
                         val credit = lines.fold(0L) { total, line -> Math.addExact(total, line.creditAmountPaise) }
-                        Triple(voucher, Pair(debit, credit), entry.postingDate)
+                        Triple(voucher, Pair(debit, credit), entry)
                     }
                     .sortedWith(
-                        compareBy<Triple<VoucherEntity, Pair<Long, Long>, Long>> { it.third }
+                        compareBy<Triple<VoucherEntity, Pair<Long, Long>, JournalEntryEntity>> { it.third.postingDate }
                             // Opening balance is effective at the start of its date.
                             .thenBy { if (it.first.voucherType == "OPENING_BALANCE") 0 else 1 }
+                            .thenBy { it.third.postingSequence ?: Long.MAX_VALUE }
                             .thenBy { it.first.voucherDate }
                             .thenBy { it.first.voucherNumber }
                     )
@@ -222,7 +224,7 @@ fun LedgerStatementScreen() {
                             StatementEntry(
                                 voucherNumber = voucher.voucherNumber,
                                 voucherType = voucher.voucherType,
-                                date = item.third,
+                                date = item.third.postingDate,
                                 narration = voucher.narration,
                                 debit = debit,
                                 credit = credit,
