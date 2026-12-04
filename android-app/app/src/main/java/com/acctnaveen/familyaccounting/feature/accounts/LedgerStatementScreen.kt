@@ -184,12 +184,9 @@ fun LedgerStatementScreen() {
                     voucher?.voucherType == "OPENING_BALANCE"
                 }
     
-                val isDebitNormal = ledger.accountType.equals(
-                    "ASSET",
-                    ignoreCase = true
-                ) || ledger.accountType.equals(
-                    "EXPENSE",
-                    ignoreCase = true
+                val normalizedAccountType = ledger.accountType.trim().uppercase()
+                val isDebitNormal = normalizedAccountType in setOf(
+                    "ASSET", "ASSETS", "EXPENSE", "EXPENSES", "COST"
                 )
     
                 fun signedAmount(line: JournalLineEntity): Long {
@@ -280,7 +277,7 @@ fun LedgerStatementScreen() {
                         StatementEntry(
                             voucherNumber = voucher.voucherNumber,
                             voucherType = voucher.voucherType,
-                            date = voucher.voucherDate,
+                            date = item.third,
                             narration = voucher.narration,
                             debit = debit,
                             credit = credit,
@@ -560,12 +557,8 @@ private fun formatBalance(
     accountType: String
 ): String {
 
-    val debitNormal = accountType.equals(
-        "ASSET",
-        ignoreCase = true
-    ) || accountType.equals(
-        "EXPENSE",
-        ignoreCase = true
+    val debitNormal = accountType.trim().uppercase() in setOf(
+        "ASSET", "ASSETS", "EXPENSE", "EXPENSES", "COST"
     )
 
     val side = when {

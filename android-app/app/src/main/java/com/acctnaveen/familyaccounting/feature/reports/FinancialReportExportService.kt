@@ -280,7 +280,7 @@ class FinancialReportExportService(
 
         addSection("Day Book")
         result.add(
-            "Date | Voucher Number | Type | Debit | Credit | Narration"
+            "Date | Voucher Number | Type | Ledger | Particulars | Debit | Credit | Narration"
         )
 
         reports.dayBook.forEach { entry ->
@@ -288,8 +288,10 @@ class FinancialReportExportService(
                 "${formatDate(entry.postingDate)} | " +
                     "${entry.voucherNumber} | " +
                     "${entry.voucherType} | " +
-                    "${formatRupees(entry.totalDebitPaise)} | " +
-                    "${formatRupees(entry.totalCreditPaise)} | " +
+                    "${entry.ledgerName} | " +
+                    "${entry.particulars} | " +
+                    "${formatRupees(entry.debitAmountPaise)} | " +
+                    "${formatRupees(entry.creditAmountPaise)} | " +
                     entry.narration
             )
         }
@@ -578,6 +580,8 @@ class FinancialReportExportService(
                 textCell("Date"),
                 textCell("Voucher Number"),
                 textCell("Voucher Type"),
+                textCell("Ledger Name"),
+                textCell("Particulars"),
                 textCell("Narration"),
                 textCell("Debit (INR)"),
                 textCell("Credit (INR)")
@@ -590,9 +594,11 @@ class FinancialReportExportService(
                     textCell(formatDate(entry.postingDate)),
                     textCell(entry.voucherNumber),
                     textCell(entry.voucherType),
+                    textCell(entry.ledgerName),
+                    textCell(entry.particulars),
                     textCell(entry.narration),
-                    moneyCell(entry.totalDebitPaise),
-                    moneyCell(entry.totalCreditPaise)
+                    moneyCell(entry.debitAmountPaise),
+                    moneyCell(entry.creditAmountPaise)
                 )
             )
         }

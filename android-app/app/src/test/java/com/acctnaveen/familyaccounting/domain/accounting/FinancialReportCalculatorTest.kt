@@ -188,12 +188,12 @@ class FinancialReportCalculatorTest {
         assertEquals(7000L, result.trialBalance.totalDebitPaise)
         assertEquals(7000L, result.trialBalance.totalCreditPaise)
 
-        assertEquals(1, result.dayBook.size)
-        assertEquals("JV-002", result.dayBook[0].voucherNumber)
+        assertEquals(2, result.dayBook.size)
+        assertTrue(result.dayBook.all { it.voucherNumber == "JV-002" })
     }
 
     @Test
-    fun dayBook_isSortedByNewestPostingDateFirst() {
+    fun dayBook_isSortedByOldestPostingDateFirstAndContainsOnlyPostedLines() {
         val entries = listOf(
             entry("e1", "v1", 100L),
             entry("e2", "v2", 300L),
@@ -208,11 +208,15 @@ class FinancialReportCalculatorTest {
                 voucher("v3", "JV-003", 200L, "Second")
             ),
             entries = entries,
-            lines = emptyList()
+            lines = listOf(
+                line("l1", "e1", "cash", debit = 100L),
+                line("l2", "e2", "cash", debit = 300L),
+                line("l3", "e3", "cash", debit = 200L)
+            )
         )
 
         assertEquals(
-            listOf("JV-002", "JV-003", "JV-001"),
+            listOf("JV-001", "JV-003", "JV-002"),
             result.dayBook.map { it.voucherNumber }
         )
     }
@@ -342,6 +346,126 @@ class FinancialReportCalculatorTest {
         )
 
         assertTrue(result.integrityIssues.any { it.code == "INVALID_JOURNAL_LINE" })
+    }
+
+    @Test
+    fun balanceSheet_reclassifiesAbnormalAssetAndLiabilityBalances() {
+        val overdrawnBank = cash.copy(ledgerId = "overdrawn-bank", ledgerName = "Overdrawn Bank")
+        val advanceLiability = LedgerEntity(
+            ledgerId = "advance-liability",
+            ledgerCode = "2099",
+            ledgerName = "Advance Paid",
+            accountType = "LIABILITY"
+        )
+        val entries = listOf(
+            entry("capital-entry", "v1", 100L),
+            entry("overdraft-entry", "v2", 200L),
+            entry("advance-entry", "v3", 300L)
+        )
+        val lines = listOf(
+            line("l1", "capital-entry", "cash", debit = 200000L),
+            line("l2", "capital-entry", "capital", credit = 200000L),
+            line("l3", "overdraft-entry", "expense", debit = 100000L),
+            line("l4", "overdraft-entry", "overdrawn-bank", credit = 100000L),
+            line("l5", "advance-entry", "advance-liability", debit = 30000L),
+            line("l6", "advance-entry", "cash", credit = 30000L)
+        )
+
+        val result = calculator.calculate(
+            ledgers = listOf(cash, overdrawnBank, advanceLiability, capital, expense),
+            vouchers = emptyList(),
+            entries = entries,
+            lines = lines
+        )
+
+        assertEquals(200000L, result.balanceSheet.totalAssetsPaise)
+        assertEquals(100000L, result.balanceSheet.totalLiabilitiesPaise)
+        assertEquals(-100000L, result.balanceSheet.accumulatedProfitPaise)
+        assertEquals(200000L, result.balanceSheet.totalLiabilitiesAndEquityPaise)
+        assertTrue(result.balanceSheet.isBalanced)
+    }
+
+    @Test
+    fun profitLoss_preservesSignedExpenseAndIncomeBalancesByLedgerClassification() {
+        val entries = listOf(entry("expense-refund", "v1", 100L), entry("income-reversal", "v2", 200L))
+        val lines = listOf(
+            line("l1", "expense-refund", "expense", credit = 5000L),
+            line("l2", "expense-refund", "cash", debit = 5000L),
+            line("l3", "income-reversal", "sales", debit = 2000L),
+            line("l4", "income-reversal", "cash", credit = 2000L)
+        )
+
+        val result = calculator.calculate(
+            ledgers = listOf(cash, sales, expense),
+            vouchers = emptyList(),
+            entries = entries,
+            lines = lines
+        )
+
+        assertEquals(-2000L, result.profitLoss.totalIncomePaise)
+        assertEquals(-5000L, result.profitLoss.totalExpensePaise)
+        assertEquals(3000L, result.profitLoss.netProfitPaise)
+    }
+
+    @Test
+    fun dayBook_containsOneRowPerLedgerPostingWithoutRunningBalance() {
+        val entries = listOf(entry("e1", "v1", 200L), entry("e2", "v2", 100L))
+        val vouchers = listOf(
+            voucher("v1", "JV-002", 200L, "Expense payment"),
+            voucher("v2", "JV-001", 100L, "Opening cash")
+        )
+        val lines = listOf(
+            line("l1", "e1", "expense", debit = 5000L),
+            line("l2", "e1", "cash", credit = 5000L),
+            line("l3", "e2", "cash", debit = 10000L),
+            line("l4", "e2", "capital", credit = 10000L)
+        )
+
+        val result = calculator.calculate(
+            ledgers = listOf(cash, expense, capital),
+            vouchers = vouchers,
+            entries = entries,
+            lines = lines
+        )
+
+        assertEquals(4, result.dayBook.size)
+        assertEquals(listOf("JV-001", "JV-001", "JV-002", "JV-002"), result.dayBook.map { it.voucherNumber })
+        assertEquals("Cash", result.dayBook.first().ledgerName)
+        assertEquals(10000L, result.dayBook.first().debitAmountPaise)
+        assertEquals("Capital", result.dayBook[1].ledgerName)
+        assertEquals("Cash", result.dayBook[1].particulars)
+    }
+
+    @Test
+    fun reportIntegrity_flagsExpenseLedgerMisclassifiedUnderAssetParent() {
+        val assetsGroup = LedgerEntity(
+            ledgerId = "assets-group",
+            ledgerCode = "1000",
+            ledgerName = "ASSETS",
+            accountType = "ASSET"
+        )
+        val expensesGroup = LedgerEntity(
+            ledgerId = "expenses-group",
+            ledgerCode = "5000",
+            ledgerName = "EXPENSES",
+            accountType = "EXPENSE"
+        )
+        val misclassifiedExpense = LedgerEntity(
+            ledgerId = "misclassified-expense",
+            ledgerCode = "5010",
+            ledgerName = "Groceries",
+            accountType = "ASSET",
+            parentLedgerId = "expenses-group"
+        )
+
+        val result = calculator.calculate(
+            ledgers = listOf(assetsGroup, expensesGroup, misclassifiedExpense),
+            vouchers = emptyList(),
+            entries = listOf(entry("e1", "v1", 100L)),
+            lines = listOf(line("l1", "e1", "misclassified-expense", debit = 1000L))
+        )
+
+        assertTrue(result.integrityIssues.any { it.code == "ACCOUNT_TYPE_PARENT_MISMATCH" })
     }
 
     @Test

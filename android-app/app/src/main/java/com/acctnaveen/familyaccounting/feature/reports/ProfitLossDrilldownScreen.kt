@@ -35,6 +35,12 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
 
+private fun normalizeProfitLossAccountType(value: String): String = when (value.trim().uppercase(Locale.ROOT)) {
+    "INCOME", "REVENUE", "SALES" -> "INCOME"
+    "EXPENSE", "EXPENSES", "COST" -> "EXPENSE"
+    else -> "UNKNOWN"
+}
+
 private data class ProfitLossLineDetail(
     val ledgerId: String,
     val ledgerName: String,
@@ -113,15 +119,17 @@ fun ProfitLossDrilldownScreen(refreshKey: Int = 0) {
                     val voucherEntries = entriesByVoucher[voucher.voucherId].orEmpty()
                     if (voucherEntries.isEmpty()) return@mapNotNull null
                     val voucherLines = voucherEntries.flatMap { linesByEntry[it.entryId].orEmpty() }
-                    val income = voucherLines.filter {
-                        ledgers[it.ledgerId]?.accountType.equals("INCOME", true)
-                    }.fold(0L) { total, line ->
-                        Math.addExact(total, Math.subtractExact(line.creditAmountPaise, line.debitAmountPaise))
-                    }
-                    val expense = voucherLines.filter {
-                        ledgers[it.ledgerId]?.accountType.equals("EXPENSE", true)
-                    }.fold(0L) { total, line ->
-                        Math.addExact(total, Math.subtractExact(line.debitAmountPaise, line.creditAmountPaise))
+                    var income = 0L
+                    var expense = 0L
+                    voucherLines.groupBy { it.ledgerId }.forEach { (ledgerId, accountLines) ->
+                        when (normalizeProfitLossAccountType(ledgers[ledgerId]?.accountType.orEmpty())) {
+                            "INCOME" -> income = accountLines.fold(income) { total, line ->
+                                Math.addExact(total, Math.subtractExact(line.creditAmountPaise, line.debitAmountPaise))
+                            }
+                            "EXPENSE" -> expense = accountLines.fold(expense) { total, line ->
+                                Math.addExact(total, Math.subtractExact(line.debitAmountPaise, line.creditAmountPaise))
+                            }
+                        }
                     }
                     if (income == 0L && expense == 0L) return@mapNotNull null
                     val hasStatementMatch = voucherEntries.any { entry ->
@@ -147,7 +155,7 @@ fun ProfitLossDrilldownScreen(refreshKey: Int = 0) {
 
                 val ledgerSummaries = lines.groupBy { it.ledgerId }.mapNotNull { (ledgerId, ledgerLines) ->
                     val ledger = ledgers[ledgerId] ?: return@mapNotNull null
-                    val type = ledger.accountType.uppercase(Locale.ROOT)
+                    val type = normalizeProfitLossAccountType(ledger.accountType)
                     if (type != "INCOME" && type != "EXPENSE") return@mapNotNull null
                     val amount = if (type == "INCOME") {
                         ledgerLines.fold(0L) { total, line ->
@@ -198,6 +206,10 @@ fun ProfitLossDrilldownScreen(refreshKey: Int = 0) {
             Text(error, color = MaterialTheme.colorScheme.error)
         } else if (current != null) {
             Text("Financial year: ${current.fromDate} to ${current.toDate}", style = MaterialTheme.typography.bodySmall)
+            Text(
+                "Refunds and reversals reduce the original ledger category; negative balances are shown as contra balances, not silently moved to another account type.",
+                style = MaterialTheme.typography.bodySmall
+            )
             val net = Math.subtractExact(current.incomePaise, current.expensePaise)
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
