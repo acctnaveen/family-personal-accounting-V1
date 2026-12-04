@@ -9,8 +9,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
-import java.time.Instant
-import java.time.ZoneId
+import kotlinx.coroutines.CancellationException
 import java.util.UUID
 
 data class FinancialYearCloseResult(
@@ -131,7 +130,10 @@ class FinancialYearCloseService(
                 } else {
                     openingCandidates.filter { it.postingDate == latestOpeningDate }
                 }
-                if (year.openingEntryId == null && year.previousFinancialYearId == null) {
+                val useLegacyOpeningSnapshot =
+                    year.openingEntryId == null &&
+                        (year.previousFinancialYearId == null || latestOpeningDate == year.startDate)
+                if (useLegacyOpeningSnapshot) {
                     require(latestOpeningEntries.size <= 1) {
                         "More than one opening journal entry exists on the latest snapshot date. Resolve the opening balance ambiguity before closing."
                     }
@@ -140,7 +142,7 @@ class FinancialYearCloseService(
                 val openingSnapshot = if (year.openingEntryId != null) {
                     entriesThroughYearEnd.singleOrNull { it.entryId == year.openingEntryId }
                         ?: throw IllegalStateException("The linked opening entry is missing. Reconcile the year before closing.")
-                } else if (year.previousFinancialYearId == null) {
+                } else if (useLegacyOpeningSnapshot) {
                     legacyOpeningSnapshot
                 } else {
                     null
@@ -342,6 +344,8 @@ class FinancialYearCloseService(
                     openingEntryId = openingEntryId
                 )
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (exception: Exception) {
             FinancialYearCloseResult(
                 success = false,
