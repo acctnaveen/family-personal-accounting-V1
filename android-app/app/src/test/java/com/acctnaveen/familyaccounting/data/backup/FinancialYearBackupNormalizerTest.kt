@@ -106,6 +106,25 @@ class FinancialYearBackupNormalizerTest {
     }
 
     @Test
+    fun derivedYearIdCollisionWithDifferentDateRangeIsRejected() {
+        val conflictingYear = FinancialYearEntity(
+            financialYearId = "FY-2024",
+            label = "Incorrect FY 2025-26",
+            startDate = at(LocalDate.of(2025, 4, 1)),
+            endDate = at(LocalDate.of(2026, 3, 31)) + 86_399_999L,
+            createdAt = 1L
+        )
+        val source = BackupFileModel(
+            financialYears = listOf(conflictingYear),
+            journalEntries = listOf(entry("LEGACY", LocalDate.of(2024, 8, 1)))
+        )
+
+        assertThrows(IllegalArgumentException::class.java) {
+            FinancialYearBackupNormalizer.normalize(source)
+        }
+    }
+
+    @Test
     fun mismatchedExistingFinancialYearLinkIsRejected() {
         val wrongYear = FinancialYearEntity(
             financialYearId = "FY-2023",
