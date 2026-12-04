@@ -1420,7 +1420,7 @@ private fun SmsDraftCard(
                 )
             }
 
-            if ((direction == "DEBIT" || direction == "CREDIT") && !specialWorkflowRequired && !isEmiWorkflow && !isCardPurchaseWorkflow) {
+            if (!manualMappingEnabled && (direction == "DEBIT" || direction == "CREDIT") && !specialWorkflowRequired && !isEmiWorkflow && !isCardPurchaseWorkflow) {
                 LedgerDropdown(
                     ledgers = categoryLedgers,
                     selectedLedgerId = selectedCategoryLedgerId,
@@ -1515,26 +1515,31 @@ private fun SmsDraftCard(
                 ) { Text(if (isProcessing) "Posting..." else "Post with selected Dr / Cr ledgers") }
             }
 
-            Text(
-                text = "Posting Preview",
-                style = MaterialTheme.typography.titleSmall
-            )
-
-            if (isEmiWorkflow) {
-                Text("EMI split must match the SMS amount and the loan register before posting.")
-            } else if (isCardPurchaseWorkflow) {
-                Text("Credit-card purchase posts Dr Expense / Cr Card Liability.")
-            } else if (direction == "DEBIT") {
-                Text("Debit: Selected Expense Ledger  ₹$amount")
-                Text("Credit: Selected Bank Ledger  ₹$amount")
-            } else if (direction == "CREDIT") {
-                Text("Debit: Selected Bank Ledger  ₹$amount")
-                Text("Credit: Selected Income Ledger  ₹$amount")
-            } else {
+            if (!manualMappingEnabled) {
                 Text(
-                    text = "This transaction cannot be posted automatically. Review its classification first.",
-                    color = MaterialTheme.colorScheme.error
+                    text = "Posting Preview",
+                    style = MaterialTheme.typography.titleSmall
                 )
+
+                if (isEmiWorkflow) {
+                    Text("EMI split must match the SMS amount and the loan register before posting.")
+                } else if (isCardPurchaseWorkflow) {
+                    Text("Credit-card purchase posts Dr Expense / Cr Card Liability.")
+                } else if (direction == "DEBIT") {
+                    Text("Debit: Selected Expense Ledger  ₹$amount")
+                    Text("Credit: Selected Bank Ledger  ₹$amount")
+                } else if (direction == "CREDIT") {
+                    Text("Debit: Selected Bank Ledger  ₹$amount")
+                    Text("Credit: Selected Income Ledger  ₹$amount")
+                } else {
+                    Text(
+                        text = "This transaction cannot be posted automatically. Review its classification first.",
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            } else {
+                Text("Manual Posting Preview", style = MaterialTheme.typography.titleSmall)
+                Text("The selected Dr and Cr ledgers above will be used exactly as shown, regardless of whether this SMS reports money in or out.")
             }
 
             if (actionMessage.isNotBlank()) {
