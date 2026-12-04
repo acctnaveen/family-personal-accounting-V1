@@ -106,6 +106,26 @@ class GeneralLedgerDaoTest {
     }
 
     @Test
+    fun orphanJournalLinesRemainVisibleToPeriodIntegrityScan() = runBlocking {
+        database.ledgerDao().insert(
+            LedgerEntity("cash", "1001", "Cash in Hand", "ASSET")
+        )
+        database.journalLineDao().insertAll(
+            listOf(JournalLineEntity("orphan-line", "missing-entry", "cash", 100L, 0L))
+        )
+
+        val rows = database.generalLedgerDao().getPostedLines(
+            fromDateInclusive = 1_799_000_000_000L,
+            toDateInclusive = 1_801_000_000_000L,
+            financialYearId = "FY-2026"
+        )
+
+        assertEquals(1, rows.size)
+        assertEquals("missing-entry", rows.single().entryId)
+        assertEquals(null, rows.single().postingDate)
+    }
+
+    @Test
     fun entriesWithoutJournalLinesAreReportedForIntegrityReview() = runBlocking {
         database.voucherDao().insert(
             VoucherEntity("v1", "JV-EMPTY", "JOURNAL", 1_800_000_000_000L, "No lines")
