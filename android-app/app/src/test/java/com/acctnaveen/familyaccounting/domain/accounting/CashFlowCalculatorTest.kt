@@ -201,4 +201,38 @@ class CashFlowCalculatorTest {
         debitAmountPaise = debit,
         creditAmountPaise = credit
     )
+
+    @Test
+    fun dateWindowIncludesBothBoundariesAndExcludesOutsideTransactions() {
+        val result = calculator.calculate(
+            ledgers = listOf(cash, capital, sales, expense),
+            entries = listOf(
+                entry("before", 99L),
+                entry("at-start", 100L),
+                entry("at-end", 200L),
+                entry("after", 201L)
+            ),
+            lines = listOf(
+                line("l1", "before", "cash", debit = 5_000L),
+                line("l2", "before", "capital", credit = 5_000L),
+                line("l3", "at-start", "cash", debit = 1_000L),
+                line("l4", "at-start", "sales", credit = 1_000L),
+                line("l5", "at-end", "expense", debit = 200L),
+                line("l6", "at-end", "cash", credit = 200L),
+                line("l7", "after", "cash", debit = 3_000L),
+                line("l8", "after", "sales", credit = 3_000L)
+            ),
+            fromDateInclusive = 100L,
+            toDateInclusive = 200L
+        )
+
+        assertEquals(5_000L, result.openingCashBalancePaise)
+        assertEquals(1_000L, result.totalInflowPaise)
+        assertEquals(200L, result.totalOutflowPaise)
+        assertEquals(5_800L, result.closingCashBalancePaise)
+        assertEquals(setOf("at-start"), result.inflowEntryIds)
+        assertEquals(setOf("at-end"), result.outflowEntryIds)
+        assertEquals(setOf("before", "at-start", "at-end"), result.closingBalanceEntryIds)
+        assertTrue(result.isReconciled)
+    }
 }
