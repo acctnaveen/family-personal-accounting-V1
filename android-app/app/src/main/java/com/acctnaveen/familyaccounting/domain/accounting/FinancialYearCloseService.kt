@@ -68,9 +68,22 @@ class FinancialYearCloseService(
                 require(year.status == "OPEN") {
                     "Only an open financial year can be closed."
                 }
-                require(database.financialYearDao().getById(nextYearId) == null) {
-                    "The next financial year already exists. Reconcile its opening position before closing this year."
+                val expectedNextYear = FinancialYearResolver.entityFor(nextPeriod)
+                val existingNextYear = database.financialYearDao().getById(nextYearId)
+                if (existingNextYear != null) {
+                    require(
+                        existingNextYear.status == "OPEN" &&
+                            existingNextYear.previousFinancialYearId == null &&
+                            existingNextYear.openingEntryId == null &&
+                            existingNextYear.startDate == expectedNextYear.startDate &&
+                            existingNextYear.endDate == expectedNextYear.endDate
+                    ) {
+                        "The next financial year already has a linked or manually entered opening position. Reconcile it before closing this year."
+                    }
                 }
+                val nextYear = (existingNextYear ?: expectedNextYear).copy(
+                    previousFinancialYearId = year.financialYearId
+                )
 
                 val ledgers = database.ledgerDao().getAll()
                 val ledgerMap = ledgers.associateBy { it.ledgerId }
@@ -290,10 +303,16 @@ class FinancialYearCloseService(
                     require(accountingValidator.validate(openingLines)) {
                         "The next-year balance-sheet opening entry does not balance. Review the Trial Balance."
                     }
-                    val nextYear = FinancialYearResolver.entityFor(nextPeriod).copy(
-                        previousFinancialYearId = year.financialYearId
-                    )
-                    database.financialYearDao().insert(nextYear)
+                    if (existingNextYear == null) {
+                        database.financialYearDao().insert(nextYear)
+                    } else {
+                        check(
+                            database.financialYearDao().linkNextYear(
+                                nextYear.financialYearId,
+                                year.financialYearId
+                            ) == 1
+                        ) { "Unable to link the existing next financial year." }
+                    }
 
                     val voucher = createVoucher(
                         voucherType = "OPENING_BALANCE",
@@ -321,11 +340,16 @@ class FinancialYearCloseService(
                         ) == 1
                     ) { "Unable to link the next-year opening entry." }
                 } else {
-                    database.financialYearDao().insert(
-                        FinancialYearResolver.entityFor(nextPeriod).copy(
-                            previousFinancialYearId = year.financialYearId
-                        )
-                    )
+                    if (existingNextYear == null) {
+                        database.financialYearDao().insert(nextYear)
+                    } else {
+                        check(
+                            database.financialYearDao().linkNextYear(
+                                nextYear.financialYearId,
+                                year.financialYearId
+                            ) == 1
+                        ) { "Unable to link the existing next financial year." }
+                    }
                 }
 
                 val markedClosed = database.financialYearDao().markClosed(
