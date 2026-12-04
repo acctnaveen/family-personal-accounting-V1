@@ -126,8 +126,10 @@ class FinancialYearCloseService(
                 } else {
                     openingCandidates.filter { it.postingDate == latestOpeningDate }
                 }
-                require(latestOpeningEntries.size <= 1) {
-                    "More than one opening journal entry exists on the latest snapshot date. Resolve the opening balance ambiguity before closing."
+                if (year.openingEntryId == null && year.previousFinancialYearId == null) {
+                    require(latestOpeningEntries.size <= 1) {
+                        "More than one opening journal entry exists on the latest snapshot date. Resolve the opening balance ambiguity before closing."
+                    }
                 }
                 val legacyOpeningSnapshot = latestOpeningEntries.singleOrNull()
                 val openingSnapshot = if (year.openingEntryId != null) {
