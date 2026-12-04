@@ -207,6 +207,7 @@ class DraftTransactionPostingService(
                 }
 
                 if (
+                    !allowManualLedgerMapping &&
                     !draft.bankName.isNullOrBlank() &&
                     !draft.accountLast4.isNullOrBlank()
                 ) {
