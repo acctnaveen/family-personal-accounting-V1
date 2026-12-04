@@ -290,6 +290,7 @@ class FinancialReportExportService(
                     "${entry.voucherType} | " +
                     "${entry.ledgerName} | " +
                     "${entry.particulars} | " +
+                    "${formatSignedRupees(entry.openingBalancePaise)} | " +
                     "${formatRupees(entry.debitAmountPaise)} | " +
                     "${formatRupees(entry.creditAmountPaise)} | " +
                     "${formatSignedRupees(entry.runningBalancePaise)} | " +
