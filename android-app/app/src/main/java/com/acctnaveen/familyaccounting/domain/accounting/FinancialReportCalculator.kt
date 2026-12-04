@@ -411,20 +411,19 @@ class FinancialReportCalculator {
         for (row in rows) {
             when (normalAccountType(row.accountType)) {
                 AccountType.INCOME -> {
-                    val netIncome = Math.subtractExact(row.totalCreditPaise, row.totalDebitPaise)
-                    if (netIncome >= 0L) {
-                        income = Math.addExact(income, netIncome)
-                    } else {
-                        expense = Math.addExact(expense, Math.negateExact(netIncome))
-                    }
+                    income = Math.addExact(
+                        income,
+                        Math.subtractExact(row.totalCreditPaise, row.totalDebitPaise)
+                    )
                 }
                 AccountType.EXPENSE -> {
-                    val netExpense = Math.subtractExact(row.totalDebitPaise, row.totalCreditPaise)
-                    if (netExpense >= 0L) {
-                        expense = Math.addExact(expense, netExpense)
-                    } else {
-                        income = Math.addExact(income, Math.negateExact(netExpense))
-                    }
+                    // Credits/refunds reduce the same expense ledger.
+                    // Preserve the signed balance; do not reclassify it
+                    // as income merely because credits exceed debits.
+                    expense = Math.addExact(
+                        expense,
+                        Math.subtractExact(row.totalDebitPaise, row.totalCreditPaise)
+                    )
                 }
                 else -> Unit
             }
@@ -475,20 +474,16 @@ class FinancialReportCalculator {
                     equity = Math.addExact(equity, Math.subtractExact(credit, debit))
                 }
                 AccountType.INCOME -> {
-                    val netIncome = Math.subtractExact(credit, debit)
-                    if (netIncome >= 0L) {
-                        accumulatedIncome = Math.addExact(accumulatedIncome, netIncome)
-                    } else {
-                        accumulatedExpense = Math.addExact(accumulatedExpense, Math.negateExact(netIncome))
-                    }
+                    accumulatedIncome = Math.addExact(
+                        accumulatedIncome,
+                        Math.subtractExact(credit, debit)
+                    )
                 }
                 AccountType.EXPENSE -> {
-                    val netExpense = Math.subtractExact(debit, credit)
-                    if (netExpense >= 0L) {
-                        accumulatedExpense = Math.addExact(accumulatedExpense, netExpense)
-                    } else {
-                        accumulatedIncome = Math.addExact(accumulatedIncome, Math.negateExact(netExpense))
-                    }
+                    accumulatedExpense = Math.addExact(
+                        accumulatedExpense,
+                        Math.subtractExact(debit, credit)
+                    )
                 }
                 AccountType.UNKNOWN -> Unit
             }
