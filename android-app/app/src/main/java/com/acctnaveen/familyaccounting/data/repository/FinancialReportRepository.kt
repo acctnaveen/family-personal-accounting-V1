@@ -7,6 +7,7 @@ import com.acctnaveen.familyaccounting.domain.accounting.CashFlowCalculator
 import com.acctnaveen.familyaccounting.domain.accounting.CashFlowReport
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialReportCalculator
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialReports
+import androidx.room.withTransaction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -32,19 +33,23 @@ class FinancialReportRepository(
             toDateInclusive
         )
 
-        val ledgers = database.ledgerDao().getAll()
-        val vouchers = database.voucherDao().getAll()
-        val entries = database.journalEntryDao().getAll()
-        val lines = database.journalLineDao().getAll()
+        // Read all report inputs from one SQLite snapshot. This prevents a
+        // voucher posted between DAO calls from producing a mixed report.
+        database.withTransaction {
+            val ledgers = database.ledgerDao().getAll()
+            val vouchers = database.voucherDao().getAll()
+            val entries = database.journalEntryDao().getAll()
+            val lines = database.journalLineDao().getAll()
 
-        calculator.calculate(
-            ledgers = ledgers,
-            vouchers = vouchers,
-            entries = entries,
-            lines = lines,
-            fromDateInclusive = fromDateInclusive,
-            toDateInclusive = toDateInclusive
-        )
+            calculator.calculate(
+                ledgers = ledgers,
+                vouchers = vouchers,
+                entries = entries,
+                lines = lines,
+                fromDateInclusive = fromDateInclusive,
+                toDateInclusive = toDateInclusive
+            )
+        }
     }
 
     suspend fun getCashFlowReport(
@@ -58,18 +63,21 @@ class FinancialReportRepository(
             toDateInclusive
         )
 
-        val ledgers = database.ledgerDao().getAll()
-        val entries = database.journalEntryDao().getAll()
-        val lines = database.journalLineDao().getAll()
+        // Cash-flow inputs must come from the same committed database view.
+        database.withTransaction {
+            val ledgers = database.ledgerDao().getAll()
+            val entries = database.journalEntryDao().getAll()
+            val lines = database.journalLineDao().getAll()
 
-        cashFlowCalculator.calculate(
-            ledgers = ledgers,
-            entries = entries,
-            lines = lines,
-            fromDateInclusive = fromDateInclusive,
-            toDateInclusive = toDateInclusive,
-            cashLedgerIds = cashLedgerIds
-        )
+            cashFlowCalculator.calculate(
+                ledgers = ledgers,
+                entries = entries,
+                lines = lines,
+                fromDateInclusive = fromDateInclusive,
+                toDateInclusive = toDateInclusive,
+                cashLedgerIds = cashLedgerIds
+            )
+        }
     }
 
     private fun validateDateRange(
