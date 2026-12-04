@@ -31,6 +31,14 @@ object LedgerHierarchyValidator {
             return invalid("Ledger name already exists.")
         }
 
+        val existingChildren = existingLedgers.filter { it.parentLedgerId == candidate.ledgerId }
+        if (existingChildren.any { it.accountType.trim().uppercase() != candidate.accountType.trim().uppercase() }) {
+            return invalid("Account type cannot be changed while child ledgers use the current classification.")
+        }
+        if (!candidate.isActive && existingChildren.any { it.isActive }) {
+            return invalid("A group with active child ledgers cannot be deactivated. Deactivate or move its children first.")
+        }
+
         val byId = existingLedgers.associateBy { it.ledgerId }.toMutableMap()
         byId[candidate.ledgerId] = candidate
         val parentId = candidate.parentLedgerId ?: return LedgerHierarchyValidation(true)
