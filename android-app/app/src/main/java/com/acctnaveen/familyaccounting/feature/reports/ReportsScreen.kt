@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -36,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.room.InvalidationTracker
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.FinancialYearEntity
+import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
@@ -47,8 +49,10 @@ import com.acctnaveen.familyaccounting.domain.accounting.CashFlowReport
 import com.acctnaveen.familyaccounting.domain.accounting.CashFlowCategory
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialReports
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialYearCalculator
+import com.acctnaveen.familyaccounting.domain.accounting.FinancialYearCloseService
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialYearPeriod
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.time.Instant
 import java.time.LocalDate
@@ -66,6 +70,14 @@ fun ReportsScreen(externalRefreshKey: Int = 0, initialReport: String? = null) {
     }
 
     var persistedFinancialYears by remember { mutableStateOf<List<FinancialYearEntity>>(emptyList()) }
+    var equityLedgers by remember { mutableStateOf<List<LedgerEntity>>(emptyList()) }
+    var selectedCloseYearId by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedRetainedLedgerId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showCloseConfirmation by rememberSaveable { mutableStateOf(false) }
+    var isClosingFinancialYear by rememberSaveable { mutableStateOf(false) }
+    var closeResultMessage by rememberSaveable { mutableStateOf<String?>(null) }
+    val closeScope = rememberCoroutineScope()
+    val closeService = remember(context) { FinancialYearCloseService(context.applicationContext) }
     var reports by remember { mutableStateOf<FinancialReports?>(null) }
     var cashFlowReport by remember { mutableStateOf<CashFlowReport?>(null) }
 
@@ -166,6 +178,20 @@ fun ReportsScreen(externalRefreshKey: Int = 0, initialReport: String? = null) {
                 persistedFinancialYears = withContext(Dispatchers.IO) {
                     database.financialYearDao().getAll()
                 }
+                val allLedgers = withContext(Dispatchers.IO) {
+                    database.ledgerDao().getAll()
+                }
+                equityLedgers = allLedgers.filter { ledger ->
+                    ledger.isActive &&
+                        ledger.accountType.trim().uppercase() in setOf("EQUITY", "CAPITAL", "OWNER'S EQUITY") &&
+                        allLedgers.none { it.parentLedgerId == ledger.ledgerId }
+                }
+                if (selectedCloseYearId == null ||
+                    persistedFinancialYears.none { it.financialYearId == selectedCloseYearId }
+                ) {
+                    selectedCloseYearId = persistedFinancialYears
+                        .lastOrNull { it.status == "OPEN" }?.financialYearId
+                }
                 isLoading = true
                 cashFlowLoading = true
                 errorMessage = null
@@ -226,6 +252,49 @@ fun ReportsScreen(externalRefreshKey: Int = 0, initialReport: String? = null) {
             onDateSelected = {
                 selectedToDate = it
                 showToDatePicker = false
+            }
+        )
+    }
+
+    if (showCloseConfirmation) {
+        val year = persistedFinancialYears.firstOrNull {
+            it.financialYearId == selectedCloseYearId
+        }
+        val retainedLedger = equityLedgers.firstOrNull {
+            it.ledgerId == selectedRetainedLedgerId
+        }
+        AlertDialog(
+            onDismissRequest = { showCloseConfirmation = false },
+            title = { Text("Close ${year?.label ?: "financial year"}?") },
+            text = {
+                Text(
+                    "This will validate the posted General Ledger, close income and expense balances to ${retainedLedger?.ledgerName ?: "the selected Equity ledger"}, mark the year read-only, and create the next year's opening balances. This action cannot be undone from the app."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !isClosingFinancialYear,
+                    onClick = {
+                        val yearId = year?.financialYearId
+                        val ledgerId = retainedLedger?.ledgerId
+                        if (yearId != null && ledgerId != null) {
+                            showCloseConfirmation = false
+                            closeScope.launch {
+                                isClosingFinancialYear = true
+                                closeResultMessage = null
+                                val result = closeService.closeFinancialYear(yearId, ledgerId)
+                                closeResultMessage = result.message
+                                isClosingFinancialYear = false
+                                refreshKey++
+                            }
+                        }
+                    }
+                ) { Text("Confirm Close") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCloseConfirmation = false }) {
+                    Text("Cancel")
+                }
             }
         )
     }
@@ -416,6 +485,78 @@ fun ReportsScreen(externalRefreshKey: Int = 0, initialReport: String? = null) {
                     "1 April to 31 March accounting period.",
                 style = MaterialTheme.typography.bodySmall
             )
+        }
+
+        ReportSection(title = "Year-End Closing & Carry-Forward") {
+            Text(
+                "Close a reconciled financial year to transfer its net result to Equity/Capital and create the next year's balance-sheet opening entry.",
+                style = MaterialTheme.typography.bodySmall
+            )
+            if (persistedFinancialYears.isEmpty()) {
+                Text("A financial year will appear here after the first voucher is posted.")
+            } else {
+                Text("Financial year to close", style = MaterialTheme.typography.titleSmall)
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    persistedFinancialYears.forEach { year ->
+                        FilterChip(
+                            selected = selectedCloseYearId == year.financialYearId,
+                            onClick = {
+                                selectedCloseYearId = year.financialYearId
+                                closeResultMessage = null
+                            },
+                            label = { Text("${year.label} · ${year.status.lowercase()}") }
+                        )
+                    }
+                }
+                Text("Transfer current-year result to", style = MaterialTheme.typography.titleSmall)
+                if (equityLedgers.isEmpty()) {
+                    Text(
+                        "No active posting Equity/Capital ledger is available. Create one in Accounts before closing.",
+                        color = MaterialTheme.colorScheme.error
+                    )
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        equityLedgers.forEach { ledger ->
+                            FilterChip(
+                                selected = selectedRetainedLedgerId == ledger.ledgerId,
+                                onClick = {
+                                    selectedRetainedLedgerId = ledger.ledgerId
+                                    closeResultMessage = null
+                                },
+                                label = { Text(ledger.ledgerName) }
+                            )
+                        }
+                    }
+                }
+                val selectedCloseYear = persistedFinancialYears.firstOrNull {
+                    it.financialYearId == selectedCloseYearId
+                }
+                Button(
+                    onClick = { showCloseConfirmation = true },
+                    enabled = selectedCloseYear?.status == "OPEN" &&
+                        selectedRetainedLedgerId != null &&
+                        equityLedgers.any { it.ledgerId == selectedRetainedLedgerId } &&
+                        !isClosingFinancialYear,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (isClosingFinancialYear) "Closing financial year…" else "Review & Close Financial Year")
+                }
+                closeResultMessage?.let { message ->
+                    Text(
+                        message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (message.startsWith("Financial year", true) ||
+                            message.contains("already closed", true)
+                        ) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                    )
+                }
+            }
         }
 
         ReportSection(title = "Choose Report") {
