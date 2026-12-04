@@ -36,7 +36,13 @@ All amounts are stored in paise and displayed in INR.
   - Personal Loan (2040)
   - Education Loan (2050)
 
-Create a separate ledger for each bank account, credit card, lender or borrowing. For credit cards, name the ledger clearly (for example, "HDFC Credit Card") or use a code beginning with CC so quick entry can identify it as a card liability.
+Create a separate posting ledger for each bank account, credit card, lender or borrowing. Select the appropriate category as its parent, even when that category has no children yet. Examples:
+
+- Assets > Current and Liquid Assets > Savings Bank Accounts > PNB Savings XXXX1234
+- Liabilities > Current Liabilities > Credit Card Outstanding > HDFC Credit Card XXXX5678
+- Liabilities > Long-term Loans > Personal Loan > Muthoot Finance Personal Loan
+
+The chart supports up to four levels: root group, subgroup, account category and actual posting ledger. Group/subgroup rows are organisational only; only active leaf ledgers accept vouchers. Parent and child account types must match. Circular hierarchies, orphan parents and moving a ledger with posted history are blocked.
 
 ## 3. Equity and Capital (3000)
 
@@ -83,3 +89,10 @@ Every posted voucher must have equal debit and credit totals. Transfers and cred
 - Do not delete a ledger with history; archive/deactivate it instead.
 - Changing a ledger's account type is blocked when it has journal history or child ledgers.
 - The seeder only upgrades the old app-created direct-child hierarchy. It does not rename or re-parent user-created ledgers.
+
+
+## Opening balances and reporting
+
+Enter opening balances as at the actual effective date, not the date the user happens to enter them. The opening-balance voucher is included in Trial Balance and Balance Sheet cumulative balances on and after that date. It is excluded from Profit & Loss activity for later reporting periods. Ledger Statements apply the opening voucher in chronological order, so transactions before the opening date are not incorrectly offset by a later opening amount.
+
+Example: PNB Savings has a debit opening balance of ₹100 as at 30-Nov-2026. A later ₹20 bank payment dated 03-Dec-2026 credits PNB. The closing PNB balance is ₹80 Dr. A credit opening balance is entered with the Cr side selected and follows the reverse sign convention.
