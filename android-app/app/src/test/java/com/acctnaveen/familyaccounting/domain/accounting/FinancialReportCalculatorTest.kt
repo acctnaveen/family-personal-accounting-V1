@@ -188,12 +188,12 @@ class FinancialReportCalculatorTest {
         assertEquals(7000L, result.trialBalance.totalDebitPaise)
         assertEquals(7000L, result.trialBalance.totalCreditPaise)
 
-        assertEquals(1, result.dayBook.size)
-        assertEquals("JV-002", result.dayBook[0].voucherNumber)
+        assertEquals(2, result.dayBook.size)
+        assertTrue(result.dayBook.all { it.voucherNumber == "JV-002" })
     }
 
     @Test
-    fun dayBook_isSortedByNewestPostingDateFirst() {
+    fun dayBook_isSortedByOldestPostingDateFirstAndContainsOnlyPostedLines() {
         val entries = listOf(
             entry("e1", "v1", 100L),
             entry("e2", "v2", 300L),
@@ -208,11 +208,15 @@ class FinancialReportCalculatorTest {
                 voucher("v3", "JV-003", 200L, "Second")
             ),
             entries = entries,
-            lines = emptyList()
+            lines = listOf(
+                line("l1", "e1", "cash", debit = 100L),
+                line("l2", "e2", "cash", debit = 300L),
+                line("l3", "e3", "cash", debit = 200L)
+            )
         )
 
         assertEquals(
-            listOf("JV-002", "JV-003", "JV-001"),
+            listOf("JV-001", "JV-003", "JV-002"),
             result.dayBook.map { it.voucherNumber }
         )
     }
