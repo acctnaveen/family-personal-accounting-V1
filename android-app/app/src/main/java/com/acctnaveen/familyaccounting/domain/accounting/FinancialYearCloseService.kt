@@ -236,7 +236,8 @@ class FinancialYearCloseService(
                         entryId = UUID.randomUUID().toString(),
                         voucherId = voucher.voucherId,
                         postingDate = year.endDate,
-                        financialYearId = year.financialYearId
+                        financialYearId = year.financialYearId,
+                        postingSequence = nextPostingSequence()
                     )
                     val persistedLines = closingLines.map { it.copy(entryId = entry.entryId) }
                     database.voucherDao().insert(voucher)
@@ -303,7 +304,8 @@ class FinancialYearCloseService(
                         entryId = UUID.randomUUID().toString(),
                         voucherId = voucher.voucherId,
                         postingDate = nextYear.startDate,
-                        financialYearId = nextYear.financialYearId
+                        financialYearId = nextYear.financialYearId,
+                        postingSequence = nextPostingSequence()
                     )
                     val persistedLines = openingLines.map { it.copy(entryId = entry.entryId) }
                     database.voucherDao().insert(voucher)
@@ -353,6 +355,12 @@ class FinancialYearCloseService(
             )
         }
     }
+
+    private suspend fun nextPostingSequence(): Long =
+        Math.addExact(
+            database.journalEntryDao().getMaxPostingSequence() ?: 0L,
+            1L
+        )
 
     private suspend fun createVoucher(
         voucherType: String,
