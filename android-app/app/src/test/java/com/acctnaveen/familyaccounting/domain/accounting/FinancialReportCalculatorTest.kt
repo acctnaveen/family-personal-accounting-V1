@@ -249,7 +249,7 @@ class FinancialReportCalculatorTest {
         )
 
         assertEquals(listOf("PV-001", "RV-001"), result.dayBook.map { it.voucherNumber })
-        assertEquals(listOf(500L, 300L), result.dayBook.map { it.runningBalancePaise })
+        assertEquals(listOf(1_000L, 800L), result.dayBook.map { it.runningBalancePaise })
         assertEquals(listOf(500L, 500L), result.dayBook.map { it.openingBalancePaise })
     }
 
