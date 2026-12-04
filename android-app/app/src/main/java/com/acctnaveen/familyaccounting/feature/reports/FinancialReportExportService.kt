@@ -24,6 +24,16 @@ import java.util.zip.ZipOutputStream
  * Monetary values are stored in paise in the application
  * and exported as rupees with two decimal places.
  */
+data class LedgerStatementExportRow(
+    val date: Long,
+    val voucherNumber: String,
+    val voucherType: String,
+    val narration: String,
+    val debitPaise: Long,
+    val creditPaise: Long,
+    val runningBalancePaise: Long
+)
+
 class FinancialReportExportService(
     private val context: Context
 ) {
@@ -38,6 +48,91 @@ class FinancialReportExportService(
         val name: String,
         val rows: List<List<ExcelCell>>
     )
+
+    fun exportLedgerStatementPdf(
+        uri: Uri,
+        ledgerName: String,
+        periodLabel: String,
+        openingBalancePaise: Long,
+        rows: List<LedgerStatementExportRow>,
+        closingBalancePaise: Long
+    ) {
+        val lines = mutableListOf(
+            "Ledger Report: $ledgerName",
+            "Period: $periodLabel",
+            "Opening Balance: ${formatSignedRupees(openingBalancePaise)}",
+            "Date | Voucher | Debit | Credit | Running Balance"
+        )
+        rows.forEach { row ->
+            lines.add(
+                "${formatDate(row.date)} | ${row.voucherNumber} (${row.voucherType}) | " +
+                    "${formatRupees(row.debitPaise)} | ${formatRupees(row.creditPaise)} | " +
+                    formatSignedRupees(row.runningBalancePaise)
+            )
+            if (row.narration.isNotBlank()) lines.add("  Narration: ${row.narration}")
+        }
+        lines.add("Closing Balance: ${formatSignedRupees(closingBalancePaise)}")
+
+        val document = PdfDocument()
+        val pageWidth = 595
+        val pageHeight = 842
+        val titlePaint = Paint().apply { typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD); textSize = 15f; isAntiAlias = true }
+        val bodyPaint = Paint().apply { typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL); textSize = 8f; isAntiAlias = true }
+        val pages = lines.flatMap { wrapPdfLine(it, 105) }.chunked(48)
+        try {
+            pages.forEachIndexed { index, pageLines ->
+                val info = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, index + 1).create()
+                val page = document.startPage(info)
+                page.canvas.drawText("Family Accounting - Ledger Report", 36f, 32f, titlePaint)
+                page.canvas.drawText("Page ${index + 1} of ${pages.size}", 500f, 32f, bodyPaint)
+                var y = 62f
+                pageLines.forEach { line ->
+                    page.canvas.drawText(line, 36f, y, bodyPaint)
+                    y += 15f
+                }
+                document.finishPage(page)
+            }
+            val output = context.contentResolver.openOutputStream(uri)
+                ?: throw IllegalStateException("Unable to open the selected PDF file.")
+            output.use { document.writeTo(it) }
+        } finally {
+            document.close()
+        }
+    }
+
+    fun exportLedgerStatementExcel(
+        uri: Uri,
+        ledgerName: String,
+        periodLabel: String,
+        openingBalancePaise: Long,
+        rows: List<LedgerStatementExportRow>,
+        closingBalancePaise: Long
+    ) {
+        val sheetRows = mutableListOf<List<ExcelCell>>()
+        sheetRows.add(listOf(textCell("Ledger"), textCell(ledgerName)))
+        sheetRows.add(listOf(textCell("Period"), textCell(periodLabel)))
+        sheetRows.add(listOf(textCell("Opening Balance"), textCell(formatSignedRupees(openingBalancePaise))))
+        sheetRows.add(listOf(
+            textCell("Date"), textCell("Voucher Number"), textCell("Voucher Type"),
+            textCell("Narration"), textCell("Debit (INR)"), textCell("Credit (INR)"),
+            textCell("Running Balance")
+        ))
+        rows.forEach { row ->
+            sheetRows.add(listOf(
+                textCell(formatDate(row.date)),
+                textCell(row.voucherNumber),
+                textCell(row.voucherType),
+                textCell(row.narration),
+                moneyCell(row.debitPaise),
+                moneyCell(row.creditPaise),
+                textCell(formatSignedRupees(row.runningBalancePaise))
+            ))
+        }
+        sheetRows.add(listOf(textCell("Closing Balance"), textCell(formatSignedRupees(closingBalancePaise))))
+        val output = context.contentResolver.openOutputStream(uri)
+            ?: throw IllegalStateException("Unable to open the selected Excel file.")
+        output.use { writeWorkbook(it, listOf(ReportSheet(name = "Ledger Statement", rows = sheetRows))) }
+    }
 
     fun exportPdf(
         uri: Uri,
