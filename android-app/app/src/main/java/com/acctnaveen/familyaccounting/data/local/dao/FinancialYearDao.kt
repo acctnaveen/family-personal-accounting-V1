@@ -29,6 +29,13 @@ interface FinancialYearDao {
     @Query("UPDATE financial_years SET status = 'CLOSED', closingEntryId = :closingEntryId, closedAt = :closedAt WHERE financialYearId = :id AND status = 'OPEN'")
     suspend fun markClosed(id: String, closingEntryId: String?, closedAt: Long): Int
 
+    @Query("UPDATE financial_years SET previousFinancialYearId = :previousFinancialYearId, openingEntryId = :openingEntryId WHERE financialYearId = :id AND status = 'OPEN' AND previousFinancialYearId IS NULL")
+    suspend fun linkNextYear(
+        id: String,
+        previousFinancialYearId: String,
+        openingEntryId: String? = null
+    ): Int
+
     @Query("UPDATE financial_years SET openingEntryId = :openingEntryId WHERE financialYearId = :id")
     suspend fun setOpeningEntryId(id: String, openingEntryId: String): Int
 }
