@@ -33,7 +33,8 @@ data class DayBookRow(
     val ledgerName: String,
     val particulars: String,
     val debitAmountPaise: Long,
-    val creditAmountPaise: Long
+    val creditAmountPaise: Long,
+    val postingSequence: Long? = null
 )
 
 data class ProfitLossReport(
@@ -285,7 +286,8 @@ class FinancialReportCalculator {
                         ledgerName = ledgerMap[line.ledgerId]?.ledgerName ?: "Unknown ledger",
                         particulars = otherLedgers.joinToString(", ").ifBlank { "—" },
                         debitAmountPaise = line.debitAmountPaise,
-                        creditAmountPaise = line.creditAmountPaise
+                        creditAmountPaise = line.creditAmountPaise,
+                        postingSequence = entry.postingSequence
                     )
                 }
             }
@@ -294,6 +296,7 @@ class FinancialReportCalculator {
             // guaranteed, so make this explicit and deterministic.
             .sortedWith(
                 compareBy<DayBookRow> { it.postingDate }
+                    .thenBy { it.postingSequence ?: Long.MAX_VALUE }
                     .thenBy { it.voucherNumber }
                     .thenBy { if (it.debitAmountPaise > 0L) 0 else 1 }
                     .thenBy { it.ledgerName.lowercase() }
