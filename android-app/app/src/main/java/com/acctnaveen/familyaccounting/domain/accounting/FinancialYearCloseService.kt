@@ -284,10 +284,13 @@ class FinancialYearCloseService(
                     database.journalLineDao().insertAll(persistedLines)
                     openingEntryId = entry.entryId
 
-                    // Store the opening entry link in the new FY record.
-                    database.financialYearDao().insert(
-                        nextYear.copy(openingEntryId = openingEntryId)
-                    )
+                    // Store the opening entry link without replacing the FY row.
+                    check(
+                        database.financialYearDao().setOpeningEntryId(
+                            nextYear.financialYearId,
+                            openingEntryId
+                        ) == 1
+                    ) { "Unable to link the next-year opening entry." }
                 } else {
                     database.financialYearDao().insert(
                         FinancialYearResolver.entityFor(nextPeriod).copy(
