@@ -119,8 +119,14 @@ class AppDatabaseMigrationTest {
                 assertTrue(columns(upgraded, "journal_entries").containsAll(setOf("financialYearId", "postingSequence")))
                 upgraded.query("SELECT financialYearId, postingSequence FROM journal_entries WHERE entryId='E1'").use { cursor ->
                     assertTrue(cursor.moveToFirst())
-                    assertTrue("Legacy FY must remain unmapped rather than guessed.", cursor.isNull(0))
+                    assertEquals("FY-1969", cursor.getString(0))
                     assertTrue("Legacy posting order must remain unassigned rather than guessed.", cursor.isNull(1))
+                }
+                assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM financial_years WHERE financialYearId='FY-1969'"))
+                upgraded.query("SELECT label, status FROM financial_years WHERE financialYearId='FY-1969'").use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("FY 1969-70", cursor.getString(0))
+                    assertEquals("OPEN", cursor.getString(1))
                 }
                 assertEquals(5000L, scalarLong(upgraded, "SELECT debitAmountPaise FROM journal_lines WHERE lineId='J1'"))
 
