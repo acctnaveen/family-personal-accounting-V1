@@ -414,11 +414,7 @@ class CashFlowCalculator {
         ledger: LedgerEntity
     ): Boolean {
 
-        if (!ledger.accountType.equals(
-                "ASSET",
-                ignoreCase = true
-            )
-        ) {
+        if (ledger.accountType.trim().uppercase() !in setOf("ASSET", "ASSETS")) {
             return false
         }
 
