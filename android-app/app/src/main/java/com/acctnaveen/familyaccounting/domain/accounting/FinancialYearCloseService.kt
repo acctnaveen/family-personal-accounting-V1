@@ -69,6 +69,18 @@ class FinancialYearCloseService(
                     "Only an open financial year can be closed."
                 }
                 val expectedNextYear = FinancialYearResolver.entityFor(nextPeriod)
+                // A manually created opening voucher may exist even when its
+                // FY registry row has not yet been created. Detect it before
+                // generating a carry-forward voucher to prevent duplicate
+                // opening balances and accidental double counting.
+                val allVouchers = database.voucherDao().getAll()
+                val preExistingNextYearOpening = allVouchers.firstOrNull { voucher ->
+                    voucher.voucherType.equals("OPENING_BALANCE", ignoreCase = true) &&
+                        voucher.voucherDate in expectedNextYear.startDate..expectedNextYear.endDate
+                }
+                require(preExistingNextYearOpening == null) {
+                    "An opening-balance voucher already exists in the next financial year. Reconcile it before carrying forward balances."
+                }
                 val existingNextYear = database.financialYearDao().getById(nextYearId)
                 if (existingNextYear != null) {
                     require(
@@ -98,7 +110,6 @@ class FinancialYearCloseService(
                 }
 
                 val allEntries = database.journalEntryDao().getAll()
-                val allVouchers = database.voucherDao().getAll()
                 val voucherMap = allVouchers.associateBy { it.voucherId }
                 val projectedLines = database.generalLedgerDao().getPostedLines(
                     fromDateInclusive = null,
