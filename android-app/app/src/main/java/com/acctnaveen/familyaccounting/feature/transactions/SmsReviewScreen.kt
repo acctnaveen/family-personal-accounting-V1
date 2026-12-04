@@ -84,6 +84,11 @@ fun SmsReviewScreen() {
     val pendingDrafts by draftDao.getPendingForReview().collectAsState(
         initial = emptyList()
     )
+    val allDrafts by draftDao.getAll().collectAsState(initial = emptyList())
+    val lenderPaymentConfirmations = remember(allDrafts) {
+        com.acctnaveen.familyaccounting.domain.accounting.SmsPaymentConfirmationMatcher()
+            .suggest(allDrafts)
+    }
 
     val contraCandidates = remember(pendingDrafts) {
         com.acctnaveen.familyaccounting.domain.accounting.SmsContraMatcher().suggest(pendingDrafts)
@@ -523,6 +528,65 @@ fun SmsReviewScreen() {
             }
         }
 
+
+        if (lenderPaymentConfirmations.isNotEmpty()) {
+            item {
+                Text("Possible lender payment confirmations", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "A bank debit SMS and a lender receipt SMS can describe the same EMI. Confirm the pair below so only the bank debit is posted; the lender message is retained as supporting evidence.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                lenderPaymentConfirmations.forEach { candidate ->
+                    val bankDraft = allDrafts.firstOrNull { it.draftId == candidate.bankDebitDraftId }
+                    val lenderDraft = allDrafts.firstOrNull { it.draftId == candidate.lenderConfirmationDraftId }
+                    if (bankDraft != null && lenderDraft != null) {
+                        Card(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("₹" + BigDecimal.valueOf(candidate.amountPaise, 2).toPlainString(), style = MaterialTheme.typography.titleLarge)
+                                Text("Bank debit: ${bankDraft.bankName ?: "Bank"} • XXXX${bankDraft.accountLast4 ?: "----"}")
+                                Text("Lender confirmation: ${lenderDraft.merchantOrParty ?: lenderDraft.senderAddress ?: lenderDraft.narration}")
+                                Text("Bank SMS: ${bankDraft.narration}", style = MaterialTheme.typography.bodySmall)
+                                Text("Lender SMS: ${lenderDraft.narration}", style = MaterialTheme.typography.bodySmall)
+                                Text(candidate.reason, style = MaterialTheme.typography.bodySmall)
+                                Button(
+                                    onClick = {
+                                        scope.launch {
+                                            try {
+                                                val currentBank = draftDao.getById(candidate.bankDebitDraftId)
+                                                val currentLender = draftDao.getById(candidate.lenderConfirmationDraftId)
+                                                if (currentBank == null || currentLender == null ||
+                                                    currentLender.status !in setOf("PENDING_REVIEW", "READY") ||
+                                                    currentBank.status !in setOf("PENDING_REVIEW", "READY", "POSTED")
+                                                ) {
+                                                    contraMessage = "These SMS drafts changed. Refresh and review them again."
+                                                } else {
+                                                    draftDao.update(
+                                                        currentLender.copy(
+                                                            status = "DUPLICATE",
+                                                            duplicateOfDraftId = currentBank.draftId,
+                                                            classificationReason = "User-confirmed lender receipt acknowledgement for the same bank debit. Do not post this SMS as a second transaction.",
+                                                            updatedAt = System.currentTimeMillis()
+                                                        )
+                                                    )
+                                                    contraMessage = "Lender confirmation linked. Post the bank debit only; do not post this receipt SMS separately."
+                                                }
+                                            } catch (exception: CancellationException) {
+                                                throw exception
+                                            } catch (exception: Exception) {
+                                                contraMessage = exception.message ?: "Unable to link lender confirmation."
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Confirm same EMI payment — do not post twice") }
+                            }
+                        }
+                    }
+                }
+                if (contraMessage.isNotBlank()) Text(contraMessage, style = MaterialTheme.typography.bodySmall)
+            }
+        }
 
         if (loadingLedgers) {
             item { Text("Loading accounts...") }
