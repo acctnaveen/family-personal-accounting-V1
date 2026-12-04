@@ -417,15 +417,27 @@ fun ReportsScreen(externalRefreshKey: Int = 0, initialReport: String? = null) {
                 Text("No report data available.")
             } else {
                 ReportSection(title = "Profit & Loss", visible = selectedReport == "All Reports" || selectedReport == "Profit & Loss") {
+                    Text(
+                        "Refunds and reversals reduce the same income or expense ledger; signed contra balances remain in their original category.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
                     ReportValue(
                         "Total Income",
                         formatAmount(data.profitLoss.totalIncomePaise),
-                        onClick = { drillDownRequest = ReportDrillDownRequest("Income transactions", data.ledgerRows.filter { it.accountType.uppercase() in setOf("INCOME", "REVENUE", "SALES") }.map { it.ledgerId }.toSet(), appliedFromDate?.let(::startOfSelectedDay), appliedToDate?.let(::endOfSelectedDay)) }
+                        onClick = { drillDownRequest = ReportDrillDownRequest("Income transactions", data.ledgerRows.filter {
+                            val type = it.accountType.trim().uppercase()
+                            (type in setOf("INCOME", "REVENUE", "SALES") && it.totalCreditPaise > it.totalDebitPaise) ||
+                                (type in setOf("EXPENSE", "EXPENSES", "COST") && it.totalCreditPaise > it.totalDebitPaise)
+                        }.map { it.ledgerId }.toSet(), appliedFromDate?.let(::startOfSelectedDay), appliedToDate?.let(::endOfSelectedDay)) }
                     )
                     ReportValue(
                         "Total Expenses",
                         formatAmount(data.profitLoss.totalExpensePaise),
-                        onClick = { drillDownRequest = ReportDrillDownRequest("Expense transactions", data.ledgerRows.filter { it.accountType.uppercase() in setOf("EXPENSE", "EXPENSES", "COST") }.map { it.ledgerId }.toSet(), appliedFromDate?.let(::startOfSelectedDay), appliedToDate?.let(::endOfSelectedDay)) }
+                        onClick = { drillDownRequest = ReportDrillDownRequest("Expense transactions", data.ledgerRows.filter {
+                            val type = it.accountType.trim().uppercase()
+                            (type in setOf("EXPENSE", "EXPENSES", "COST") && it.totalDebitPaise > it.totalCreditPaise) ||
+                                (type in setOf("INCOME", "REVENUE", "SALES") && it.totalDebitPaise > it.totalCreditPaise)
+                        }.map { it.ledgerId }.toSet(), appliedFromDate?.let(::startOfSelectedDay), appliedToDate?.let(::endOfSelectedDay)) }
                     )
                     ReportValue(
                         "Net Profit / Loss",
@@ -468,15 +480,27 @@ fun ReportsScreen(externalRefreshKey: Int = 0, initialReport: String? = null) {
                 }
 
                 ReportSection(title = "Balance Sheet", visible = selectedReport == "All Reports" || selectedReport == "Balance Sheet") {
+                    Text(
+                        "Abnormal credit balances in asset ledgers are included under liabilities; abnormal debit balances in liability ledgers are included under assets.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
                     ReportValue(
                         "Total Assets",
                         formatAmount(data.balanceSheet.totalAssetsPaise),
-                        onClick = { drillDownRequest = ReportDrillDownRequest("Asset transactions", data.ledgerRows.filter { it.accountType.uppercase() in setOf("ASSET", "ASSETS") }.map { it.ledgerId }.toSet(), toDateInclusive = appliedToDate?.let(::endOfSelectedDay)) }
+                        onClick = { drillDownRequest = ReportDrillDownRequest("Asset transactions", data.ledgerRows.filter {
+                            val type = it.accountType.trim().uppercase()
+                            (type in setOf("ASSET", "ASSETS") && it.totalDebitPaise >= it.totalCreditPaise) ||
+                                (type in setOf("LIABILITY", "LIABILITIES") && it.totalDebitPaise > it.totalCreditPaise)
+                        }.map { it.ledgerId }.toSet(), toDateInclusive = appliedToDate?.let(::endOfSelectedDay)) }
                     )
                     ReportValue(
                         "Total Liabilities",
                         formatAmount(data.balanceSheet.totalLiabilitiesPaise),
-                        onClick = { drillDownRequest = ReportDrillDownRequest("Liability transactions", data.ledgerRows.filter { it.accountType.uppercase() in setOf("LIABILITY", "LIABILITIES") }.map { it.ledgerId }.toSet(), toDateInclusive = appliedToDate?.let(::endOfSelectedDay)) }
+                        onClick = { drillDownRequest = ReportDrillDownRequest("Liability transactions", data.ledgerRows.filter {
+                            val type = it.accountType.trim().uppercase()
+                            (type in setOf("LIABILITY", "LIABILITIES") && it.totalCreditPaise >= it.totalDebitPaise) ||
+                                (type in setOf("ASSET", "ASSETS") && it.totalCreditPaise > it.totalDebitPaise)
+                        }.map { it.ledgerId }.toSet(), toDateInclusive = appliedToDate?.let(::endOfSelectedDay)) }
                     )
                     ReportValue(
                         "Owner's Equity",
@@ -543,36 +567,60 @@ fun ReportsScreen(externalRefreshKey: Int = 0, initialReport: String? = null) {
                 }
 
                 ReportSection(title = "Day Book", visible = selectedReport == "All Reports" || selectedReport == "Day Book") {
+                    Text(
+                        "Posted journal lines in date order. Running balances are shown only in individual Ledger Statements.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
                     if (data.dayBook.isEmpty()) {
                         Text("No posted transactions found.")
                     } else {
-                        data.dayBook.forEach { entry ->
+                        data.dayBook.forEach { line ->
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 6.dp)
+                                    .padding(vertical = 8.dp)
                             ) {
-                                Text(
-                                    text = entry.voucherNumber,
-                                    style = MaterialTheme.typography.titleSmall
-                                )
-                                Text(
-                                    text = "${entry.voucherType} | " +
-                                        "Date: ${formatTimestamp(entry.postingDate)}"
-                                )
-                                if (entry.narration.isNotBlank()) {
-                                    Text(entry.narration)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        formatTimestamp(line.postingDate),
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                    Text(
+                                        "${line.voucherNumber} • ${line.voucherType}",
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
                                 }
-                                ReportValue(
-                                    "Debit",
-                                    formatAmount(entry.totalDebitPaise),
-                                    onClick = { drillDownRequest = ReportDrillDownRequest(entry.voucherNumber + " transaction details", emptySet(), appliedFromDate?.let(::startOfSelectedDay), appliedToDate?.let(::endOfSelectedDay), setOf(entry.entryId)) }
+                                Text(line.ledgerName, style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    "Particulars: ${line.particulars}",
+                                    style = MaterialTheme.typography.bodySmall
                                 )
-                                ReportValue(
-                                    "Credit",
-                                    formatAmount(entry.totalCreditPaise),
-                                    onClick = { drillDownRequest = ReportDrillDownRequest(entry.voucherNumber + " transaction details", emptySet(), appliedFromDate?.let(::startOfSelectedDay), appliedToDate?.let(::endOfSelectedDay), setOf(entry.entryId)) }
-                                )
+                                if (line.narration.isNotBlank()) {
+                                    Text(line.narration, style = MaterialTheme.typography.bodySmall)
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text("Dr: ${formatAmount(line.debitAmountPaise)}")
+                                    Text("Cr: ${formatAmount(line.creditAmountPaise)}")
+                                }
+                                TextButton(
+                                    onClick = {
+                                        drillDownRequest = ReportDrillDownRequest(
+                                            line.voucherNumber + " transaction details",
+                                            emptySet(),
+                                            appliedFromDate?.let(::startOfSelectedDay),
+                                            appliedToDate?.let(::endOfSelectedDay),
+                                            setOf(line.entryId)
+                                        )
+                                    }
+                                ) {
+                                    Text("View voucher")
+                                }
                             }
                         }
                     }
