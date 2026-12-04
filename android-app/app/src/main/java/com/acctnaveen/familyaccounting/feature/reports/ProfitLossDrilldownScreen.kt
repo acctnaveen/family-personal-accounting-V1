@@ -121,8 +121,8 @@ fun ProfitLossDrilldownScreen(refreshKey: Int = 0) {
                     val voucherLines = voucherEntries.flatMap { linesByEntry[it.entryId].orEmpty() }
                     var income = 0L
                     var expense = 0L
-                    voucherLines.groupBy { ledgers[it.ledgerId]?.accountType?.trim()?.uppercase(Locale.ROOT) }.forEach { (rawType, accountLines) ->
-                        val type = normalizeProfitLossAccountType(rawType.orEmpty())
+                    voucherLines.groupBy { it.ledgerId }.forEach { (ledgerId, accountLines) ->
+                        val type = normalizeProfitLossAccountType(ledgers[ledgerId]?.accountType.orEmpty())
                         val debit = accountLines.fold(0L) { total, line -> Math.addExact(total, line.debitAmountPaise) }
                         val credit = accountLines.fold(0L) { total, line -> Math.addExact(total, line.creditAmountPaise) }
                         when (type) {
