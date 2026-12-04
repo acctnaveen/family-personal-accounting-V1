@@ -12,6 +12,7 @@ data class PostedGlLine(
     val debitAmountPaise: Long,
     val creditAmountPaise: Long,
     val postingDate: Long?,
+    val postingSequence: Long?,
     val voucherId: String?,
     val financialYearId: String?,
     val voucherNumber: String?,
