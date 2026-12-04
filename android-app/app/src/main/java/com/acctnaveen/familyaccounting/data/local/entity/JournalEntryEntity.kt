@@ -1,9 +1,10 @@
 package com.acctnaveen.familyaccounting.data.local.entity
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "journal_entries")
+@Entity(tableName = "journal_entries", indices = [Index(value = ["financialYearId"])])
 data class JournalEntryEntity(
 
     @PrimaryKey
@@ -11,5 +12,8 @@ data class JournalEntryEntity(
 
     val voucherId: String,
 
-    val postingDate: Long
+    val postingDate: Long,
+
+    /** Null only for legacy rows that predate persisted FY assignment. */
+    val financialYearId: String? = null
 )
