@@ -10,6 +10,7 @@ import com.acctnaveen.familyaccounting.data.local.dao.AssetDao
 import com.acctnaveen.familyaccounting.data.local.dao.BudgetDao
 import com.acctnaveen.familyaccounting.data.local.dao.ExpenseAllocationDao
 import com.acctnaveen.familyaccounting.data.local.dao.FamilyMemberDao
+import com.acctnaveen.familyaccounting.data.local.dao.FinancialYearDao
 import com.acctnaveen.familyaccounting.data.local.dao.BackupDao
 import com.acctnaveen.familyaccounting.data.local.dao.BankAccountDao
 import com.acctnaveen.familyaccounting.data.local.dao.BankStatementTransactionDao
@@ -25,6 +26,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.AssetEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BudgetEntity
 import com.acctnaveen.familyaccounting.data.local.entity.ExpenseAllocationEntity
 import com.acctnaveen.familyaccounting.data.local.entity.FamilyMemberEntity
+import com.acctnaveen.familyaccounting.data.local.entity.FinancialYearEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
@@ -49,9 +51,10 @@ import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
         FamilyMemberEntity::class,
         ExpenseAllocationEntity::class,
         MerchantCategoryRuleEntity::class,
-        PersonalLoanAccountEntity::class
+        PersonalLoanAccountEntity::class,
+        FinancialYearEntity::class
     ],
-    version = 10,
+    version = 11,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -79,6 +82,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun budgetDao(): BudgetDao
 
     abstract fun familyMemberDao(): FamilyMemberDao
+
+    abstract fun financialYearDao(): FinancialYearDao
 
     abstract fun expenseAllocationDao(): ExpenseAllocationDao
 
@@ -268,6 +273,32 @@ abstract class AppDatabase : RoomDatabase() {
                 database.execSQL(
                     "CREATE INDEX IF NOT EXISTS `index_budgets_periodStart_periodEnd` ON `budgets` (`periodStart`, `periodEnd`)"
                 )
+            }
+        }
+
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                // Additive-only migration. Existing journal history is preserved
+                // byte-for-byte; historical FY baselines are not fabricated.
+                database.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS financial_years (
+                        financialYearId TEXT NOT NULL PRIMARY KEY,
+                        label TEXT NOT NULL,
+                        startDate INTEGER NOT NULL,
+                        endDate INTEGER NOT NULL,
+                        status TEXT NOT NULL,
+                        previousFinancialYearId TEXT,
+                        closingEntryId TEXT,
+                        openingEntryId TEXT,
+                        createdAt INTEGER NOT NULL,
+                        closedAt INTEGER
+                    )
+                    """.trimIndent()
+                )
+                database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_financial_years_label ON financial_years(label)")
+                database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_financial_years_startDate_endDate ON financial_years(startDate, endDate)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_financial_years_status ON financial_years(status)")
             }
         }
 
