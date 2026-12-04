@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.room.InvalidationTracker
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+import com.acctnaveen.familyaccounting.data.local.entity.FinancialYearEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
@@ -64,6 +65,7 @@ fun ReportsScreen(externalRefreshKey: Int = 0, initialReport: String? = null) {
         FinancialReportRepository(context.applicationContext)
     }
 
+    var persistedFinancialYears by remember { mutableStateOf<List<FinancialYearEntity>>(emptyList()) }
     var reports by remember { mutableStateOf<FinancialReports?>(null) }
     var cashFlowReport by remember { mutableStateOf<CashFlowReport?>(null) }
 
@@ -146,7 +148,8 @@ fun ReportsScreen(externalRefreshKey: Int = 0, initialReport: String? = null) {
                 "ledgers",
                 "vouchers",
                 "journal_entries",
-                "journal_lines"
+                "journal_lines",
+                "financial_years"
             ) {
                 override fun onInvalidated(tables: Set<String>) {
                     trySend(Unit)
@@ -160,6 +163,9 @@ fun ReportsScreen(externalRefreshKey: Int = 0, initialReport: String? = null) {
         }
             .debounce(300)
             .collectLatest {
+                persistedFinancialYears = withContext(Dispatchers.IO) {
+                    database.financialYearDao().getAll()
+                }
                 isLoading = true
                 cashFlowLoading = true
                 errorMessage = null
@@ -291,6 +297,42 @@ fun ReportsScreen(externalRefreshKey: Int = 0, initialReport: String? = null) {
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Previous FY ${previousFinancialYear.label}")
+            }
+
+            if (persistedFinancialYears.isNotEmpty()) {
+                Text(
+                    text = "Saved financial years",
+                    style = MaterialTheme.typography.titleSmall
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    persistedFinancialYears.forEach { year ->
+                        val yearStart = Instant.ofEpochMilli(year.startDate)
+                            .atZone(ZoneId.systemDefault()).toLocalDate()
+                        val yearEnd = Instant.ofEpochMilli(year.endDate)
+                            .atZone(ZoneId.systemDefault()).toLocalDate()
+                        val startPickerDate = toPickerMillis(yearStart)
+                        val endPickerDate = toPickerMillis(yearEnd)
+                        FilterChip(
+                            selected = appliedFromDate == startPickerDate &&
+                                appliedToDate == endPickerDate,
+                            onClick = {
+                                selectedFromDate = startPickerDate
+                                selectedToDate = endPickerDate
+                                appliedFromDate = startPickerDate
+                                appliedToDate = endPickerDate
+                                filterError = null
+                            },
+                            label = {
+                                Text("${year.label} · ${year.status.lowercase()}")
+                            }
+                        )
+                    }
+                }
             }
 
             Text(
