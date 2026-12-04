@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -584,26 +587,30 @@ fun ReportsScreen(externalRefreshKey: Int = 0, initialReport: String? = null) {
                                     DayBookHeaderCell("Cr", 112.dp, true)
                                     DayBookHeaderCell("Running Balance", 160.dp, true)
                                 }
-                                data.dayBook.forEach { line ->
-                                    Row(modifier = Modifier.fillMaxWidth().clickable {
-                                        drillDownRequest = ReportDrillDownRequest(line.voucherNumber + " transaction details", emptySet(), appliedFromDate?.let(::startOfSelectedDay), appliedToDate?.let(::endOfSelectedDay), setOf(line.entryId))
-                                    }.padding(vertical = 9.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Text(formatTimestamp(line.postingDate), modifier = Modifier.width(92.dp), style = MaterialTheme.typography.bodySmall)
-                                        Column(modifier = Modifier.width(220.dp)) {
-                                            Text(line.ledgerName, style = MaterialTheme.typography.bodySmall)
-                                            Text("${line.voucherNumber} • ${line.voucherType}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                                            if (line.particulars.isNotBlank() || line.narration.isNotBlank()) {
-                                                Text(listOf(line.particulars, line.narration).filter { it.isNotBlank() }.joinToString(" • "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                                LazyColumn(
+                                    modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp)
+                                ) {
+                                    items(data.dayBook, key = { it.lineId }) { line ->
+                                        Row(modifier = Modifier.fillMaxWidth().clickable {
+                                            drillDownRequest = ReportDrillDownRequest(line.voucherNumber + " transaction details", emptySet(), appliedFromDate?.let(::startOfSelectedDay), appliedToDate?.let(::endOfSelectedDay), setOf(line.entryId))
+                                        }.padding(vertical = 9.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Text(formatTimestamp(line.postingDate), modifier = Modifier.width(92.dp), style = MaterialTheme.typography.bodySmall)
+                                            Column(modifier = Modifier.width(220.dp)) {
+                                                Text(line.ledgerName, style = MaterialTheme.typography.bodySmall)
+                                                Text("${line.voucherNumber} • ${line.voucherType}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                                if (line.particulars.isNotBlank() || line.narration.isNotBlank()) {
+                                                    Text(listOf(line.particulars, line.narration).filter { it.isNotBlank() }.joinToString(" • "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                                                }
+                                                if (firstRowByLedger[line.ledgerId] == line.lineId) {
+                                                    Text("Opening: ${formatSignedBalance(line.openingBalancePaise)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                }
                                             }
-                                            if (firstRowByLedger[line.ledgerId] == line.lineId) {
-                                                Text("Opening: ${formatSignedBalance(line.openingBalancePaise)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            }
+                                            DayBookAmountCell(if (line.debitAmountPaise == 0L) "—" else formatAmount(line.debitAmountPaise), 112.dp)
+                                            DayBookAmountCell(if (line.creditAmountPaise == 0L) "—" else formatAmount(line.creditAmountPaise), 112.dp)
+                                            DayBookAmountCell(formatSignedBalance(line.runningBalancePaise), 160.dp, emphasized = true)
                                         }
-                                        DayBookAmountCell(if (line.debitAmountPaise == 0L) "—" else formatAmount(line.debitAmountPaise), 112.dp)
-                                        DayBookAmountCell(if (line.creditAmountPaise == 0L) "—" else formatAmount(line.creditAmountPaise), 112.dp)
-                                        DayBookAmountCell(formatSignedBalance(line.runningBalancePaise), 160.dp, emphasized = true)
+                                        androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                     }
-                                    androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                 }
                             }
                         }
