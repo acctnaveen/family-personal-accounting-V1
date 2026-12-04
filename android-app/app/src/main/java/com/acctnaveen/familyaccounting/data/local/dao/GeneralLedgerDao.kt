@@ -60,8 +60,24 @@ interface GeneralLedgerDao {
         FROM journal_entries AS je
         LEFT JOIN journal_lines AS jl ON jl.entryId = je.entryId
         WHERE jl.lineId IS NULL
+          AND (:fromDateInclusive IS NULL OR je.postingDate >= :fromDateInclusive)
+          AND (:toDateInclusive IS NULL OR je.postingDate <= :toDateInclusive)
+          AND (
+              :financialYearId IS NULL
+              OR je.financialYearId = :financialYearId
+              OR (
+                  je.financialYearId IS NULL
+                  AND :fromDateInclusive IS NOT NULL
+                  AND :toDateInclusive IS NOT NULL
+                  AND je.postingDate BETWEEN :fromDateInclusive AND :toDateInclusive
+              )
+          )
         ORDER BY je.postingDate, je.entryId
         """
     )
-    suspend fun getEntriesWithoutLines(): List<String>
+    suspend fun getEntriesWithoutLines(
+        fromDateInclusive: Long? = null,
+        toDateInclusive: Long? = null,
+        financialYearId: String? = null
+    ): List<String>
 }
