@@ -12,7 +12,7 @@ import java.time.ZoneId
 object FinancialYearResolver {
     fun periodForEpochMillis(
         epochMillis: Long,
-        zoneId: ZoneId = ZoneId.systemDefault()
+        zoneId: ZoneId = ZoneId.of("Asia/Kolkata")
     ): FinancialYearPeriod {
         require(epochMillis >= 0L) { "Posting date must be a valid epoch timestamp." }
         val date = Instant.ofEpochMilli(epochMillis).atZone(zoneId).toLocalDate()
