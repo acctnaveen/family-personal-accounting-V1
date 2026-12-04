@@ -21,6 +21,7 @@ interface GeneralLedgerDao {
             jl.debitAmountPaise AS debitAmountPaise,
             jl.creditAmountPaise AS creditAmountPaise,
             je.postingDate AS postingDate,
+            je.postingSequence AS postingSequence,
             je.voucherId AS voucherId,
             je.financialYearId AS financialYearId,
             v.voucherNumber AS voucherNumber,
@@ -46,7 +47,7 @@ interface GeneralLedgerDao {
                   AND je.postingDate BETWEEN :fromDateInclusive AND :toDateInclusive
               )
           )
-        ORDER BY je.postingDate ASC, je.entryId ASC, jl.lineId ASC
+        ORDER BY je.postingDate ASC, COALESCE(je.postingSequence, 0) ASC, je.entryId ASC, jl.lineId ASC
         """
     )
     suspend fun getPostedLines(
