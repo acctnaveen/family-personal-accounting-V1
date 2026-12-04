@@ -1509,7 +1509,7 @@ private fun SmsDraftCard(
                     onClick = { onPostManual(manualDebitLedgerId, manualCreditLedgerId) },
                     enabled = !isProcessing && manualDebitLedgerId.isNotBlank() &&
                         manualCreditLedgerId.isNotBlank() && manualDebitLedgerId != manualCreditLedgerId &&
-                        draft.amountPaise > 0L && direction in setOf("DEBIT", "CREDIT") &&
+                        draft.amountPaise > 0L &&
                         draft.eventKind !in setOf("UPCOMING_REMINDER", "FAILED_TRANSACTION", "BALANCE_INFORMATION", "MANDATE_INFORMATION", "NON_FINANCIAL", "REFUND", "REVERSAL"),
                     modifier = Modifier.fillMaxWidth()
                 ) { Text(if (isProcessing) "Posting..." else "Post with selected Dr / Cr ledgers") }
