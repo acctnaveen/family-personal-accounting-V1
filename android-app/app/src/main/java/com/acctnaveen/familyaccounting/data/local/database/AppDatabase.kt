@@ -299,6 +299,9 @@ abstract class AppDatabase : RoomDatabase() {
                 database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_financial_years_label ON financial_years(label)")
                 database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_financial_years_startDate_endDate ON financial_years(startDate, endDate)")
                 database.execSQL("CREATE INDEX IF NOT EXISTS index_financial_years_status ON financial_years(status)")
+                // Existing entries remain null: do not invent historical FY assignments.
+                database.execSQL("ALTER TABLE journal_entries ADD COLUMN financialYearId TEXT")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_journal_entries_financialYearId ON journal_entries(financialYearId)")
             }
         }
 
