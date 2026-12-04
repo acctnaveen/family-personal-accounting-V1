@@ -129,10 +129,26 @@ class FinancialYearCloseService(
                 require(latestOpeningEntries.size <= 1) {
                     "More than one opening journal entry exists on the latest snapshot date. Resolve the opening balance ambiguity before closing."
                 }
-                val openingSnapshot = latestOpeningEntries.singleOrNull()
+                val legacyOpeningSnapshot = latestOpeningEntries.singleOrNull()
+                val openingSnapshot = if (year.openingEntryId != null) {
+                    entriesThroughYearEnd.singleOrNull { it.entryId == year.openingEntryId }
+                        ?: throw IllegalStateException("The linked opening entry is missing. Reconcile the year before closing.")
+                } else if (year.previousFinancialYearId == null) {
+                    legacyOpeningSnapshot
+                } else {
+                    null
+                }
                 if (openingSnapshot == null) {
-                    require(entriesThroughYearEnd.none { it.postingDate < year.startDate }) {
-                        "Earlier accounting activity exists without a verified opening snapshot. Close/reconcile the preceding period first."
+                    if (year.previousFinancialYearId == null) {
+                        require(entriesThroughYearEnd.none { it.postingDate < year.startDate }) {
+                            "Earlier accounting activity exists without a verified opening snapshot. Close/reconcile the preceding period first."
+                        }
+                    } else {
+                        val previousYear = database.financialYearDao()
+                            .getById(year.previousFinancialYearId)
+                        require(previousYear?.status == "CLOSED" && year.openingEntryId == null) {
+                            "The preceding financial year must be closed before this year can be closed."
+                        }
                     }
                 } else {
                     require(entriesThroughYearEnd.none {
@@ -220,7 +236,9 @@ class FinancialYearCloseService(
                     closingEntryId = entry.entryId
                 }
 
-                val baseEntryIds = if (openingSnapshot == null) {
+                val baseEntryIds = if (openingSnapshot == null && year.previousFinancialYearId != null) {
+                    yearEntries.map { it.entryId }.toSet()
+                } else if (openingSnapshot == null) {
                     entriesThroughYearEnd.map { it.entryId }.toSet()
                 } else {
                     entriesThroughYearEnd.filter {
