@@ -21,7 +21,7 @@ object FinancialYearResolver {
 
     fun entityFor(
         period: FinancialYearPeriod,
-        zoneId: ZoneId = ZoneId.systemDefault(),
+        zoneId: ZoneId = ZoneId.of("Asia/Kolkata"),
         createdAt: Long = System.currentTimeMillis()
     ): FinancialYearEntity {
         val start = period.startDate.atStartOfDay(zoneId).toInstant().toEpochMilli()
