@@ -285,7 +285,8 @@ class FinancialReportCalculator {
                         Math.subtractExact(line.debitAmountPaise, line.creditAmountPaise)
                     )
                 }
-            }.toMutableMap()
+            }
+        val runningBalancesByLedger = openingBalancesByLedger.toMutableMap()
 
         val periodLinesByEntry = periodLines.groupBy { it.entryId }
         val orderedDayBookRows = periodEntries
@@ -322,12 +323,12 @@ class FinancialReportCalculator {
 
         val dayBook = orderedDayBookRows.map { row ->
             val opening = openingBalancesByLedger.getOrDefault(row.ledgerId, 0L)
-            val previous = openingBalancesByLedger.getOrDefault(row.ledgerId, opening)
+            val previous = runningBalancesByLedger.getOrDefault(row.ledgerId, opening)
             val running = Math.addExact(
                 previous,
                 Math.subtractExact(row.debitAmountPaise, row.creditAmountPaise)
             )
-            openingBalancesByLedger[row.ledgerId] = running
+            runningBalancesByLedger[row.ledgerId] = running
             row.copy(
                 openingBalancePaise = opening,
                 runningBalancePaise = running
