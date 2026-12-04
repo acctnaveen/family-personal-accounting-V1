@@ -16,7 +16,8 @@ class GeneralLedgerIntegrityValidatorTest {
         debit: Long = 0L,
         credit: Long = 0L,
         type: String = "ASSET",
-        active: Boolean? = true
+        active: Boolean? = true,
+        financialYearId: String? = "FY-2026"
     ) = PostedGlLine(
         lineId = id,
         entryId = entry,
@@ -26,7 +27,7 @@ class GeneralLedgerIntegrityValidatorTest {
         postingDate = 1_800_000_000_000L,
         postingSequence = 1L,
         voucherId = "v-$entry",
-        financialYearId = "FY-2026",
+        financialYearId = financialYearId,
         voucherNumber = "JV-$entry",
         voucherType = "JOURNAL",
         voucherNarration = "Test entry",
@@ -76,6 +77,20 @@ class GeneralLedgerIntegrityValidatorTest {
         assertEquals(0, result.validLines.size)
         assertTrue(result.issues.any { it.code == "INACTIVE_LEDGER" })
         assertTrue(result.issues.any { it.code == "UNKNOWN_ACCOUNT_TYPE" })
+    }
+
+    @Test
+    fun unmappedFinancialYearQuarantinesTheWholeEntry() {
+        val result = validator.validate(
+            listOf(
+                line("l1", "e1", "cash", debit = 500L, financialYearId = null),
+                line("l2", "e1", "capital", credit = 500L, type = "EQUITY", financialYearId = null)
+            )
+        )
+
+        assertTrue(result.quarantinedEntryIds.contains("e1"))
+        assertTrue(result.issues.any { it.code == "UNMAPPED_FINANCIAL_YEAR" })
+        assertTrue(result.validLines.isEmpty())
     }
 
     @Test
