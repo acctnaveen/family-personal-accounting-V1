@@ -326,3 +326,39 @@ Do not merge to `main` until all are true:
 - [ ] Reviewable PR and merge approval.
 
 This document is the governing implementation contract. If code structure differs from the suggested file map, preserve the accounting rules and update the map rather than forcing an unsafe refactor.
+
+
+---
+
+## 16. Implementation progress (updated 4 December 2026)
+
+### Implemented on this feature branch
+- Room database upgraded additively from version 10 to 11.
+- Added `financial_years` entity and DAO with Indian FY labels, inclusive date boundaries, status, previous-year link, closing/opening entry references, and indexes.
+- Added nullable `journal_entries.financialYearId`. Historical rows intentionally remain NULL until safely classified; no historical date-to-FY backfill or opening voucher is fabricated.
+- New voucher posting resolves the Indian FY from the posting date, inserts the FY registry row idempotently, rejects posting into an already registered CLOSED year, and writes the FY reference in the same transaction.
+- Added canonical `PostedGlLine` projection and `GeneralLedgerDao` using journal lines as the amount source, with LEFT JOINs so missing entry/voucher/ledger relationships remain detectable.
+- Added whole-entry integrity validator. Invalid entries are quarantined from valid GL lines and expose explicit issues for missing vouchers/ledgers, inactive/unknown ledgers, malformed lines, unbalanced entries, overflow, and entries with no lines.
+- Financial statement and cash-flow repositories now build their report inputs from validated posted GL lines in one Room transaction. Quarantined entries are excluded as a whole and warnings are attached to report results.
+- Added financial-year-scoped report repository methods and saved-FY filter chips in the Reports screen.
+- Backup model, JSON codec, DAO, and repository now round-trip the financial-year registry and journal FY references while continuing to accept older database-version backups.
+- Added migration, resolver, backup round-trip, GL DAO, and integrity-validator tests.
+
+### Validation evidence
+- GitHub Actions run `47299376180` completed successfully on commit `917496fbe4c3d02b291e6a087e0214997673d7ba`.
+- Android unit tests passed.
+- Debug APK build passed.
+- Room schema snapshot artifact uploaded.
+- This PR build did not run signed release APK/AAB steps because it is a pull-request build.
+
+### Still required before merge
+- Transactional posting sequence and persistent reversal/correction references.
+- Financial-year close service: preflight reconciliation, P&L transfer to retained earnings/capital, balance-sheet-only next-year opening voucher, idempotency, and rollback tests.
+- Cumulative-report anti-double-counting validation after multiple year closes.
+- Remove cash-flow proportional allocation heuristics and require explicit classification or disclose unclassified flows.
+- Line-level merchant and family expense allocation.
+- Bank/loan/asset subledger reconciliation against GL.
+- Complete FY management / close UI and manual device validation.
+- Full release build and final migration/backup/accounting regression review.
+
+**Release gate remains unchanged:** this branch is not ready to merge to `main` until every remaining accounting item and all final checks pass. PR #42 remains separate.
