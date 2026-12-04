@@ -16,8 +16,7 @@ internal object FinancialYearBackupNormalizer {
         createdAt: Long = model.exportedAt
     ): BackupFileModel {
         val years = model.financialYears.toMutableList()
-        val byId = years.associateBy { it.financialYearId }
-        require(byId.size == years.size) {
+        require(years.map { it.financialYearId }.toSet().size == years.size) {
             "Backup contains duplicate financial-year IDs."
         }
         require(years.all { it.startDate >= 0L && it.endDate >= it.startDate }) {
@@ -43,7 +42,7 @@ internal object FinancialYearBackupNormalizer {
             }
 
             if (entry.financialYearId != null) {
-                val linkedYear = byId[entry.financialYearId]
+                val linkedYear = years.firstOrNull { it.financialYearId == entry.financialYearId }
                     ?: throw IllegalArgumentException(
                         "Journal entry ${entry.entryId} refers to a missing financial year."
                     )
