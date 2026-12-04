@@ -109,9 +109,10 @@ class BankReconciliationCalculator {
                     ignoreCase = true
                 )
 
-            // Opening balance vouchers are handled separately.
-            // Normal transactions after the statement date are ignored.
-            if (!isOpeningBalance && entry.postingDate > statementDate) {
+            // Opening balances are effective-dated too. A statement before
+            // the opening-balance date must not include that later balance.
+            // Normal transactions after the statement date are also ignored.
+            if (entry.postingDate > statementDate) {
                 continue
             }
 
