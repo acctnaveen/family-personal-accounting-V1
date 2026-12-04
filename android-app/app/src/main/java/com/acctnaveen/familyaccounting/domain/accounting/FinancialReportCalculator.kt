@@ -29,8 +29,11 @@ data class DayBookRow(
     val voucherType: String,
     val postingDate: Long,
     val narration: String,
-    val totalDebitPaise: Long,
-    val totalCreditPaise: Long
+    val ledgerId: String,
+    val ledgerName: String,
+    val particulars: String,
+    val debitAmountPaise: Long,
+    val creditAmountPaise: Long
 )
 
 data class ProfitLossReport(
@@ -227,56 +230,38 @@ class FinancialReportCalculator {
             cumulativeLedgerRows
         )
 
-        // Day Book displays only entries in the selected period.
-        val periodLinesByEntry = periodLines.groupBy {
-            it.entryId
-        }
-
-        val dayBook = periodEntries.map { entry ->
-
-            val entryLines = periodLinesByEntry[entry.entryId]
-                .orEmpty()
-
-            var debit = 0L
-            var credit = 0L
-
-            for (line in entryLines) {
-
-                require(
-                    line.debitAmountPaise >= 0L &&
-                        line.creditAmountPaise >= 0L
-                ) {
-                    "Negative journal amounts are not allowed."
+        // Day Book is a posting register: one row per journal line.
+        // A running balance across different ledgers would be misleading;
+        // balances belong to individual Ledger Statements.
+        val periodLinesByEntry = periodLines.groupBy { it.entryId }
+        val dayBook = periodEntries
+            .flatMap { entry ->
+                val entryLines = periodLinesByEntry[entry.entryId].orEmpty()
+                val voucher = voucherMap[entry.voucherId]
+                entryLines.map { line ->
+                    val otherLedgers = entryLines
+                        .filterNot { it.lineId == line.lineId }
+                        .mapNotNull { ledgerMap[it.ledgerId]?.ledgerName }
+                        .distinct()
+                    DayBookRow(
+                        entryId = entry.entryId,
+                        voucherNumber = voucher?.voucherNumber ?: entry.entryId,
+                        voucherType = voucher?.voucherType ?: "UNKNOWN",
+                        postingDate = entry.postingDate,
+                        narration = voucher?.narration.orEmpty(),
+                        ledgerId = line.ledgerId,
+                        ledgerName = ledgerMap[line.ledgerId]?.ledgerName ?: "Unknown ledger",
+                        particulars = otherLedgers.joinToString(", ").ifBlank { "—" },
+                        debitAmountPaise = line.debitAmountPaise,
+                        creditAmountPaise = line.creditAmountPaise
+                    )
                 }
-
-                debit = Math.addExact(
-                    debit,
-                    line.debitAmountPaise
-                )
-
-                credit = Math.addExact(
-                    credit,
-                    line.creditAmountPaise
-                )
             }
-
-            val voucher = voucherMap[entry.voucherId]
-
-            DayBookRow(
-                entryId = entry.entryId,
-                voucherNumber = voucher?.voucherNumber
-                    ?: entry.entryId,
-                voucherType = voucher?.voucherType
-                    ?: "UNKNOWN",
-                postingDate = entry.postingDate,
-                narration = voucher?.narration.orEmpty(),
-                totalDebitPaise = debit,
-                totalCreditPaise = credit
+            .sortedWith(
+                compareBy<DayBookRow> { it.postingDate }
+                    .thenBy { it.voucherNumber }
+                    .thenBy { it.ledgerName.lowercase() }
             )
-
-        }.sortedByDescending {
-            it.postingDate
-        }
 
         return FinancialReports(
             dayBook = dayBook,
@@ -388,51 +373,41 @@ class FinancialReportCalculator {
     private fun calculateProfitLoss(
         rows: List<LedgerReportRow>
     ): ProfitLossReport {
-
         var income = 0L
         var expense = 0L
 
         for (row in rows) {
-
-            val debit = row.totalDebitPaise
-            val credit = row.totalCreditPaise
-
             when (normalAccountType(row.accountType)) {
-
                 AccountType.INCOME -> {
-                    income = Math.addExact(
-                        income,
-                        Math.subtractExact(credit, debit)
-                    )
+                    val netIncome = Math.subtractExact(row.totalCreditPaise, row.totalDebitPaise)
+                    if (netIncome >= 0L) {
+                        income = Math.addExact(income, netIncome)
+                    } else {
+                        expense = Math.addExact(expense, Math.negateExact(netIncome))
+                    }
                 }
-
                 AccountType.EXPENSE -> {
-                    expense = Math.addExact(
-                        expense,
-                        Math.subtractExact(debit, credit)
-                    )
+                    val netExpense = Math.subtractExact(row.totalDebitPaise, row.totalCreditPaise)
+                    if (netExpense >= 0L) {
+                        expense = Math.addExact(expense, netExpense)
+                    } else {
+                        income = Math.addExact(income, Math.negateExact(netExpense))
+                    }
                 }
-
                 else -> Unit
             }
         }
 
-        val netProfit = Math.subtractExact(
-            income,
-            expense
-        )
-
         return ProfitLossReport(
             totalIncomePaise = income,
             totalExpensePaise = expense,
-            netProfitPaise = netProfit
+            netProfitPaise = Math.subtractExact(income, expense)
         )
     }
 
     private fun calculateBalanceSheet(
         rows: List<LedgerReportRow>
     ): BalanceSheetReport {
-
         var assets = 0L
         var liabilities = 0L
         var equity = 0L
@@ -440,56 +415,54 @@ class FinancialReportCalculator {
         var accumulatedExpense = 0L
 
         for (row in rows) {
-
             val debit = row.totalDebitPaise
             val credit = row.totalCreditPaise
 
             when (normalAccountType(row.accountType)) {
-
                 AccountType.ASSET -> {
-                    assets = Math.addExact(
-                        assets,
-                        Math.subtractExact(debit, credit)
-                    )
+                    val netDebit = Math.subtractExact(debit, credit)
+                    if (netDebit >= 0L) {
+                        assets = Math.addExact(assets, netDebit)
+                    } else {
+                        // A credit balance in an asset ledger (e.g. bank
+                        // overdraft) is presented as a liability.
+                        liabilities = Math.addExact(liabilities, Math.negateExact(netDebit))
+                    }
                 }
-
                 AccountType.LIABILITY -> {
-                    liabilities = Math.addExact(
-                        liabilities,
-                        Math.subtractExact(credit, debit)
-                    )
+                    val netCredit = Math.subtractExact(credit, debit)
+                    if (netCredit >= 0L) {
+                        liabilities = Math.addExact(liabilities, netCredit)
+                    } else {
+                        // A debit balance in a liability ledger (e.g.
+                        // advance/prepayment) is presented as an asset.
+                        assets = Math.addExact(assets, Math.negateExact(netCredit))
+                    }
                 }
-
                 AccountType.EQUITY -> {
-                    equity = Math.addExact(
-                        equity,
-                        Math.subtractExact(credit, debit)
-                    )
+                    equity = Math.addExact(equity, Math.subtractExact(credit, debit))
                 }
-
                 AccountType.INCOME -> {
-                    accumulatedIncome = Math.addExact(
-                        accumulatedIncome,
-                        Math.subtractExact(credit, debit)
-                    )
+                    val netIncome = Math.subtractExact(credit, debit)
+                    if (netIncome >= 0L) {
+                        accumulatedIncome = Math.addExact(accumulatedIncome, netIncome)
+                    } else {
+                        accumulatedExpense = Math.addExact(accumulatedExpense, Math.negateExact(netIncome))
+                    }
                 }
-
                 AccountType.EXPENSE -> {
-                    accumulatedExpense = Math.addExact(
-                        accumulatedExpense,
-                        Math.subtractExact(debit, credit)
-                    )
+                    val netExpense = Math.subtractExact(debit, credit)
+                    if (netExpense >= 0L) {
+                        accumulatedExpense = Math.addExact(accumulatedExpense, netExpense)
+                    } else {
+                        accumulatedIncome = Math.addExact(accumulatedIncome, Math.negateExact(netExpense))
+                    }
                 }
-
                 AccountType.UNKNOWN -> Unit
             }
         }
 
-        val accumulatedProfit = Math.subtractExact(
-            accumulatedIncome,
-            accumulatedExpense
-        )
-
+        val accumulatedProfit = Math.subtractExact(accumulatedIncome, accumulatedExpense)
         val liabilitiesAndEquity = Math.addExact(
             Math.addExact(liabilities, equity),
             accumulatedProfit
