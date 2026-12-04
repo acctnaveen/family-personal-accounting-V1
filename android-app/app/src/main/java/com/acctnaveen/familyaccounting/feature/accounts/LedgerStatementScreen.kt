@@ -1,46 +1,63 @@
-
 package com.acctnaveen.familyaccounting.feature.accounts
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
+import com.acctnaveen.familyaccounting.feature.reports.ReportDrillDownDialog
+import com.acctnaveen.familyaccounting.feature.reports.ReportDrillDownRequest
 import java.math.BigDecimal
+import java.text.NumberFormat
 import java.time.Instant
 import java.time.ZoneId
-import java.text.NumberFormat
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private data class StatementEntry(
+private data class LedgerStatementRow(
+    val entryId: String,
     val voucherNumber: String,
     val voucherType: String,
     val date: Long,
@@ -50,491 +67,296 @@ private data class StatementEntry(
     val runningBalance: Long
 )
 
+private data class LedgerStatementResult(
+    val openingBalance: Long,
+    val closingBalance: Long,
+    val rows: List<LedgerStatementRow>
+)
+
 @Composable
 fun LedgerStatementScreen() {
-
     val context = LocalContext.current
-
-    var ledgers by remember {
-        mutableStateOf<List<LedgerEntity>>(emptyList())
-    }
-
-    var selectedLedgerId by remember {
-        mutableStateOf("")
-    }
-
-    var statementEntries by remember {
-        mutableStateOf<List<StatementEntry>>(emptyList())
-    }
-
-    var openingBalance by remember {
-        mutableStateOf(0L)
-    }
-
-    var closingBalance by remember {
-        mutableStateOf(0L)
-    }
-
-    var loading by remember {
-        mutableStateOf(true)
-    }
-
-    var errorMessage by remember {
-        mutableStateOf("")
-    }
-
-    var expanded by remember {
-        mutableStateOf(false)
-    }
-
-    var refreshKey by remember {
-        mutableIntStateOf(0)
-    }
+    var ledgers by remember { mutableStateOf<List<LedgerEntity>>(emptyList()) }
+    var selectedLedgerId by rememberSaveable { mutableStateOf("") }
+    var statement by remember { mutableStateOf<LedgerStatementResult?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var expanded by remember { mutableStateOf(false) }
+    var refreshKey by remember { mutableIntStateOf(0) }
+    var selectedFromDate by rememberSaveable { mutableStateOf<Long?>(null) }
+    var selectedToDate by rememberSaveable { mutableStateOf<Long?>(null) }
+    var appliedFromDate by rememberSaveable { mutableStateOf<Long?>(null) }
+    var appliedToDate by rememberSaveable { mutableStateOf<Long?>(null) }
+    var showFromPicker by rememberSaveable { mutableStateOf(false) }
+    var showToPicker by rememberSaveable { mutableStateOf(false) }
+    var filterError by rememberSaveable { mutableStateOf<String?>(null) }
+    var drillDownRequest by remember { mutableStateOf<ReportDrillDownRequest?>(null) }
 
     LaunchedEffect(refreshKey) {
-
         loading = true
-        errorMessage = ""
-
+        errorMessage = null
         try {
-
-            val database = DatabaseProvider.getDatabase(
-                context.applicationContext
-            )
-
-            ledgers = database.ledgerDao()
-                .getAll()
-                .sortedBy { it.ledgerName.lowercase() }
-
-            if (
-                selectedLedgerId.isNotBlank() &&
-                ledgers.none { it.ledgerId == selectedLedgerId }
-            ) {
+            ledgers = withContext(Dispatchers.IO) {
+                val db = DatabaseProvider.getDatabase(context.applicationContext)
+                val all = db.ledgerDao().getAll()
+                val parentIds = all.mapNotNull { it.parentLedgerId }.toSet()
+                all.filter { it.isActive && it.ledgerId !in parentIds }
+                    .sortedBy { it.ledgerName.lowercase(Locale.ROOT) }
+            }
+            if (selectedLedgerId.isNotBlank() && ledgers.none { it.ledgerId == selectedLedgerId }) {
                 selectedLedgerId = ""
             }
-
         } catch (exception: Exception) {
-
-            errorMessage = exception.message
-                ?: "Unable to load ledgers."
-
+            errorMessage = exception.message ?: "Unable to load ledgers."
         } finally {
-
             loading = false
         }
     }
 
-    LaunchedEffect(selectedLedgerId, refreshKey) {
-
-        if (selectedLedgerId.isBlank()) {
-            statementEntries = emptyList()
-            openingBalance = 0L
-            closingBalance = 0L
+    LaunchedEffect(selectedLedgerId, appliedFromDate, appliedToDate, refreshKey, ledgers) {
+        if (selectedLedgerId.isBlank() || ledgers.none { it.ledgerId == selectedLedgerId }) {
+            statement = null
             return@LaunchedEffect
         }
-
         loading = true
-        errorMessage = ""
-
+        errorMessage = null
         try {
+            statement = withContext(Dispatchers.IO) {
+                val db = DatabaseProvider.getDatabase(context.applicationContext)
+                val entries = db.journalEntryDao().getAll()
+                val vouchers = db.voucherDao().getAll().associateBy { it.voucherId }
+                val allLines = db.journalLineDao().getAll()
+                val entryMap = entries.associateBy { it.entryId }
+                val from = appliedFromDate?.let(::startOfSelectedDay)
+                val to = appliedToDate?.let(::endOfSelectedDay)
+                require(from == null || to == null || from <= to) { "From date cannot be after To date." }
 
-            val calculated = withContext(Dispatchers.Default) {
-    
-                val database = DatabaseProvider.getDatabase(
-                    context.applicationContext
-                )
-    
-                val ledger = ledgers.firstOrNull {
-                    it.ledgerId == selectedLedgerId
-                } ?: throw IllegalArgumentException("Selected ledger not found.")
-    
-                val vouchers = database.voucherDao().getAll()
-                val journalEntries = database.journalEntryDao().getAll()
-                val journalLines = database.journalLineDao().getAll()
-    
-                val voucherMap = vouchers.associateBy {
-                    it.voucherId
+                // Only journal entries with a linked voucher are posted transactions.
+                val validRows = allLines.filter { it.ledgerId == selectedLedgerId }.mapNotNull { line ->
+                    val entry = entryMap[line.entryId] ?: return@mapNotNull null
+                    val voucher = vouchers[entry.voucherId] ?: return@mapNotNull null
+                    Triple(line, entry, voucher)
                 }
-    
-                val entryMap = journalEntries.associateBy {
-                    it.entryId
+                val opening = validRows.filter { (_, entry, _) ->
+                    from != null && entry.postingDate < from
+                }.fold(0L) { total, (line, _, _) ->
+                    Math.addExact(total, Math.subtractExact(line.debitAmountPaise, line.creditAmountPaise))
                 }
-    
-                val ledgerLines = journalLines.filter {
-                    it.ledgerId == selectedLedgerId
-                }
-    
-                val normalizedAccountType = ledger.accountType.trim().uppercase()
-                val isDebitNormal = normalizedAccountType in setOf(
-                    "ASSET", "ASSETS", "EXPENSE", "EXPENSES", "COST"
+                val inRange = validRows.filter { (_, entry, _) ->
+                    (from == null || entry.postingDate >= from) && (to == null || entry.postingDate <= to)
+                }.sortedWith(
+                    compareBy<Triple<JournalLineEntity, JournalEntryEntity, VoucherEntity>> { it.second.postingDate }
+                        .thenBy { it.second.entryId }
+                        .thenBy { it.first.lineId }
                 )
 
-                fun signedAmount(line: JournalLineEntity): Long =
-                    if (isDebitNormal) {
-                        Math.subtractExact(line.debitAmountPaise, line.creditAmountPaise)
-                    } else {
-                        Math.subtractExact(line.creditAmountPaise, line.debitAmountPaise)
-                    }
-
-                // Process opening vouchers in posting-date order with ordinary
-                // transactions. Applying every opening voucher before every
-                // transaction gives incorrect running balances when the user
-                // enters an effective opening date after an older transaction.
-                val groupedEntries = ledgerLines
-                    .groupBy { it.entryId }
-                    .mapNotNull { (entryId, lines) ->
-                        val entry = entryMap[entryId] ?: return@mapNotNull null
-                        val voucher = voucherMap[entry.voucherId] ?: return@mapNotNull null
-                        val debit = lines.fold(0L) { total, line -> Math.addExact(total, line.debitAmountPaise) }
-                        val credit = lines.fold(0L) { total, line -> Math.addExact(total, line.creditAmountPaise) }
-                        Triple(voucher, Pair(debit, credit), entry.postingDate)
-                    }
-                    .sortedWith(
-                        compareBy<Triple<VoucherEntity, Pair<Long, Long>, Long>> { it.third }
-                            // Opening balance is effective at the start of its date.
-                            .thenBy { if (it.first.voucherType == "OPENING_BALANCE") 0 else 1 }
-                            .thenBy { it.first.voucherDate }
-                            .thenBy { it.first.voucherNumber }
+                var running = opening
+                val rows = inRange.map { (line, entry, voucher) ->
+                    running = Math.addExact(running, Math.subtractExact(line.debitAmountPaise, line.creditAmountPaise))
+                    LedgerStatementRow(
+                        entryId = entry.entryId,
+                        voucherNumber = voucher.voucherNumber,
+                        voucherType = voucher.voucherType,
+                        date = entry.postingDate,
+                        narration = voucher.narration,
+                        debit = line.debitAmountPaise,
+                        credit = line.creditAmountPaise,
+                        runningBalance = running
                     )
-
-                var running = 0L
-                var opening = 0L
-                val result = mutableListOf<StatementEntry>()
-
-                groupedEntries.forEach { item ->
-                    val voucher = item.first
-                    val debit = item.second.first
-                    val credit = item.second.second
-                    val voucherLines = ledgerLines.filter { line ->
-                        entryMap[line.entryId]?.voucherId == voucher.voucherId
-                    }
-                    if (voucher.voucherType == "OPENING_BALANCE") {
-                        val openingMovement = voucherLines.fold(0L) { total, line ->
-                            Math.addExact(total, signedAmount(line))
-                        }
-                        opening = Math.addExact(opening, openingMovement)
-                        running = Math.addExact(running, openingMovement)
-                    } else {
-                        val debitEffect = if (isDebitNormal) debit else credit
-                        val creditEffect = if (isDebitNormal) credit else debit
-                        running = Math.addExact(running, Math.subtractExact(debitEffect, creditEffect))
-                        result.add(
-                            StatementEntry(
-                                voucherNumber = voucher.voucherNumber,
-                                voucherType = voucher.voucherType,
-                                date = item.third,
-                                narration = voucher.narration,
-                                debit = debit,
-                                credit = credit,
-                                runningBalance = running
-                            )
-                        )
-                    }
                 }
-                Triple(opening, running, result)
+                LedgerStatementResult(opening, running, rows)
             }
-            openingBalance = calculated.first
-            closingBalance = calculated.second
-            statementEntries = calculated.third
-
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: Exception) {
-
-            statementEntries = emptyList()
-            openingBalance = 0L
-            closingBalance = 0L
-
-            errorMessage = exception.message
-                ?: "Unable to calculate ledger statement."
-
+            statement = null
+            errorMessage = exception.message ?: "Unable to calculate ledger statement."
         } finally {
-
             loading = false
         }
     }
 
-    val selectedLedger = ledgers.firstOrNull {
-        it.ledgerId == selectedLedgerId
+    if (showFromPicker) {
+        LedgerDatePickerDialog("Select From Date", selectedFromDate, { showFromPicker = false }) {
+            selectedFromDate = it
+            showFromPicker = false
+        }
+    }
+    if (showToPicker) {
+        LedgerDatePickerDialog("Select To Date", selectedToDate, { showToPicker = false }) {
+            selectedToDate = it
+            showToPicker = false
+        }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
+    val selectedLedger = ledgers.firstOrNull { it.ledgerId == selectedLedgerId }
+    Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Ledger Report", style = MaterialTheme.typography.headlineMedium)
+        Text("Account-wise posted transactions with debit-positive running balances.", style = MaterialTheme.typography.bodySmall)
 
-        Text(
-            text = "Ledger Statement",
-            style = MaterialTheme.typography.headlineMedium
-        )
-
-        Text(
-            text = "View account-wise transactions and running balances.",
-            style = MaterialTheme.typography.bodyMedium
-        )
-
-        OutlinedButton(
-            onClick = {
-                expanded = true
-            },
-            modifier = Modifier.fillMaxWidth(),
-            enabled = !loading && ledgers.isNotEmpty()
-        ) {
-            Text(
-                selectedLedger?.let {
-                    "${it.ledgerName} (${it.accountType})"
-                } ?: "Select Ledger"
-            )
+        OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), enabled = !loading && ledgers.isNotEmpty()) {
+            Text(selectedLedger?.let { "${it.ledgerName} • ${it.accountType}" } ?: "Select Ledger")
         }
-
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = {
-                expanded = false
-            }
-        ) {
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             ledgers.forEach { ledger ->
-
                 DropdownMenuItem(
-                    text = {
-                        Text(
-                            "${ledger.ledgerName} (${ledger.accountType})"
-                        )
-                    },
-                    onClick = {
-                        selectedLedgerId = ledger.ledgerId
-                        expanded = false
-                    }
+                    text = { Text("${ledger.ledgerName} • ${ledger.accountType}") },
+                    onClick = { selectedLedgerId = ledger.ledgerId; expanded = false }
                 )
             }
         }
 
-        OutlinedButton(
-            onClick = {
-                refreshKey++
-            },
-            modifier = Modifier.fillMaxWidth(),
-            enabled = !loading
-        ) {
-            Text("Refresh Statement")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { showFromPicker = true }, modifier = Modifier.weight(1f)) {
+                Text("From: ${selectedFromDate?.let(::formatSelectedDate) ?: "Beginning"}")
+            }
+            OutlinedButton(onClick = { showToPicker = true }, modifier = Modifier.weight(1f)) {
+                Text("To: ${selectedToDate?.let(::formatSelectedDate) ?: "Latest"}")
+            }
+        }
+        filterError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            Button(
+                onClick = {
+                    if (selectedFromDate != null && selectedToDate != null && selectedFromDate!! > selectedToDate!!) {
+                        filterError = "From date cannot be after To date."
+                    } else {
+                        filterError = null
+                        appliedFromDate = selectedFromDate
+                        appliedToDate = selectedToDate
+                    }
+                },
+                modifier = Modifier.weight(1f)
+            ) { Text("Apply Dates") }
+            OutlinedButton(
+                onClick = {
+                    selectedFromDate = null
+                    selectedToDate = null
+                    appliedFromDate = null
+                    appliedToDate = null
+                    filterError = null
+                },
+                modifier = Modifier.weight(1f)
+            ) { Text("Clear") }
+        }
+        OutlinedButton(onClick = { refreshKey++ }, enabled = !loading, modifier = Modifier.fillMaxWidth()) {
+            Text("Refresh Ledger")
         }
 
-        if (loading) {
-            CircularProgressIndicator()
-            Text("Loading ledger statement...")
-        }
+        if (loading) CircularProgressIndicator()
+        errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        if (!loading && ledgers.isEmpty() && errorMessage == null) Text("Create a ledger first in Accounts.")
 
-        if (errorMessage.isNotBlank()) {
-            Text(
-                text = errorMessage,
-                color = MaterialTheme.colorScheme.error
-            )
-        }
-
-        if (!loading && ledgers.isEmpty() && errorMessage.isBlank()) {
-            Text("Create a ledger first in Accounts.")
-        }
-
-        if (selectedLedger != null && !loading && errorMessage.isBlank()) {
-
+        if (selectedLedger != null && statement != null && !loading) {
+            val data = statement!!
             Card(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-
-                    Text(
-                        text = selectedLedger.ledgerName,
-                        style = MaterialTheme.typography.titleLarge
-                    )
-
-                    Text("Ledger Code: ${selectedLedger.ledgerCode}")
-                    Text("Account Type: ${selectedLedger.accountType}")
-
-                    Text(
-                        text = "Opening Balance: ${formatBalance(openingBalance, selectedLedger.accountType)}",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-
-                    Text(
-                        text = "Closing Balance: ${formatBalance(closingBalance, selectedLedger.accountType)}",
-                        style = MaterialTheme.typography.titleMedium
-                    )
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(selectedLedger.ledgerName, style = MaterialTheme.typography.titleLarge)
+                    Text("Opening Balance  ${formatSignedBalance(data.openingBalance)}")
+                    Text("Closing Balance  ${formatSignedBalance(data.closingBalance)}", style = MaterialTheme.typography.titleMedium)
+                    Text("Transactions: ${data.rows.size}", style = MaterialTheme.typography.labelSmall)
                 }
             }
-
-            Text(
-                text = "Transactions (${statementEntries.size})",
-                style = MaterialTheme.typography.titleLarge
-            )
-
-            if (statementEntries.isEmpty()) {
-
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = "No transactions found for this ledger.",
-                        modifier = Modifier.padding(16.dp)
-                    )
-                }
-
+            if (data.rows.isEmpty()) {
+                Text("No posted transactions found for this ledger and date range.")
             } else {
-
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 560.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(statementEntries, key = { it.voucherNumber }) { item ->
-
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-
-                            Text(
-                                text = item.voucherNumber,
-                                style = MaterialTheme.typography.titleMedium
-                            )
-
-                            Text(
-                                text = item.voucherType,
-                                style = MaterialTheme.typography.labelMedium
-                            )
-
-                            Text("Date: ${formatDate(item.date)}")
-
-                            Text(
-                                text = item.narration,
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text("Debit")
-                                Text(formatMoney(item.debit))
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text("Credit")
-                                Text(formatMoney(item.credit))
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = "Running Balance",
-                                    style = MaterialTheme.typography.titleSmall
-                                )
-
-                                Text(
-                                    text = formatBalance(
-                                        item.runningBalance,
-                                        selectedLedger.accountType
-                                    ),
-                                    style = MaterialTheme.typography.titleSmall
-                                )
+                Column(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                    Column(modifier = Modifier.width(760.dp)) {
+                        Row(modifier = Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            LedgerHeaderCell("Date", 92.dp)
+                            LedgerHeaderCell("Voucher / Narration", 220.dp)
+                            LedgerHeaderCell("Dr", 112.dp, true)
+                            LedgerHeaderCell("Cr", 112.dp, true)
+                            LedgerHeaderCell("Running Balance", 160.dp, true)
+                        }
+                        LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp)) {
+                            items(data.rows, key = { it.entryId + ":" + it.voucherNumber + ":" + it.date }) { row ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().clickable {
+                                        drillDownRequest = ReportDrillDownRequest(
+                                            "${row.voucherNumber} transaction details",
+                                            emptySet(),
+                                            entryIds = setOf(row.entryId)
+                                        )
+                                    }.padding(vertical = 9.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(formatDate(row.date), modifier = Modifier.width(92.dp), style = MaterialTheme.typography.bodySmall)
+                                    Column(modifier = Modifier.width(220.dp)) {
+                                        Text("${row.voucherNumber} • ${row.voucherType}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                        if (row.narration.isNotBlank()) Text(row.narration, style = MaterialTheme.typography.labelSmall, maxLines = 2)
+                                    }
+                                    LedgerAmountCell(if (row.debit == 0L) "—" else formatMoney(row.debit), 112.dp)
+                                    LedgerAmountCell(if (row.credit == 0L) "—" else formatMoney(row.credit), 112.dp)
+                                    LedgerAmountCell(formatSignedBalance(row.runningBalance), 160.dp, true)
+                                }
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             }
                         }
                     }
-                    }
                 }
+                Text("Select a transaction row to open its original voucher.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+        }
+    }
 
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+    drillDownRequest?.let { request ->
+        ReportDrillDownDialog(request, onDismiss = { drillDownRequest = null }, onDataChanged = { refreshKey++ })
+    }
+}
 
-                    Text(
-                        text = "Closing Summary",
-                        style = MaterialTheme.typography.titleMedium
-                    )
+@Composable
+private fun LedgerHeaderCell(label: String, cellWidth: androidx.compose.ui.unit.Dp, rightAligned: Boolean = false) {
+    Text(label, modifier = Modifier.width(cellWidth), textAlign = if (rightAligned) TextAlign.End else TextAlign.Start, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
 
-                    Text(
-                        "Opening Balance: ${
-                            formatBalance(
-                                openingBalance,
-                                selectedLedger.accountType
-                            )
-                        }"
-                    )
+@Composable
+private fun LedgerAmountCell(value: String, cellWidth: androidx.compose.ui.unit.Dp, emphasized: Boolean = false) {
+    Text(value, modifier = Modifier.width(cellWidth), textAlign = TextAlign.End, style = if (emphasized) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodySmall, color = if (emphasized) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+}
 
-                    Text(
-                        "Transactions: ${statementEntries.size}"
-                    )
-
-                    Text(
-                        "Closing Balance: ${
-                            formatBalance(
-                                closingBalance,
-                                selectedLedger.accountType
-                            )
-                        }",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                }
-            }
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LedgerDatePickerDialog(title: String, initialDate: Long?, onDismiss: () -> Unit, onSelected: (Long) -> Unit) {
+    val state = rememberDatePickerState(initialSelectedDateMillis = initialDate)
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = { TextButton(onClick = { state.selectedDateMillis?.let(onSelected) }) { Text("Select") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    ) {
+        Column {
+            Text(title, modifier = Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium)
+            DatePicker(state = state)
         }
     }
 }
 
-private fun formatMoney(amountPaise: Long): String {
-    return NumberFormat.getCurrencyInstance(
-        Locale("en", "IN")
-    ).format(
-        BigDecimal.valueOf(amountPaise, 2)
-    )
+private fun formatMoney(amountPaise: Long): String =
+    NumberFormat.getCurrencyInstance(Locale("en", "IN")).format(BigDecimal.valueOf(amountPaise, 2))
+
+private fun formatSignedBalance(balancePaise: Long): String {
+    if (balancePaise == 0L) return "₹0.00"
+    val side = if (balancePaise > 0L) "Dr" else "Cr"
+    val absolute = if (balancePaise == Long.MIN_VALUE) throw ArithmeticException("Balance amount is too large.") else kotlin.math.abs(balancePaise)
+    return "${formatMoney(absolute)} $side"
 }
 
-private fun formatBalance(
-    balancePaise: Long,
-    accountType: String
-): String {
+private fun formatDate(timestamp: Long): String =
+    runCatching {
+        Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault())
+            .format(DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.ROOT))
+    }.getOrDefault("-")
 
-    val debitNormal = accountType.trim().uppercase() in setOf(
-        "ASSET", "ASSETS", "EXPENSE", "EXPENSES", "COST"
-    )
+private fun formatSelectedDate(pickerDateMillis: Long): String =
+    Instant.ofEpochMilli(pickerDateMillis).atZone(ZoneOffset.UTC).toLocalDate()
+        .format(DateTimeFormatter.ofPattern("dd MMM yy", Locale("en", "IN")))
 
-    val side = when {
-        balancePaise == 0L -> "Nil"
-        balancePaise > 0L && debitNormal -> "Dr"
-        balancePaise > 0L && !debitNormal -> "Cr"
-        balancePaise < 0L && debitNormal -> "Cr"
-        else -> "Dr"
-    }
-
-    if (balancePaise == 0L) {
-        return "₹0.00"
-    }
-
-    return formatMoney(
-        if (balancePaise == Long.MIN_VALUE) {
-            throw ArithmeticException("Balance amount is too large.")
-        } else {
-            kotlin.math.abs(balancePaise)
-        }
-    ) + " $side"
+private fun startOfSelectedDay(pickerDateMillis: Long): Long {
+    val date = Instant.ofEpochMilli(pickerDateMillis).atZone(ZoneOffset.UTC).toLocalDate()
+    return date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
 }
 
-private fun formatDate(value: Long): String {
-    return try {
-        Instant.ofEpochMilli(value)
-            .atZone(ZoneId.systemDefault())
-            .toLocalDate()
-            .toString()
-    } catch (_: Exception) {
-        "Invalid date"
-    }
+private fun endOfSelectedDay(pickerDateMillis: Long): Long {
+    val date = Instant.ofEpochMilli(pickerDateMillis).atZone(ZoneOffset.UTC).toLocalDate()
+    return date.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() - 1L
 }
