@@ -66,7 +66,7 @@ object BackupJsonCodec {
                     put("voucherId", entry.voucherId)
                     put("postingDate", entry.postingDate)
                     putNullable("financialYearId", entry.financialYearId)
-                    putNullable("postingSequence", entry.postingSequence)
+                    put("postingSequence", entry.postingSequence ?: JSONObject.NULL)
                 })
             }
         })
