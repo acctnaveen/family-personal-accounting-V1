@@ -55,7 +55,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
         PersonalLoanAccountEntity::class,
         FinancialYearEntity::class
     ],
-    version = 11,
+    version = 12,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -275,6 +275,16 @@ abstract class AppDatabase : RoomDatabase() {
                 )
                 database.execSQL(
                     "CREATE INDEX IF NOT EXISTS `index_budgets_periodStart_periodEnd` ON `budgets` (`periodStart`, `periodEnd`)"
+                )
+            }
+        }
+
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                // Historical rows retain NULL sequence; only new posts are sequenced.
+                database.execSQL("ALTER TABLE journal_entries ADD COLUMN postingSequence INTEGER")
+                database.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS index_journal_entries_postingSequence ON journal_entries(postingSequence)"
                 )
             }
         }
