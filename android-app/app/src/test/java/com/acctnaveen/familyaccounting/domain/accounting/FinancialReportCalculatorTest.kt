@@ -432,7 +432,7 @@ class FinancialReportCalculatorTest {
         assertEquals(listOf("JV-001", "JV-001", "JV-002", "JV-002"), result.dayBook.map { it.voucherNumber })
         assertEquals("Cash", result.dayBook.first().ledgerName)
         assertEquals(10000L, result.dayBook.first().debitAmountPaise)
-        assertEquals("Personal Capital", result.dayBook[1].ledgerName)
+        assertEquals("Capital", result.dayBook[1].ledgerName)
         assertEquals("Cash", result.dayBook[1].particulars)
     }
 
