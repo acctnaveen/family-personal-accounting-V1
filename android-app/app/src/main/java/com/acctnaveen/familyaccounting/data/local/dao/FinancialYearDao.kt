@@ -27,5 +27,5 @@ interface FinancialYearDao {
     suspend fun getCurrentOpen(): FinancialYearEntity?
 
     @Query("UPDATE financial_years SET status = 'CLOSED', closingEntryId = :closingEntryId, closedAt = :closedAt WHERE financialYearId = :id AND status = 'OPEN'")
-    suspend fun markClosed(id: String, closingEntryId: String, closedAt: Long): Int
+    suspend fun markClosed(id: String, closingEntryId: String?, closedAt: Long): Int
 }
