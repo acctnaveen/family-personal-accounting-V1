@@ -46,9 +46,8 @@ class BankReconciliationCalculator {
      * A positive difference means the bank statement balance
      * is higher than the accounting book balance.
      *
-     * OPENING_BALANCE vouchers are included separately,
-     * irrespective of their posting date, to follow the
-     * application's existing ledger statement convention.
+     * OPENING_BALANCE vouchers are included separately when
+     * their effective posting date is on or before the statement date.
      *
      * This calculator compares balances only. It does not
      * perform transaction matching or post adjustments.
