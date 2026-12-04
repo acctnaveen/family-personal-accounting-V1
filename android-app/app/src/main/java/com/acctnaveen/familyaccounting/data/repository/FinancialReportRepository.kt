@@ -3,10 +3,13 @@ package com.acctnaveen.familyaccounting.data.repository
 
 import android.content.Context
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.domain.accounting.CashFlowCalculator
 import com.acctnaveen.familyaccounting.domain.accounting.CashFlowReport
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialReportCalculator
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialReports
+import com.acctnaveen.familyaccounting.domain.accounting.GeneralLedgerIntegrityValidator
+import com.acctnaveen.familyaccounting.domain.accounting.ReportIntegrityIssue
 import androidx.room.withTransaction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -22,6 +25,8 @@ class FinancialReportRepository(
     private val calculator = FinancialReportCalculator()
 
     private val cashFlowCalculator = CashFlowCalculator()
+
+    private val integrityValidator = GeneralLedgerIntegrityValidator()
 
     suspend fun getReportsForFinancialYear(
         financialYearId: String
@@ -55,16 +60,47 @@ class FinancialReportRepository(
         database.withTransaction {
             val ledgers = database.ledgerDao().getAll()
             val vouchers = database.voucherDao().getAll()
+            // Trial Balance and Balance Sheet need all valid history through
+            // the selected end date; the calculator applies the P&L date range.
+            val projectedLines = database.generalLedgerDao().getPostedLines(
+                fromDateInclusive = null,
+                toDateInclusive = toDateInclusive
+            )
+            val entriesWithoutLines = database.generalLedgerDao().getEntriesWithoutLines(
+                fromDateInclusive = null,
+                toDateInclusive = toDateInclusive
+            )
+            val integrity = integrityValidator.validate(projectedLines, entriesWithoutLines)
+            val validEntryIds = integrity.validLines.map { it.entryId }.toSet()
             val entries = database.journalEntryDao().getAll()
-            val lines = database.journalLineDao().getAll()
+                .filter { it.entryId in validEntryIds }
+            val lines = integrity.validLines.map { line ->
+                JournalLineEntity(
+                    lineId = line.lineId,
+                    entryId = line.entryId,
+                    ledgerId = line.ledgerId,
+                    debitAmountPaise = line.debitAmountPaise,
+                    creditAmountPaise = line.creditAmountPaise
+                )
+            }
 
-            calculator.calculate(
+            val reports = calculator.calculate(
                 ledgers = ledgers,
                 vouchers = vouchers,
                 entries = entries,
                 lines = lines,
                 fromDateInclusive = fromDateInclusive,
                 toDateInclusive = toDateInclusive
+            )
+            val quarantineIssues = integrity.issues.map { issue ->
+                ReportIntegrityIssue(
+                    code = issue.code,
+                    message = "${issue.message} Entry: ${issue.entryId}"
+                )
+            }
+            reports.copy(
+                integrityIssues = (reports.integrityIssues + quarantineIssues)
+                    .distinctBy { it.code + it.message }
             )
         }
     }
@@ -83,16 +119,43 @@ class FinancialReportRepository(
         // Cash-flow inputs must come from the same committed database view.
         database.withTransaction {
             val ledgers = database.ledgerDao().getAll()
+            val projectedLines = database.generalLedgerDao().getPostedLines(
+                fromDateInclusive = null,
+                toDateInclusive = toDateInclusive
+            )
+            val entriesWithoutLines = database.generalLedgerDao().getEntriesWithoutLines(
+                fromDateInclusive = null,
+                toDateInclusive = toDateInclusive
+            )
+            val integrity = integrityValidator.validate(projectedLines, entriesWithoutLines)
+            val validEntryIds = integrity.validLines.map { it.entryId }.toSet()
             val entries = database.journalEntryDao().getAll()
-            val lines = database.journalLineDao().getAll()
+                .filter { it.entryId in validEntryIds }
+            val lines = integrity.validLines.map { line ->
+                JournalLineEntity(
+                    lineId = line.lineId,
+                    entryId = line.entryId,
+                    ledgerId = line.ledgerId,
+                    debitAmountPaise = line.debitAmountPaise,
+                    creditAmountPaise = line.creditAmountPaise
+                )
+            }
 
-            cashFlowCalculator.calculate(
+            val report = cashFlowCalculator.calculate(
                 ledgers = ledgers,
                 entries = entries,
                 lines = lines,
                 fromDateInclusive = fromDateInclusive,
                 toDateInclusive = toDateInclusive,
                 cashLedgerIds = cashLedgerIds
+            )
+            report.copy(
+                integrityIssues = integrity.issues.map { issue ->
+                    ReportIntegrityIssue(
+                        code = issue.code,
+                        message = "${issue.message} Entry: ${issue.entryId}"
+                    )
+                }
             )
         }
     }
