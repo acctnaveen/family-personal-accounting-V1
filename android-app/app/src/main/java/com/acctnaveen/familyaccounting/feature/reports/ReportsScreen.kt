@@ -397,15 +397,27 @@ fun ReportsScreen(externalRefreshKey: Int = 0) {
                 Text("No report data available.")
             } else {
                 ReportSection(title = "Profit & Loss") {
+                    Text(
+                        "Abnormal balances are presented on the opposite P&L side so income and expense totals are not shown as negative amounts.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
                     ReportValue(
                         "Total Income",
                         formatAmount(data.profitLoss.totalIncomePaise),
-                        onClick = { drillDownRequest = ReportDrillDownRequest("Income transactions", data.ledgerRows.filter { it.accountType.uppercase() in setOf("INCOME", "REVENUE", "SALES") }.map { it.ledgerId }.toSet(), appliedFromDate?.let(::startOfSelectedDay), appliedToDate?.let(::endOfSelectedDay)) }
+                        onClick = { drillDownRequest = ReportDrillDownRequest("Income transactions", data.ledgerRows.filter {
+                            val type = it.accountType.trim().uppercase()
+                            (type in setOf("INCOME", "REVENUE", "SALES") && it.totalCreditPaise > it.totalDebitPaise) ||
+                                (type in setOf("EXPENSE", "EXPENSES", "COST") && it.totalCreditPaise > it.totalDebitPaise)
+                        }.map { it.ledgerId }.toSet(), appliedFromDate?.let(::startOfSelectedDay), appliedToDate?.let(::endOfSelectedDay)) }
                     )
                     ReportValue(
                         "Total Expenses",
                         formatAmount(data.profitLoss.totalExpensePaise),
-                        onClick = { drillDownRequest = ReportDrillDownRequest("Expense transactions", data.ledgerRows.filter { it.accountType.uppercase() in setOf("EXPENSE", "EXPENSES", "COST") }.map { it.ledgerId }.toSet(), appliedFromDate?.let(::startOfSelectedDay), appliedToDate?.let(::endOfSelectedDay)) }
+                        onClick = { drillDownRequest = ReportDrillDownRequest("Expense transactions", data.ledgerRows.filter {
+                            val type = it.accountType.trim().uppercase()
+                            (type in setOf("EXPENSE", "EXPENSES", "COST") && it.totalDebitPaise > it.totalCreditPaise) ||
+                                (type in setOf("INCOME", "REVENUE", "SALES") && it.totalDebitPaise > it.totalCreditPaise)
+                        }.map { it.ledgerId }.toSet(), appliedFromDate?.let(::startOfSelectedDay), appliedToDate?.let(::endOfSelectedDay)) }
                     )
                     ReportValue(
                         "Net Profit / Loss",
@@ -448,15 +460,27 @@ fun ReportsScreen(externalRefreshKey: Int = 0) {
                 }
 
                 ReportSection(title = "Balance Sheet") {
+                    Text(
+                        "Abnormal credit balances in asset ledgers are included under liabilities; abnormal debit balances in liability ledgers are included under assets.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
                     ReportValue(
                         "Total Assets",
                         formatAmount(data.balanceSheet.totalAssetsPaise),
-                        onClick = { drillDownRequest = ReportDrillDownRequest("Asset transactions", data.ledgerRows.filter { it.accountType.uppercase() in setOf("ASSET", "ASSETS") }.map { it.ledgerId }.toSet(), toDateInclusive = appliedToDate?.let(::endOfSelectedDay)) }
+                        onClick = { drillDownRequest = ReportDrillDownRequest("Asset transactions", data.ledgerRows.filter {
+                            val type = it.accountType.trim().uppercase()
+                            (type in setOf("ASSET", "ASSETS") && it.totalDebitPaise >= it.totalCreditPaise) ||
+                                (type in setOf("LIABILITY", "LIABILITIES") && it.totalDebitPaise > it.totalCreditPaise)
+                        }.map { it.ledgerId }.toSet(), toDateInclusive = appliedToDate?.let(::endOfSelectedDay)) }
                     )
                     ReportValue(
                         "Total Liabilities",
                         formatAmount(data.balanceSheet.totalLiabilitiesPaise),
-                        onClick = { drillDownRequest = ReportDrillDownRequest("Liability transactions", data.ledgerRows.filter { it.accountType.uppercase() in setOf("LIABILITY", "LIABILITIES") }.map { it.ledgerId }.toSet(), toDateInclusive = appliedToDate?.let(::endOfSelectedDay)) }
+                        onClick = { drillDownRequest = ReportDrillDownRequest("Liability transactions", data.ledgerRows.filter {
+                            val type = it.accountType.trim().uppercase()
+                            (type in setOf("LIABILITY", "LIABILITIES") && it.totalCreditPaise >= it.totalDebitPaise) ||
+                                (type in setOf("ASSET", "ASSETS") && it.totalCreditPaise > it.totalDebitPaise)
+                        }.map { it.ledgerId }.toSet(), toDateInclusive = appliedToDate?.let(::endOfSelectedDay)) }
                     )
                     ReportValue(
                         "Owner's Equity",
