@@ -79,37 +79,23 @@ class VoucherPostingService {
         return try {
             database.withTransaction {
 
-                // Resolve and persist the Indian FY in the same transaction as
-                // the voucher. Legacy journal rows are intentionally not backfilled.
-                val period = FinancialYearResolver.periodForEpochMillis(entry.postingDate)
-                val proposedYear = FinancialYearResolver.entityFor(period)
-                database.financialYearDao().insertIfAbsent(proposedYear)
-                val persistedYear = database.financialYearDao()
-                    .findContaining(entry.postingDate)
-                    ?: throw IllegalStateException("Financial year could not be registered.")
-
-                if (persistedYear.status != "OPEN") {
-                    throw IllegalArgumentException(
-                        "This financial year is closed. Select an open financial year before posting."
-                    )
-                }
+                // Allocate FY and posting order atomically with this voucher.
+                // Legacy journal rows remain untouched and keep NULL metadata.
+                val postingMetadata = PostingMetadataAllocator.allocate(
+                    database = database,
+                    postingDate = entry.postingDate
+                ).single()
                 if (
                     entry.financialYearId != null &&
-                    entry.financialYearId != persistedYear.financialYearId
+                    entry.financialYearId != postingMetadata.financialYearId
                 ) {
                     throw IllegalArgumentException(
                         "Journal entry financial year does not match its posting date."
                     )
                 }
-                // SQLite serializes write transactions; MAX + 1 inside this
-                // transaction gives every new posted entry a stable book-wide order.
-                val postingSequence = Math.addExact(
-                    database.journalEntryDao().getMaxPostingSequence() ?: 0L,
-                    1L
-                )
                 val entryToPersist = entry.copy(
-                    financialYearId = persistedYear.financialYearId,
-                    postingSequence = postingSequence
+                    financialYearId = postingMetadata.financialYearId,
+                    postingSequence = postingMetadata.postingSequence
                 )
 
                 // Allocate a sequential number inside this DB transaction.
