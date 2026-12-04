@@ -77,7 +77,7 @@ class SmsPaymentConfirmationMatcher {
     }
 
     private fun partyTokens(draft: DraftTransactionEntity): Set<String> =
-        listOfNotNull(draft.merchantOrParty, draft.senderAddress)
+        listOfNotNull(draft.merchantOrParty, draft.senderAddress, draft.narration, draft.originalMessage)
             .flatMap { it.lowercase(Locale.ROOT).split(Regex("[^a-z0-9]+")) }
             .filter { it.length >= 4 }
             .toSet()
