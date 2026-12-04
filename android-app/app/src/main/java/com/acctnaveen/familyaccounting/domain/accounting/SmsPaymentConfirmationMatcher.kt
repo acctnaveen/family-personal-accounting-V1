@@ -41,18 +41,16 @@ class SmsPaymentConfirmationMatcher {
                 it.eventKind !in setOf("UPCOMING_REMINDER", "FAILED_TRANSACTION", "BALANCE_INFORMATION", "MANDATE_INFORMATION", "NON_FINANCIAL", "REFUND", "REVERSAL")
         }
         val matches = mutableListOf<SmsPaymentConfirmationCandidate>()
-        debits.forEach { debit ->
-            confirmations.forEach { confirmation ->
-                if (debit.draftId == confirmation.draftId || debit.amountPaise != confirmation.amountPaise) return@forEach
+        for (debit in debits) {
+            for (confirmation in confirmations) {
+                if (debit.draftId == confirmation.draftId || debit.amountPaise != confirmation.amountPaise) continue
                 val difference = absoluteDifference(debit.transactionDate, confirmation.transactionDate)
-                if (difference > toleranceMillis) return@forEach
-                val debitParty = partyTokens(debit)
-                val confirmationParty = partyTokens(confirmation)
-                val overlap = debitParty.intersect(confirmationParty)
-                if (overlap.isEmpty()) return@forEach
+                if (difference > toleranceMillis) continue
+                val overlap = partyTokens(debit).intersect(partyTokens(confirmation))
+                if (overlap.isEmpty()) continue
                 val debitRef = normalize(debit.transactionReference)
                 val confirmationRef = normalize(confirmation.transactionReference)
-                if (debitRef != null && confirmationRef != null && debitRef != confirmationRef) return@forEach
+                if (debitRef != null && confirmationRef != null && debitRef != confirmationRef) continue
                 val exactReference = debitRef != null && debitRef == confirmationRef
                 val score = when {
                     exactReference -> 100
