@@ -18,5 +18,6 @@ data class PostedGlLine(
     val voucherType: String?,
     val voucherNarration: String?,
     val ledgerName: String?,
-    val accountType: String?
+    val accountType: String?,
+    val ledgerIsActive: Boolean?
 )
