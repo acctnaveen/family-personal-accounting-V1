@@ -289,12 +289,14 @@ class FinancialReportCalculator {
                     )
                 }
             }
-            // Keep journal-line order within a voucher. It reflects the
-            // source posting order and avoids arbitrarily alphabetising
-            // debit/credit particulars in the Day Book.
+            // Day Book convention: list each voucher's debit posting(s)
+            // before its credit posting(s). Database query order is not
+            // guaranteed, so make this explicit and deterministic.
             .sortedWith(
                 compareBy<DayBookRow> { it.postingDate }
                     .thenBy { it.voucherNumber }
+                    .thenBy { if (it.debitAmountPaise > 0L) 0 else 1 }
+                    .thenBy { it.ledgerName.lowercase() }
             )
 
         return FinancialReports(
