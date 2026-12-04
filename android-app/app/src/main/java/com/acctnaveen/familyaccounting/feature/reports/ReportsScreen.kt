@@ -398,7 +398,7 @@ fun ReportsScreen(externalRefreshKey: Int = 0) {
             } else {
                 ReportSection(title = "Profit & Loss") {
                     Text(
-                        "Abnormal balances are presented on the opposite P&L side so income and expense totals are not shown as negative amounts.",
+                        "Refunds and reversals reduce the same income or expense ledger; signed contra balances remain in their original category.",
                         style = MaterialTheme.typography.bodySmall
                     )
                     ReportValue(
