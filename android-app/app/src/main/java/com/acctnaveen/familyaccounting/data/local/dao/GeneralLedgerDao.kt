@@ -27,7 +27,8 @@ interface GeneralLedgerDao {
             v.voucherType AS voucherType,
             v.narration AS voucherNarration,
             l.ledgerName AS ledgerName,
-            l.accountType AS accountType
+            l.accountType AS accountType,
+            l.isActive AS ledgerIsActive
         FROM journal_lines AS jl
         LEFT JOIN journal_entries AS je ON je.entryId = jl.entryId
         LEFT JOIN vouchers AS v ON v.voucherId = je.voucherId
