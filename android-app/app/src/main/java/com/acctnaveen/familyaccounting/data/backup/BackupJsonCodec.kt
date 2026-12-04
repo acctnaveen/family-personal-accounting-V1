@@ -644,6 +644,33 @@ object BackupJsonCodec {
         val voucherIds = model.vouchers.map { it.voucherId }.toSet()
         val entryIds = model.journalEntries.map { it.entryId }.toSet()
         val draftIds = model.draftTransactions.map { it.draftId }.toSet()
+        val financialYearIds = model.financialYears.map { it.financialYearId }.toSet()
+
+        require(model.financialYears.map { it.label }.distinct().size == model.financialYears.size) {
+            "The backup contains duplicate financial year labels."
+        }
+        model.financialYears.forEach { year ->
+            require(year.label.isNotBlank() && year.startDate < year.endDate) {
+                "A financial year has an invalid label or date range."
+            }
+            require(year.status in setOf("OPEN", "CLOSING", "CLOSED")) {
+                "A financial year has an invalid status."
+            }
+            require(year.previousFinancialYearId == null || year.previousFinancialYearId in financialYearIds) {
+                "A financial year refers to a missing previous financial year."
+            }
+            require(year.closingEntryId == null || year.closingEntryId in entryIds) {
+                "A financial year refers to a missing closing journal entry."
+            }
+            require(year.openingEntryId == null || year.openingEntryId in entryIds) {
+                "A financial year refers to a missing opening journal entry."
+            }
+        }
+        model.journalEntries.forEach { entry ->
+            require(entry.financialYearId == null || entry.financialYearId in financialYearIds) {
+                "A journal entry refers to a missing financial year."
+            }
+        }
 
         model.personalLoanAccounts.forEach { loan ->
             require(loan.partyName.isNotBlank()) { "A personal loan has an empty party name." }
