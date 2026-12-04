@@ -79,6 +79,32 @@ class VoucherPostingService {
         return try {
             database.withTransaction {
 
+                // Resolve and persist the Indian FY in the same transaction as
+                // the voucher. Legacy journal rows are intentionally not backfilled.
+                val period = FinancialYearResolver.periodForEpochMillis(entry.postingDate)
+                val proposedYear = FinancialYearResolver.entityFor(period)
+                database.financialYearDao().insertIfAbsent(proposedYear)
+                val persistedYear = database.financialYearDao()
+                    .findContaining(entry.postingDate)
+                    ?: throw IllegalStateException("Financial year could not be registered.")
+
+                if (persistedYear.status != "OPEN") {
+                    throw IllegalArgumentException(
+                        "This financial year is closed. Select an open financial year before posting."
+                    )
+                }
+                if (
+                    entry.financialYearId != null &&
+                    entry.financialYearId != persistedYear.financialYearId
+                ) {
+                    throw IllegalArgumentException(
+                        "Journal entry financial year does not match its posting date."
+                    )
+                }
+                val entryToPersist = entry.copy(
+                    financialYearId = persistedYear.financialYearId
+                )
+
                 // Allocate a sequential number inside this DB transaction.
                 // This prevents simultaneous posts from receiving the same number.
                 val voucherDao = database.voucherDao()
@@ -129,7 +155,7 @@ class VoucherPostingService {
                 // Save all accounting records atomically.
                 postedVoucherNumber = finalVoucher.voucherNumber
                 database.voucherDao().insert(finalVoucher)
-                database.journalEntryDao().insert(entry)
+                database.journalEntryDao().insert(entryToPersist)
                 database.journalLineDao().insertAll(lines)
                 afterPost?.invoke(database)
             }
