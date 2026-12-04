@@ -4,7 +4,7 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "journal_entries", indices = [Index(value = ["financialYearId"])])
+@Entity(tableName = "journal_entries", indices = [Index(value = ["financialYearId"]), Index(value = ["postingSequence"], unique = true)])
 data class JournalEntryEntity(
 
     @PrimaryKey
@@ -15,5 +15,8 @@ data class JournalEntryEntity(
     val postingDate: Long,
 
     /** Null only for legacy rows that predate persisted FY assignment. */
-    val financialYearId: String? = null
+    val financialYearId: String? = null,
+
+    /** Monotonic book-wide posting order; NULL is retained for historical rows. */
+    val postingSequence: Long? = null
 )
