@@ -33,10 +33,11 @@ interface GeneralLedgerDao {
         LEFT JOIN journal_entries AS je ON je.entryId = jl.entryId
         LEFT JOIN vouchers AS v ON v.voucherId = je.voucherId
         LEFT JOIN ledgers AS l ON l.ledgerId = jl.ledgerId
-        WHERE (:fromDateInclusive IS NULL OR je.postingDate >= :fromDateInclusive)
-          AND (:toDateInclusive IS NULL OR je.postingDate <= :toDateInclusive)
+        WHERE (je.entryId IS NULL OR :fromDateInclusive IS NULL OR je.postingDate >= :fromDateInclusive)
+          AND (je.entryId IS NULL OR :toDateInclusive IS NULL OR je.postingDate <= :toDateInclusive)
           AND (
-              :financialYearId IS NULL
+              je.entryId IS NULL
+              OR :financialYearId IS NULL
               OR je.financialYearId = :financialYearId
               OR (
                   je.financialYearId IS NULL
