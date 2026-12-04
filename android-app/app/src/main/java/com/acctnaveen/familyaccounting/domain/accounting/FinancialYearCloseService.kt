@@ -46,7 +46,12 @@ class FinancialYearCloseService(
                 val year = database.financialYearDao().getById(financialYearId)
                     ?: throw IllegalArgumentException("Financial year was not found.")
 
-                val currentPeriod = FinancialYearResolver.periodForEpochMillis(year.startDate)
+                val startYear = year.label
+                    .removePrefix("FY ")
+                    .substringBefore("-")
+                    .toIntOrNull()
+                    ?: throw IllegalStateException("Financial year label is invalid.")
+                val currentPeriod = FinancialYearCalculator.forStartYear(startYear)
                 val nextPeriod = FinancialYearCalculator.forStartYear(currentPeriod.startYear + 1)
                 val nextYearId = "FY-${nextPeriod.startYear}"
 
