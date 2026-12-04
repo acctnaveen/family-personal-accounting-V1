@@ -171,12 +171,16 @@ class BackupRepository(context: Context) {
                 backupBytes // Backward compatibility for older plain JSON backups.
             }
             val json = plainBytes.toString(Charsets.UTF_8)
-            val model = try {
+            val decodedModel = try {
                 BackupJsonCodec.fromJson(json)
             } finally {
                 plainBytes.fill(0)
                 backupBytes.fill(0)
             }
+            // Older backup files predate the persisted FY registry. Rebuild
+            // only missing FY metadata from journal posting dates before any
+            // live records are cleared; conflicting saved links fail safely.
+            val model = FinancialYearBackupNormalizer.normalize(decodedModel)
 
             // Validate the complete backup before deleting existing records.
 
