@@ -84,6 +84,11 @@ fun SmsReviewScreen() {
     val pendingDrafts by draftDao.getPendingForReview().collectAsState(
         initial = emptyList()
     )
+    val allDrafts by draftDao.getAll().collectAsState(initial = emptyList())
+    val lenderPaymentConfirmations = remember(allDrafts) {
+        com.acctnaveen.familyaccounting.domain.accounting.SmsPaymentConfirmationMatcher()
+            .suggest(allDrafts)
+    }
 
     val contraCandidates = remember(pendingDrafts) {
         com.acctnaveen.familyaccounting.domain.accounting.SmsContraMatcher().suggest(pendingDrafts)
@@ -524,6 +529,65 @@ fun SmsReviewScreen() {
         }
 
 
+        if (lenderPaymentConfirmations.isNotEmpty()) {
+            item {
+                Text("Possible lender payment confirmations", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "A bank debit SMS and a lender receipt SMS can describe the same EMI. Confirm the pair below so only the bank debit is posted; the lender message is retained as supporting evidence.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                lenderPaymentConfirmations.forEach { candidate ->
+                    val bankDraft = allDrafts.firstOrNull { it.draftId == candidate.bankDebitDraftId }
+                    val lenderDraft = allDrafts.firstOrNull { it.draftId == candidate.lenderConfirmationDraftId }
+                    if (bankDraft != null && lenderDraft != null) {
+                        Card(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("₹" + BigDecimal.valueOf(candidate.amountPaise, 2).toPlainString(), style = MaterialTheme.typography.titleLarge)
+                                Text("Bank debit: ${bankDraft.bankName ?: "Bank"} • XXXX${bankDraft.accountLast4 ?: "----"}")
+                                Text("Lender confirmation: ${lenderDraft.merchantOrParty ?: lenderDraft.senderAddress ?: lenderDraft.narration}")
+                                Text("Bank SMS: ${bankDraft.narration}", style = MaterialTheme.typography.bodySmall)
+                                Text("Lender SMS: ${lenderDraft.narration}", style = MaterialTheme.typography.bodySmall)
+                                Text(candidate.reason, style = MaterialTheme.typography.bodySmall)
+                                Button(
+                                    onClick = {
+                                        scope.launch {
+                                            try {
+                                                val currentBank = draftDao.getById(candidate.bankDebitDraftId)
+                                                val currentLender = draftDao.getById(candidate.lenderConfirmationDraftId)
+                                                if (currentBank == null || currentLender == null ||
+                                                    currentLender.status !in setOf("PENDING_REVIEW", "READY") ||
+                                                    currentBank.status !in setOf("PENDING_REVIEW", "READY", "POSTED")
+                                                ) {
+                                                    contraMessage = "These SMS drafts changed. Refresh and review them again."
+                                                } else {
+                                                    draftDao.update(
+                                                        currentLender.copy(
+                                                            status = "DUPLICATE",
+                                                            duplicateOfDraftId = currentBank.draftId,
+                                                            classificationReason = "User-confirmed lender receipt acknowledgement for the same bank debit. Do not post this SMS as a second transaction.",
+                                                            updatedAt = System.currentTimeMillis()
+                                                        )
+                                                    )
+                                                    contraMessage = "Lender confirmation linked. Post the bank debit only; do not post this receipt SMS separately."
+                                                }
+                                            } catch (exception: CancellationException) {
+                                                throw exception
+                                            } catch (exception: Exception) {
+                                                contraMessage = exception.message ?: "Unable to link lender confirmation."
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Confirm same EMI payment — do not post twice") }
+                            }
+                        }
+                    }
+                }
+                if (contraMessage.isNotBlank()) Text(contraMessage, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+
         if (loadingLedgers) {
             item { Text("Loading accounts...") }
         }
@@ -595,6 +659,7 @@ fun SmsReviewScreen() {
 
             SmsDraftCard(
                 draft = draft,
+                allPostableLedgers = ledgers.filter { it.isActive && it.ledgerId !in parentLedgerIds },
                 bankLedgers = bankLedgers,
                 categoryLedgers = categoryLedgers,
                 expenseLedgers = ledgers.filter { it.accountType.equals("EXPENSE", true) && it.ledgerId !in parentLedgerIds },
@@ -772,6 +837,27 @@ fun SmsReviewScreen() {
                         }
                     }
                 },
+                onPostManual = { debitLedgerId, creditLedgerId ->
+                    processingDrafts[draft.draftId] = true
+                    scope.launch {
+                        try {
+                            val result = postingService.postDraft(
+                                context = context,
+                                draftId = draft.draftId,
+                                bankLedgerId = debitLedgerId,
+                                categoryLedgerId = creditLedgerId,
+                                allowManualLedgerMapping = true
+                            )
+                            actionMessages[draft.draftId] = result.message
+                        } catch (exception: CancellationException) {
+                            throw exception
+                        } catch (exception: Exception) {
+                            actionMessages[draft.draftId] = exception.message ?: "Unable to post manual ledger mapping."
+                        } finally {
+                            processingDrafts[draft.draftId] = false
+                        }
+                    }
+                },
                 onPost = {
                     if ((draft.confirmedPurpose ?: draft.suggestedPurpose) == "EMI_PAYMENT") {
                         actionMessages[draft.draftId] = "Use the EMI split panel to confirm principal, interest and charges."
@@ -830,6 +916,7 @@ fun SmsReviewScreen() {
 @Composable
 private fun SmsDraftCard(
     draft: DraftTransactionEntity,
+    allPostableLedgers: List<LedgerEntity>,
     bankLedgers: List<LedgerEntity>,
     categoryLedgers: List<LedgerEntity>,
     expenseLedgers: List<LedgerEntity>,
@@ -846,6 +933,7 @@ private fun SmsDraftCard(
     onCreateBankAccount: (String) -> Unit,
     onPostEmi: (Long, Long, Long, String, String) -> Unit,
     onPostCardPurchase: (String) -> Unit,
+    onPostManual: (String, String) -> Unit,
     onPost: () -> Unit,
     onIgnore: () -> Unit
 ) {
@@ -904,6 +992,9 @@ private fun SmsDraftCard(
     var emiChargesText by remember(draft.draftId) { mutableStateOf("0.00") }
     var emiInterestLedgerId by remember(draft.draftId) { mutableStateOf("") }
     var emiChargesLedgerId by remember(draft.draftId) { mutableStateOf("") }
+    var manualMappingEnabled by remember(draft.draftId) { mutableStateOf(false) }
+    var manualDebitLedgerId by remember(draft.draftId) { mutableStateOf("") }
+    var manualCreditLedgerId by remember(draft.draftId) { mutableStateOf("") }
 
     fun parseEmiAmount(value: String): Long? = runCatching {
         BigDecimal(value.trim()).setScale(2, java.math.RoundingMode.UNNECESSARY)
@@ -986,7 +1077,7 @@ private fun SmsDraftCard(
                 )
             }
 
-            if (specialWorkflowRequired) {
+            if (specialWorkflowRequired && !manualMappingEnabled) {
                 Text(
                     when (chosenPurpose) {
                         "CARD_PURCHASE" -> "Card purchase needs a credit-card liability account. It must not reduce your bank balance as an ordinary payment."
@@ -1005,7 +1096,7 @@ private fun SmsDraftCard(
                 value = "${draft.confidenceScore}%"
             )
 
-            if (needsPurposeConfirmation) {
+            if (needsPurposeConfirmation && !manualMappingEnabled) {
                 var purposeMenuExpanded by remember(draft.draftId) { mutableStateOf(false) }
                 val purposeChoices = listOf(
                     "PERSONAL_EXPENSE" to "Personal expense / service",
@@ -1134,7 +1225,7 @@ private fun SmsDraftCard(
                 Text("Save Draft Corrections")
             }
 
-            if (!isCardPurchaseWorkflow) {
+            if (!isCardPurchaseWorkflow && !manualMappingEnabled) {
                 Text(
                     text = "Select Bank Account",
                     style = MaterialTheme.typography.titleSmall
@@ -1147,7 +1238,7 @@ private fun SmsDraftCard(
                 )
             }
 
-            if (!isCardPurchaseWorkflow && showCreateBankDialog) {
+            if (!isCardPurchaseWorkflow && !manualMappingEnabled && showCreateBankDialog) {
                 AlertDialog(
                     onDismissRequest = { showCreateBankDialog = false },
                     title = { Text("Create bank account?") },
@@ -1189,7 +1280,7 @@ private fun SmsDraftCard(
                 )
             }
 
-            if (isEmiWorkflow) {
+            if (isEmiWorkflow && !manualMappingEnabled) {
                 Text("EMI accounting split", style = MaterialTheme.typography.titleSmall)
                 Text(
                     "Use the lender statement or amortisation schedule. Do not estimate principal or interest from the bank SMS.",
@@ -1274,7 +1365,7 @@ private fun SmsDraftCard(
                 ) { Text(if (isProcessing) "Posting EMI..." else "Confirm split and post EMI") }
             }
 
-            if (isCardPurchaseWorkflow) {
+            if (isCardPurchaseWorkflow && !manualMappingEnabled) {
                 Text("Credit-card purchase accounting", style = MaterialTheme.typography.titleSmall)
                 Text(
                     "This purchase increases the card liability. It must not reduce your bank balance; the bank is affected when the card bill is paid.",
@@ -1308,7 +1399,7 @@ private fun SmsDraftCard(
                 ) { Text(if (isProcessing) "Posting card purchase..." else "Confirm and post card purchase") }
             }
 
-            if ((direction == "DEBIT" || direction == "CREDIT") && !specialWorkflowRequired && !isEmiWorkflow && !isCardPurchaseWorkflow) {
+            if (!manualMappingEnabled && (direction == "DEBIT" || direction == "CREDIT") && !specialWorkflowRequired && !isEmiWorkflow && !isCardPurchaseWorkflow) {
                 Text(
                     text = when (draft.confirmedPurpose ?: draft.suggestedPurpose) {
                         "CASH_WITHDRAWAL", "CASH_DEPOSIT" -> "Select cash-on-hand ledger"
@@ -1322,14 +1413,14 @@ private fun SmsDraftCard(
                     },
                     style = MaterialTheme.typography.titleSmall
                 )
-            } else if (!isEmiWorkflow && !isCardPurchaseWorkflow) {
+            } else if (!manualMappingEnabled && !isEmiWorkflow && !isCardPurchaseWorkflow) {
                 Text(
                     text = "Category selection is disabled for this transaction type. Verify it manually before posting.",
                     color = MaterialTheme.colorScheme.error
                 )
             }
 
-            if ((direction == "DEBIT" || direction == "CREDIT") && !specialWorkflowRequired && !isEmiWorkflow && !isCardPurchaseWorkflow) {
+            if (!manualMappingEnabled && (direction == "DEBIT" || direction == "CREDIT") && !specialWorkflowRequired && !isEmiWorkflow && !isCardPurchaseWorkflow) {
                 LedgerDropdown(
                     ledgers = categoryLedgers,
                     selectedLedgerId = selectedCategoryLedgerId,
@@ -1382,26 +1473,73 @@ private fun SmsDraftCard(
                 )
             }
 
-            Text(
-                text = "Posting Preview",
-                style = MaterialTheme.typography.titleSmall
-            )
-
-            if (isEmiWorkflow) {
-                Text("EMI split must match the SMS amount and the loan register before posting.")
-            } else if (isCardPurchaseWorkflow) {
-                Text("Credit-card purchase posts Dr Expense / Cr Card Liability.")
-            } else if (direction == "DEBIT") {
-                Text("Debit: Selected Expense Ledger  ₹$amount")
-                Text("Credit: Selected Bank Ledger  ₹$amount")
-            } else if (direction == "CREDIT") {
-                Text("Debit: Selected Bank Ledger  ₹$amount")
-                Text("Credit: Selected Income Ledger  ₹$amount")
-            } else {
-                Text(
-                    text = "This transaction cannot be posted automatically. Review its classification first.",
-                    color = MaterialTheme.colorScheme.error
+            androidx.compose.material3.HorizontalDivider()
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Checkbox(
+                    checked = manualMappingEnabled,
+                    onCheckedChange = { enabled ->
+                        manualMappingEnabled = enabled
+                        manualDebitLedgerId = ""
+                        manualCreditLedgerId = ""
+                    },
+                    enabled = !isProcessing
                 )
+                Column {
+                    Text("Manual debit / credit mapping", style = MaterialTheme.typography.titleSmall)
+                    Text("Choose any two active posting ledgers. SMS direction will not decide Dr or Cr.", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            if (manualMappingEnabled) {
+                Text("Debit ledger (Dr)", style = MaterialTheme.typography.labelLarge)
+                LedgerDropdown(allPostableLedgers, manualDebitLedgerId, "Select any debit ledger") { manualDebitLedgerId = it }
+                Text("Credit ledger (Cr)", style = MaterialTheme.typography.labelLarge)
+                LedgerDropdown(allPostableLedgers, manualCreditLedgerId, "Select any credit ledger") { manualCreditLedgerId = it }
+                val drName = allPostableLedgers.firstOrNull { it.ledgerId == manualDebitLedgerId }?.ledgerName
+                val crName = allPostableLedgers.firstOrNull { it.ledgerId == manualCreditLedgerId }?.ledgerName
+                if (drName != null && crName != null) {
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Text("Dr  $drName")
+                            Text("Cr  $crName")
+                            Text("₹$amount")
+                        }
+                    }
+                }
+                Button(
+                    onClick = { onPostManual(manualDebitLedgerId, manualCreditLedgerId) },
+                    enabled = !isProcessing && manualDebitLedgerId.isNotBlank() &&
+                        manualCreditLedgerId.isNotBlank() && manualDebitLedgerId != manualCreditLedgerId &&
+                        draft.amountPaise > 0L &&
+                        draft.eventKind !in setOf("UPCOMING_REMINDER", "FAILED_TRANSACTION", "BALANCE_INFORMATION", "MANDATE_INFORMATION", "NON_FINANCIAL", "REFUND", "REVERSAL"),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (isProcessing) "Posting..." else "Post with selected Dr / Cr ledgers") }
+            }
+
+            if (!manualMappingEnabled) {
+                Text(
+                    text = "Posting Preview",
+                    style = MaterialTheme.typography.titleSmall
+                )
+
+                if (isEmiWorkflow) {
+                    Text("EMI split must match the SMS amount and the loan register before posting.")
+                } else if (isCardPurchaseWorkflow) {
+                    Text("Credit-card purchase posts Dr Expense / Cr Card Liability.")
+                } else if (direction == "DEBIT") {
+                    Text("Debit: Selected Expense Ledger  ₹$amount")
+                    Text("Credit: Selected Bank Ledger  ₹$amount")
+                } else if (direction == "CREDIT") {
+                    Text("Debit: Selected Bank Ledger  ₹$amount")
+                    Text("Credit: Selected Income Ledger  ₹$amount")
+                } else {
+                    Text(
+                        text = "This transaction cannot be posted automatically. Review its classification first.",
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            } else {
+                Text("Manual Posting Preview", style = MaterialTheme.typography.titleSmall)
+                Text("The selected Dr and Cr ledgers above will be used exactly as shown, regardless of whether this SMS reports money in or out.")
             }
 
             if (actionMessage.isNotBlank()) {
@@ -1424,7 +1562,7 @@ private fun SmsDraftCard(
                 )
             }
 
-            if (!isEmiWorkflow && !isCardPurchaseWorkflow) {
+            if (!manualMappingEnabled && !isEmiWorkflow && !isCardPurchaseWorkflow) {
             Button(
                 onClick = {
                     if (selectedBankLedgerId.isBlank() && !draft.bankName.isNullOrBlank()) {

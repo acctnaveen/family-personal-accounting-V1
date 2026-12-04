@@ -13,13 +13,44 @@ class LedgerRepository(
     suspend fun createLedger(
         ledger: LedgerEntity
     ) {
+        validateHierarchy(ledger, creating = true)
         ledgerDao.insert(ledger)
     }
 
     suspend fun updateLedger(
         ledger: LedgerEntity
     ) {
+        validateHierarchy(ledger, creating = false)
         ledgerDao.update(ledger)
+    }
+
+    private suspend fun validateHierarchy(
+        candidate: LedgerEntity,
+        creating: Boolean
+    ) {
+        val existing = ledgerDao.getAll()
+        val result = com.acctnaveen.familyaccounting.domain.accounting.LedgerHierarchyValidator
+            .validate(candidate, existing)
+        require(result.valid) { result.message }
+
+        val old = existing.firstOrNull { it.ledgerId == candidate.ledgerId }
+        if (!creating && old != null && old.parentLedgerId != candidate.parentLedgerId) {
+            val usage = journalLineDao?.getUsageCount(candidate.ledgerId) ?: 0
+            require(usage == 0) {
+                "This ledger has historical vouchers. Its parent group cannot be changed; create a new ledger and use a controlled reclassification voucher instead."
+            }
+        }
+
+        val parentId = candidate.parentLedgerId
+        if (parentId != null) {
+            val parent = existing.firstOrNull { it.ledgerId == parentId }
+            if (parent != null) {
+                val usage = journalLineDao?.getUsageCount(parentId) ?: 0
+                require(usage == 0) {
+                    "This parent ledger already has posted transactions and cannot be converted into a group. Select an existing group or create a new subgroup."
+                }
+            }
+        }
     }
 
     suspend fun getAllLedgers(): List<LedgerEntity> {

@@ -586,4 +586,43 @@ class FinancialReportCalculatorTest {
         assertTrue(result.balanceSheet.isBalanced)
     }
 
+
+    @Test
+    fun openingBalance_isIncludedInClosingReportsAndLaterBankSpendReducesDebitBalance() {
+        val pnb = LedgerEntity(
+            ledgerId = "pnb",
+            ledgerCode = "1021",
+            ledgerName = "PNB Savings",
+            accountType = "ASSET"
+        )
+        val openingDate = 1_795_996_800_000L // 30-Nov-2026 UTC boundary
+        val spendDate = openingDate + 3L * 24L * 60L * 60L * 1000L
+        val entries = listOf(
+            entry("opening-entry", "opening-voucher", openingDate),
+            entry("spend-entry", "spend-voucher", spendDate)
+        )
+        val vouchers = listOf(
+            voucher("opening-voucher", "OB-001", openingDate, "Opening PNB balance").copy(voucherType = "OPENING_BALANCE"),
+            voucher("spend-voucher", "PV-001", spendDate, "UPI spending").copy(voucherType = "PAYMENT")
+        )
+        val lines = listOf(
+            line("opening-pnb", "opening-entry", "pnb", debit = 10_000L),
+            line("opening-equity", "opening-entry", "capital", credit = 10_000L),
+            line("spend-expense", "spend-entry", "expense", debit = 2_000L),
+            line("spend-pnb", "spend-entry", "pnb", credit = 2_000L)
+        )
+
+        val result = calculator.calculate(
+            ledgers = listOf(pnb, capital, expense),
+            vouchers = vouchers,
+            entries = entries,
+            lines = lines,
+            toDateInclusive = spendDate
+        )
+        val pnbRow = result.ledgerRows.single { it.ledgerId == "pnb" }
+        assertEquals(10_000L, pnbRow.totalDebitPaise)
+        assertEquals(2_000L, pnbRow.totalCreditPaise)
+        assertEquals(8_000L, pnbRow.totalDebitPaise - pnbRow.totalCreditPaise)
+        assertTrue(result.trialBalance.isBalanced)
+    }
 }

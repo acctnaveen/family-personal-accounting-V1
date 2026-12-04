@@ -133,7 +133,9 @@ fun OpeningBalanceScreen() {
     val parentLedgerIds = ledgers.mapNotNull { it.parentLedgerId }.toSet()
     // Opening balances belong to postable leaf ledgers, never to chart groups.
     val activeLedgers = ledgers.filter {
-        it.isActive && it.ledgerId !in parentLedgerIds
+        it.isActive &&
+            it.ledgerId !in parentLedgerIds &&
+            it.accountType.trim().uppercase() in setOf("ASSET", "LIABILITY", "EQUITY")
     }
 
     val equityLedgers = activeLedgers.filter {
