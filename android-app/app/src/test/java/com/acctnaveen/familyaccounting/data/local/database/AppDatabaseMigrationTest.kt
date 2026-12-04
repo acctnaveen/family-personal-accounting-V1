@@ -27,8 +27,8 @@ class AppDatabaseMigrationTest {
     ).associateBy { it.startVersion }
 
     @Test
-    fun everySupportedStartingVersionOneThroughNineUpgradesToElevenWithoutLosingCoreRows() {
-        for (startVersion in 1..9) {
+    fun everySupportedStartingVersionOneThroughTenUpgradesToElevenWithoutLosingCoreRows() {
+        for (startVersion in 1..10) {
             val context = ApplicationProvider.getApplicationContext<Context>()
             val name = "migration-${startVersion}-to-11.db"
             context.deleteDatabase(name)
