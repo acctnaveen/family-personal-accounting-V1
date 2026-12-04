@@ -3,6 +3,10 @@ package com.acctnaveen.familyaccounting.data.repository
 import android.content.Context
 import androidx.room.withTransaction
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
+import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
+import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
+import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 import com.acctnaveen.familyaccounting.domain.accounting.CashFlowCalculator
 import com.acctnaveen.familyaccounting.domain.accounting.CashFlowReport
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialReportCalculator
@@ -28,6 +32,19 @@ class FinancialReportRepository(
 
     private val cashFlowCalculator = CashFlowCalculator()
 
+    private data class ReportSnapshot(
+        val ledgers: List<LedgerEntity>,
+        val vouchers: List<VoucherEntity>,
+        val entries: List<JournalEntryEntity>,
+        val lines: List<JournalLineEntity>
+    )
+
+    private data class CashFlowSnapshot(
+        val ledgers: List<LedgerEntity>,
+        val entries: List<JournalEntryEntity>,
+        val lines: List<JournalLineEntity>
+    )
+
     suspend fun getReports(
         fromDateInclusive: Long? = null,
         toDateInclusive: Long? = null
@@ -35,21 +52,23 @@ class FinancialReportRepository(
 
         validateDateRange(fromDateInclusive, toDateInclusive)
 
-        database.withTransaction {
-            val ledgers = database.ledgerDao().getAll()
-            val vouchers = database.voucherDao().getAll()
-            val entries = database.journalEntryDao().getAll()
-            val lines = database.journalLineDao().getAll()
-
-            calculator.calculate(
-                ledgers = ledgers,
-                vouchers = vouchers,
-                entries = entries,
-                lines = lines,
-                fromDateInclusive = fromDateInclusive,
-                toDateInclusive = toDateInclusive
+        val snapshot = database.withTransaction {
+            ReportSnapshot(
+                ledgers = database.ledgerDao().getAll(),
+                vouchers = database.voucherDao().getAll(),
+                entries = database.journalEntryDao().getAll(),
+                lines = database.journalLineDao().getAll()
             )
         }
+
+        calculator.calculate(
+            ledgers = snapshot.ledgers,
+            vouchers = snapshot.vouchers,
+            entries = snapshot.entries,
+            lines = snapshot.lines,
+            fromDateInclusive = fromDateInclusive,
+            toDateInclusive = toDateInclusive
+        )
     }
 
     suspend fun getCashFlowReport(
@@ -60,20 +79,22 @@ class FinancialReportRepository(
 
         validateDateRange(fromDateInclusive, toDateInclusive)
 
-        database.withTransaction {
-            val ledgers = database.ledgerDao().getAll()
-            val entries = database.journalEntryDao().getAll()
-            val lines = database.journalLineDao().getAll()
-
-            cashFlowCalculator.calculate(
-                ledgers = ledgers,
-                entries = entries,
-                lines = lines,
-                fromDateInclusive = fromDateInclusive,
-                toDateInclusive = toDateInclusive,
-                cashLedgerIds = cashLedgerIds
+        val snapshot = database.withTransaction {
+            CashFlowSnapshot(
+                ledgers = database.ledgerDao().getAll(),
+                entries = database.journalEntryDao().getAll(),
+                lines = database.journalLineDao().getAll()
             )
         }
+
+        cashFlowCalculator.calculate(
+            ledgers = snapshot.ledgers,
+            entries = snapshot.entries,
+            lines = snapshot.lines,
+            fromDateInclusive = fromDateInclusive,
+            toDateInclusive = toDateInclusive,
+            cashLedgerIds = cashLedgerIds
+        )
     }
 
     private fun validateDateRange(
