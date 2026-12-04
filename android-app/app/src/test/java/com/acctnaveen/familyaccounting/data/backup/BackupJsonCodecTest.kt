@@ -65,7 +65,7 @@ class BackupJsonCodecTest {
     private fun sampleModel(): BackupFileModel {
         return BackupFileModel(
             backupFormatVersion = 1,
-            databaseVersion = 11,
+            databaseVersion = 12,
             exportedAt = 1735776000000L,
             ledgers = listOf(
                 LedgerEntity(
@@ -95,7 +95,8 @@ class BackupJsonCodecTest {
                     entryId = "ENTRY-001",
                     voucherId = "VOUCHER-001",
                     postingDate = 1735776000000L,
-                    financialYearId = "FY-2024"
+                    financialYearId = "FY-2024",
+                    postingSequence = 1L
                 )
             ),
             draftTransactions = listOf(
