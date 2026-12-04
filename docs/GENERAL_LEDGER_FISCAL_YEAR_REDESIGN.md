@@ -333,32 +333,33 @@ This document is the governing implementation contract. If code structure differ
 ## 16. Implementation progress (updated 4 December 2026)
 
 ### Implemented on this feature branch
-- Room database upgraded additively from version 10 to 11.
-- Added `financial_years` entity and DAO with Indian FY labels, inclusive date boundaries, status, previous-year link, closing/opening entry references, and indexes.
-- Added nullable `journal_entries.financialYearId`. Historical rows intentionally remain NULL until safely classified; no historical date-to-FY backfill or opening voucher is fabricated.
-- New voucher posting resolves the Indian FY from the posting date, inserts the FY registry row idempotently, rejects posting into an already registered CLOSED year, and writes the FY reference in the same transaction.
-- Added canonical `PostedGlLine` projection and `GeneralLedgerDao` using journal lines as the amount source, with LEFT JOINs so missing entry/voucher/ledger relationships remain detectable.
-- Added whole-entry integrity validator. Invalid entries are quarantined from valid GL lines and expose explicit issues for missing vouchers/ledgers, inactive/unknown ledgers, malformed lines, unbalanced entries, overflow, and entries with no lines.
-- Financial statement and cash-flow repositories now build their report inputs from validated posted GL lines in one Room transaction. Quarantined entries are excluded as a whole and warnings are attached to report results.
-- Added financial-year-scoped report repository methods and saved-FY filter chips in the Reports screen.
-- Backup model, JSON codec, DAO, and repository now round-trip the financial-year registry and journal FY references while continuing to accept older database-version backups.
-- Added migration, resolver, backup round-trip, GL DAO, and integrity-validator tests.
+- Room database version 12 with additive migrations 10→11 and 11→12.
+- Migration 10→11 creates the FY registry, adds `journal_entries.financialYearId`, and maps historical journal entries to Indian financial years using their posting dates in Asia/Kolkata. It does not change historical amounts/IDs or fabricate opening vouchers.
+- Migration 11→12 adds a nullable, unique book-wide `postingSequence`; historical rows remain NULL because their original order cannot safely be inferred.
+- New voucher postings resolve/register their Indian FY and allocate posting sequence in the same database transaction.
+- Added canonical `PostedGlLine` projection and `GeneralLedgerDao` from journal lines, with LEFT JOINs preserving missing entry/voucher/ledger references for diagnostics.
+- Added whole-entry integrity quarantine for invalid debit/credit lines, unbalanced entries, missing voucher/ledger links, inactive/unknown ledgers, missing FY assignments, date/FY mismatches, orphan lines, and entries with no lines.
+- Financial statement and cash-flow report repositories now read validated posted GL lines inside a consistent Room transaction. Quarantined entries are excluded as a whole and report integrity warnings are exposed.
+- Added FY-scoped report repository methods and saved FY filter chips in the Reports screen.
+- Added transactional year-end close/carry-forward service and confirmation UI. It closes income/expense balances to a selected Equity/Capital ledger, creates balance-sheet-only opening lines for the next FY, links both years, and uses a linked opening snapshot to avoid cumulative double counting. Idempotency, rollback-on-invalid-history, and multi-year carry-forward tests are included.
+- Posting sequence is used for Day Book, Ledger Statement and GL ordering.
+- Backup model, codec, DAO and repository serialize/restore FY registry and journal FY/sequence metadata; legacy backup formats remain parseable.
 
 ### Validation evidence
-- GitHub Actions run `47299376180` completed successfully on commit `917496fbe4c3d02b291e6a087e0214997673d7ba`.
+- GitHub Actions run `47303650086` passed on commit `6c01dc3cb039d3778fa48d548061cead9fc5d6b0`.
 - Android unit tests passed.
 - Debug APK build passed.
 - Room schema snapshot artifact uploaded.
-- This PR build did not run signed release APK/AAB steps because it is a pull-request build.
+- Debug APK artifact uploaded.
+- Signed release APK/AAB steps were skipped for this pull-request build; a release build remains outstanding.
 
 ### Still required before merge
-- Transactional posting sequence and persistent reversal/correction references.
-- Financial-year close service: preflight reconciliation, P&L transfer to retained earnings/capital, balance-sheet-only next-year opening voucher, idempotency, and rollback tests.
-- Cumulative-report anti-double-counting validation after multiple year closes.
-- Remove cash-flow proportional allocation heuristics and require explicit classification or disclose unclassified flows.
-- Line-level merchant and family expense allocation.
-- Bank/loan/asset subledger reconciliation against GL.
-- Complete FY management / close UI and manual device validation.
-- Full release build and final migration/backup/accounting regression review.
+- When restoring an older backup, derive and persist FY rows/references for legacy journal entries that have no FY metadata.
+- Block or reconcile a manually posted opening voucher already present in the next FY before year-end carry-forward; never create a duplicate opening position.
+- Add permanent reversal/correction entry references and complete immutable posting audit events.
+- Replace cash-flow proportional allocation heuristics with explicit classifications or disclosed unclassified flows.
+- Move merchant and family attribution to actual expense lines; reconcile bank/loan/asset subledgers to GL.
+- Add a close preview showing the proposed P&L transfer and next-year opening balances before confirmation.
+- Complete physical-device validation, signed release APK/AAB checks, and final historical-data reconciliation.
 
-**Release gate remains unchanged:** this branch is not ready to merge to `main` until every remaining accounting item and all final checks pass. PR #42 remains separate.
+**Release gate remains unchanged:** PR #43 is a draft. Do not merge to `main` until the remaining accounting items and final release checks pass. PR #42 remains separate and untouched.
