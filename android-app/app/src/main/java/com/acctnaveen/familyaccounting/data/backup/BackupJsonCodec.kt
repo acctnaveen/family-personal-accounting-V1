@@ -5,6 +5,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.AssetEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BudgetEntity
 import com.acctnaveen.familyaccounting.data.local.entity.ExpenseAllocationEntity
 import com.acctnaveen.familyaccounting.data.local.entity.FamilyMemberEntity
+import com.acctnaveen.familyaccounting.data.local.entity.FinancialYearEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
@@ -22,7 +23,7 @@ import org.json.JSONObject
 object BackupJsonCodec {
 
     private const val CURRENT_BACKUP_FORMAT_VERSION = 1
-    private const val CURRENT_DATABASE_VERSION = 10
+    private const val CURRENT_DATABASE_VERSION = 11
 
     fun toJson(model: BackupFileModel): String {
         validateModel(model)
@@ -64,6 +65,24 @@ object BackupJsonCodec {
                     put("entryId", entry.entryId)
                     put("voucherId", entry.voucherId)
                     put("postingDate", entry.postingDate)
+                    putNullable("financialYearId", entry.financialYearId)
+                })
+            }
+        })
+
+        root.put("financialYears", JSONArray().apply {
+            model.financialYears.forEach { year ->
+                put(JSONObject().apply {
+                    put("financialYearId", year.financialYearId)
+                    put("label", year.label)
+                    put("startDate", year.startDate)
+                    put("endDate", year.endDate)
+                    put("status", year.status)
+                    putNullable("previousFinancialYearId", year.previousFinancialYearId)
+                    putNullable("closingEntryId", year.closingEntryId)
+                    putNullable("openingEntryId", year.openingEntryId)
+                    put("createdAt", year.createdAt)
+                    put("closedAt", year.closedAt ?: JSONObject.NULL)
                 })
             }
         })
@@ -507,6 +526,28 @@ object BackupJsonCodec {
                 emptyList()
             }
 
+        val financialYears = if (root.has("financialYears")) {
+            root.requiredArray("financialYears").toList { item ->
+                FinancialYearEntity(
+                    financialYearId = item.requiredString("financialYearId"),
+                    label = item.requiredString("label"),
+                    startDate = item.getLong("startDate"),
+                    endDate = item.getLong("endDate"),
+                    status = item.requiredString("status"),
+                    previousFinancialYearId = item.nullableString("previousFinancialYearId"),
+                    closingEntryId = item.nullableString("closingEntryId"),
+                    openingEntryId = item.nullableString("openingEntryId"),
+                    createdAt = item.getLong("createdAt"),
+                    closedAt = item.nullableLong("closedAt")
+                )
+            }
+        } else {
+            require(databaseVersion < 11) {
+                "The version 11 backup is missing its financial years section."
+            }
+            emptyList()
+        }
+
         val model = BackupFileModel(
             backupFormatVersion = formatVersion,
             databaseVersion = databaseVersion,
@@ -537,7 +578,8 @@ object BackupJsonCodec {
                 JournalEntryEntity(
                     entryId = item.requiredString("entryId"),
                     voucherId = item.requiredString("voucherId"),
-                    postingDate = item.getLong("postingDate")
+                    postingDate = item.getLong("postingDate"),
+                    financialYearId = item.nullableString("financialYearId")
                 )
             },
 
@@ -559,7 +601,8 @@ object BackupJsonCodec {
             familyMembers = familyMembers,
             expenseAllocations = expenseAllocations,
             merchantCategoryRules = merchantCategoryRules,
-            personalLoanAccounts = personalLoanAccounts
+            personalLoanAccounts = personalLoanAccounts,
+            financialYears = financialYears
         )
 
         validateModel(model)
@@ -583,6 +626,7 @@ object BackupJsonCodec {
         requireUniqueIds(model.vouchers.map { it.voucherId }, "voucher")
         requireUniqueIds(model.journalEntries.map { it.entryId }, "journal entry")
         requireUniqueIds(model.journalLines.map { it.lineId }, "journal line")
+        requireUniqueIds(model.financialYears.map { it.financialYearId }, "financial year")
         requireUniqueIds(model.draftTransactions.map { it.draftId }, "draft transaction")
         requireUniqueIds(
             model.bankStatementTransactions.map { it.statementRowId },
