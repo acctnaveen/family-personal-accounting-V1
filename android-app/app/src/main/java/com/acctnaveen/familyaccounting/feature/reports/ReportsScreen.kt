@@ -523,36 +523,60 @@ fun ReportsScreen(externalRefreshKey: Int = 0) {
                 }
 
                 ReportSection(title = "Day Book") {
+                    Text(
+                        "Posted journal lines in date order. Running balances are shown only in individual Ledger Statements.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
                     if (data.dayBook.isEmpty()) {
                         Text("No posted transactions found.")
                     } else {
-                        data.dayBook.forEach { entry ->
+                        data.dayBook.forEach { line ->
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 6.dp)
+                                    .padding(vertical = 8.dp)
                             ) {
-                                Text(
-                                    text = entry.voucherNumber,
-                                    style = MaterialTheme.typography.titleSmall
-                                )
-                                Text(
-                                    text = "${entry.voucherType} | " +
-                                        "Date: ${formatTimestamp(entry.postingDate)}"
-                                )
-                                if (entry.narration.isNotBlank()) {
-                                    Text(entry.narration)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        formatTimestamp(line.postingDate),
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                    Text(
+                                        "${line.voucherNumber} • ${line.voucherType}",
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
                                 }
-                                ReportValue(
-                                    "Debit",
-                                    formatAmount(entry.totalDebitPaise),
-                                    onClick = { drillDownRequest = ReportDrillDownRequest(entry.voucherNumber + " transaction details", emptySet(), appliedFromDate?.let(::startOfSelectedDay), appliedToDate?.let(::endOfSelectedDay), setOf(entry.entryId)) }
+                                Text(line.ledgerName, style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    "Particulars: ${line.particulars}",
+                                    style = MaterialTheme.typography.bodySmall
                                 )
-                                ReportValue(
-                                    "Credit",
-                                    formatAmount(entry.totalCreditPaise),
-                                    onClick = { drillDownRequest = ReportDrillDownRequest(entry.voucherNumber + " transaction details", emptySet(), appliedFromDate?.let(::startOfSelectedDay), appliedToDate?.let(::endOfSelectedDay), setOf(entry.entryId)) }
-                                )
+                                if (line.narration.isNotBlank()) {
+                                    Text(line.narration, style = MaterialTheme.typography.bodySmall)
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text("Dr: ${formatAmount(line.debitAmountPaise)}")
+                                    Text("Cr: ${formatAmount(line.creditAmountPaise)}")
+                                }
+                                TextButton(
+                                    onClick = {
+                                        drillDownRequest = ReportDrillDownRequest(
+                                            line.voucherNumber + " transaction details",
+                                            emptySet(),
+                                            appliedFromDate?.let(::startOfSelectedDay),
+                                            appliedToDate?.let(::endOfSelectedDay),
+                                            setOf(line.entryId)
+                                        )
+                                    }
+                                ) {
+                                    Text("View voucher")
+                                }
                             }
                         }
                     }
