@@ -61,7 +61,8 @@ class BackupRepository(context: Context) {
         val familyMemberCount: Int = 0,
         val expenseAllocationCount: Int = 0,
         val merchantCategoryRuleCount: Int = 0,
-        val personalLoanAccountCount: Int = 0
+        val personalLoanAccountCount: Int = 0,
+        val financialYearCount: Int = 0
     )
 
     /**
