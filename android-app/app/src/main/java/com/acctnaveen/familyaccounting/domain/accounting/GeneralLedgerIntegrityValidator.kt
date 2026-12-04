@@ -41,6 +41,26 @@ class GeneralLedgerIntegrityValidator {
             if (entryLines.any { it.postingDate == null }) {
                 reject(entryId, "ORPHAN_JOURNAL_LINE", "Journal line refers to a missing journal entry.")
             }
+            entryLines.forEach { line ->
+                val date = line.postingDate
+                if (date != null) {
+                    val expectedFinancialYearId = "FY-" +
+                        FinancialYearResolver.periodForEpochMillis(date).startYear
+                    if (line.financialYearId == null) {
+                        reject(
+                            entryId,
+                            "UNMAPPED_FINANCIAL_YEAR",
+                            "Journal entry has no persisted financial-year assignment."
+                        )
+                    } else if (line.financialYearId != expectedFinancialYearId) {
+                        reject(
+                            entryId,
+                            "FINANCIAL_YEAR_DATE_MISMATCH",
+                            "Journal entry financial year does not match its posting date."
+                        )
+                    }
+                }
+            }
             if (entryLines.any { it.voucherId == null || it.voucherNumber == null }) {
                 reject(entryId, "MISSING_VOUCHER", "Journal entry is not linked to a valid voucher.")
             }
