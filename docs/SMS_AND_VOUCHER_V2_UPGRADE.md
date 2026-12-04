@@ -152,3 +152,33 @@ The run skipped signed release APK/AAB creation. This debug build is not a Play 
 5. Verify mismatched split, unknown purpose, duplicate SMS and ambiguous loan selection do not post.
 6. Verify dashboard, Trial Balance, P&L, Balance Sheet, Cash Flow and ledger drill-down all reflect the same posted journal lines.
 7. Export a backup, restore to a clean test install and reconcile table counts and balances before any production update.
+
+
+## December 2026 follow-up: ledger hierarchy, manual SMS posting and EMI confirmation
+
+### Chart of Accounts hierarchy
+- The ledger editor allows a new bank/card/lender ledger below any active same-type group or subgroup, including a category with no children yet.
+- A shared validator checks parent existence, active status, account-type agreement, self-parenting, circular ancestry and the four-level maximum.
+- Repository create/update operations enforce the same rules, so UI filtering is not the only protection.
+- A ledger with posted history cannot be moved to another parent or converted into a group; groups with active children cannot be deactivated.
+- Group status is derived from having children; only active leaf ledgers are postable. Existing ledger IDs, codes, voucher references and historical balances are preserved.
+
+### Manual SMS debit/credit mapping
+- SMS review has an explicit manual mapping option with independent Debit and Credit ledger selectors.
+- The user can choose any two different active posting ledgers, regardless of SMS direction or suggested purpose.
+- The resulting voucher is a Journal voucher and uses the selected Dr and Cr sides exactly as previewed.
+- Reminders, failed payments, balance/mandate alerts, refunds and reversals remain blocked from direct manual posting and require their dedicated workflow.
+- Normal suggested expense/income posting and special EMI/card/contra workflows remain unchanged.
+
+### Bank debit + lender payment receipt confirmation
+- The matcher proposes a pair when a bank debit SMS and a lender receipt SMS have the same amount, close dates and matching counterparty wording; differing references prevent a match.
+- Matching is suggestion-only. The user must inspect both original SMS messages and explicitly confirm.
+- On confirmation, the lender acknowledgement is marked as duplicate evidence linked to the bank debit draft. It is not posted as a second receipt.
+- The bank debit remains the single payment source. For an EMI, use the existing EMI split workflow and confirm principal, interest and charges from the lender schedule/statement; only principal reduces the loan register outstanding.
+- UPI mandate, manual payment and scheduled EMI are all handled from the actual bank debit event; the payment channel does not create an additional accounting voucher.
+
+### Opening balance reporting
+- Opening balances remain dated journal vouchers and are included in cumulative Trial Balance and Balance Sheet balances on and after their effective date.
+- Ledger Statements process opening balances in date order instead of applying every opening voucher before all other transactions.
+- The opening-balance selector only offers active leaf Asset, Liability and Equity ledgers.
+- Regression test: PNB opening Dr ₹100 on 30-Nov-2026 followed by a ₹20 bank credit on 03-Dec-2026 produces ₹80 Dr closing balance.
