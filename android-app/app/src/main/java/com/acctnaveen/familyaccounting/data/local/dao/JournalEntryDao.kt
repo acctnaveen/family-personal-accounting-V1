@@ -19,6 +19,9 @@ interface JournalEntryDao {
     @Query("SELECT * FROM journal_entries WHERE voucherId = :voucherId")
     suspend fun getByVoucherId(voucherId: String): List<JournalEntryEntity>
 
+    @Query("SELECT * FROM journal_entries WHERE financialYearId = :financialYearId ORDER BY postingDate, entryId")
+    suspend fun getByFinancialYearId(financialYearId: String): List<JournalEntryEntity>
+
     @Query(
         """
         SELECT DISTINCT journal_entries.*
