@@ -115,7 +115,12 @@ class AppDatabaseMigrationTest {
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM journal_entries WHERE entryId='E1'"))
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM journal_lines WHERE lineId='J1'"))
                 assertTrue(columns(upgraded, "financial_years").containsAll(setOf("financialYearId", "label", "startDate", "endDate", "status", "previousFinancialYearId", "closingEntryId", "openingEntryId", "createdAt", "closedAt")))
-                assertEquals(5000, scalarLong(upgraded, "SELECT debitAmountPaise FROM journal_lines WHERE lineId='J1'"))
+                assertTrue(columns(upgraded, "journal_entries").contains("financialYearId"))
+                upgraded.query("SELECT financialYearId FROM journal_entries WHERE entryId='E1'").use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertTrue("Legacy FY must remain unmapped rather than guessed.", cursor.isNull(0))
+                }
+                assertEquals(5000L, scalarLong(upgraded, "SELECT debitAmountPaise FROM journal_lines WHERE lineId='J1'"))
 
                 val draftColumns = columns(upgraded, "draft_transactions")
                 assertTrue(draftColumns.containsAll(setOf(
