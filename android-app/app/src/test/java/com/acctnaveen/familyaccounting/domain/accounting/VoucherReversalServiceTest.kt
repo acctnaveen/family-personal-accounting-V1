@@ -60,6 +60,8 @@ class VoucherReversalServiceTest {
         val reversalEntry = database.journalEntryDao()
             .getByVoucherId(result.reversalVoucherId!!)
             .single()
+        assertEquals("FY-2026", reversalEntry.financialYearId)
+        assertEquals(1L, reversalEntry.postingSequence)
         val reversalLines = database.journalLineDao().getByEntryIds(listOf(reversalEntry.entryId))
         assertEquals(15_000L, reversalLines.sumOf { it.debitAmountPaise })
         assertEquals(15_000L, reversalLines.sumOf { it.creditAmountPaise })
@@ -90,6 +92,22 @@ class VoucherReversalServiceTest {
 
         assertFalse(result.success)
         assertTrue(result.message.contains("Opening balances cannot be reversed"))
+        assertEquals(1, database.voucherDao().getAll().size)
+        assertEquals(1, database.journalEntryDao().getAll().size)
+    }
+
+    @Test
+    fun reversalIntoClosedFinancialYearIsRejectedWithoutPosting() = runBlocking {
+        insertOriginalVoucher()
+        val closedYear = FinancialYearResolver.entityFor(
+            FinancialYearCalculator.forStartYear(2026)
+        ).copy(status = "CLOSED")
+        database.financialYearDao().insert(closedYear)
+
+        val result = service.reverseVoucher(context, "original", 1_800_000_000_000L)
+
+        assertFalse(result.success)
+        assertTrue(result.message.contains("financial year is closed"))
         assertEquals(1, database.voucherDao().getAll().size)
         assertEquals(1, database.journalEntryDao().getAll().size)
     }
