@@ -2,6 +2,7 @@
 package com.acctnaveen.familyaccounting.feature.reports
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,6 +17,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -55,7 +57,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @Composable
-fun ReportsScreen(externalRefreshKey: Int = 0) {
+fun ReportsScreen(externalRefreshKey: Int = 0, initialReport: String? = null) {
     val context = LocalContext.current
 
     val repository = remember(context) {
@@ -72,6 +74,9 @@ fun ReportsScreen(externalRefreshKey: Int = 0) {
     var cashFlowError by remember { mutableStateOf<String?>(null) }
 
     var refreshKey by rememberSaveable { mutableStateOf(0) }
+    val reportSections = listOf("All Reports", "Profit & Loss", "Trial Balance", "Balance Sheet", "Ledger Balances", "Day Book", "Cash Flow Statement")
+    var selectedReport by rememberSaveable(initialReport) { mutableStateOf(initialReport ?: "All Reports") }
+    if (selectedReport !in reportSections) selectedReport = "All Reports"
 
     LaunchedEffect(externalRefreshKey) {
         refreshKey++
@@ -227,7 +232,7 @@ fun ReportsScreen(externalRefreshKey: Int = 0) {
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text(
-            text = "Financial Reports",
+            text = if (selectedReport == "All Reports") "Financial Reports" else selectedReport,
             style = MaterialTheme.typography.headlineMedium
         )
 
@@ -371,6 +376,21 @@ fun ReportsScreen(externalRefreshKey: Int = 0) {
             )
         }
 
+        ReportSection(title = "Choose Report") {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                reportSections.forEach { reportName ->
+                    FilterChip(
+                        selected = selectedReport == reportName,
+                        onClick = { selectedReport = reportName },
+                        label = { Text(reportName) }
+                    )
+                }
+            }
+        }
+
         if (isLoading) {
             CircularProgressIndicator()
             Text("Loading financial reports...")
@@ -396,7 +416,7 @@ fun ReportsScreen(externalRefreshKey: Int = 0) {
             if (data == null) {
                 Text("No report data available.")
             } else {
-                ReportSection(title = "Profit & Loss") {
+                ReportSection(title = "Profit & Loss", visible = selectedReport == "All Reports" || selectedReport == "Profit & Loss") {
                     Text(
                         "Refunds and reversals reduce the same income or expense ledger; signed contra balances remain in their original category.",
                         style = MaterialTheme.typography.bodySmall
@@ -426,7 +446,7 @@ fun ReportsScreen(externalRefreshKey: Int = 0) {
                     )
                 }
 
-                ReportSection(title = "Trial Balance") {
+                ReportSection(title = "Trial Balance", visible = selectedReport == "All Reports" || selectedReport == "Trial Balance") {
                     ReportValue(
                         "Total Debit",
                         formatAmount(data.trialBalance.totalDebitPaise),
@@ -459,7 +479,7 @@ fun ReportsScreen(externalRefreshKey: Int = 0) {
                     )
                 }
 
-                ReportSection(title = "Balance Sheet") {
+                ReportSection(title = "Balance Sheet", visible = selectedReport == "All Reports" || selectedReport == "Balance Sheet") {
                     Text(
                         "Abnormal credit balances in asset ledgers are included under liabilities; abnormal debit balances in liability ledgers are included under assets.",
                         style = MaterialTheme.typography.bodySmall
@@ -513,7 +533,7 @@ fun ReportsScreen(externalRefreshKey: Int = 0) {
                     )
                 }
 
-                ReportSection(title = "Ledger Balances") {
+                ReportSection(title = "Ledger Balances", visible = selectedReport == "All Reports" || selectedReport == "Ledger Balances") {
                     if (data.ledgerRows.isEmpty()) {
                         Text("No ledger records found.")
                     } else {
@@ -546,7 +566,7 @@ fun ReportsScreen(externalRefreshKey: Int = 0) {
                     }
                 }
 
-                ReportSection(title = "Day Book") {
+                ReportSection(title = "Day Book", visible = selectedReport == "All Reports" || selectedReport == "Day Book") {
                     Text(
                         "Posted journal lines in date order. Running balances are shown only in individual Ledger Statements.",
                         style = MaterialTheme.typography.bodySmall
@@ -606,7 +626,7 @@ fun ReportsScreen(externalRefreshKey: Int = 0) {
                     }
                 }
 
-                ReportSection(title = "Cash Flow Statement") {
+                ReportSection(title = "Cash Flow Statement", visible = selectedReport == "All Reports" || selectedReport == "Cash Flow Statement") {
                     Text(
                         text = "Cash and bank movements for the selected period.",
                         style = MaterialTheme.typography.bodySmall
@@ -834,18 +854,21 @@ private fun ReportDatePickerDialog(
 @Composable
 private fun ReportSection(
     title: String,
+    visible: Boolean = true,
     content: @Composable () -> Unit
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge
-            )
-            content()
+    if (visible) {
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge
+                )
+                content()
+            }
         }
     }
 }

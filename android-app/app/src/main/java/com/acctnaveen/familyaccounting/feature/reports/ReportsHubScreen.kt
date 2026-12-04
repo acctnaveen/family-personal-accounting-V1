@@ -59,6 +59,7 @@ fun ReportsHubScreen(refreshKey: Int = 0, professionalMode: Boolean = false) {
     var destination by rememberSaveable { mutableStateOf(ReportDestination.CATALOGUE) }
     var searchText by rememberSaveable { mutableStateOf("") }
     var selectedCategory by rememberSaveable { mutableStateOf("All") }
+    var selectedFinancialReport by rememberSaveable { mutableStateOf("All Reports") }
     val categories = listOf("All", "Financial Statements", "Accounts", "Transactions", "Activity", "Banking", "Spending", "Planning", "Family", "Merchants", "Assets", "Loans")
     val visibleReports = reportLinks.filter {
         (selectedCategory == "All" || it.category == selectedCategory) &&
@@ -92,7 +93,12 @@ fun ReportsHubScreen(refreshKey: Int = 0, professionalMode: Boolean = false) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(visibleReports.size.toString() + " reports listed", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 visibleReports.forEach { report ->
-                    Card(Modifier.fillMaxWidth().clickable { destination = report.destination }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+                    Card(Modifier.fillMaxWidth().clickable {
+                        if (report.destination == ReportDestination.FINANCIAL_STATEMENTS) {
+                            selectedFinancialReport = report.name
+                        }
+                        destination = report.destination
+                    }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
                         Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Text(report.name, style = MaterialTheme.typography.titleMedium)
                             Text(report.category, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
@@ -109,7 +115,7 @@ fun ReportsHubScreen(refreshKey: Int = 0, professionalMode: Boolean = false) {
                 TextButton(onClick = { destination = ReportDestination.CATALOGUE }) { Text("← All Reports") }
                 Text(
                     when (destination) {
-                        ReportDestination.FINANCIAL_STATEMENTS -> "Financial Statements"
+                        ReportDestination.FINANCIAL_STATEMENTS -> if (selectedFinancialReport == "All Reports") "Financial Reports" else selectedFinancialReport
                         ReportDestination.TRIAL_BALANCE -> "Trial Balance"
                         ReportDestination.SPENDING -> "Income & Spending"
                         ReportDestination.BUDGETS -> "Budget vs Actual"
@@ -127,7 +133,7 @@ fun ReportsHubScreen(refreshKey: Int = 0, professionalMode: Boolean = false) {
                 )
             }
             when (destination) {
-                ReportDestination.FINANCIAL_STATEMENTS -> ReportsScreen(externalRefreshKey = refreshKey)
+                ReportDestination.FINANCIAL_STATEMENTS -> ReportsScreen(externalRefreshKey = refreshKey, initialReport = selectedFinancialReport)
                 ReportDestination.TRIAL_BALANCE -> DetailedTrialBalanceScreen(externalRefreshKey = refreshKey)
                 ReportDestination.SPENDING -> ProfitLossDrilldownScreen(refreshKey = refreshKey)
                 ReportDestination.BUDGETS -> BudgetScreen(externalRefreshKey = refreshKey)
