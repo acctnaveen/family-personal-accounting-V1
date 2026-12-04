@@ -202,11 +202,11 @@ fun CreateLedgerScreen() {
                 currentDescendants.addAll(children)
                 frontier = children.toSet()
             }
-            val existingParentIds = ledgers.mapNotNull { it.parentLedgerId }.toSet()
+            // Allow a new ledger below any active group or subgroup, including empty categories.
+            // Repository validation prevents cycles and converting ledgers with history into groups.
             val parentOptions = ledgers.filter {
                 it.isActive &&
-                    it.accountType == selectedAccountType &&
-                    (it.parentLedgerId == null || it.ledgerId in existingParentIds) &&
+                    it.accountType.equals(selectedAccountType, ignoreCase = true) &&
                     it.ledgerId != editingLedgerId &&
                     it.ledgerId !in currentDescendants
             }.sortedBy { it.ledgerCode }
