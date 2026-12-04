@@ -1,7 +1,5 @@
 package com.acctnaveen.familyaccounting.data.backup
 
-import com.acctnaveen.familyaccounting.data.local.entity.FinancialYearEntity
-import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialYearResolver
 
 /**
@@ -60,7 +58,11 @@ internal object FinancialYearBackupNormalizer {
                         period = period,
                         createdAt = createdAt
                     )
-                    val existing = byId[derived.financialYearId]
+                    // Search the evolving list, not a stale pre-loop snapshot:
+                    // several legacy entries can belong to the same derived FY.
+                    val existing = years.firstOrNull {
+                        it.financialYearId == derived.financialYearId
+                    }
                     if (existing != null) {
                         require(
                             existing.startDate == derived.startDate &&
