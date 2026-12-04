@@ -9,6 +9,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.AssetEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BudgetEntity
 import com.acctnaveen.familyaccounting.data.local.entity.ExpenseAllocationEntity
 import com.acctnaveen.familyaccounting.data.local.entity.FamilyMemberEntity
+import com.acctnaveen.familyaccounting.data.local.entity.FinancialYearEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
@@ -35,6 +36,9 @@ interface BackupDao {
 
     @Query("SELECT * FROM journal_lines")
     suspend fun getJournalLines(): List<JournalLineEntity>
+
+    @Query("SELECT * FROM financial_years")
+    suspend fun getFinancialYears(): List<FinancialYearEntity>
 
     @Query("SELECT * FROM draft_transactions")
     suspend fun getDraftTransactions(): List<DraftTransactionEntity>
@@ -78,6 +82,9 @@ interface BackupDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertJournalLines(items: List<JournalLineEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertFinancialYears(items: List<FinancialYearEntity>)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertDraftTransactions(items: List<DraftTransactionEntity>)
@@ -137,6 +144,9 @@ interface BackupDao {
 
     @Query("DELETE FROM journal_lines")
     suspend fun clearJournalLines()
+
+    @Query("DELETE FROM financial_years")
+    suspend fun clearFinancialYears()
 
     @Query("DELETE FROM journal_entries")
     suspend fun clearJournalEntries()
