@@ -382,7 +382,7 @@ fun ReportsScreen(externalRefreshKey: Int = 0, initialReport: String? = null) {
                 ) {
                     persistedFinancialYears.forEach { year ->
                         val yearStart = Instant.ofEpochMilli(year.startDate)
-                            .atZone(ZoneId.systemDefault()).toLocalDate()
+                            .atZone(ZoneId.of("Asia/Kolkata")).toLocalDate()
                         val yearEnd = Instant.ofEpochMilli(year.endDate)
                             .atZone(ZoneId.systemDefault()).toLocalDate()
                         val startPickerDate = toPickerMillis(yearStart)
