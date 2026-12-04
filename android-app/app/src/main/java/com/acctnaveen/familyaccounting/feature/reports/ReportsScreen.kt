@@ -75,7 +75,7 @@ fun ReportsScreen(externalRefreshKey: Int = 0, initialReport: String? = null) {
     var selectedCloseYearId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedRetainedLedgerId by rememberSaveable { mutableStateOf<String?>(null) }
     var showCloseConfirmation by rememberSaveable { mutableStateOf(false) }
-    var isClosingFinancialYear by rememberSaveable { mutableStateOf(false) }
+    var isClosingFinancialYear by remember { mutableStateOf(false) }
     var closeResultMessage by rememberSaveable { mutableStateOf<String?>(null) }
     val closeScope = rememberCoroutineScope()
     val closeService = remember(context) { FinancialYearCloseService(context.applicationContext) }
