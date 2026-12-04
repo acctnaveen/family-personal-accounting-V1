@@ -386,7 +386,7 @@ class FinancialReportCalculatorTest {
     }
 
     @Test
-    fun profitLoss_reclassifiesAbnormalExpenseAndIncomeBalancesInsteadOfNegativeTotals() {
+    fun profitLoss_preservesSignedExpenseAndIncomeBalancesByLedgerClassification() {
         val entries = listOf(entry("expense-refund", "v1", 100L), entry("income-reversal", "v2", 200L))
         val lines = listOf(
             line("l1", "expense-refund", "expense", credit = 5000L),
@@ -402,8 +402,8 @@ class FinancialReportCalculatorTest {
             lines = lines
         )
 
-        assertEquals(5000L, result.profitLoss.totalIncomePaise)
-        assertEquals(2000L, result.profitLoss.totalExpensePaise)
+        assertEquals(-2000L, result.profitLoss.totalIncomePaise)
+        assertEquals(-5000L, result.profitLoss.totalExpensePaise)
         assertEquals(3000L, result.profitLoss.netProfitPaise)
     }
 
