@@ -128,7 +128,7 @@ class BankReconciliationCalculatorTest {
             ledger = bank,
             vouchers = vouchers,
             entries = listOf(
-                entry("e-opening", "v-opening", 500L),
+                entry("e-opening", "v-opening", 100L),
                 entry("e-sale", "v-sale", 150L)
             ),
             lines = listOf(
