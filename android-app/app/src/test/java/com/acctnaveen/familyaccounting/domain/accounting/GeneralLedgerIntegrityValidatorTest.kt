@@ -24,6 +24,7 @@ class GeneralLedgerIntegrityValidatorTest {
         debitAmountPaise = debit,
         creditAmountPaise = credit,
         postingDate = 1_800_000_000_000L,
+        postingSequence = 1L,
         voucherId = "v-$entry",
         financialYearId = "FY-2026",
         voucherNumber = "JV-$entry",
