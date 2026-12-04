@@ -28,7 +28,8 @@ class DraftTransactionPostingService(
         context: Context,
         draftId: String,
         bankLedgerId: String,
-        categoryLedgerId: String
+        categoryLedgerId: String,
+        allowManualLedgerMapping: Boolean = false
     ): DraftPostingResult {
 
         if (draftId.isBlank()) {
@@ -78,19 +79,20 @@ class DraftTransactionPostingService(
                     )
                 }
 
-                if (draft.requiresPurposeConfirmation && draft.confirmedPurpose.isNullOrBlank()) {
+                if (!allowManualLedgerMapping && draft.requiresPurposeConfirmation && draft.confirmedPurpose.isNullOrBlank()) {
                     return@withTransaction rejected(
                         "Please confirm what this person-to-person or unclear transfer was for before posting. UPI direction alone is not a loan or expense."
                     )
                 }
 
-                val purpose = (draft.confirmedPurpose
-                    ?: draft.suggestedPurpose.takeIf { it != "UNKNOWN" }
-                    ?: "UNKNOWN").uppercase()
+                val purpose = if (allowManualLedgerMapping) "MANUAL_LEDGER_MAPPING" else
+                    (draft.confirmedPurpose
+                        ?: draft.suggestedPurpose.takeIf { it != "UNKNOWN" }
+                        ?: "UNKNOWN").uppercase()
 
                 val direction = draft.direction.trim().uppercase()
 
-                if (purpose == "UNKNOWN" || purpose.isBlank()) {
+                if (!allowManualLedgerMapping && (purpose == "UNKNOWN" || purpose.isBlank())) {
                     return@withTransaction rejected(
                         "Please confirm the transaction purpose before posting. Money direction alone does not identify whether it is income, expense, loan or transfer."
                     )
@@ -107,7 +109,7 @@ class DraftTransactionPostingService(
                     )
                 }
 
-                val purposeDirectionIsValid = when (purpose) {
+                val purposeDirectionIsValid = allowManualLedgerMapping || when (purpose) {
                     "PERSONAL_EXPENSE", "PURCHASE", "BILL_PAYMENT", "BANK_CHARGES",
                     "CASH_WITHDRAWAL", "LOAN_GIVEN", "LOAN_REPAYMENT", "CARD_BILL_SETTLEMENT" -> direction == "DEBIT"
                     "CASH_DEPOSIT", "LOAN_RECEIVED", "LOAN_RECOVERY", "SALARY_OR_INCOME",
@@ -120,8 +122,8 @@ class DraftTransactionPostingService(
                     )
                 }
 
-                if (purpose == "EMI_PAYMENT" || purpose == "CARD_PURCHASE" ||
-                    purpose == "OWN_ACCOUNT_TRANSFER"
+                if (!allowManualLedgerMapping && (purpose == "EMI_PAYMENT" || purpose == "CARD_PURCHASE" ||
+                    purpose == "OWN_ACCOUNT_TRANSFER")
                 ) {
                     return@withTransaction rejected(
                         when (purpose) {
@@ -230,13 +232,13 @@ class DraftTransactionPostingService(
                     )
                 }
 
-                if (bankLedger.accountType.uppercase() != "ASSET") {
+                if (!allowManualLedgerMapping && bankLedger.accountType.uppercase() != "ASSET") {
                     return@withTransaction rejected(
                         "Selected bank ledger must have account type ASSET."
                     )
                 }
 
-                val expectedCategoryType = when (purpose) {
+                val expectedCategoryType = if (allowManualLedgerMapping) null else when (purpose) {
                     "LOAN_GIVEN", "LOAN_RECOVERY", "CASH_WITHDRAWAL", "CASH_DEPOSIT" -> "ASSET"
                     "LOAN_RECEIVED", "LOAN_REPAYMENT", "CARD_BILL_SETTLEMENT" -> "LIABILITY"
                     "PERSONAL_EXPENSE", "PURCHASE", "SHARED_EXPENSE", "GIFT_OR_SUPPORT",
@@ -251,8 +253,8 @@ class DraftTransactionPostingService(
                 }
 
                 if (
-                    categoryLedger.accountType.uppercase() !=
-                    expectedCategoryType
+                    !allowManualLedgerMapping &&
+                    categoryLedger.accountType.uppercase() != expectedCategoryType
                 ) {
                     return@withTransaction rejected(
                         "Selected category must have account type $expectedCategoryType."
@@ -263,7 +265,9 @@ class DraftTransactionPostingService(
                 val voucherId = UUID.randomUUID().toString()
                 val entryId = UUID.randomUUID().toString()
 
-                val voucherType = if (direction == "DEBIT") {
+                val voucherType = if (allowManualLedgerMapping) {
+                    VoucherType.JOURNAL.name
+                } else if (direction == "DEBIT") {
                     VoucherType.PAYMENT.name
                 } else {
                     VoucherType.RECEIPT.name
@@ -317,11 +321,24 @@ class DraftTransactionPostingService(
                 val bankLine: JournalLineEntity
                 val categoryLine: JournalLineEntity
 
-                if (direction == "DEBIT") {
-
-                    // Money went out:
-                    // Debit Expense and Credit Bank.
-
+                if (allowManualLedgerMapping) {
+                    // Explicit user mapping: the first selected ledger is Dr
+                    // and the second is Cr, independent of SMS money direction.
+                    bankLine = JournalLineEntity(
+                        lineId = UUID.randomUUID().toString(),
+                        entryId = entryId,
+                        ledgerId = bankLedgerId,
+                        debitAmountPaise = draft.amountPaise,
+                        creditAmountPaise = 0L
+                    )
+                    categoryLine = JournalLineEntity(
+                        lineId = UUID.randomUUID().toString(),
+                        entryId = entryId,
+                        ledgerId = categoryLedgerId,
+                        debitAmountPaise = 0L,
+                        creditAmountPaise = draft.amountPaise
+                    )
+                } else if (direction == "DEBIT") {
                     bankLine = JournalLineEntity(
                         lineId = UUID.randomUUID().toString(),
                         entryId = entryId,
@@ -329,7 +346,6 @@ class DraftTransactionPostingService(
                         debitAmountPaise = 0L,
                         creditAmountPaise = draft.amountPaise
                     )
-
                     categoryLine = JournalLineEntity(
                         lineId = UUID.randomUUID().toString(),
                         entryId = entryId,
@@ -337,12 +353,7 @@ class DraftTransactionPostingService(
                         debitAmountPaise = draft.amountPaise,
                         creditAmountPaise = 0L
                     )
-
                 } else {
-
-                    // Money received:
-                    // Debit Bank and Credit Income.
-
                     bankLine = JournalLineEntity(
                         lineId = UUID.randomUUID().toString(),
                         entryId = entryId,
@@ -350,7 +361,6 @@ class DraftTransactionPostingService(
                         debitAmountPaise = draft.amountPaise,
                         creditAmountPaise = 0L
                     )
-
                     categoryLine = JournalLineEntity(
                         lineId = UUID.randomUUID().toString(),
                         entryId = entryId,
@@ -385,7 +395,7 @@ class DraftTransactionPostingService(
 
                 // If a personal loan register is linked to this ledger and counterparty,
                 // keep principal outstanding in step with repayments/recoveries.
-                when (purpose) {
+                if (!allowManualLedgerMapping) when (purpose) {
                     "LOAN_REPAYMENT" -> {
                         val partyName = draft.merchantOrParty?.trim().orEmpty()
                         val loan = if (partyName.isBlank()) null else
