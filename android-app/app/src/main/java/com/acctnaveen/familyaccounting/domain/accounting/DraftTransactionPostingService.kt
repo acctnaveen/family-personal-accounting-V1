@@ -152,7 +152,7 @@ class DraftTransactionPostingService(
                     )
                 }
 
-                if (direction != "DEBIT" && direction != "CREDIT") {
+                if (!allowManualLedgerMapping && direction != "DEBIT" && direction != "CREDIT") {
                     return@withTransaction rejected(
                         "Transaction direction is unclear. Please review the SMS."
                     )
