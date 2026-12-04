@@ -4,8 +4,6 @@ package com.acctnaveen.familyaccounting.domain.accounting
 import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
-import java.math.BigDecimal
-import java.math.RoundingMode
 
 enum class CashFlowCategory {
     OPERATING,
@@ -185,93 +183,54 @@ class CashFlowCalculator {
                 cashCredit
             )
 
-            // Cash-to-bank or bank-to-cash transfers have zero
-            // combined movement and are not external cash flows.
-            if (cashMovement == 0L) {
-                continue
-            }
-
             val counterpartLines = entryLines.filter {
                 it.ledgerId !in detectedCashLedgerIds
             }
 
-            require(counterpartLines.isNotEmpty()) {
-                "Cash movement has no corresponding non-cash ledger entry: ${entry.entryId}"
+            // A transfer between cash/bank ledgers has no non-cash
+            // counterpart, so it is excluded. Do not skip a zero-net
+            // compound entry: it may contain equal gross inflows/outflows.
+            if (counterpartLines.isEmpty()) {
+                continue
             }
 
-            val weights = counterpartLines.map { line ->
+            var counterpartNetMovement = 0L
 
-                Math.addExact(
-                    line.debitAmountPaise,
-                    line.creditAmountPaise
-                )
-            }
-
-            val totalWeight = weights.fold(0L) { total, amount ->
-                Math.addExact(total, amount)
-            }
-
-            require(totalWeight > 0L) {
-                "Unable to classify cash movement for entry ${entry.entryId}."
-            }
-
-            var allocated = 0L
-
-            counterpartLines.forEachIndexed { index, line ->
-
-                val allocation = if (index == counterpartLines.lastIndex) {
-
-                    Math.subtractExact(
-                        cashMovement,
-                        allocated
-                    )
-
-                } else {
-
-                    proportionalAmount(
-                        totalAmount = cashMovement,
-                        weight = weights[index],
-                        totalWeight = totalWeight
-                    )
-                }
-
-                allocated = Math.addExact(
-                    allocated,
-                    allocation
-                )
-
+            counterpartLines.forEach { line ->
                 val ledger = ledgerMap[line.ledgerId]
-
-                val category = if (ledger == null) {
-                    CashFlowCategory.UNCLASSIFIED
-                } else {
-                    classifyLedger(ledger)
+                val category = ledger?.let(::classifyLedger)
+                    ?: CashFlowCategory.UNCLASSIFIED
+                val flow = when (category) {
+                    CashFlowCategory.OPERATING -> operating
+                    CashFlowCategory.INVESTING -> investing
+                    CashFlowCategory.FINANCING -> financing
+                    CashFlowCategory.UNCLASSIFIED -> unclassified
                 }
 
-                addMovement(
-                    flow = when (category) {
-                        CashFlowCategory.OPERATING -> operating
-                        CashFlowCategory.INVESTING -> investing
-                        CashFlowCategory.FINANCING -> financing
-                        CashFlowCategory.UNCLASSIFIED -> unclassified
-                    },
-                    movement = allocation
-                )
-                if (allocation != 0L) entryIdsByCategory.getValue(category).add(entry.entryId)
+                // In a balanced journal, a credit to the non-cash
+                // counterpart represents a cash inflow; a debit represents
+                // a cash outflow. Use the actual line amount rather than
+                // spreading the net cash movement proportionally across
+                // unrelated ledgers.
+                if (line.creditAmountPaise > 0L) {
+                    val amount = line.creditAmountPaise
+                    totalInflow = Math.addExact(totalInflow, amount)
+                    counterpartNetMovement = Math.addExact(counterpartNetMovement, amount)
+                    inflowEntryIds.add(entry.entryId)
+                    addMovement(flow, amount)
+                    entryIdsByCategory.getValue(category).add(entry.entryId)
+                } else {
+                    val amount = line.debitAmountPaise
+                    totalOutflow = Math.addExact(totalOutflow, amount)
+                    counterpartNetMovement = Math.subtractExact(counterpartNetMovement, amount)
+                    outflowEntryIds.add(entry.entryId)
+                    addMovement(flow, Math.negateExact(amount))
+                    entryIdsByCategory.getValue(category).add(entry.entryId)
+                }
             }
 
-            if (cashMovement > 0L) {
-                totalInflow = Math.addExact(
-                    totalInflow,
-                    cashMovement
-                )
-                inflowEntryIds.add(entry.entryId)
-            } else {
-                totalOutflow = Math.addExact(
-                    totalOutflow,
-                    Math.negateExact(cashMovement)
-                )
-                outflowEntryIds.add(entry.entryId)
+            require(counterpartNetMovement == cashMovement) {
+                "Cash and non-cash journal movements do not reconcile for entry ${entry.entryId}."
             }
         }
 
@@ -506,26 +465,6 @@ class CashFlowCalculator {
 
             else -> CashFlowCategory.UNCLASSIFIED
         }
-    }
-
-    private fun proportionalAmount(
-        totalAmount: Long,
-        weight: Long,
-        totalWeight: Long
-    ): Long {
-
-        require(totalWeight > 0L) {
-            "Total allocation weight must be positive."
-        }
-
-        return BigDecimal.valueOf(totalAmount)
-            .multiply(BigDecimal.valueOf(weight))
-            .divide(
-                BigDecimal.valueOf(totalWeight),
-                0,
-                RoundingMode.DOWN
-            )
-            .longValueExact()
     }
 
     private fun addMovement(
