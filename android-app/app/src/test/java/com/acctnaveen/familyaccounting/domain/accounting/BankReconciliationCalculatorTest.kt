@@ -170,6 +170,33 @@ class BankReconciliationCalculatorTest {
     }
 
     @Test
+    fun openingBalanceDatedAfterStatementDateIsExcluded() {
+        val result = calculator.calculate(
+            ledger = bank,
+            vouchers = listOf(voucher("v-opening", "OPENING_BALANCE")),
+            entries = listOf(
+                entry("e-opening", "v-opening", 300L),
+                entry("e-before", "v-before", 100L)
+            ),
+            lines = listOf(
+                line("l1", "e-opening", "bank", debit = 50000L),
+                line("l2", "e-opening", "capital", credit = 50000L),
+                line("l3", "e-before", "bank", debit = 7000L),
+                line("l4", "e-before", "sales", credit = 7000L)
+            ),
+            statementDate = 200L,
+            statementBalancePaise = 7000L
+        )
+
+        assertEquals(0L, result.openingBalancePaise)
+        assertEquals(7000L, result.transactionMovementPaise)
+        assertEquals(7000L, result.bookBalancePaise)
+        assertEquals(0, result.openingVoucherCount)
+        assertEquals(1, result.transactionCount)
+        assertTrue(result.isMatched)
+    }
+
+    @Test
     fun transactionsAfterStatementDateAreExcluded() {
 
         val result = calculator.calculate(
