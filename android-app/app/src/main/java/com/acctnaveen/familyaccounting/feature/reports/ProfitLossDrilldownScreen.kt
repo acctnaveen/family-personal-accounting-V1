@@ -206,6 +206,10 @@ fun ProfitLossDrilldownScreen(refreshKey: Int = 0) {
             Text(error, color = MaterialTheme.colorScheme.error)
         } else if (current != null) {
             Text("Financial year: ${current.fromDate} to ${current.toDate}", style = MaterialTheme.typography.bodySmall)
+            Text(
+                "Refunds and reversals reduce the original ledger category; negative balances are shown as contra balances, not silently moved to another account type.",
+                style = MaterialTheme.typography.bodySmall
+            )
             val net = Math.subtractExact(current.incomePaise, current.expensePaise)
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
