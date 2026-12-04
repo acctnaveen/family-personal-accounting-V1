@@ -101,8 +101,15 @@ class VoucherPostingService {
                         "Journal entry financial year does not match its posting date."
                     )
                 }
+                // SQLite serializes write transactions; MAX + 1 inside this
+                // transaction gives every new posted entry a stable book-wide order.
+                val postingSequence = Math.addExact(
+                    database.journalEntryDao().getMaxPostingSequence() ?: 0L,
+                    1L
+                )
                 val entryToPersist = entry.copy(
-                    financialYearId = persistedYear.financialYearId
+                    financialYearId = persistedYear.financialYearId,
+                    postingSequence = postingSequence
                 )
 
                 // Allocate a sequential number inside this DB transaction.
