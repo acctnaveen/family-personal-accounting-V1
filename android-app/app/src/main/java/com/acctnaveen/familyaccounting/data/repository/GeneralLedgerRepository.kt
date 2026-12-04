@@ -1,0 +1,53 @@
+package com.acctnaveen.familyaccounting.data.repository
+
+import android.content.Context
+import androidx.room.withTransaction
+import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+import com.acctnaveen.familyaccounting.data.local.projection.PostedGlLine
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/**
+ * Canonical read gateway for posted GL lines. Financial reports should
+ * migrate to this projection rather than using voucher or SMS draft text
+ * as an accounting source.
+ */
+class GeneralLedgerRepository(context: Context) {
+    private val database = DatabaseProvider.getDatabase(context.applicationContext)
+
+    suspend fun getPostedLines(
+        fromDateInclusive: Long? = null,
+        toDateInclusive: Long? = null
+    ): List<PostedGlLine> = withContext(Dispatchers.IO) {
+        require(
+            fromDateInclusive == null ||
+                toDateInclusive == null ||
+                fromDateInclusive <= toDateInclusive
+        ) { "Start date cannot be after end date." }
+
+        database.withTransaction {
+            database.generalLedgerDao().getPostedLines(
+                fromDateInclusive = fromDateInclusive,
+                toDateInclusive = toDateInclusive
+            )
+        }
+    }
+
+    suspend fun getPostedLinesForFinancialYear(
+        financialYearId: String
+    ): List<PostedGlLine> = withContext(Dispatchers.IO) {
+        database.withTransaction {
+            val year = database.financialYearDao().getById(financialYearId)
+                ?: throw IllegalArgumentException("Financial year was not found.")
+            database.generalLedgerDao().getPostedLines(
+                fromDateInclusive = year.startDate,
+                toDateInclusive = year.endDate,
+                financialYearId = financialYearId
+            )
+        }
+    }
+
+    suspend fun getEntriesWithoutLines(): List<String> = withContext(Dispatchers.IO) {
+        database.generalLedgerDao().getEntriesWithoutLines()
+    }
+}
