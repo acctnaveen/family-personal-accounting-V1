@@ -122,19 +122,12 @@ fun ProfitLossDrilldownScreen(refreshKey: Int = 0) {
                     var income = 0L
                     var expense = 0L
                     voucherLines.groupBy { it.ledgerId }.forEach { (ledgerId, accountLines) ->
-                        val type = normalizeProfitLossAccountType(ledgers[ledgerId]?.accountType.orEmpty())
-                        val debit = accountLines.fold(0L) { total, line -> Math.addExact(total, line.debitAmountPaise) }
-                        val credit = accountLines.fold(0L) { total, line -> Math.addExact(total, line.creditAmountPaise) }
-                        when (type) {
-                            "INCOME" -> {
-                                val net = Math.subtractExact(credit, debit)
-                                if (net >= 0L) income = Math.addExact(income, net)
-                                else expense = Math.addExact(expense, Math.negateExact(net))
+                        when (normalizeProfitLossAccountType(ledgers[ledgerId]?.accountType.orEmpty())) {
+                            "INCOME" -> income = accountLines.fold(income) { total, line ->
+                                Math.addExact(total, Math.subtractExact(line.creditAmountPaise, line.debitAmountPaise))
                             }
-                            "EXPENSE" -> {
-                                val net = Math.subtractExact(debit, credit)
-                                if (net >= 0L) expense = Math.addExact(expense, net)
-                                else income = Math.addExact(income, Math.negateExact(net))
+                            "EXPENSE" -> expense = accountLines.fold(expense) { total, line ->
+                                Math.addExact(total, Math.subtractExact(line.debitAmountPaise, line.creditAmountPaise))
                             }
                         }
                     }
@@ -164,14 +157,16 @@ fun ProfitLossDrilldownScreen(refreshKey: Int = 0) {
                     val ledger = ledgers[ledgerId] ?: return@mapNotNull null
                     val type = normalizeProfitLossAccountType(ledger.accountType)
                     if (type != "INCOME" && type != "EXPENSE") return@mapNotNull null
-                    val debit = ledgerLines.fold(0L) { total, line -> Math.addExact(total, line.debitAmountPaise) }
-                    val credit = ledgerLines.fold(0L) { total, line -> Math.addExact(total, line.creditAmountPaise) }
-                    val normalBalance = if (type == "INCOME") Math.subtractExact(credit, debit)
-                        else Math.subtractExact(debit, credit)
-                    val displayType = if (normalBalance >= 0L) type
-                        else if (type == "INCOME") "EXPENSE" else "INCOME"
-                    val amount = if (normalBalance >= 0L) normalBalance else Math.negateExact(normalBalance)
-                    if (amount == 0L) null else ProfitLossLedgerSummary(ledgerId, ledger.ledgerName, displayType, amount)
+                    val amount = if (type == "INCOME") {
+                        ledgerLines.fold(0L) { total, line ->
+                            Math.addExact(total, Math.subtractExact(line.creditAmountPaise, line.debitAmountPaise))
+                        }
+                    } else {
+                        ledgerLines.fold(0L) { total, line ->
+                            Math.addExact(total, Math.subtractExact(line.debitAmountPaise, line.creditAmountPaise))
+                        }
+                    }
+                    if (amount == 0L) null else ProfitLossLedgerSummary(ledgerId, ledger.ledgerName, type, amount)
                 }.sortedWith(compareBy<ProfitLossLedgerSummary> { it.accountType }.thenByDescending { it.amountPaise })
 
                 val sourceSummaries = details.groupBy { it.source }.map { (source, rows) ->
