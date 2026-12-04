@@ -757,10 +757,27 @@ object BackupJsonCodec {
             }
 
             require(
-                line.debitAmountPaise == 0L ||
-                    line.creditAmountPaise == 0L
+                (line.debitAmountPaise > 0L) !=
+                    (line.creditAmountPaise > 0L)
             ) {
-                "A journal line cannot contain both debit and credit."
+                "A journal line must contain exactly one positive debit or credit amount."
+            }
+        }
+
+        val linesByEntry = model.journalLines.groupBy { it.entryId }
+        model.journalEntries.forEach { entry ->
+            val entryLines = linesByEntry[entry.entryId].orEmpty()
+            require(entryLines.isNotEmpty()) {
+                "A journal entry has no journal lines."
+            }
+            val debitTotal = entryLines.fold(0L) { total, line ->
+                Math.addExact(total, line.debitAmountPaise)
+            }
+            val creditTotal = entryLines.fold(0L) { total, line ->
+                Math.addExact(total, line.creditAmountPaise)
+            }
+            require(debitTotal == creditTotal) {
+                "A journal entry is not balanced. Debit and credit totals must match."
             }
         }
 
