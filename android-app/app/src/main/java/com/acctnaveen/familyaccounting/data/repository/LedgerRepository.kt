@@ -7,7 +7,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 
 class LedgerRepository(
     private val ledgerDao: LedgerDao,
-    private val journalLineDao: JournalLineDao? = null
+    private val journalLineDao: JournalLineDao
 ) {
 
     suspend fun createLedger(
@@ -35,7 +35,7 @@ class LedgerRepository(
 
         val old = existing.firstOrNull { it.ledgerId == candidate.ledgerId }
         if (!creating && old != null && old.parentLedgerId != candidate.parentLedgerId) {
-            val usage = journalLineDao?.getUsageCount(candidate.ledgerId) ?: 0
+            val usage = journalLineDao.getUsageCount(candidate.ledgerId)
             require(usage == 0) {
                 "This ledger has historical vouchers. Its parent group cannot be changed; create a new ledger and use a controlled reclassification voucher instead."
             }
@@ -45,7 +45,7 @@ class LedgerRepository(
         if (parentId != null) {
             val parent = existing.firstOrNull { it.ledgerId == parentId }
             if (parent != null) {
-                val usage = journalLineDao?.getUsageCount(parentId) ?: 0
+                val usage = journalLineDao.getUsageCount(parentId)
                 require(usage == 0) {
                     "This parent ledger already has posted transactions and cannot be converted into a group. Select an existing group or create a new subgroup."
                 }
