@@ -57,6 +57,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 private data class LedgerStatementRow(
+    val lineId: String,
     val entryId: String,
     val voucherNumber: String,
     val voucherType: String,
@@ -154,6 +155,7 @@ fun LedgerStatementScreen() {
                 val rows = inRange.map { (line, entry, voucher) ->
                     running = Math.addExact(running, Math.subtractExact(line.debitAmountPaise, line.creditAmountPaise))
                     LedgerStatementRow(
+                        lineId = line.lineId,
                         entryId = entry.entryId,
                         voucherNumber = voucher.voucherNumber,
                         voucherType = voucher.voucherType,
@@ -270,7 +272,10 @@ fun LedgerStatementScreen() {
                             LedgerHeaderCell("Running Balance", 160.dp, true)
                         }
                         LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp)) {
-                            items(data.rows, key = { it.entryId + ":" + it.voucherNumber + ":" + it.date }) { row ->
+                            item {
+                                LedgerSummaryRow("Opening Balance", data.openingBalance)
+                            }
+                            items(data.rows, key = { it.lineId }) { row ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth().clickable {
                                         drillDownRequest = ReportDrillDownRequest(
@@ -292,6 +297,9 @@ fun LedgerStatementScreen() {
                                 }
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             }
+                            item {
+                                LedgerSummaryRow("Closing Balance", data.closingBalance)
+                            }
                         }
                     }
                 }
@@ -302,6 +310,17 @@ fun LedgerStatementScreen() {
 
     drillDownRequest?.let { request ->
         ReportDrillDownDialog(request, onDismiss = { drillDownRequest = null }, onDataChanged = { refreshKey++ })
+    }
+}
+
+@Composable
+private fun LedgerSummaryRow(label: String, balance: Long) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(label, style = MaterialTheme.typography.labelLarge)
+        Text(formatSignedBalance(balance), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
     }
 }
 
