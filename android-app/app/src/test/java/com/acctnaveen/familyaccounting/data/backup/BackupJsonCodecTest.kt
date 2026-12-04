@@ -5,6 +5,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.AssetEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BudgetEntity
 import com.acctnaveen.familyaccounting.data.local.entity.ExpenseAllocationEntity
 import com.acctnaveen.familyaccounting.data.local.entity.FamilyMemberEntity
+import com.acctnaveen.familyaccounting.data.local.entity.FinancialYearEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactionEntity
@@ -64,7 +65,7 @@ class BackupJsonCodecTest {
     private fun sampleModel(): BackupFileModel {
         return BackupFileModel(
             backupFormatVersion = 1,
-            databaseVersion = 10,
+            databaseVersion = 11,
             exportedAt = 1735776000000L,
             ledgers = listOf(
                 LedgerEntity(
@@ -93,7 +94,8 @@ class BackupJsonCodecTest {
                 JournalEntryEntity(
                     entryId = "ENTRY-001",
                     voucherId = "VOUCHER-001",
-                    postingDate = 1735776000000L
+                    postingDate = 1735776000000L,
+                    financialYearId = "FY-2024"
                 )
             ),
             draftTransactions = listOf(
@@ -112,6 +114,16 @@ class BackupJsonCodecTest {
                     requiresPurposeConfirmation = true,
                     confirmedPurpose = "LOAN_GIVEN",
                     classificationReason = "Person-to-person UPI purpose confirmed by user."
+                )
+            ),
+            financialYears = listOf(
+                FinancialYearEntity(
+                    financialYearId = "FY-2024",
+                    label = "FY 2024-25",
+                    startDate = 1711929600000L,
+                    endDate = 1743465599999L,
+                    status = "OPEN",
+                    createdAt = 1735776000000L
                 )
             ),
             journalLines = listOf(
@@ -223,6 +235,8 @@ class BackupJsonCodecTest {
         val restored = BackupJsonCodec.fromJson(json)
 
         assertEquals(original.ledgers, restored.ledgers)
+        assertEquals(original.financialYears, restored.financialYears)
+        assertEquals(original.journalEntries, restored.journalEntries)
         assertEquals(original.draftTransactions, restored.draftTransactions)
         assertEquals(original.personalLoanAccounts, restored.personalLoanAccounts)
         assertEquals(original.bankAccounts, restored.bankAccounts)
