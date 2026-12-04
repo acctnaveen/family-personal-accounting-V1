@@ -280,7 +280,7 @@ class FinancialReportExportService(
 
         addSection("Day Book")
         result.add(
-            "Date | Voucher Number | Type | Ledger | Particulars | Debit | Credit | Narration"
+            "Date | Voucher Number | Type | Ledger | Particulars | Opening Balance | Debit | Credit | Running Balance | Narration"
         )
 
         reports.dayBook.forEach { entry ->
@@ -292,6 +292,7 @@ class FinancialReportExportService(
                     "${entry.particulars} | " +
                     "${formatRupees(entry.debitAmountPaise)} | " +
                     "${formatRupees(entry.creditAmountPaise)} | " +
+                    "${formatSignedRupees(entry.runningBalancePaise)} | " +
                     entry.narration
             )
         }
@@ -583,8 +584,10 @@ class FinancialReportExportService(
                 textCell("Ledger Name"),
                 textCell("Particulars"),
                 textCell("Narration"),
+                textCell("Opening Balance (Dr/Cr)"),
                 textCell("Debit (INR)"),
-                textCell("Credit (INR)")
+                textCell("Credit (INR)"),
+                textCell("Running Balance (Dr/Cr)")
             )
         )
 
@@ -597,8 +600,10 @@ class FinancialReportExportService(
                     textCell(entry.ledgerName),
                     textCell(entry.particulars),
                     textCell(entry.narration),
+                    textCell(formatSignedRupees(entry.openingBalancePaise)),
                     moneyCell(entry.debitAmountPaise),
-                    moneyCell(entry.creditAmountPaise)
+                    moneyCell(entry.creditAmountPaise),
+                    textCell(formatSignedRupees(entry.runningBalancePaise))
                 )
             )
         }
@@ -750,6 +755,17 @@ class FinancialReportExportService(
             numeric = true,
             currency = true
         )
+    }
+
+    private fun formatSignedRupees(paise: Long): String {
+        if (paise == 0L) return "₹0.00"
+        val side = if (paise > 0L) "Dr" else "Cr"
+        val absolute = if (paise == Long.MIN_VALUE) {
+            throw ArithmeticException("Balance amount is too large.")
+        } else {
+            kotlin.math.abs(paise)
+        }
+        return "${formatRupees(absolute)} $side"
     }
 
     private fun formatRupees(paise: Long): String {
