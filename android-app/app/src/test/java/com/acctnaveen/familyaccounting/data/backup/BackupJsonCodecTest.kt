@@ -530,4 +530,41 @@ class BackupJsonCodecTest {
             BackupJsonCodec.fromJson(json.toString())
         }
     }
+
+    @Test
+    fun zeroValueJournalLine_isRejected() {
+        val json = JSONObject(BackupJsonCodec.toJson(sampleModel()))
+        json.getJSONArray("journalLines")
+            .getJSONObject(0)
+            .put("debitAmountPaise", 0L)
+            .put("creditAmountPaise", 0L)
+
+        assertThrows(IllegalArgumentException::class.java) {
+            BackupJsonCodec.fromJson(json.toString())
+        }
+    }
+
+    @Test
+    fun journalEntryWithBothDebitAndCreditOnOneLine_isRejected() {
+        val json = JSONObject(BackupJsonCodec.toJson(sampleModel()))
+        json.getJSONArray("journalLines")
+            .getJSONObject(0)
+            .put("creditAmountPaise", 1L)
+
+        assertThrows(IllegalArgumentException::class.java) {
+            BackupJsonCodec.fromJson(json.toString())
+        }
+    }
+
+    @Test
+    fun unbalancedJournalEntry_isRejectedBeforeRestore() {
+        val json = JSONObject(BackupJsonCodec.toJson(sampleModel()))
+        json.getJSONArray("journalLines")
+            .getJSONObject(1)
+            .put("creditAmountPaise", 49_999L)
+
+        assertThrows(IllegalArgumentException::class.java) {
+            BackupJsonCodec.fromJson(json.toString())
+        }
+    }
 }
