@@ -28,7 +28,7 @@
 
 Before this change, `FinancialReportRepository` read ledgers, vouchers, journal entries and journal lines using separate DAO calls without a single read transaction. A voucher posting between those reads could make a report combine different committed database states.
 
-Both financial statements and cash-flow reports now load all source tables and calculate the result inside one Room `withTransaction` snapshot.
+Both financial statements and cash-flow reports now load all source tables inside one Room `withTransaction` snapshot, then calculate from that immutable in-memory snapshot after releasing the database transaction.
 
 ### 2. Cash-flow gross movement calculation
 
