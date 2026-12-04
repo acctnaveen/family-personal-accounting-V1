@@ -65,7 +65,10 @@ class GeneralLedgerRepository(context: Context) {
                 fromDateInclusive = fromDateInclusive,
                 toDateInclusive = toDateInclusive
             )
-            val entriesWithoutLines = database.generalLedgerDao().getEntriesWithoutLines()
+            val entriesWithoutLines = database.generalLedgerDao().getEntriesWithoutLines(
+                fromDateInclusive = fromDateInclusive,
+                toDateInclusive = toDateInclusive
+            )
             integrityValidator.validate(lines, entriesWithoutLines)
         }
     }
@@ -81,7 +84,11 @@ class GeneralLedgerRepository(context: Context) {
                 toDateInclusive = year.endDate,
                 financialYearId = financialYearId
             )
-            val entriesWithoutLines = database.generalLedgerDao().getEntriesWithoutLines()
+            val entriesWithoutLines = database.generalLedgerDao().getEntriesWithoutLines(
+                fromDateInclusive = year.startDate,
+                toDateInclusive = year.endDate,
+                financialYearId = financialYearId
+            )
             integrityValidator.validate(lines, entriesWithoutLines)
         }
     }
