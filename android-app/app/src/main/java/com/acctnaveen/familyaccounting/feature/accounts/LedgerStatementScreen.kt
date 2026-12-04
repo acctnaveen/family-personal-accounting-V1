@@ -191,6 +191,8 @@ fun LedgerStatementScreen() {
                     }
                     .sortedWith(
                         compareBy<Triple<VoucherEntity, Pair<Long, Long>, Long>> { it.third }
+                            // Opening balance is effective at the start of its date.
+                            .thenBy { if (it.first.voucherType == "OPENING_BALANCE") 0 else 1 }
                             .thenBy { it.first.voucherDate }
                             .thenBy { it.first.voucherNumber }
                     )
