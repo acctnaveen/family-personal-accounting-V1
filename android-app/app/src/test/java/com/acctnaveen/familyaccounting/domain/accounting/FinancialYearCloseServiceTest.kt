@@ -154,6 +154,36 @@ class FinancialYearCloseServiceTest {
     }
 
     @Test
+    fun manualNextYearOpeningVoucherBlocksAutomaticCarryForward() = runBlocking {
+        val year = createYear(2026)
+        createLedgers()
+        createEntry(
+            "OPENING_BALANCE",
+            year.startDate,
+            year.financialYearId,
+            "Initial opening",
+            listOf(line("cash", debit = 100_000L), line("capital", credit = 100_000L))
+        )
+        // Simulate a manually posted next-year opening voucher while the FY
+        // registry row is still absent.
+        createEntry(
+            "OPENING_BALANCE",
+            millis(2027, 4, 1),
+            year.financialYearId,
+            "Manually entered next-year opening",
+            listOf(line("cash", debit = 25_000L), line("capital", credit = 25_000L))
+        )
+
+        val result = service.closeFinancialYear(year.financialYearId, "retained")
+
+        assertTrue(!result.success)
+        assertTrue(result.message.contains("opening-balance voucher", ignoreCase = true))
+        assertEquals("OPEN", database.financialYearDao().getById(year.financialYearId)!!.status)
+        assertEquals(null, database.financialYearDao().getById("FY-2027"))
+        assertEquals(2, database.journalEntryDao().getAll().size)
+    }
+
+    @Test
     fun invalidHistoryBlocksCloseWithoutCreatingNextYear() = runBlocking {
         val year = createYear(2026)
         createLedgers()
