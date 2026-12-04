@@ -90,7 +90,7 @@ class FinancialYearCloseServiceTest {
         assertEquals(result.openingEntryId, nextYear.openingEntryId)
         assertEquals("OPEN", nextYear.status)
 
-        val openingLines = database.journalLineDao().getByEntryId(result.openingEntryId!!)
+        val openingLines = database.journalLineDao().getByEntryIds(listOf(result.openingEntryId!!))
         val openingBalances = openingLines.associate { line ->
             line.ledgerId to (line.debitAmountPaise - line.creditAmountPaise)
         }
@@ -143,7 +143,7 @@ class FinancialYearCloseServiceTest {
         assertTrue(secondClose.message, secondClose.success)
         val thirdYear = database.financialYearDao().getById("FY-2028")!!
         assertEquals("FY-2027", thirdYear.previousFinancialYearId)
-        val nextLines = database.journalLineDao().getByEntryId(secondClose.openingEntryId!!)
+        val nextLines = database.journalLineDao().getByEntryIds(listOf(secondClose.openingEntryId!!))
         val nextBalances = nextLines.associate { line ->
             line.ledgerId to (line.debitAmountPaise - line.creditAmountPaise)
         }
