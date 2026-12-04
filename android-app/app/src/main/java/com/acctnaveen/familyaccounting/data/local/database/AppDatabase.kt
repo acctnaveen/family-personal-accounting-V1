@@ -11,6 +11,7 @@ import com.acctnaveen.familyaccounting.data.local.dao.BudgetDao
 import com.acctnaveen.familyaccounting.data.local.dao.ExpenseAllocationDao
 import com.acctnaveen.familyaccounting.data.local.dao.FamilyMemberDao
 import com.acctnaveen.familyaccounting.data.local.dao.FinancialYearDao
+import com.acctnaveen.familyaccounting.data.local.dao.GeneralLedgerDao
 import com.acctnaveen.familyaccounting.data.local.dao.BackupDao
 import com.acctnaveen.familyaccounting.data.local.dao.BankAccountDao
 import com.acctnaveen.familyaccounting.data.local.dao.BankStatementTransactionDao
@@ -84,6 +85,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun familyMemberDao(): FamilyMemberDao
 
     abstract fun financialYearDao(): FinancialYearDao
+
+    abstract fun generalLedgerDao(): GeneralLedgerDao
 
     abstract fun expenseAllocationDao(): ExpenseAllocationDao
 
