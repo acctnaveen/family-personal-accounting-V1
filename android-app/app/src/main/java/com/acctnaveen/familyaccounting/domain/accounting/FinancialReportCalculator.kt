@@ -172,6 +172,38 @@ class FinancialReportCalculator {
             )
         }
 
+        // A posting ledger must be an active leaf and its classification
+        // must agree with its parent COA group. Do not silently infer or
+        // rewrite account types from ledger names.
+        val ledgerIdsWithChildren = ledgers.mapNotNull { it.parentLedgerId }.toSet()
+        lines.map { it.ledgerId }.distinct().forEach { ledgerId ->
+            val ledger = ledgerMap[ledgerId] ?: return@forEach
+            if (!ledger.isActive) {
+                integrityIssues += ReportIntegrityIssue(
+                    "POSTED_TO_INACTIVE_LEDGER",
+                    "Posted journal lines use inactive ledger '${ledger.ledgerName}'. Review the ledger status."
+                )
+            }
+            if (ledgerId in ledgerIdsWithChildren) {
+                integrityIssues += ReportIntegrityIssue(
+                    "POSTING_TO_GROUP_LEDGER",
+                    "Posted journal lines use group ledger '${ledger.ledgerName}'. Post transactions to an active child ledger instead."
+                )
+            }
+            val parent = ledger.parentLedgerId?.let { ledgerMap[it] }
+            if (
+                parent != null &&
+                normalAccountType(ledger.accountType) != AccountType.UNKNOWN &&
+                normalAccountType(parent.accountType) != AccountType.UNKNOWN &&
+                normalAccountType(ledger.accountType) != normalAccountType(parent.accountType)
+            ) {
+                integrityIssues += ReportIntegrityIssue(
+                    "ACCOUNT_TYPE_PARENT_MISMATCH",
+                    "Ledger '${ledger.ledgerName}' is classified as ${ledger.accountType}, but its parent '${parent.ledgerName}' is ${parent.accountType}. Correct the Chart of Accounts classification; report totals follow the ledger's account type."
+                )
+            }
+        }
+
         // Entries within the selected reporting period.
         val periodEntries = entries.filter { entry ->
 
