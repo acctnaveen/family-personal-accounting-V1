@@ -16,6 +16,9 @@ interface JournalEntryDao {
     @Query("SELECT * FROM journal_entries")
     suspend fun getAll(): List<JournalEntryEntity>
 
+    @Query("SELECT MAX(postingSequence) FROM journal_entries")
+    suspend fun getMaxPostingSequence(): Long?
+
     @Query("SELECT * FROM journal_entries WHERE voucherId = :voucherId")
     suspend fun getByVoucherId(voucherId: String): List<JournalEntryEntity>
 
