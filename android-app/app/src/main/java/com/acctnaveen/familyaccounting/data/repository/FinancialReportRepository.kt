@@ -23,6 +23,23 @@ class FinancialReportRepository(
 
     private val cashFlowCalculator = CashFlowCalculator()
 
+    suspend fun getReportsForFinancialYear(
+        financialYearId: String
+    ): FinancialReports {
+        val year = database.financialYearDao().getById(financialYearId)
+            ?: throw IllegalArgumentException("Financial year was not found.")
+        return getReports(year.startDate, year.endDate)
+    }
+
+    suspend fun getCashFlowReportForFinancialYear(
+        financialYearId: String,
+        cashLedgerIds: Set<String>? = null
+    ): CashFlowReport {
+        val year = database.financialYearDao().getById(financialYearId)
+            ?: throw IllegalArgumentException("Financial year was not found.")
+        return getCashFlowReport(year.startDate, year.endDate, cashLedgerIds)
+    }
+
     suspend fun getReports(
         fromDateInclusive: Long? = null,
         toDateInclusive: Long? = null
