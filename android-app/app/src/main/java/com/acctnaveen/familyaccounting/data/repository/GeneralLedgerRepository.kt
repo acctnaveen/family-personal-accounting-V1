@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.withTransaction
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.projection.PostedGlLine
+import com.acctnaveen.familyaccounting.domain.accounting.GeneralLedgerIntegrityResult
+import com.acctnaveen.familyaccounting.domain.accounting.GeneralLedgerIntegrityValidator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -14,6 +16,7 @@ import kotlinx.coroutines.withContext
  */
 class GeneralLedgerRepository(context: Context) {
     private val database = DatabaseProvider.getDatabase(context.applicationContext)
+    private val integrityValidator = GeneralLedgerIntegrityValidator()
 
     suspend fun getPostedLines(
         fromDateInclusive: Long? = null,
@@ -44,6 +47,42 @@ class GeneralLedgerRepository(context: Context) {
                 toDateInclusive = year.endDate,
                 financialYearId = financialYearId
             )
+        }
+    }
+
+    suspend fun getValidatedPostedLines(
+        fromDateInclusive: Long? = null,
+        toDateInclusive: Long? = null
+    ): GeneralLedgerIntegrityResult = withContext(Dispatchers.IO) {
+        require(
+            fromDateInclusive == null ||
+                toDateInclusive == null ||
+                fromDateInclusive <= toDateInclusive
+        ) { "Start date cannot be after end date." }
+
+        database.withTransaction {
+            val lines = database.generalLedgerDao().getPostedLines(
+                fromDateInclusive = fromDateInclusive,
+                toDateInclusive = toDateInclusive
+            )
+            val entriesWithoutLines = database.generalLedgerDao().getEntriesWithoutLines()
+            integrityValidator.validate(lines, entriesWithoutLines)
+        }
+    }
+
+    suspend fun getValidatedPostedLinesForFinancialYear(
+        financialYearId: String
+    ): GeneralLedgerIntegrityResult = withContext(Dispatchers.IO) {
+        database.withTransaction {
+            val year = database.financialYearDao().getById(financialYearId)
+                ?: throw IllegalArgumentException("Financial year was not found.")
+            val lines = database.generalLedgerDao().getPostedLines(
+                fromDateInclusive = year.startDate,
+                toDateInclusive = year.endDate,
+                financialYearId = financialYearId
+            )
+            val entriesWithoutLines = database.generalLedgerDao().getEntriesWithoutLines()
+            integrityValidator.validate(lines, entriesWithoutLines)
         }
     }
 
