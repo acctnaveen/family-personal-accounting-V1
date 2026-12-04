@@ -47,6 +47,22 @@ class FinancialYearBackupNormalizerTest {
     }
 
     @Test
+    fun mixedLegacyAndAssignedEntries_canShareANewlyDerivedFinancialYear() {
+        val source = BackupFileModel(
+            journalEntries = listOf(
+                entry("LEGACY", LocalDate.of(2024, 8, 1)),
+                entry("PARTIAL", LocalDate.of(2024, 9, 1), "FY-2024", 2L)
+            )
+        )
+
+        val restored = FinancialYearBackupNormalizer.normalize(source)
+
+        assertEquals(listOf("FY-2024"), restored.financialYears.map { it.financialYearId })
+        assertEquals(listOf("FY-2024", "FY-2024"), restored.journalEntries.map { it.financialYearId })
+        assertEquals(2L, restored.journalEntries[1].postingSequence)
+    }
+
+    @Test
     fun existingFinancialYearAndPostingSequence_arePreserved() {
         val year = FinancialYearEntity(
             financialYearId = "FY-2024",
