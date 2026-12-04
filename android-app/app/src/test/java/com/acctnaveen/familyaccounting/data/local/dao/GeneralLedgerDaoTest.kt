@@ -50,7 +50,8 @@ class GeneralLedgerDaoTest {
                 entryId = "e1",
                 voucherId = "v1",
                 postingDate = 1_800_000_000_000L,
-                financialYearId = "FY-2026"
+                financialYearId = "FY-2026",
+                postingSequence = 7L
             )
         )
         database.journalLineDao().insertAll(
@@ -72,6 +73,7 @@ class GeneralLedgerDaoTest {
         assertEquals("Cash in Hand", rows.first().ledgerName)
         assertEquals("ASSET", rows.first().accountType)
         assertEquals("FY-2026", rows.first().financialYearId)
+        assertEquals(7L, rows.first().postingSequence)
         assertEquals(25_000L, rows.first().debitAmountPaise)
         assertEquals(25_000L, rows.last().creditAmountPaise)
         assertTrue(database.generalLedgerDao().getEntriesWithoutLines().isEmpty())
