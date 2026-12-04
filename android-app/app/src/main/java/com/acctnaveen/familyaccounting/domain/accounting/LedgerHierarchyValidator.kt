@@ -46,10 +46,10 @@ object LedgerHierarchyValidator {
         var depth = 1
         while (cursor != null) {
             if (!seen.add(cursor.ledgerId)) return invalid("Circular Chart of Accounts hierarchy detected.")
-            val nextId = cursor.parentLedgerId ?: break
-            cursor = byId[nextId] ?: return invalid("A parent ledger is missing. Repair the hierarchy before saving.")
             depth++
             if (depth > MAX_DEPTH) return invalid("Chart of Accounts supports up to $MAX_DEPTH levels.")
+            val nextId = cursor.parentLedgerId ?: break
+            cursor = byId[nextId] ?: return invalid("A parent ledger is missing. Repair the hierarchy before saving.")
         }
         return LedgerHierarchyValidation(true)
     }
