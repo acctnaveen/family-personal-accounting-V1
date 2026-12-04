@@ -70,6 +70,12 @@ class VoucherCorrectionServiceTest {
         }
         assertTrue(replacement.narration.contains("Corrected grocery purchase"))
         val replacementEntry = database.journalEntryDao().getByVoucherId(replacement.voucherId).single()
+        val reversal = database.voucherDao().getAll().single { it.voucherType == "REVERSAL" }
+        val reversalEntry = database.journalEntryDao().getByVoucherId(reversal.voucherId).single()
+        assertEquals("FY-2026", reversalEntry.financialYearId)
+        assertEquals("FY-2026", replacementEntry.financialYearId)
+        assertEquals(1L, reversalEntry.postingSequence)
+        assertEquals(2L, replacementEntry.postingSequence)
         val replacementLines = database.journalLineDao().getByEntryIds(listOf(replacementEntry.entryId))
         assertEquals(17_000L, replacementLines.sumOf { it.debitAmountPaise })
         assertEquals(17_000L, replacementLines.sumOf { it.creditAmountPaise })
