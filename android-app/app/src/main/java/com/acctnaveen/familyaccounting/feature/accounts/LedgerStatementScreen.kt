@@ -164,126 +164,70 @@ fun LedgerStatementScreen() {
                     it.ledgerId == selectedLedgerId
                 }
     
-                val openingLines = ledgerLines.filter { line ->
-    
-                    val entry = entryMap[line.entryId]
-                    val voucher = entry?.let {
-                        voucherMap[it.voucherId]
-                    }
-    
-                    voucher?.voucherType == "OPENING_BALANCE"
-                }
-    
-                val normalLines = ledgerLines.filterNot { line ->
-    
-                    val entry = entryMap[line.entryId]
-                    val voucher = entry?.let {
-                        voucherMap[it.voucherId]
-                    }
-    
-                    voucher?.voucherType == "OPENING_BALANCE"
-                }
-    
                 val normalizedAccountType = ledger.accountType.trim().uppercase()
                 val isDebitNormal = normalizedAccountType in setOf(
                     "ASSET", "ASSETS", "EXPENSE", "EXPENSES", "COST"
                 )
-    
-                fun signedAmount(line: JournalLineEntity): Long {
-                    return if (isDebitNormal) {
-                        Math.subtractExact(
-                            line.debitAmountPaise,
-                            line.creditAmountPaise
-                        )
+
+                fun signedAmount(line: JournalLineEntity): Long =
+                    if (isDebitNormal) {
+                        Math.subtractExact(line.debitAmountPaise, line.creditAmountPaise)
                     } else {
-                        Math.subtractExact(
-                            line.creditAmountPaise,
-                            line.debitAmountPaise
-                        )
+                        Math.subtractExact(line.creditAmountPaise, line.debitAmountPaise)
                     }
-                }
-    
-                var running = 0L
-    
-                openingLines.forEach { line ->
-                    running = Math.addExact(
-                        running,
-                        signedAmount(line)
-                    )
-                }
-    
-                val opening = running
-    
-                val groupedEntries = normalLines
+
+                // Process opening vouchers in posting-date order with ordinary
+                // transactions. Applying every opening voucher before every
+                // transaction gives incorrect running balances when the user
+                // enters an effective opening date after an older transaction.
+                val groupedEntries = ledgerLines
                     .groupBy { it.entryId }
                     .mapNotNull { (entryId, lines) ->
-    
-                        val entry = entryMap[entryId]
-                            ?: return@mapNotNull null
-    
-                        val voucher = voucherMap[entry.voucherId]
-                            ?: return@mapNotNull null
-    
-                        val debit = lines.fold(0L) { total, line ->
-                            Math.addExact(total, line.debitAmountPaise)
-                        }
-    
-                        val credit = lines.fold(0L) { total, line ->
-                            Math.addExact(total, line.creditAmountPaise)
-                        }
-    
-                        Triple(
-                            voucher,
-                            Pair(debit, credit),
-                            entry.postingDate
-                        )
+                        val entry = entryMap[entryId] ?: return@mapNotNull null
+                        val voucher = voucherMap[entry.voucherId] ?: return@mapNotNull null
+                        val debit = lines.fold(0L) { total, line -> Math.addExact(total, line.debitAmountPaise) }
+                        val credit = lines.fold(0L) { total, line -> Math.addExact(total, line.creditAmountPaise) }
+                        Triple(voucher, Pair(debit, credit), entry.postingDate)
                     }
                     .sortedWith(
-                        compareBy<Triple<VoucherEntity, Pair<Long, Long>, Long>> {
-                            it.third
-                        }.thenBy {
-                            it.first.voucherDate
-                        }.thenBy {
-                            it.first.voucherNumber
-                        }
+                        compareBy<Triple<VoucherEntity, Pair<Long, Long>, Long>> { it.third }
+                            .thenBy { it.first.voucherDate }
+                            .thenBy { it.first.voucherNumber }
                     )
-    
+
+                var running = 0L
+                var opening = 0L
                 val result = mutableListOf<StatementEntry>()
-    
+
                 groupedEntries.forEach { item ->
-    
                     val voucher = item.first
                     val debit = item.second.first
                     val credit = item.second.second
-    
-                    val debitEffect = if (isDebitNormal) {
-                        debit
-                    } else {
-                        credit
+                    val voucherLines = ledgerLines.filter { line ->
+                        entryMap[line.entryId]?.voucherId == voucher.voucherId
                     }
-    
-                    val creditEffect = if (isDebitNormal) {
-                        credit
+                    if (voucher.voucherType == "OPENING_BALANCE") {
+                        val openingMovement = voucherLines.fold(0L) { total, line ->
+                            Math.addExact(total, signedAmount(line))
+                        }
+                        opening = Math.addExact(opening, openingMovement)
+                        running = Math.addExact(running, openingMovement)
                     } else {
-                        debit
-                    }
-    
-                    running = Math.addExact(
-                        running,
-                        Math.subtractExact(debitEffect, creditEffect)
-                    )
-    
-                    result.add(
-                        StatementEntry(
-                            voucherNumber = voucher.voucherNumber,
-                            voucherType = voucher.voucherType,
-                            date = item.third,
-                            narration = voucher.narration,
-                            debit = debit,
-                            credit = credit,
-                            runningBalance = running
+                        val debitEffect = if (isDebitNormal) debit else credit
+                        val creditEffect = if (isDebitNormal) credit else debit
+                        running = Math.addExact(running, Math.subtractExact(debitEffect, creditEffect))
+                        result.add(
+                            StatementEntry(
+                                voucherNumber = voucher.voucherNumber,
+                                voucherType = voucher.voucherType,
+                                date = item.third,
+                                narration = voucher.narration,
+                                debit = debit,
+                                credit = credit,
+                                runningBalance = running
+                            )
                         )
-                    )
+                    }
                 }
                 Triple(opening, running, result)
             }
