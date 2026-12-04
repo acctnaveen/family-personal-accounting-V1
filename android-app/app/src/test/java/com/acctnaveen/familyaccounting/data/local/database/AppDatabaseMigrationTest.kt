@@ -23,14 +23,15 @@ class AppDatabaseMigrationTest {
         AppDatabase.MIGRATION_7_8,
         AppDatabase.MIGRATION_8_9,
         AppDatabase.MIGRATION_9_10,
-        AppDatabase.MIGRATION_10_11
+        AppDatabase.MIGRATION_10_11,
+        AppDatabase.MIGRATION_11_12
     ).associateBy { it.startVersion }
 
     @Test
-    fun everySupportedStartingVersionOneThroughTenUpgradesToElevenWithoutLosingCoreRows() {
-        for (startVersion in 1..10) {
+    fun everySupportedStartingVersionOneThroughElevenUpgradesToTwelveWithoutLosingCoreRows() {
+        for (startVersion in 1..11) {
             val context = ApplicationProvider.getApplicationContext<Context>()
-            val name = "migration-${startVersion}-to-11.db"
+            val name = "migration-${startVersion}-to-12.db"
             context.deleteDatabase(name)
 
             val legacyHelper = helper(
@@ -65,7 +66,7 @@ class AppDatabaseMigrationTest {
             val upgradedHelper = helper(
                 context,
                 name,
-                object : SupportSQLiteOpenHelper.Callback(11) {
+                object : SupportSQLiteOpenHelper.Callback(12) {
                     override fun onCreate(db: SupportSQLiteDatabase) {
                         createVersionOneSchema(db)
                     }
@@ -88,7 +89,7 @@ class AppDatabaseMigrationTest {
 
             try {
                 val upgraded = upgradedHelper.writableDatabase
-                assertEquals(11, upgraded.version)
+                assertEquals(12, upgraded.version)
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM ledgers WHERE ledgerId='L1'"))
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM vouchers WHERE voucherId='V1'"))
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM journal_entries WHERE entryId='E1'"))
@@ -115,10 +116,11 @@ class AppDatabaseMigrationTest {
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM journal_entries WHERE entryId='E1'"))
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM journal_lines WHERE lineId='J1'"))
                 assertTrue(columns(upgraded, "financial_years").containsAll(setOf("financialYearId", "label", "startDate", "endDate", "status", "previousFinancialYearId", "closingEntryId", "openingEntryId", "createdAt", "closedAt")))
-                assertTrue(columns(upgraded, "journal_entries").contains("financialYearId"))
-                upgraded.query("SELECT financialYearId FROM journal_entries WHERE entryId='E1'").use { cursor ->
+                assertTrue(columns(upgraded, "journal_entries").containsAll(setOf("financialYearId", "postingSequence")))
+                upgraded.query("SELECT financialYearId, postingSequence FROM journal_entries WHERE entryId='E1'").use { cursor ->
                     assertTrue(cursor.moveToFirst())
                     assertTrue("Legacy FY must remain unmapped rather than guessed.", cursor.isNull(0))
+                    assertTrue("Legacy posting order must remain unassigned rather than guessed.", cursor.isNull(1))
                 }
                 assertEquals(5000L, scalarLong(upgraded, "SELECT debitAmountPaise FROM journal_lines WHERE lineId='J1'"))
 
