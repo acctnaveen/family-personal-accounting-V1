@@ -80,8 +80,6 @@ class VoucherCorrectionServiceTest {
         assertEquals(17_000L, replacementLines.sumOf { it.debitAmountPaise })
         assertEquals(17_000L, replacementLines.sumOf { it.creditAmountPaise })
 
-        val reversal = database.voucherDao().getAll().single { it.voucherType == "REVERSAL" }
-        val reversalEntry = database.journalEntryDao().getByVoucherId(reversal.voucherId).single()
         val reversalLines = database.journalLineDao().getByEntryIds(listOf(reversalEntry.entryId))
         assertEquals(15_000L, reversalLines.sumOf { it.debitAmountPaise })
         assertEquals(15_000L, reversalLines.sumOf { it.creditAmountPaise })
