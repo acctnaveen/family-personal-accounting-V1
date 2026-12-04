@@ -291,8 +291,9 @@ abstract class AppDatabase : RoomDatabase() {
 
         val MIGRATION_10_11 = object : Migration(10, 11) {
             override fun migrate(database: SupportSQLiteDatabase) {
-                // Additive-only migration. Existing journal history is preserved
-                // byte-for-byte; historical FY baselines are not fabricated.
+                // Additive migration. Historical journal amounts and IDs are
+                // preserved; FY metadata is assigned by the Indian posting date.
+                // No opening vouchers or balances are fabricated.
                 database.execSQL(
                     """
                     CREATE TABLE IF NOT EXISTS financial_years (
@@ -312,9 +313,55 @@ abstract class AppDatabase : RoomDatabase() {
                 database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_financial_years_label ON financial_years(label)")
                 database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_financial_years_startDate_endDate ON financial_years(startDate, endDate)")
                 database.execSQL("CREATE INDEX IF NOT EXISTS index_financial_years_status ON financial_years(status)")
-                // Existing entries remain null: do not invent historical FY assignments.
                 database.execSQL("ALTER TABLE journal_entries ADD COLUMN financialYearId TEXT")
                 database.execSQL("CREATE INDEX IF NOT EXISTS index_journal_entries_financialYearId ON journal_entries(financialYearId)")
+
+                // Create only FY metadata rows evidenced by actual historical
+                // journal posting dates. Indian FY boundaries use Asia/Kolkata
+                // (+05:30), independent of the device time zone.
+                database.execSQL(
+                    """
+                    INSERT OR IGNORE INTO financial_years (
+                        financialYearId, label, startDate, endDate, status,
+                        previousFinancialYearId, closingEntryId, openingEntryId,
+                        createdAt, closedAt
+                    )
+                    SELECT
+                        'FY-' || fyStart,
+                        'FY ' || fyStart || '-' || substr(CAST(fyStart + 1 AS TEXT), 3, 2),
+                        CAST(strftime('%s', printf('%04d-04-01 00:00:00', fyStart)) AS INTEGER) * 1000 - 19800000,
+                        CAST(strftime('%s', printf('%04d-04-01 00:00:00', fyStart + 1)) AS INTEGER) * 1000 - 19800000 - 1,
+                        'OPEN', NULL, NULL, NULL,
+                        CAST(strftime('%s', 'now') AS INTEGER) * 1000, NULL
+                    FROM (
+                        SELECT DISTINCT
+                            CAST(strftime('%Y', postingDate / 1000, 'unixepoch', '+5 hours', '+30 minutes') AS INTEGER)
+                            - CASE
+                                WHEN CAST(strftime('%m', postingDate / 1000, 'unixepoch', '+5 hours', '+30 minutes') AS INTEGER) < 4
+                                THEN 1 ELSE 0
+                              END AS fyStart
+                        FROM journal_entries
+                        WHERE postingDate IS NOT NULL AND postingDate >= 0
+                    )
+                    WHERE fyStart BETWEEN 1900 AND 9998
+                    """.trimIndent()
+                )
+                database.execSQL(
+                    """
+                    UPDATE journal_entries
+                    SET financialYearId = (
+                        SELECT financialYearId
+                        FROM financial_years
+                        WHERE journal_entries.postingDate BETWEEN startDate AND endDate
+                        LIMIT 1
+                    )
+                    WHERE financialYearId IS NULL
+                      AND EXISTS (
+                        SELECT 1 FROM financial_years
+                        WHERE journal_entries.postingDate BETWEEN startDate AND endDate
+                      )
+                    """.trimIndent()
+                )
             }
         }
 
