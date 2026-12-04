@@ -45,6 +45,8 @@ import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 import com.acctnaveen.familyaccounting.feature.reports.ReportDrillDownDialog
 import com.acctnaveen.familyaccounting.feature.reports.ReportDrillDownRequest
+import com.acctnaveen.familyaccounting.feature.reports.LedgerStatementExportActions
+import com.acctnaveen.familyaccounting.feature.reports.LedgerStatementExportRow
 import java.math.BigDecimal
 import java.text.NumberFormat
 import java.time.Instant
@@ -259,6 +261,23 @@ fun LedgerStatementScreen() {
                     Text("Transactions: ${data.rows.size}", style = MaterialTheme.typography.labelSmall)
                 }
             }
+            LedgerStatementExportActions(
+                ledgerName = selectedLedger.ledgerName,
+                periodLabel = "${appliedFromDate?.let(::formatSelectedDate) ?: "Beginning"} to ${appliedToDate?.let(::formatSelectedDate) ?: "Latest"}",
+                openingBalancePaise = data.openingBalance,
+                rows = data.rows.map { row ->
+                    LedgerStatementExportRow(
+                        date = row.date,
+                        voucherNumber = row.voucherNumber,
+                        voucherType = row.voucherType,
+                        narration = row.narration,
+                        debitPaise = row.debit,
+                        creditPaise = row.credit,
+                        runningBalancePaise = row.runningBalance
+                    )
+                },
+                closingBalancePaise = data.closingBalance
+            )
             if (data.rows.isEmpty()) {
                 Text("No posted transactions found for this ledger and date range.")
             } else {
