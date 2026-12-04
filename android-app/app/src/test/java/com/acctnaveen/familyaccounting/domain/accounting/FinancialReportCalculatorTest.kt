@@ -222,6 +222,38 @@ class FinancialReportCalculatorTest {
     }
 
     @Test
+    fun dayBook_calculatesLedgerSpecificOpeningAndRunningBalancesInStableOrder() {
+        val entries = listOf(
+            entry("opening", "v-opening", 10L),
+            entry("e2", "v2", 100L),
+            entry("e1", "v1", 100L)
+        )
+        val vouchers = listOf(
+            voucher("v-opening", "OB-001", 10L, "Opening"),
+            voucher("v1", "PV-001", 100L, "Debit movement"),
+            voucher("v2", "RV-001", 100L, "Credit movement")
+        )
+        val lines = listOf(
+            line("l-opening", "opening", "cash", debit = 1_000L, credit = 500L),
+            line("l-e2", "e2", "cash", credit = 200L),
+            line("l-e1", "e1", "cash", debit = 500L)
+        )
+
+        val result = calculator.calculate(
+            ledgers = listOf(cash),
+            vouchers = vouchers,
+            entries = entries,
+            lines = lines,
+            fromDateInclusive = 100L,
+            toDateInclusive = 100L
+        )
+
+        assertEquals(listOf("PV-001", "RV-001"), result.dayBook.map { it.voucherNumber })
+        assertEquals(listOf(1_000L, 800L), result.dayBook.map { it.runningBalancePaise })
+        assertEquals(listOf(500L, 500L), result.dayBook.map { it.openingBalancePaise })
+    }
+
+    @Test
     fun transfersAndCreditCardPaymentsDoNotCreateIncomeOrExpense() {
         val bank = cash.copy(ledgerId = "bank", ledgerName = "Bank")
         val wallet = cash.copy(ledgerId = "wallet", ledgerName = "Wallet")

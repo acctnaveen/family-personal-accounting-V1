@@ -33,7 +33,10 @@ data class DayBookRow(
     val ledgerName: String,
     val particulars: String,
     val debitAmountPaise: Long,
-    val creditAmountPaise: Long
+    val creditAmountPaise: Long,
+    val lineId: String = "",
+    val openingBalancePaise: Long = 0L,
+    val runningBalancePaise: Long = 0L
 )
 
 data class ProfitLossReport(
@@ -262,11 +265,31 @@ class FinancialReportCalculator {
             cumulativeLedgerRows
         )
 
-        // Day Book is a posting register: one row per journal line.
-        // A running balance across different ledgers would be misleading;
-        // balances belong to individual Ledger Statements.
+        // Opening balances for a filtered Day Book are the posted movements
+        // strictly before the selected start date. Balances are ledger-specific:
+        // adding unrelated ledgers into one running total would be misleading.
+        val entriesBeforePeriod = if (fromDateInclusive == null) {
+            emptySet()
+        } else {
+            entries.filter { it.postingDate < fromDateInclusive }
+                .map { it.entryId }
+                .toSet()
+        }
+        val openingBalancesByLedger = lines.asSequence()
+            .filter { it.entryId in entriesBeforePeriod }
+            .groupBy { it.ledgerId }
+            .mapValues { (_, ledgerLines) ->
+                ledgerLines.fold(0L) { total, line ->
+                    Math.addExact(
+                        total,
+                        Math.subtractExact(line.debitAmountPaise, line.creditAmountPaise)
+                    )
+                }
+            }
+        val runningBalancesByLedger = openingBalancesByLedger.toMutableMap()
+
         val periodLinesByEntry = periodLines.groupBy { it.entryId }
-        val dayBook = periodEntries
+        val orderedDayBookRows = periodEntries
             .flatMap { entry ->
                 val entryLines = periodLinesByEntry[entry.entryId].orEmpty()
                 val voucher = voucherMap[entry.voucherId]
@@ -285,19 +308,32 @@ class FinancialReportCalculator {
                         ledgerName = ledgerMap[line.ledgerId]?.ledgerName ?: "Unknown ledger",
                         particulars = otherLedgers.joinToString(", ").ifBlank { "—" },
                         debitAmountPaise = line.debitAmountPaise,
-                        creditAmountPaise = line.creditAmountPaise
+                        creditAmountPaise = line.creditAmountPaise,
+                        lineId = line.lineId
                     )
                 }
             }
-            // Day Book convention: list each voucher's debit posting(s)
-            // before its credit posting(s). Database query order is not
-            // guaranteed, so make this explicit and deterministic.
+            // Use stable database identifiers after the posting date so two
+            // same-day transactions always produce the same running balance.
             .sortedWith(
                 compareBy<DayBookRow> { it.postingDate }
-                    .thenBy { it.voucherNumber }
-                    .thenBy { if (it.debitAmountPaise > 0L) 0 else 1 }
-                    .thenBy { it.ledgerName.lowercase() }
+                    .thenBy { it.entryId }
+                    .thenBy { it.lineId }
             )
+
+        val dayBook = orderedDayBookRows.map { row ->
+            val opening = openingBalancesByLedger.getOrDefault(row.ledgerId, 0L)
+            val previous = runningBalancesByLedger.getOrDefault(row.ledgerId, opening)
+            val running = Math.addExact(
+                previous,
+                Math.subtractExact(row.debitAmountPaise, row.creditAmountPaise)
+            )
+            runningBalancesByLedger[row.ledgerId] = running
+            row.copy(
+                openingBalancePaise = opening,
+                runningBalancePaise = running
+            )
+        }
 
         return FinancialReports(
             dayBook = dayBook,

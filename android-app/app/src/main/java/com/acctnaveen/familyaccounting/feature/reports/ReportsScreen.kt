@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -33,6 +36,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.width
 import androidx.room.InvalidationTracker
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import kotlinx.coroutines.Dispatchers
@@ -567,66 +573,52 @@ fun ReportsScreen(externalRefreshKey: Int = 0, initialReport: String? = null) {
                 }
 
                 ReportSection(title = "Day Book", visible = selectedReport == "All Reports" || selectedReport == "Day Book") {
-                    Text(
-                        "Posted journal lines in date order. Running balances are shown only in individual Ledger Statements.",
-                        style = MaterialTheme.typography.bodySmall
-                    )
+                    Text("Posted journal entries • one row per ledger posting • running balance is calculated separately for each ledger.", style = MaterialTheme.typography.bodySmall)
                     if (data.dayBook.isEmpty()) {
                         Text("No posted transactions found.")
                     } else {
-                        data.dayBook.forEach { line ->
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 8.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                        val firstRowByLedger = data.dayBook.groupBy { it.ledgerId }.mapValues { (_, rows) -> rows.first().lineId }
+                        Column(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                            Column(modifier = Modifier.width(760.dp)) {
+                                Row(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    DayBookHeaderCell("Date", 92.dp)
+                                    DayBookHeaderCell("Ledger / Particulars", 220.dp)
+                                    DayBookHeaderCell("Dr", 112.dp, true)
+                                    DayBookHeaderCell("Cr", 112.dp, true)
+                                    DayBookHeaderCell("Running Balance", 160.dp, true)
+                                }
+                                LazyColumn(
+                                    modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp)
                                 ) {
-                                    Text(
-                                        formatTimestamp(line.postingDate),
-                                        style = MaterialTheme.typography.labelMedium
-                                    )
-                                    Text(
-                                        "${line.voucherNumber} • ${line.voucherType}",
-                                        style = MaterialTheme.typography.labelMedium
-                                    )
-                                }
-                                Text(line.ledgerName, style = MaterialTheme.typography.titleSmall)
-                                Text(
-                                    "Particulars: ${line.particulars}",
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                                if (line.narration.isNotBlank()) {
-                                    Text(line.narration, style = MaterialTheme.typography.bodySmall)
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text("Dr: ${formatAmount(line.debitAmountPaise)}")
-                                    Text("Cr: ${formatAmount(line.creditAmountPaise)}")
-                                }
-                                TextButton(
-                                    onClick = {
-                                        drillDownRequest = ReportDrillDownRequest(
-                                            line.voucherNumber + " transaction details",
-                                            emptySet(),
-                                            appliedFromDate?.let(::startOfSelectedDay),
-                                            appliedToDate?.let(::endOfSelectedDay),
-                                            setOf(line.entryId)
-                                        )
+                                    items(data.dayBook, key = { it.lineId }) { line ->
+                                        Row(modifier = Modifier.fillMaxWidth().clickable {
+                                            drillDownRequest = ReportDrillDownRequest(line.voucherNumber + " transaction details", emptySet(), appliedFromDate?.let(::startOfSelectedDay), appliedToDate?.let(::endOfSelectedDay), setOf(line.entryId))
+                                        }.padding(vertical = 9.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Text(formatTimestamp(line.postingDate), modifier = Modifier.width(92.dp), style = MaterialTheme.typography.bodySmall)
+                                            Column(modifier = Modifier.width(220.dp)) {
+                                                Text(line.ledgerName, style = MaterialTheme.typography.bodySmall)
+                                                Text("${line.voucherNumber} • ${line.voucherType}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                                if (line.particulars.isNotBlank() || line.narration.isNotBlank()) {
+                                                    Text(listOf(line.particulars, line.narration).filter { it.isNotBlank() }.joinToString(" • "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                                                }
+                                                if (firstRowByLedger[line.ledgerId] == line.lineId) {
+                                                    Text("Opening: ${formatSignedBalance(line.openingBalancePaise)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                }
+                                            }
+                                            DayBookAmountCell(if (line.debitAmountPaise == 0L) "—" else formatAmount(line.debitAmountPaise), 112.dp)
+                                            DayBookAmountCell(if (line.creditAmountPaise == 0L) "—" else formatAmount(line.creditAmountPaise), 112.dp)
+                                            DayBookAmountCell(formatSignedBalance(line.runningBalancePaise), 160.dp, emphasized = true)
+                                        }
+                                        androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                     }
-                                ) {
-                                    Text("View voucher")
                                 }
                             }
                         }
+                        Text("Select any row to open its original voucher.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
 
-                ReportSection(title = "Cash Flow Statement", visible = selectedReport == "All Reports" || selectedReport == "Cash Flow Statement") {
+                                ReportSection(title = "Cash Flow Statement", visible = selectedReport == "All Reports" || selectedReport == "Cash Flow Statement") {
                     Text(
                         text = "Cash and bank movements for the selected period.",
                         style = MaterialTheme.typography.bodySmall
@@ -781,6 +773,22 @@ fun ReportsScreen(externalRefreshKey: Int = 0, initialReport: String? = null) {
     }
 }
 
+@Composable
+private fun DayBookHeaderCell(label: String, cellWidth: Dp, rightAligned: Boolean = false) {
+    Text(text = label, modifier = Modifier.width(cellWidth), textAlign = if (rightAligned) TextAlign.End else TextAlign.Start, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+private fun DayBookAmountCell(value: String, cellWidth: Dp, emphasized: Boolean = false) {
+    Text(text = value, modifier = Modifier.width(cellWidth), textAlign = TextAlign.End, style = if (emphasized) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodySmall, color = if (emphasized) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+}
+
+private fun formatSignedBalance(amountPaise: Long): String {
+    if (amountPaise == 0L) return "₹0.00"
+    val side = if (amountPaise > 0L) "Dr" else "Cr"
+    val absolute = if (amountPaise == Long.MIN_VALUE) throw ArithmeticException("Balance amount is too large.") else kotlin.math.abs(amountPaise)
+    return "${formatAmount(absolute)} $side"
+}
 @Composable
 private fun CashFlowCategorySection(
     title: String,
