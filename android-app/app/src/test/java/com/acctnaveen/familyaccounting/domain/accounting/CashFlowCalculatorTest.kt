@@ -235,4 +235,30 @@ class CashFlowCalculatorTest {
         assertEquals(setOf("before", "at-start", "at-end"), result.closingBalanceEntryIds)
         assertTrue(result.isReconciled)
     }
+
+    @Test
+    fun compoundVoucher_preservesGrossCashInflowsAndOutflows() {
+        val result = calculator.calculate(
+            ledgers = listOf(cash, sales, expense),
+            entries = listOf(entry("compound", 100L)),
+            lines = listOf(
+                line("cash-in", "compound", "cash", debit = 10_000L),
+                line("cash-out", "compound", "cash", credit = 4_000L),
+                line("income", "compound", "sales", credit = 10_000L),
+                line("expense", "compound", "expense", debit = 4_000L)
+            ),
+            fromDateInclusive = 100L,
+            toDateInclusive = 100L
+        )
+
+        assertEquals(10_000L, result.totalInflowPaise)
+        assertEquals(4_000L, result.totalOutflowPaise)
+        assertEquals(6_000L, result.netCashMovementPaise)
+        assertEquals(10_000L, result.operating.totalInflowPaise)
+        assertEquals(4_000L, result.operating.totalOutflowPaise)
+        assertEquals(6_000L, result.closingCashBalancePaise)
+        assertEquals(setOf("compound"), result.inflowEntryIds)
+        assertEquals(setOf("compound"), result.outflowEntryIds)
+        assertTrue(result.isReconciled)
+    }
 }
