@@ -310,6 +310,24 @@ class BackupJsonCodecTest {
     }
 
     @Test
+    fun rejectsCreditCardScheduleWithoutStatementDay() {
+        val original = sampleModel()
+        val invalid = original.copy(
+            financialSchedules = original.financialSchedules.map { schedule ->
+                if (schedule.scheduleType == "CREDIT_CARD") {
+                    schedule.copy(statementDay = null)
+                } else {
+                    schedule
+                }
+            }
+        )
+
+        assertThrows(IllegalArgumentException::class.java) {
+            BackupJsonCodec.toJson(invalid)
+        }
+    }
+
+    @Test
     fun rejectsCreditCardStatementDayOutsideRange() {
         val original = sampleModel()
         val invalid = original.copy(
