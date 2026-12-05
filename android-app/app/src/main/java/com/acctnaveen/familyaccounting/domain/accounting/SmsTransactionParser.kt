@@ -541,7 +541,6 @@ object SmsTransactionParser {
             "has requested",
             "mandate registered",
             "autopay set",
-            "automatically debited",
             "payment failed",
             "transaction failed",
             "transaction declined",
