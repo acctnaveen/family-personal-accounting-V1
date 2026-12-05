@@ -34,6 +34,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
+import com.acctnaveen.familyaccounting.feature.reports.ReportTableExcelExportActions
 
 @Composable
 fun FinancialScheduleManager() {
@@ -234,6 +235,26 @@ fun FinancialScheduleManager() {
         }
 
         Text("Saved schedules", style = MaterialTheme.typography.titleMedium)
+        ReportTableExcelExportActions(
+            reportTitle = "Financial Schedules",
+            headers = listOf("Title", "Type", "Direction", "Frequency", "Amount", "Next Due", "Outstanding Principal", "Interest Rate BPS", "Statement Day", "Minimum Due"),
+            rows = schedules.map { item ->
+                listOf(
+                    item.title,
+                    item.scheduleType,
+                    item.direction,
+                    item.frequency,
+                    BigDecimal.valueOf(item.amountPaise, 2).toPlainString(),
+                    formatScheduleDate(item.nextDueDate),
+                    item.principalOutstandingPaise?.let { BigDecimal.valueOf(it, 2).toPlainString() }.orEmpty(),
+                    item.annualInterestRateBps?.toString().orEmpty(),
+                    item.statementDay?.toString().orEmpty(),
+                    item.minimumDuePaise?.let { BigDecimal.valueOf(it, 2).toPlainString() }.orEmpty()
+                )
+            },
+            currencyColumns = setOf(4, 6, 9),
+            numericColumns = setOf(7, 8)
+        )
         if (schedules.isEmpty()) {
             Text("No recurring or due-date schedules saved yet.", style = MaterialTheme.typography.bodySmall)
         } else {
