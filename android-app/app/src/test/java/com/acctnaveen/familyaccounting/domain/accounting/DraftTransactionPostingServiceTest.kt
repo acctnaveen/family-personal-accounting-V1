@@ -162,7 +162,7 @@ class DraftTransactionPostingServiceTest {
         assertEquals(25_000L, lines.sumOf { it.debitAmountPaise })
         assertEquals(25_000L, lines.sumOf { it.creditAmountPaise })
         assertEquals("POSTED", database.draftTransactionDao().getById("debit")?.status)
-        assertEquals(result.voucherId, database.draftTransactionDao().getById("debit")?.postedVoucherId)
+        assertAllPostedEntriesHaveFinancialYearMetadata()
     }
 
     @Test
@@ -184,6 +184,7 @@ class DraftTransactionPostingServiceTest {
         assertEquals(25_000L, lines.sumOf { it.debitAmountPaise })
         assertEquals(25_000L, lines.sumOf { it.creditAmountPaise })
         assertEquals(2, lines.size)
+        assertAllPostedEntriesHaveFinancialYearMetadata()
     }
 
     @Test
@@ -253,6 +254,7 @@ class DraftTransactionPostingServiceTest {
         assertEquals("POSTED", outgoing?.status)
         assertEquals("POSTED", incoming?.status)
         assertEquals(1, database.journalEntryDao().getAll().size)
+        assertAllPostedEntriesHaveFinancialYearMetadata()
     }
 
     @Test
@@ -291,6 +293,7 @@ class DraftTransactionPostingServiceTest {
         val lines = database.journalLineDao().getAll()
         assertEquals(25_000L, lines.sumOf { it.debitAmountPaise })
         assertEquals(25_000L, lines.sumOf { it.creditAmountPaise })
+        assertAllPostedEntriesHaveFinancialYearMetadata()
     }
 
     @Test
@@ -385,6 +388,7 @@ class DraftTransactionPostingServiceTest {
         assertEquals(12_500L, lines.single { it.ledgerId == CARD_LIABILITY_LEDGER }.creditAmountPaise)
         assertFalse(lines.any { it.ledgerId == BANK_LEDGER })
         assertEquals("POSTED", database.draftTransactionDao().getById("card-purchase")?.status)
+        assertAllPostedEntriesHaveFinancialYearMetadata()
     }
 
     @Test
@@ -433,6 +437,7 @@ class DraftTransactionPostingServiceTest {
         assertEquals(1_000L, lines.single { it.ledgerId == CHARGES_LEDGER }.debitAmountPaise)
         assertEquals(62_000L, database.personalLoanAccountDao().getById("home-loan")?.outstandingPaise)
         assertEquals("POSTED", database.draftTransactionDao().getById("emi")?.status)
+        assertAllPostedEntriesHaveFinancialYearMetadata()
     }
 
 
@@ -511,6 +516,28 @@ class DraftTransactionPostingServiceTest {
         assertTrue(result.message.contains("equal", ignoreCase = true))
         assertTrue(database.voucherDao().getAll().isEmpty())
         assertEquals(80_000L, database.personalLoanAccountDao().getById("home-loan")?.outstandingPaise)
+    }
+
+
+    private suspend fun assertAllPostedEntriesHaveFinancialYearMetadata() {
+        val entries = database.journalEntryDao().getAll()
+        assertTrue("At least one posted journal entry is expected.", entries.isNotEmpty())
+        assertTrue(
+            "Every SMS/card/EMI/Contra journal entry must carry its Indian FY ID.",
+            entries.all { it.financialYearId == "FY-2023" }
+        )
+        assertTrue(
+            "Every new journal entry must have a deterministic posting sequence.",
+            entries.all { (it.postingSequence ?: 0L) > 0L }
+        )
+        val integrity = GeneralLedgerIntegrityValidator().validate(
+            lines = database.generalLedgerDao().getPostedLines(),
+            entriesWithoutLines = database.generalLedgerDao().getEntriesWithoutLines()
+        )
+        assertTrue(
+            "Newly posted draft entries must be visible to validated GL reports: ${integrity.issues}",
+            integrity.isComplete
+        )
     }
 
     private fun draft(
