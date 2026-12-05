@@ -148,6 +148,27 @@ interface DraftTransactionDao {
         toDateInclusive: Long
     ): List<DraftTransactionEntity>
 
+
+    // Source labels for report drill-downs are date-bounded by their posted
+    // journal voucher; SMS metadata never contributes accounting amounts.
+    @Query("""
+        SELECT * FROM draft_transactions AS d
+        WHERE d.status = 'POSTED'
+          AND d.postedVoucherId IS NOT NULL
+          AND TRIM(d.postedVoucherId) != ''
+          AND EXISTS (
+              SELECT 1 FROM journal_entries AS je
+              WHERE je.voucherId = d.postedVoucherId
+                AND (:fromDateInclusive IS NULL OR je.postingDate >= :fromDateInclusive)
+                AND (:toDateInclusive IS NULL OR je.postingDate <= :toDateInclusive)
+          )
+        ORDER BY d.updatedAt DESC, d.draftId ASC
+    """)
+    suspend fun getPostedForReportDateRange(
+        fromDateInclusive: Long? = null,
+        toDateInclusive: Long? = null
+    ): List<DraftTransactionEntity>
+
     // All imported transactions for one specific bank account.
     @Query("""
         SELECT * FROM draft_transactions
