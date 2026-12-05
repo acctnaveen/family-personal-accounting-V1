@@ -73,6 +73,9 @@ fun OpeningBalanceScreen() {
     var ledgers by remember {
         mutableStateOf<List<LedgerEntity>>(emptyList())
     }
+    var postedOpeningLedgerIds by remember {
+        mutableStateOf<Set<String>>(emptySet())
+    }
 
     val rows = remember {
         mutableStateListOf<OpeningBalanceRow>()
@@ -150,6 +153,28 @@ fun OpeningBalanceScreen() {
                     .sortedBy { it.ledgerName.lowercase() }
             }
             ledgers = loadedLedgers
+
+            // Hide ledgers that already received an opening balance from the
+            // next batch. The service repeats this check transactionally, so UI
+            // state is only guidance and never the integrity boundary.
+            val openingVoucherIds = withContext(Dispatchers.IO) {
+                database.voucherDao().getAll()
+                    .filter { it.voucherType.equals("OPENING_BALANCE", ignoreCase = true) }
+                    .map { it.voucherId }
+                    .toSet()
+            }
+            val openingEntryIds = withContext(Dispatchers.IO) {
+                database.journalEntryDao().getAll()
+                    .filter { it.voucherId in openingVoucherIds }
+                    .map { it.entryId }
+                    .toSet()
+            }
+            postedOpeningLedgerIds = withContext(Dispatchers.IO) {
+                database.journalLineDao().getAll()
+                    .filter { it.entryId in openingEntryIds }
+                    .map { it.ledgerId }
+                    .toSet()
+            }
 
             val activeIds = loadedLedgers
                 .filter { it.isActive }
@@ -568,6 +593,7 @@ fun OpeningBalanceScreen() {
                             selectedLedgerId = ""
                             selectedEquityId = ""
                             amountText = ""
+                            refreshKey++
                         }
 
                     } catch (exception: Exception) {
