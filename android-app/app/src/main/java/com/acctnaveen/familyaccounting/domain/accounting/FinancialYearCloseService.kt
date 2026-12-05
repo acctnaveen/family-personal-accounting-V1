@@ -35,6 +35,7 @@ class FinancialYearCloseService(
 
     private val accountingValidator = AccountingValidator()
     private val integrityValidator = GeneralLedgerIntegrityValidator()
+    private val postingService = VoucherPostingService()
 
     suspend fun closeFinancialYear(
         financialYearId: String,
@@ -259,14 +260,12 @@ class FinancialYearCloseService(
                     val entry = JournalEntryEntity(
                         entryId = UUID.randomUUID().toString(),
                         voucherId = voucher.voucherId,
-                        postingDate = year.endDate,
-                        financialYearId = year.financialYearId,
-                        postingSequence = nextPostingSequence()
+                        postingDate = year.endDate
                     )
                     val persistedLines = closingLines.map { it.copy(entryId = entry.entryId) }
-                    database.voucherDao().insert(voucher)
-                    database.journalEntryDao().insert(entry)
-                    database.journalLineDao().insertAll(persistedLines)
+                    postingService.postVoucherInTransaction(
+                        database, voucher, entry, persistedLines
+                    )
                     closingEntryId = entry.entryId
                 }
 
@@ -333,14 +332,12 @@ class FinancialYearCloseService(
                     val entry = JournalEntryEntity(
                         entryId = UUID.randomUUID().toString(),
                         voucherId = voucher.voucherId,
-                        postingDate = nextYear.startDate,
-                        financialYearId = nextYear.financialYearId,
-                        postingSequence = nextPostingSequence()
+                        postingDate = nextYear.startDate
                     )
                     val persistedLines = openingLines.map { it.copy(entryId = entry.entryId) }
-                    database.voucherDao().insert(voucher)
-                    database.journalEntryDao().insert(entry)
-                    database.journalLineDao().insertAll(persistedLines)
+                    postingService.postVoucherInTransaction(
+                        database, voucher, entry, persistedLines
+                    )
                     openingEntryId = entry.entryId
 
                     // Store the opening entry link without replacing the FY row.
@@ -390,12 +387,6 @@ class FinancialYearCloseService(
             )
         }
     }
-
-    private suspend fun nextPostingSequence(): Long =
-        Math.addExact(
-            database.journalEntryDao().getMaxPostingSequence() ?: 0L,
-            1L
-        )
 
     private suspend fun createVoucher(
         voucherType: String,
