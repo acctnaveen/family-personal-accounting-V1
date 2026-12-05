@@ -197,6 +197,52 @@ class BankReconciliationCalculatorTest {
     }
 
     @Test
+    fun openingBalanceCorrectionReconcilesToCorrectedAmountWithoutRewritingHistory() {
+        val vouchers = listOf(
+            voucher("v-opening-original", "OPENING_BALANCE"),
+            voucher("v-opening-reversal", "REVERSAL"),
+            voucher("v-opening-replacement", "OPENING_BALANCE")
+        )
+        val entries = listOf(
+            entry("e-opening-original", "v-opening-original", 100L),
+            entry("e-opening-reversal", "v-opening-reversal", 300L),
+            entry("e-opening-replacement", "v-opening-replacement", 300L)
+        )
+        val lines = listOf(
+            line("l1", "e-opening-original", "bank", debit = 10_000L),
+            line("l2", "e-opening-original", "capital", credit = 10_000L),
+            line("l3", "e-opening-reversal", "bank", credit = 10_000L),
+            line("l4", "e-opening-reversal", "capital", debit = 10_000L),
+            line("l5", "e-opening-replacement", "bank", debit = 15_000L),
+            line("l6", "e-opening-replacement", "capital", credit = 15_000L)
+        )
+
+        val beforeCorrection = calculator.calculate(
+            ledger = bank,
+            vouchers = vouchers,
+            entries = entries,
+            lines = lines,
+            statementDate = 200L,
+            statementBalancePaise = 10_000L
+        )
+        assertEquals(10_000L, beforeCorrection.bookBalancePaise)
+        assertTrue(beforeCorrection.isMatched)
+
+        val afterCorrection = calculator.calculate(
+            ledger = bank,
+            vouchers = vouchers,
+            entries = entries,
+            lines = lines,
+            statementDate = 400L,
+            statementBalancePaise = 15_000L
+        )
+        assertEquals(25_000L, afterCorrection.openingBalancePaise)
+        assertEquals(-10_000L, afterCorrection.transactionMovementPaise)
+        assertEquals(15_000L, afterCorrection.bookBalancePaise)
+        assertTrue(afterCorrection.isMatched)
+    }
+
+    @Test
     fun transactionsAfterStatementDateAreExcluded() {
 
         val result = calculator.calculate(
