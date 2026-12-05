@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
@@ -67,21 +69,26 @@ fun PermissionSetupScreen(onContinue: () -> Unit) {
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         readSmsRequested = true
-        readSmsGranted = granted
+        refreshPermissionStatus()
+        if (granted) readSmsGranted = true
     }
     val receiveSmsLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         receiveSmsRequested = true
-        receiveSmsGranted = granted
+        refreshPermissionStatus()
+        if (granted) receiveSmsGranted = true
     }
 
     val canOpenSettings =
         (readSmsRequested && !readSmsGranted) || (receiveSmsRequested && !receiveSmsGranted)
 
     Column(
-        modifier = Modifier.fillMaxSize().padding(20.dp),
-        verticalArrangement = Arrangement.Center,
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(20.dp),
+        verticalArrangement = Arrangement.Top,
         horizontalAlignment = Alignment.Start
     ) {
         Text("App permissions", style = MaterialTheme.typography.headlineMedium)
