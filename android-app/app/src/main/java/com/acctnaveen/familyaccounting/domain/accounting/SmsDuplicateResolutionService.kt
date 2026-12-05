@@ -52,7 +52,24 @@ class SmsDuplicateResolutionService {
                 // Re-evaluate against the full draft set inside the transaction.
                 // A two-item check would miss a competing bank draft and could
                 // turn an ambiguous suggestion into an unsafe duplicate link.
-                val match = matcher.suggest(dao.getAllOnce()).singleOrNull {
+                val tolerance = SmsCrossChannelDuplicateMatcher.DEFAULT_TOLERANCE_MILLIS
+                val fromDate = if (upiDraft.transactionDate >= tolerance) {
+                    upiDraft.transactionDate - tolerance
+                } else {
+                    0L
+                }
+                val toDate = if (upiDraft.transactionDate > Long.MAX_VALUE - tolerance) {
+                    Long.MAX_VALUE
+                } else {
+                    upiDraft.transactionDate + tolerance
+                }
+                val possibleMatches = dao.getPotentialCrossChannelDuplicates(
+                    amountPaise = upiDraft.amountPaise,
+                    direction = upiDraft.direction,
+                    fromDateInclusive = fromDate,
+                    toDateInclusive = toDate
+                )
+                val match = matcher.suggest(possibleMatches).singleOrNull {
                     it.bankDraftId == bankDraftId && it.upiDraftId == upiDraftId
                 }
                 if (match == null) {
