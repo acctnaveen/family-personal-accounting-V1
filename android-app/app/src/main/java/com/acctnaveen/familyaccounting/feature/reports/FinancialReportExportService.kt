@@ -25,6 +25,9 @@ import java.util.zip.ZipOutputStream
  * Monetary values are stored in paise in the application
  * and exported as rupees with two decimal places.
  */
+internal fun exactRupeesFromPaise(paise: Long): String =
+    BigDecimal.valueOf(paise, 2).toPlainString()
+
 internal fun financialReportExportDate(timestamp: Long): String =
     runCatching {
         java.time.Instant.ofEpochMilli(timestamp)
@@ -929,11 +932,7 @@ class FinancialReportExportService(
 
     private fun moneyCell(paise: Long): ExcelCell {
         return ExcelCell(
-            value = String.format(
-                Locale.US,
-                "%.2f",
-                paise / 100.0
-            ),
+            value = exactRupeesFromPaise(paise),
             numeric = true,
             currency = true
         )
@@ -951,11 +950,11 @@ class FinancialReportExportService(
     }
 
     private fun formatRupees(paise: Long): String {
-        return String.format(
-            Locale.US,
-            "₹%,.2f",
-            paise / 100.0
+        val formatter = java.text.DecimalFormat(
+            "#,##0.00",
+            java.text.DecimalFormatSymbols.getInstance(Locale.US)
         )
+        return "₹" + formatter.format(BigDecimal.valueOf(paise, 2))
     }
 
     private fun formatDate(timestamp: Long): String = financialReportExportDate(timestamp)

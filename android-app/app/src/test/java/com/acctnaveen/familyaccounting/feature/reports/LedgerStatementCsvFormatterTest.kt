@@ -13,6 +13,7 @@ class LedgerStatementCsvFormatterTest {
 
         assertEquals("05/12/2026", historyDate(timestamp))
         assertEquals("05-12-2026", financialReportExportDate(timestamp))
+        assertEquals("90071992547409.93", exactRupeesFromPaise(9_007_199_254_740_993L))
     }
 
     @Test

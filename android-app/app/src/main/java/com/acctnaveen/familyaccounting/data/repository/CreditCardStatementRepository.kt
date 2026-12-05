@@ -73,12 +73,14 @@ class CreditCardStatementRepository(
             database.withTransaction {
                 val statements = dao.getStatementsForLedger(cardLedgerId)
                 val allActiveAllocations = dao.getAllAllocations().filter { it.isActive }
+                val validPaymentAmounts = validatedCardPaymentAmounts(cardLedgerId)
                 val allVoucherIds = allActiveAllocations.map { it.voucherId }.distinct()
                 val vouchersById = if (allVoucherIds.isEmpty()) emptyMap() else {
                     database.voucherDao().getByIds(allVoucherIds).associateBy { it.voucherId }
                 }
-                val invalidVoucherIds = findInvalidAllocationVoucherIds(cardLedgerId, allActiveAllocations) +
-                    allVoucherIds.filterNot { it in vouchersById }
+                val invalidVoucherIds = findInvalidAllocationVoucherIds(
+                    cardLedgerId, allActiveAllocations, validPaymentAmounts
+                ) + allVoucherIds.filterNot { it in vouchersById }
 
                 statements.map { statement ->
                     val allocationRows = dao.getAllocationsForStatement(statement.statementId)
@@ -173,7 +175,9 @@ class CreditCardStatementRepository(
                 val vouchers = database.voucherDao().getByIds(paymentAmounts.keys.toList())
                     .associateBy { it.voucherId }
                 val activeAllocations = dao.getAllAllocations().filter { it.isActive }
-                val invalidVoucherIds = findInvalidAllocationVoucherIds(cardLedgerId, activeAllocations)
+                val invalidVoucherIds = findInvalidAllocationVoucherIds(
+                    cardLedgerId, activeAllocations, paymentAmounts
+                )
                 val validAllocations = activeAllocations
                     .filter { it.voucherId !in invalidVoucherIds }
                     .groupBy { it.voucherId }
@@ -207,7 +211,10 @@ class CreditCardStatementRepository(
             val statement = dao.getStatementById(statementId)
                 ?: throw IllegalArgumentException("The selected statement no longer exists.")
             val activeAllocations = dao.getAllAllocations().filter { it.isActive }
-            val invalidVoucherIds = findInvalidAllocationVoucherIds(statement.cardLedgerId, activeAllocations)
+            val validPaymentAmounts = validatedCardPaymentAmounts(statement.cardLedgerId)
+            val invalidVoucherIds = findInvalidAllocationVoucherIds(
+                statement.cardLedgerId, activeAllocations, validPaymentAmounts
+            )
             require(voucherId !in invalidVoucherIds) {
                 "This payment has an invalid or cross-card allocation. Unlink that allocation before reusing the payment."
             }
@@ -225,7 +232,7 @@ class CreditCardStatementRepository(
             require(dao.getActiveAllocationForStatementAndVoucher(statementId, voucherId) == null) {
                 "This payment voucher is already linked to the selected statement. Unlink it before changing the allocation."
             }
-            val paymentPaise = validatedCardPaymentAmounts(statement.cardLedgerId)[voucherId]
+            val paymentPaise = validPaymentAmounts[voucherId]
                 ?: throw IllegalArgumentException("Select a validated posted payment for this same card ledger.")
             val voucherAllocated = validAllocations
                 .filter { it.voucherId == voucherId }
@@ -249,9 +256,9 @@ class CreditCardStatementRepository(
 
     private suspend fun findInvalidAllocationVoucherIds(
         cardLedgerId: String,
-        activeAllocations: List<CreditCardPaymentAllocationEntity>
+        activeAllocations: List<CreditCardPaymentAllocationEntity>,
+        validPaymentAmounts: Map<String, Long>
     ): Set<String> {
-        val validPaymentAmounts = validatedCardPaymentAmounts(cardLedgerId)
         val statementsById = dao.getAllStatements().associateBy { it.statementId }
         return activeAllocations.groupBy { it.voucherId }.mapNotNull { (voucherId, rows) ->
             val validPayment = validPaymentAmounts[voucherId]
