@@ -45,7 +45,9 @@ class BackupRepository(context: Context) {
         val merchantCategoryRuleCount: Int = 0,
         val personalLoanAccountCount: Int = 0,
         val financialYearCount: Int = 0,
-        val financialScheduleCount: Int = 0
+        val financialScheduleCount: Int = 0,
+        val creditCardStatementCount: Int = 0,
+        val creditCardPaymentAllocationCount: Int = 0
     )
 
     data class BackupRestoreResult(
@@ -77,7 +79,7 @@ class BackupRepository(context: Context) {
 
                 BackupFileModel(
                     backupFormatVersion = 1,
-                    databaseVersion = 16,
+                    databaseVersion = 17,
                     exportedAt = System.currentTimeMillis(),
 
                     ledgers = backupDao.getLedgers(),
@@ -101,7 +103,9 @@ class BackupRepository(context: Context) {
                     expenseAllocations = backupDao.getExpenseAllocations(),
                     merchantCategoryRules = backupDao.getMerchantCategoryRules(),
                     personalLoanAccounts = backupDao.getPersonalLoanAccounts(),
-                    financialSchedules = backupDao.getFinancialSchedules()
+                    financialSchedules = backupDao.getFinancialSchedules(),
+                    creditCardStatements = backupDao.getCreditCardStatements(),
+                    creditCardPaymentAllocations = backupDao.getCreditCardPaymentAllocations()
                 )
             }
 
@@ -144,7 +148,9 @@ class BackupRepository(context: Context) {
                 merchantCategoryRuleCount = model.merchantCategoryRules.size,
                 personalLoanAccountCount = model.personalLoanAccounts.size,
                 financialYearCount = model.financialYears.size,
-                financialScheduleCount = model.financialSchedules.size
+                financialScheduleCount = model.financialSchedules.size,
+                creditCardStatementCount = model.creditCardStatements.size,
+                creditCardPaymentAllocationCount = model.creditCardPaymentAllocations.size
             )
         }
 
@@ -251,6 +257,8 @@ class BackupRepository(context: Context) {
                 backupDao.clearExpenseAllocations()
                 backupDao.clearMerchantCategoryRules()
                 backupDao.clearPersonalLoanAccounts()
+                backupDao.clearCreditCardPaymentAllocations()
+                backupDao.clearCreditCardStatements()
                 backupDao.clearFinancialSchedules()
                 backupDao.clearFamilyMembers()
                 backupDao.clearFinancialYears()
@@ -297,8 +305,16 @@ class BackupRepository(context: Context) {
                     backupDao.insertFinancialSchedules(model.financialSchedules)
                 }
 
+                if (model.creditCardStatements.isNotEmpty()) {
+                    backupDao.insertCreditCardStatements(model.creditCardStatements)
+                }
+
                 if (model.vouchers.isNotEmpty()) {
                     backupDao.insertVouchers(model.vouchers)
+                }
+
+                if (model.creditCardPaymentAllocations.isNotEmpty()) {
+                    backupDao.insertCreditCardPaymentAllocations(model.creditCardPaymentAllocations)
                 }
 
                 if (model.financialYears.isNotEmpty()) {
