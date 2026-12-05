@@ -9,7 +9,7 @@ class SmsCrossChannelDuplicateMatcherTest {
     private fun draft(
         id: String,
         sender: String,
-        merchant: String,
+        merchant: String?,
         date: Long = 1_800_000_000_000L,
         bankName: String? = "PNB",
         last4: String? = "1234",
@@ -26,7 +26,7 @@ class SmsCrossChannelDuplicateMatcherTest {
         amountPaise = 50_000L,
         direction = direction,
         merchantOrParty = merchant,
-        narration = merchant,
+        narration = merchant.orEmpty(),
         status = status,
         senderAddress = sender,
         bankName = bankName,
@@ -70,7 +70,7 @@ class SmsCrossChannelDuplicateMatcherTest {
         val upi = draft(
             id = "upi",
             sender = "PHONEPE",
-            merchant = null.orEmpty(),
+            merchant = null,
             bankName = null,
             last4 = null,
             reference = "UTR123456789",
