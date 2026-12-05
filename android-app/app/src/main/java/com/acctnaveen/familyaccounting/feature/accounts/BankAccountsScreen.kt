@@ -22,6 +22,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -29,6 +30,7 @@ import com.acctnaveen.familyaccounting.data.local.database.AppDatabase
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
 import com.acctnaveen.familyaccounting.domain.accounting.BankAccountBalanceCalculator
+import com.acctnaveen.familyaccounting.domain.accounting.BankLedgerBalanceCalculator
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import java.text.NumberFormat
 import java.util.Locale
@@ -151,6 +153,24 @@ private fun BankAccountCard(
         transactions = transactions
     )
 
+    // The posted accounting ledger is the source for the book balance. Keep it
+    // separate from the SMS-derived estimate so imported/unposted drafts cannot
+    // silently change the accounting balance shown to the user.
+    val bookBalancePaise by produceState<Long?>(initialValue = null, account.ledgerId) {
+        value = try {
+            val ledgerId = account.ledgerId
+            if (ledgerId.isNullOrBlank()) {
+                null
+            } else {
+                val ledger = database.ledgerDao().getById(ledgerId)
+                val postedLines = database.journalLineDao().getAll()
+                ledger?.let { BankLedgerBalanceCalculator.calculate(it, postedLines) }
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
@@ -200,7 +220,7 @@ private fun BankAccountCard(
             androidx.compose.material3.HorizontalDivider()
 
             Text(
-                text = "Calculated balance",
+                text = "SMS-based estimated balance",
                 style = MaterialTheme.typography.labelLarge
             )
 
@@ -213,7 +233,20 @@ private fun BankAccountCard(
             )
 
             Text(
-                text = result.message,
+                text = "Book balance (posted vouchers)",
+                style = MaterialTheme.typography.labelLarge
+            )
+            Text(
+                text = if (account.ledgerId.isNullOrBlank()) {
+                    "Link an accounting ledger to view the book balance."
+                } else {
+                    bookBalancePaise?.let(::formatRupees) ?: "Not available — check the linked ledger."
+                },
+                style = MaterialTheme.typography.titleMedium
+            )
+
+            Text(
+                text = result.message + " This estimate is separate from the posted book balance.",
                 style = MaterialTheme.typography.bodySmall
             )
 
