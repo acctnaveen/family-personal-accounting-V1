@@ -35,20 +35,23 @@ interface CreditCardStatementDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertAllocation(allocation: CreditCardPaymentAllocationEntity)
 
-    @Query("SELECT * FROM credit_card_payment_allocations WHERE statementId = :statementId ORDER BY createdAt ASC, allocationId ASC")
+    @Query("SELECT * FROM credit_card_payment_allocations WHERE statementId = :statementId AND isActive = 1 ORDER BY createdAt ASC, allocationId ASC")
     suspend fun getAllocationsForStatement(statementId: String): List<CreditCardPaymentAllocationEntity>
 
     @Query("SELECT * FROM credit_card_payment_allocations")
     suspend fun getAllAllocations(): List<CreditCardPaymentAllocationEntity>
 
-    @Query("SELECT COALESCE(SUM(allocatedAmountPaise), 0) FROM credit_card_payment_allocations WHERE statementId = :statementId")
+    @Query("SELECT COALESCE(SUM(allocatedAmountPaise), 0) FROM credit_card_payment_allocations WHERE statementId = :statementId AND isActive = 1")
     suspend fun getAllocatedAmountForStatement(statementId: String): Long
 
-    @Query("SELECT COALESCE(SUM(allocatedAmountPaise), 0) FROM credit_card_payment_allocations WHERE voucherId = :voucherId")
+    @Query("SELECT COALESCE(SUM(allocatedAmountPaise), 0) FROM credit_card_payment_allocations WHERE voucherId = :voucherId AND isActive = 1")
     suspend fun getAllocatedAmountForVoucher(voucherId: String): Long
 
-    @Query("DELETE FROM credit_card_payment_allocations WHERE allocationId = :allocationId")
-    suspend fun deleteAllocation(allocationId: String): Int
+    @Query("SELECT * FROM credit_card_payment_allocations WHERE statementId = :statementId AND voucherId = :voucherId AND isActive = 1 LIMIT 1")
+    suspend fun getActiveAllocationForStatementAndVoucher(statementId: String, voucherId: String): CreditCardPaymentAllocationEntity?
+
+    @Query("UPDATE credit_card_payment_allocations SET isActive = 0, removedAt = :removedAt WHERE allocationId = :allocationId AND isActive = 1")
+    suspend fun deactivateAllocation(allocationId: String, removedAt: Long = System.currentTimeMillis()): Int
 
     @Query("DELETE FROM credit_card_payment_allocations")
     suspend fun clearAllAllocations()
