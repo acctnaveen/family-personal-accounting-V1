@@ -81,10 +81,8 @@ class FinancialReportExportService(
         numericColumns: Set<Int> = emptySet(),
         currencyColumns: Set<Int> = emptySet()
     ) {
-        val output = context.contentResolver.openOutputStream(uri)
-            ?: throw IllegalStateException("Unable to open the selected Excel file.")
-        output.use {
-            writeReportTableWorkbook(it, reportTitle, headers, rows, numericColumns, currencyColumns)
+        writeToDocument(uri, "Excel") { output ->
+            writeReportTableWorkbook(output, reportTitle, headers, rows, numericColumns, currencyColumns)
         }
     }
 
@@ -129,9 +127,10 @@ class FinancialReportExportService(
         reportTitle: String,
         rows: List<StandardLedgerHistoryRow>
     ) {
-        val output = context.contentResolver.openOutputStream(uri)
-            ?: throw IllegalStateException("Unable to open the selected Excel file.")
-        output.use { writeStandardHistoryWorkbook(it, reportTitle, rows) }
+        requireExcelRowCount(rows.size)
+        writeToDocument(uri, "Excel") { output ->
+            writeStandardHistoryWorkbook(output, reportTitle, rows)
+        }
     }
 
     internal fun writeStandardHistoryWorkbook(
@@ -139,6 +138,7 @@ class FinancialReportExportService(
         reportTitle: String,
         rows: List<StandardLedgerHistoryRow>
     ) {
+        requireExcelRowCount(rows.size)
         val sheetRows = mutableListOf<List<ExcelCell>>()
         sheetRows.add(
             listOf(
@@ -211,9 +211,7 @@ class FinancialReportExportService(
                 }
                 document.finishPage(page)
             }
-            val output = context.contentResolver.openOutputStream(uri)
-                ?: throw IllegalStateException("Unable to open the selected PDF file.")
-            output.use { document.writeTo(it) }
+            writeToDocument(uri, "PDF") { output -> document.writeTo(output) }
         } finally {
             document.close()
         }
@@ -227,6 +225,7 @@ class FinancialReportExportService(
         rows: List<LedgerStatementExportRow>,
         closingBalancePaise: Long
     ) {
+        requireExcelRowCount(rows.size)
         val sheetRows = mutableListOf<List<ExcelCell>>()
         sheetRows.add(listOf(
             textCell("Date"), textCell("Voucher No."), textCell("Particulars"),
@@ -242,9 +241,9 @@ class FinancialReportExportService(
                 moneyCell(row.runningBalancePaise)
             ))
         }
-        val output = context.contentResolver.openOutputStream(uri)
-            ?: throw IllegalStateException("Unable to open the selected Excel file.")
-        output.use { writeWorkbook(it, listOf(ReportSheet(name = "Ledger Statement", rows = sheetRows))) }
+        writeToDocument(uri, "Excel") { output ->
+            writeWorkbook(output, listOf(ReportSheet(name = "Ledger Statement", rows = sheetRows)))
+        }
     }
 
     fun exportLedgerStatementCsv(
@@ -255,9 +254,7 @@ class FinancialReportExportService(
         rows: List<LedgerStatementExportRow>,
         closingBalancePaise: Long
     ) {
-        val output = context.contentResolver.openOutputStream(uri)
-            ?: throw IllegalStateException("Unable to open the selected CSV file.")
-        output.use { stream ->
+        writeToDocument(uri, "CSV") { stream ->
             val writer = java.io.OutputStreamWriter(stream, Charsets.UTF_8)
             LedgerStatementCsvFormatter.writeTo(
                 output = writer,
@@ -374,14 +371,7 @@ class FinancialReportExportService(
                 document.finishPage(page)
             }
 
-            val output = context.contentResolver.openOutputStream(uri)
-                ?: throw IllegalStateException(
-                    "Unable to open the selected PDF file."
-                )
-
-            output.use {
-                document.writeTo(it)
-            }
+            writeToDocument(uri, "PDF") { output -> document.writeTo(output) }
         } finally {
             document.close()
         }
@@ -399,14 +389,7 @@ class FinancialReportExportService(
             periodLabel = periodLabel
         )
 
-        val output = context.contentResolver.openOutputStream(uri)
-            ?: throw IllegalStateException(
-                "Unable to open the selected Excel file."
-            )
-
-        output.use { stream ->
-            writeWorkbook(stream, sheets)
-        }
+        writeToDocument(uri, "Excel") { output -> writeWorkbook(output, sheets) }
     }
 
     private fun buildPdfLines(
@@ -998,11 +981,55 @@ class FinancialReportExportService(
 
     private fun formatDate(timestamp: Long): String = financialReportExportDate(timestamp)
 
+    /**
+     * All user-facing exports go through one SAF writer. Truncate any existing
+     * destination, close the document stream before reporting success, and
+     * reject providers that silently accept a write without storing bytes.
+     */
+    private fun writeToDocument(uri: Uri, format: String, write: (OutputStream) -> Unit) {
+        val destination = context.contentResolver.openOutputStream(uri, "wt")
+            ?: throw IllegalStateException("Android could not open the selected $format file for writing.")
+        val counted = CountingOutputStream(destination)
+        try {
+            counted.use { output ->
+                write(output)
+            }
+        } catch (exception: Exception) {
+            throw IllegalStateException(
+                "Unable to write the $format file. Please choose a writable folder and try again. ${exception.message.orEmpty()}",
+                exception
+            )
+        }
+        if (counted.bytesWritten <= 0L) {
+            throw IllegalStateException("The $format export produced an empty file. No data was saved; please try again.")
+        }
+    }
+
+    private class NonClosingOutputStream(output: OutputStream) : java.io.FilterOutputStream(output) {
+        override fun close() {
+            flush()
+        }
+    }
+
+    private class CountingOutputStream(output: OutputStream) : java.io.FilterOutputStream(output) {
+        var bytesWritten: Long = 0L
+            private set
+
+        override fun write(value: Int) {
+            out.write(value)
+            bytesWritten++
+        }
+
+        override fun write(buffer: ByteArray, offset: Int, length: Int) {
+            out.write(buffer, offset, length)
+            bytesWritten += length.toLong()
+        }
+    }
     private fun writeWorkbook(
         output: OutputStream,
         sheets: List<ReportSheet>
     ) {
-        ZipOutputStream(output).use { zip ->
+        ZipOutputStream(NonClosingOutputStream(output)).use { zip ->
             addZipEntry(
                 zip,
                 "[Content_Types].xml",
@@ -1170,6 +1197,12 @@ class FinancialReportExportService(
         writer.append("</sheetData></worksheet>")
         writer.flush()
         zip.closeEntry()
+    }
+
+    private fun requireExcelRowCount(detailRows: Int) {
+        require(detailRows.toLong() + 1L <= MAX_EXCEL_ROWS) {
+            "This history has too many rows for one Excel sheet. Apply a date filter and export a smaller period."
+        }
     }
 
     private companion object {
