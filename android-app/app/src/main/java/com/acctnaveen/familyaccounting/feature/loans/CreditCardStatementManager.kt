@@ -277,7 +277,7 @@ fun CreditCardStatementManager(externalRefreshKey: Int = 0) {
             Text("Card ledger history", style = MaterialTheme.typography.titleSmall)
             if (historyIntegrityIssueCount > 0) {
                 Text(
-                    "$historyIntegrityIssueCount invalid or incomplete journal record(s) were excluded from the card ledger history.",
+                    "$historyIntegrityIssueCount invalid or incomplete journal record(s) were detected in the accounting data and excluded from posted reports. Review Settings → Data Integrity.",
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall
                 )
