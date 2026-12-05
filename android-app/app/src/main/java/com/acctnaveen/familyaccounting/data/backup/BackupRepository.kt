@@ -188,6 +188,59 @@ class BackupRepository(context: Context) {
 
             // Validate the complete backup before deleting existing records.
 
+            // Save a device-keystore encrypted snapshot of the current app data before any restore write.
+            // If snapshot creation fails, the restore is aborted and the live database is untouched.
+            createRecoverySnapshot()
+            restoreModel(model)
+        }
+    suspend fun hasRecoverySnapshot(): Boolean = withContext(Dispatchers.IO) {
+        RestoreRecoveryStore.exists(appContext)
+    }
+
+    /** Restores the encrypted local snapshot created immediately before the last restore. */
+    suspend fun restorePreRestoreRecoverySnapshot(): BackupRestoreResult = withContext(Dispatchers.IO) {
+        val plainBytes = RestoreRecoveryStore.read(appContext)
+        val json = try {
+            plainBytes.toString(Charsets.UTF_8)
+        } finally {
+            plainBytes.fill(0)
+        }
+        val decoded = BackupJsonCodec.fromJson(json)
+        restoreModel(FinancialYearBackupNormalizer.normalize(decoded))
+    }
+
+    private suspend fun createRecoverySnapshot() {
+        val model = database.withTransaction {
+            BackupFileModel(
+                backupFormatVersion = 1,
+                databaseVersion = 15,
+                exportedAt = System.currentTimeMillis(),
+                ledgers = backupDao.getLedgers(),
+                vouchers = backupDao.getVouchers(),
+                journalEntries = backupDao.getJournalEntries(),
+                journalLines = backupDao.getJournalLines(),
+                financialYears = backupDao.getFinancialYears(),
+                draftTransactions = backupDao.getDraftTransactions(),
+                bankStatementTransactions = backupDao.getBankStatementTransactions(),
+                bankAccounts = backupDao.getBankAccounts(),
+                assets = backupDao.getAssets(),
+                budgets = backupDao.getBudgets(),
+                familyMembers = backupDao.getFamilyMembers(),
+                expenseAllocations = backupDao.getExpenseAllocations(),
+                merchantCategoryRules = backupDao.getMerchantCategoryRules(),
+                personalLoanAccounts = backupDao.getPersonalLoanAccounts(),
+                financialSchedules = backupDao.getFinancialSchedules()
+            )
+        }
+        val plainBytes = BackupJsonCodec.toJson(model).toByteArray(Charsets.UTF_8)
+        try {
+            RestoreRecoveryStore.write(appContext, plainBytes)
+        } finally {
+            plainBytes.fill(0)
+        }
+    }
+
+    private suspend fun restoreModel(model: BackupFileModel): BackupRestoreResult {
             database.withTransaction {
 
                 // First remove records that depend on other records.
@@ -276,7 +329,7 @@ class BackupRepository(context: Context) {
                 }
             }
 
-            BackupRestoreResult(
+            return BackupRestoreResult(
                 exportedAt = model.exportedAt,
                 ledgerCount = model.ledgers.size,
                 voucherCount = model.vouchers.size,
@@ -295,5 +348,6 @@ class BackupRepository(context: Context) {
                 financialYearCount = model.financialYears.size,
                 financialScheduleCount = model.financialSchedules.size
             )
-        }
+    }
+
 }
