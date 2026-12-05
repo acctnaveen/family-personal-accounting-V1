@@ -587,6 +587,21 @@ fun ReportsScreen(externalRefreshKey: Int = 0, initialReport: String? = null) {
 
                 ReportSection(title = "Day Book", visible = selectedReport == "All Reports" || selectedReport == "Day Book") {
                     Text("Posted journal entries • one row per ledger posting • running balance is calculated separately for each ledger.", style = MaterialTheme.typography.bodySmall)
+                    StandardHistoryExcelExportActions(
+                        reportTitle = "Day Book",
+                        rows = data.dayBook.map { line ->
+                            StandardLedgerHistoryRow(
+                                id = line.lineId,
+                                date = line.postingDate,
+                                voucherNo = line.voucherNumber,
+                                particulars = listOf(line.particulars, line.narration)
+                                    .filter { it.isNotBlank() }.joinToString(" • ").ifBlank { line.ledgerName },
+                                debitPaise = line.debitAmountPaise,
+                                creditPaise = line.creditAmountPaise,
+                                runningBalancePaise = line.runningBalancePaise
+                            )
+                        }
+                    )
                     if (data.dayBook.isEmpty()) {
                         Text("No posted transactions found.")
                     } else {
