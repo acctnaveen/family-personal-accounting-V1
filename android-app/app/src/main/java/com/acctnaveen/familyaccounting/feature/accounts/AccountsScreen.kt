@@ -53,6 +53,16 @@ fun AccountsScreen(externalRefreshKey: Int = 0, professionalMode: Boolean = fals
                     Text("Enter the balances that existed on your starting date. Select a ledger, enter its amount and debit/credit nature, then review the list before posting.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 item { OpeningBalanceScreen() }
+                item { androidx.compose.material3.HorizontalDivider() }
+                item {
+                    Text("Correct a Posted Opening Balance", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        "If a starting balance was posted incorrectly, select its original batch below and review an audit-safe correction. The original voucher is retained; the app records a reversal and replacement.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                item { PostedOpeningBalanceCorrectionScreen() }
             }
             2 -> LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 item { SectionIntro("Chart of Accounts", "Create and manage personal ledgers under Assets, Liabilities, Equity, Income and Expenses. Group headings cannot receive postings.") }
@@ -102,7 +112,7 @@ private fun AccountsOverview(onSelect: (Int) -> Unit) {
                 }
             }
         }
-        item { ManagementCard("Opening Balances", "Enter starting bank, cash, asset, loan and other ledger balances.", "Open Opening Balances", onClick = { onSelect(1) }) }
+        item { ManagementCard("Opening Balances", "Enter starting bank, cash, asset, loan and other ledger balances, or correct a previously posted opening batch without overwriting its history.", "Open Opening Balances & Corrections", onClick = { onSelect(1) }) }
         item { ManagementCard("Chart of Accounts", "Create, view and organise personal ledgers.", "Manage Ledgers", onClick = { onSelect(2) }) }
         item { ManagementCard("Banking & Reconciliation", "Link accounts, import statements and compare balances.", "Open Banking", onClick = { onSelect(3) }) }
         item { ManagementCard("Assets", "Maintain your personal asset register.", "Manage Assets", onClick = { onSelect(4) }) }
