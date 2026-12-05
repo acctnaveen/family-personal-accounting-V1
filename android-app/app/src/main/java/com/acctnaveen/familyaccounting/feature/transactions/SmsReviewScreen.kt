@@ -90,9 +90,14 @@ fun SmsReviewScreen() {
     val crossChannelDuplicateCandidates = remember(allDrafts) {
         SmsCrossChannelDuplicateMatcher().suggest(allDrafts)
     }
+    val duplicateDrafts = remember(allDrafts) {
+        allDrafts.filter { it.status == "DUPLICATE" }.sortedByDescending { it.updatedAt }
+    }
     val duplicateResolutionService = remember { SmsDuplicateResolutionService() }
     var duplicateResolutionMessage by remember { mutableStateOf("") }
     var resolvingDuplicateId by remember { mutableStateOf<String?>(null) }
+    var duplicateUndoMessage by remember { mutableStateOf("") }
+    var undoingDuplicateId by remember { mutableStateOf<String?>(null) }
 
     val lenderPaymentConfirmations = remember(allDrafts) {
         com.acctnaveen.familyaccounting.domain.accounting.SmsPaymentConfirmationMatcher()
@@ -661,6 +666,58 @@ fun SmsReviewScreen() {
                 }
                 if (contraMessage.isNotBlank()) Text(contraMessage, style = MaterialTheme.typography.bodySmall)
             }
+        }
+
+        if (duplicateDrafts.isNotEmpty()) {
+            item {
+                Text("Duplicate / suppressed SMS evidence", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "These original messages were linked to another transaction after confirmation. You can restore one to Pending Review if the match was incorrect.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                duplicateDrafts.forEach { duplicate ->
+                    Card(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text("₹" + BigDecimal.valueOf(duplicate.amountPaise, 2).toPlainString())
+                            Text("Linked to draft: ${duplicate.duplicateOfDraftId ?: "Not available"}")
+                            Text(duplicate.originalMessage ?: duplicate.narration, style = MaterialTheme.typography.bodySmall)
+                            OutlinedButton(
+                                enabled = undoingDuplicateId != duplicate.draftId,
+                                onClick = {
+                                    duplicateUndoMessage = ""
+                                    undoingDuplicateId = duplicate.draftId
+                                    scope.launch {
+                                        try {
+                                            val result = duplicateResolutionService.undoDuplicateResolution(
+                                                context,
+                                                duplicate.draftId
+                                            )
+                                            duplicateUndoMessage = result.message
+                                        } catch (exception: CancellationException) {
+                                            throw exception
+                                        } catch (exception: Exception) {
+                                            duplicateUndoMessage = exception.message
+                                                ?: "Unable to restore this SMS."
+                                        } finally {
+                                            undoingDuplicateId = null
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(if (undoingDuplicateId == duplicate.draftId) "Restoring..." else "Restore to Pending Review")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (duplicateUndoMessage.isNotBlank()) {
+            item { Text(duplicateUndoMessage, style = MaterialTheme.typography.bodySmall) }
         }
 
         if (loadingLedgers) {
