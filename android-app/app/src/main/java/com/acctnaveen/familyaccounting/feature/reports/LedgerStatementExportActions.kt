@@ -1,8 +1,6 @@
 package com.acctnaveen.familyaccounting.feature.reports
 
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,6 +21,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private const val LEDGER_EXCEL_MIME =
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+private const val LEDGER_PDF_MIME = "application/pdf"
+private const val LEDGER_CSV_MIME = "text/csv"
+
 @Composable
 fun LedgerStatementExportActions(
     ledgerName: String,
@@ -37,34 +40,61 @@ fun LedgerStatementExportActions(
     var message by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var exporting by remember { mutableStateOf(false) }
+    var exportedUri by remember { mutableStateOf<Uri?>(null) }
+    var exportedMime by remember { mutableStateOf(LEDGER_EXCEL_MIME) }
+    var exportedName by remember { mutableStateOf("") }
 
     fun safeName(extension: String): String {
-        val ledger = ledgerName.replace(Regex("[^A-Za-z0-9-]+"), "-").trim('-').ifBlank { "Ledger" }
+        val ledger = ledgerName.replace(Regex("[^A-Za-z0-9-]+"), "-")
+            .trim('-').ifBlank { "Ledger" }
         return "$ledger-Statement.$extension"
     }
 
-    fun export(uri: Uri?, format: String) {
-        if (uri == null) {
-            message = "Export cancelled. No file was created."
-            return
-        }
+    fun export(format: String) {
         message = null
         error = null
+        exportedUri = null
         exporting = true
+        val mime = when (format) {
+            "pdf" -> LEDGER_PDF_MIME
+            "csv" -> LEDGER_CSV_MIME
+            else -> LEDGER_EXCEL_MIME
+        }
+        val fileName = safeName(format)
         scope.launch {
             try {
-                withContext(Dispatchers.IO) {
-                    when (format) {
-                        "pdf" -> service.exportLedgerStatementPdf(uri, ledgerName, periodLabel, openingBalancePaise, rows, closingBalancePaise)
-                        "csv" -> service.exportLedgerStatementCsv(uri, ledgerName, periodLabel, openingBalancePaise, rows, closingBalancePaise)
-                        else -> service.exportLedgerStatementExcel(uri, ledgerName, periodLabel, openingBalancePaise, rows, closingBalancePaise)
+                val uri = withContext(Dispatchers.IO) {
+                    val destination = ExportFileManager.createDestination(context, fileName, mime)
+                    try {
+                        when (format) {
+                            "pdf" -> service.exportLedgerStatementPdf(
+                                destination, ledgerName, periodLabel,
+                                openingBalancePaise, rows, closingBalancePaise
+                            )
+                            "csv" -> service.exportLedgerStatementCsv(
+                                destination, ledgerName, periodLabel,
+                                openingBalancePaise, rows, closingBalancePaise
+                            )
+                            else -> service.exportLedgerStatementExcel(
+                                destination, ledgerName, periodLabel,
+                                openingBalancePaise, rows, closingBalancePaise
+                            )
+                        }
+                        ExportFileManager.publish(context, destination)
+                        destination
+                    } catch (exception: Exception) {
+                        ExportFileManager.delete(context, destination)
+                        throw exception
                     }
                 }
-                message = when (format) {
-                    "pdf" -> "Ledger PDF saved."
-                    "csv" -> "Ledger CSV saved."
-                    else -> "Ledger Excel file saved."
-                }
+                exportedUri = uri
+                exportedMime = mime
+                exportedName = fileName
+                message = "Ledger ${format.uppercase()} export saved."
+                runCatching { ExportFileManager.open(context, uri, mime) }
+                    .onFailure { exception ->
+                        AppCrashDiagnostics.record(context, "Auto-open ledger export", exception)
+                    }
             } catch (exception: Exception) {
                 error = exception.message ?: "Unable to export this ledger report."
             } finally {
@@ -73,60 +103,21 @@ fun LedgerStatementExportActions(
         }
     }
 
-    val pdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) {
-        AppCrashDiagnostics.recordEvent(context, "Ledger Statement PDF picker returned: ${if (it == null) "cancelled" else "URI received"}")
-        export(it, "pdf")
-    }
-    val excelLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) {
-        AppCrashDiagnostics.recordEvent(context, "Ledger Statement Excel picker returned: ${if (it == null) "cancelled" else "URI received"}")
-        export(it, "excel")
-    }
-    val csvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) {
-        AppCrashDiagnostics.recordEvent(context, "Ledger Statement CSV picker returned: ${if (it == null) "cancelled" else "URI received"}")
-        export(it, "csv")
-    }
-
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = {
-            runCatching { pdfLauncher.launch(safeName("pdf")) }
-                .onFailure { exception ->
-                    AppCrashDiagnostics.record(context, "Ledger Statement PDF save-picker launch", exception)
-                    error = exception.message ?: "Android could not open the PDF save screen."
-                }
-        }, enabled = !exporting, modifier = Modifier.weight(1f)) {
+        Button(onClick = { export("pdf") }, enabled = !exporting, modifier = Modifier.weight(1f)) {
             Text("PDF")
         }
-        OutlinedButton(
-            onClick = {
-                AppCrashDiagnostics.recordEvent(context, "Ledger Statement Excel picker launch requested")
-                runCatching { excelLauncher.launch(safeName("xlsx")) }
-                    .onFailure { exception ->
-                        AppCrashDiagnostics.record(context, "Ledger Statement Excel save-picker launch", exception)
-                        error = exception.message
-                            ?: "Android could not open the Save file screen. Check that a Files app is enabled."
-                    }
-            },
-            enabled = !exporting,
-            modifier = Modifier.weight(1f)
-        ) {
+        OutlinedButton(onClick = { export("xlsx") }, enabled = !exporting, modifier = Modifier.weight(1f)) {
             Text("Excel")
         }
-        OutlinedButton(onClick = {
-            AppCrashDiagnostics.recordEvent(context, "Ledger Statement CSV picker launch requested")
-            runCatching { csvLauncher.launch(safeName("csv")) }
-                .onFailure { exception ->
-                    AppCrashDiagnostics.record(context, "Ledger Statement CSV save-picker launch", exception)
-                    error = exception.message ?: "Android could not open the CSV save screen."
-                }
-        }, enabled = !exporting, modifier = Modifier.weight(1f)) {
+        OutlinedButton(onClick = { export("csv") }, enabled = !exporting, modifier = Modifier.weight(1f)) {
             Text("CSV")
         }
     }
     if (exporting) Text("Preparing ledger export...")
-    message?.let { Text(it) }
-    error?.let { Text(it) }
+    ExportFileActions(exportedUri, exportedMime, exportedName, message)
+    error?.let { Text(it, color = androidx.compose.material3.MaterialTheme.colorScheme.error) }
 }
-
 
 /** Excel export action shared by voucher, journal and report transaction histories. */
 @Composable
@@ -140,60 +131,50 @@ fun StandardHistoryExcelExportActions(
     var message by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var exporting by remember { mutableStateOf(false) }
+    var exportedUri by remember { mutableStateOf<Uri?>(null) }
+    val fileName = reportTitle.replace(Regex("[^A-Za-z0-9-]+"), "-")
+        .trim('-').ifBlank { "History" } + ".xlsx"
 
-    val launcher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument(
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-        )
-    ) { uri ->
-        AppCrashDiagnostics.recordEvent(context, "Transaction History Excel picker returned: ${if (uri == null) "cancelled" else "URI received"}")
-        if (uri == null) {
-            message = "Export cancelled. No file was created."
-        } else {
-            exporting = true
-            message = null
-            error = null
-            scope.launch {
-                try {
-                    withContext(Dispatchers.IO) {
-                        service.exportStandardHistoryExcel(uri, reportTitle, rows)
+    fun export() {
+        exporting = true
+        message = null
+        error = null
+        exportedUri = null
+        scope.launch {
+            try {
+                val uri = withContext(Dispatchers.IO) {
+                    val destination = ExportFileManager.createDestination(context, fileName, LEDGER_EXCEL_MIME)
+                    try {
+                        service.exportStandardHistoryExcel(destination, reportTitle, rows)
+                        ExportFileManager.publish(context, destination)
+                        destination
+                    } catch (exception: Exception) {
+                        ExportFileManager.delete(context, destination)
+                        throw exception
                     }
-                    message = "Excel export saved."
-                } catch (exception: Exception) {
-                    error = exception.message ?: "Unable to export this history."
-                } finally {
-                    exporting = false
                 }
+                exportedUri = uri
+                message = "Excel export saved."
+                runCatching { ExportFileManager.open(context, uri, LEDGER_EXCEL_MIME) }
+                    .onFailure { exception ->
+                        AppCrashDiagnostics.record(context, "Auto-open transaction history export", exception)
+                    }
+            } catch (exception: Exception) {
+                error = exception.message ?: "Unable to export this history."
+            } finally {
+                exporting = false
             }
         }
     }
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        OutlinedButton(
-            onClick = {
-                val safeName = reportTitle.replace(Regex("[^A-Za-z0-9-]+"), "-")
-                    .trim('-').ifBlank { "History" }
-                AppCrashDiagnostics.recordEvent(context, "Transaction History Excel picker launch requested")
-                runCatching { launcher.launch("$safeName.xlsx") }
-                    .onFailure { exception ->
-                        AppCrashDiagnostics.record(context, "Transaction History Excel save-picker launch", exception)
-                        error = exception.message
-                            ?: "Android could not open the Save file screen. Check that a Files app is enabled."
-                    }
-            },
-            enabled = !exporting,
-            modifier = Modifier.weight(1f)
-        ) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = { export() }, enabled = !exporting, modifier = Modifier.weight(1f)) {
             Text(if (exporting) "Preparing Excel..." else "Export Excel")
         }
     }
-    message?.let { Text(it, color = androidx.compose.material3.MaterialTheme.colorScheme.primary) }
+    ExportFileActions(exportedUri, LEDGER_EXCEL_MIME, fileName, message)
     error?.let { Text(it, color = androidx.compose.material3.MaterialTheme.colorScheme.error) }
 }
-
 
 /** Excel action for summary reports whose rows are not journal transactions. */
 @Composable
@@ -210,57 +191,47 @@ fun ReportTableExcelExportActions(
     var message by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var exporting by remember { mutableStateOf(false) }
+    var exportedUri by remember { mutableStateOf<Uri?>(null) }
+    val fileName = reportTitle.replace(Regex("[^A-Za-z0-9-]+"), "-")
+        .trim('-').ifBlank { "Report" } + ".xlsx"
 
-    val launcher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument(
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-        )
-    ) { uri ->
-        AppCrashDiagnostics.recordEvent(context, "Report Table Excel picker returned: ${if (uri == null) "cancelled" else "URI received"}")
-        if (uri == null) {
-            message = "Export cancelled. No file was created."
-        } else {
-            exporting = true
-            message = null
-            error = null
-            scope.launch {
-                try {
-                    withContext(Dispatchers.IO) {
+    fun export() {
+        exporting = true
+        message = null
+        error = null
+        exportedUri = null
+        scope.launch {
+            try {
+                val uri = withContext(Dispatchers.IO) {
+                    val destination = ExportFileManager.createDestination(context, fileName, LEDGER_EXCEL_MIME)
+                    try {
                         service.exportReportTableExcel(
-                            uri = uri,
-                            reportTitle = reportTitle,
-                            headers = headers,
-                            rows = rows,
-                            numericColumns = numericColumns,
-                            currencyColumns = currencyColumns
+                            destination, reportTitle, headers, rows, numericColumns, currencyColumns
                         )
+                        ExportFileManager.publish(context, destination)
+                        destination
+                    } catch (exception: Exception) {
+                        ExportFileManager.delete(context, destination)
+                        throw exception
                     }
-                    message = "Excel export saved."
-                } catch (exception: Exception) {
-                    error = exception.message ?: "Unable to export this report."
-                } finally {
-                    exporting = false
                 }
+                exportedUri = uri
+                message = "Excel export saved."
+                runCatching { ExportFileManager.open(context, uri, LEDGER_EXCEL_MIME) }
+                    .onFailure { exception ->
+                        AppCrashDiagnostics.record(context, "Auto-open report table export", exception)
+                    }
+            } catch (exception: Exception) {
+                error = exception.message ?: "Unable to export this report."
+            } finally {
+                exporting = false
             }
         }
     }
 
-    OutlinedButton(
-        onClick = {
-            val safeName = reportTitle.replace(Regex("[^A-Za-z0-9-]+"), "-")
-                .trim('-').ifBlank { "Report" }
-            AppCrashDiagnostics.recordEvent(context, "Report Table Excel picker launch requested")
-            runCatching { launcher.launch("$safeName.xlsx") }
-                .onFailure { exception ->
-                    AppCrashDiagnostics.record(context, "Report Table Excel save-picker launch", exception)
-                    error = exception.message
-                        ?: "Android could not open the Save file screen. Check that a Files app is enabled."
-                }
-        },
-        enabled = !exporting
-    ) {
+    OutlinedButton(onClick = { export() }, enabled = !exporting) {
         Text(if (exporting) "Preparing Excel..." else "Export Excel")
     }
-    message?.let { Text(it, color = androidx.compose.material3.MaterialTheme.colorScheme.primary) }
+    ExportFileActions(exportedUri, LEDGER_EXCEL_MIME, fileName, message)
     error?.let { Text(it, color = androidx.compose.material3.MaterialTheme.colorScheme.error) }
 }
