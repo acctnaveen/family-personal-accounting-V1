@@ -106,20 +106,6 @@ class OpeningBalanceService {
                 }
             }
 
-            val alreadyPosted = database.voucherDao()
-                .getAll()
-                .any {
-                    it.voucherType == "OPENING_BALANCE"
-                }
-
-            if (alreadyPosted) {
-                return failure(
-                    "An opening-balance voucher already exists. To avoid duplicate balances, " +
-                        "use the correction workflow for changes; additional opening entries " +
-                        "must be added through a controlled adjustment voucher."
-                )
-            }
-
             var totalDebit = 0L
             var totalCredit = 0L
 
@@ -215,7 +201,30 @@ class OpeningBalanceService {
                 context = context,
                 voucher = voucher,
                 entry = entry,
-                lines = lines
+                lines = lines,
+                beforePost = { transactionDb ->
+                    // Only reject ledgers that already have a posted opening-balance
+                    // line. A new bank/account ledger can be added in a later batch.
+                    // This check runs inside VoucherPostingService.withTransaction.
+                    val openingVouchers = transactionDb.voucherDao().getAll()
+                        .filter { it.voucherType.equals("OPENING_BALANCE", ignoreCase = true) }
+                    val openingVoucherIds = openingVouchers.map { it.voucherId }
+                    val openingEntries = if (openingVoucherIds.isEmpty()) emptyList()
+                        else transactionDb.journalEntryDao().getByVoucherIds(openingVoucherIds)
+                    val openingEntryIds = openingEntries.map { it.entryId }
+                    val existingLedgerIds = if (openingEntryIds.isEmpty()) emptySet()
+                        else transactionDb.journalLineDao().getByEntryIds(openingEntryIds)
+                            .map { it.ledgerId }.toSet()
+                    val duplicateIds = balances.map { it.ledgerId }.filter { it in existingLedgerIds }
+                    if (duplicateIds.isNotEmpty()) {
+                        val names = transactionDb.ledgerDao().getAll()
+                            .filter { it.ledgerId in duplicateIds }
+                            .joinToString(", ") { it.ledgerName }
+                        throw IllegalArgumentException(
+                            "Opening balance is already posted for: $names. Remove these ledgers from this batch; use the correction workflow to change an existing balance."
+                        )
+                    }
+                }
             )
 
         } catch (_: ArithmeticException) {
