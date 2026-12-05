@@ -151,7 +151,7 @@ class CreditCardStatementRepository(
                 if (paymentAmounts.isEmpty()) return@withTransaction emptyList()
                 val vouchers = database.voucherDao().getByIds(paymentAmounts.keys.toList())
                     .associateBy { it.voucherId }
-                val allocations = dao.getAllAllocations().groupBy { it.voucherId }
+                val allocations = dao.getAllAllocations().filter { it.isActive }.groupBy { it.voucherId }
                 paymentAmounts.mapNotNull { (voucherId, paymentPaise) ->
                     val voucher = vouchers[voucherId] ?: return@mapNotNull null
                     val allocated = allocations[voucherId].orEmpty().fold(0L) { total, item ->
@@ -185,6 +185,9 @@ class CreditCardStatementRepository(
             require(amountPaise <= statementRemaining) {
                 "Allocation cannot exceed the remaining statement due."
             }
+            require(dao.getActiveAllocationForStatementAndVoucher(statementId, voucherId) == null) {
+                "This payment voucher is already linked to the selected statement. Unlink it before changing the allocation."
+            }
             val paymentPaise = validatedCardPaymentAmounts(statement.cardLedgerId)[voucherId]
                 ?: throw IllegalArgumentException("Select a validated posted payment for this same card ledger.")
             val voucherAllocated = dao.getAllocatedAmountForVoucher(voucherId)
@@ -202,7 +205,7 @@ class CreditCardStatementRepository(
     }
 
     suspend fun removeAllocation(allocationId: String): Boolean = withContext(Dispatchers.IO) {
-        dao.deleteAllocation(allocationId) > 0
+        dao.deactivateAllocation(allocationId) > 0
     }
 
     private suspend fun validatedCardPaymentAmounts(cardLedgerId: String): Map<String, Long> {
