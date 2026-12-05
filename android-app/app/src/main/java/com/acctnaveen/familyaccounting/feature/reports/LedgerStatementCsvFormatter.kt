@@ -23,15 +23,8 @@ object LedgerStatementCsvFormatter {
             output.append(cells.joinToString(",") { escape(it) }).append("\r\n")
         }
 
-        record("Ledger", ledgerName)
-        record("Period", periodLabel)
-        record("Opening Balance (INR)", money(openingBalancePaise))
         record("Date", "Voucher No.", "Particulars", "Dr", "Cr", "Running Balance")
-        var debitTotal = 0L
-        var creditTotal = 0L
         rows.forEach { row ->
-            debitTotal = Math.addExact(debitTotal, row.debitPaise)
-            creditTotal = Math.addExact(creditTotal, row.creditPaise)
             record(
                 dateFormatter.format(Instant.ofEpochMilli(row.date)),
                 row.voucherNumber,
@@ -41,9 +34,6 @@ object LedgerStatementCsvFormatter {
                 money(row.runningBalancePaise)
             )
         }
-        record("Period Debit Total (INR)", money(debitTotal))
-        record("Period Credit Total (INR)", money(creditTotal))
-        record("Closing Balance (INR)", money(closingBalancePaise))
         return output.toString()
     }
 
