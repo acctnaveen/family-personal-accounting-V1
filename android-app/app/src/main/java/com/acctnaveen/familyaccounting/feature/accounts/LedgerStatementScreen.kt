@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+import com.acctnaveen.familyaccounting.domain.accounting.IndianDateTime
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.data.repository.GeneralLedgerRepository
 import com.acctnaveen.familyaccounting.domain.reporting.LedgerStatementCalculator
@@ -49,7 +50,6 @@ import com.acctnaveen.familyaccounting.feature.reports.LedgerStatementExportRow
 import java.math.BigDecimal
 import java.text.NumberFormat
 import java.time.Instant
-import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -382,7 +382,7 @@ private fun formatSignedBalance(balancePaise: Long): String {
 
 private fun formatDate(timestamp: Long): String =
     runCatching {
-        Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault())
+        Instant.ofEpochMilli(timestamp).atZone(IndianDateTime.zone)
             .format(DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.ROOT))
     }.getOrDefault("-")
 
@@ -392,10 +392,10 @@ private fun formatSelectedDate(pickerDateMillis: Long): String =
 
 private fun startOfSelectedDay(pickerDateMillis: Long): Long {
     val date = Instant.ofEpochMilli(pickerDateMillis).atZone(ZoneOffset.UTC).toLocalDate()
-    return date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    return IndianDateTime.startOfDay(date)
 }
 
 private fun endOfSelectedDay(pickerDateMillis: Long): Long {
     val date = Instant.ofEpochMilli(pickerDateMillis).atZone(ZoneOffset.UTC).toLocalDate()
-    return date.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() - 1L
+    return IndianDateTime.endOfDay(date)
 }
