@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-Status snapshot: 3 December 2026. The Android project to build is `android-app/` at the repository root. Room database schema version: 10.
+Status snapshot: 5 December 2026. The Android project to build is `android-app/` at the repository root. The main branch currently uses Room v15; PR #80 proposes Room v16 for credit-card minimum-due tracking. The authoritative item-by-item checklist is `docs/MASTER_IMPLEMENTATION_TRACKER.md`; this roadmap is a high-level orientation only.
 
 ## Phase 1 — Project foundation
 **Status: Build foundation complete; end-to-end device acceptance remains open**
@@ -48,8 +48,8 @@ Status snapshot: 3 December 2026. The Android project to build is `android-app/`
 ## Phase 5 — Backup and restore
 **Status: Implemented; CI verified, real-device restore test pending**
 - JSON backup/restore uses Android document picker and atomic Room transactions.
-- Backup/restore model reports Room database version 10 and includes personal loan register records and SMS classification fields; the backup file format remains version 1 with backwards-compatible defaults.
-- Database version 10; includes ledgers, vouchers, journal entries/lines, SMS drafts, bank statement rows, bank-account metadata, personal assets, budgets, family members, expense allocations, merchant auto-categorisation rules and personal loan accounts.
+- Backup/restore includes all implemented Room tables, including financial years, financial schedules, personal loan records and SMS classification fields; the backup file format remains version 1 with backwards-compatible defaults.
+- PR #80 extends backups for Room v16 with optional credit-card minimum-due amounts while retaining compatibility with older backups.
 - Older backup compatibility remains supported by the codec; verify populated real-device round-trips before release.
 - Pending: verify export/restore on a real device with populated data and compare counts, balances and asset/budget records.
 
@@ -71,7 +71,8 @@ Status snapshot: 3 December 2026. The Android project to build is `android-app/`
 - Credit-card liability balances are summarised from posted journal lines in the Loans tab.
 - SMS review has a dedicated EMI split workflow: user enters lender-confirmed principal, interest and charges; total must equal the SMS debit; posting updates the linked TAKEN loan register by principal only.
 - Credit-card purchase SMS can post Dr Expense / Cr Card Liability; card settlement remains a separate liability reduction.
-- Pending: recurring income/expenses, subscriptions, persistent EMI schedules and reminders, credit-card statement cycles/due dates, investment performance and asset depreciation.
+- Recurring income/expense, EMI and credit-card due-date schedules are implemented as reminders only; they never post vouchers automatically. PR #80 adds statement-cycle day and optional minimum due to card schedules.
+- Pending: statement-by-statement credit-card payment allocation/reconciliation, investment performance and asset depreciation/disposal.
 
 ## Phase 8 — Security and audit
 **Status: Partially implemented**
@@ -81,10 +82,7 @@ Status snapshot: 3 December 2026. The Android project to build is `android-app/`
 
 ## Phase 9 — Release and quality
 **Status: Partially complete**
-- Latest verified CI run #742 on 3 December 2026 passed unit tests, Android manifest/resource validation, debug APK build and Room schema snapshot upload.
-- Run #742: https://github.com/acctnaveen/family-personal-accounting-V1/actions/runs/47062566841
-- Debug APK artifact: 15697763015; Room schema artifact: 15698745278.
-- The run skipped signed release APK/AAB creation; it is not a Play Store release build.
+- CI now runs unit tests, Android manifest/resource validation, debug APK build, Room schema snapshot upload and (when signing is configured) signed release APK/AAB verification. Use the latest successful run on `main` and its artifacts for installation; a successful pull-request build alone is not a production Play Store acceptance.
 - Pending: add Compose navigation/UI regression tests and Room migration tests; current CI covers JVM unit tests and Android compilation, not full device UI behaviour.
 - Pending: complete Google Play SMS-based money-management permission declaration and policy review before production publication.
 - Pending: real-device install, migration, backup/restore, SMS, bank matching and accounting acceptance tests.
