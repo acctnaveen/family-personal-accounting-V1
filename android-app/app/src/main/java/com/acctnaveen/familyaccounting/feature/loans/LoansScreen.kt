@@ -159,7 +159,7 @@ fun LoansScreen(externalRefreshKey: Int = 0) {
             ReportTableExcelExportActions(
                 reportTitle = "Loan EMI Schedule",
                 headers = listOf("Month", "EMI", "Principal", "Interest", "Closing Balance"),
-                rows = calculation.schedule.map { month ->
+                rows = visibleSchedule.map { month ->
                     listOf(
                         month.monthNumber.toString(),
                         BigDecimal.valueOf(month.emiPaise, 2).toPlainString(),
