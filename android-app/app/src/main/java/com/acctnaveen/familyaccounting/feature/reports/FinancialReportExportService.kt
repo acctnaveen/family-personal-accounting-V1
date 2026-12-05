@@ -29,6 +29,7 @@ data class LedgerStatementExportRow(
     val voucherNumber: String,
     val voucherType: String,
     val narration: String,
+    val ledgerName: String,
     val debitPaise: Long,
     val creditPaise: Long,
     val runningBalancePaise: Long
@@ -61,11 +62,11 @@ class FinancialReportExportService(
             "Ledger Report: $ledgerName",
             "Period: $periodLabel",
             "Opening Balance: ${formatSignedRupees(openingBalancePaise)}",
-            "Date | Voucher | Debit | Credit | Running Balance"
+            "Date | Ledger Name | Debit | Credit | Running Balance"
         )
         rows.forEach { row ->
             lines.add(
-                "${formatDate(row.date)} | ${row.voucherNumber} (${row.voucherType}) | " +
+                "${formatDate(row.date)} | ${row.ledgerName} | " +
                     "${formatRupees(row.debitPaise)} | ${formatRupees(row.creditPaise)} | " +
                     formatSignedRupees(row.runningBalancePaise)
             )
@@ -120,12 +121,11 @@ class FinancialReportExportService(
         rows.forEach { row ->
             sheetRows.add(listOf(
                 textCell(formatDate(row.date)),
-                textCell(row.voucherNumber),
-                textCell(row.voucherType),
-                textCell(row.narration),
+                textCell(row.ledgerName),
                 moneyCell(row.debitPaise),
                 moneyCell(row.creditPaise),
-                textCell(formatSignedRupees(row.runningBalancePaise))
+                textCell(formatSignedRupees(row.runningBalancePaise)),
+                textCell("${row.voucherNumber} (${row.voucherType}) ${row.narration}".trim())
             ))
         }
         sheetRows.add(listOf(textCell("Closing Balance"), textCell(formatSignedRupees(closingBalancePaise))))
