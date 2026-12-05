@@ -115,6 +115,7 @@ class CreditCardStatementRepositoryTest {
         }.isSuccess)
 
         assertTrue(repository.removeAllocation(firstAllocation.allocationId))
+        assertEquals(1, database.creditCardStatementDao().getAllAllocations().count { !it.isActive })
         val afterRemoval = repository.getStatements("CARD-HDFC")
             .first { it.statement.statementId == statement.statementId }
         assertEquals(5_000L, afterRemoval.allocatedPaise)
