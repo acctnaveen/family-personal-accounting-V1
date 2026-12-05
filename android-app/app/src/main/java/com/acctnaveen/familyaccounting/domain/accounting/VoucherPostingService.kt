@@ -30,6 +30,7 @@ class VoucherPostingService {
         voucher: VoucherEntity,
         entry: JournalEntryEntity,
         lines: List<JournalLineEntity>,
+        beforePost: (suspend (AppDatabase) -> Unit)? = null,
         afterPost: (suspend (AppDatabase) -> Unit)? = null
     ): VoucherPostingResult {
 
@@ -125,6 +126,11 @@ class VoucherPostingService {
                         "One or more selected accounts do not exist or are inactive."
                     )
                 }
+
+                // Run domain-specific duplicate/integrity checks inside the same
+                // database transaction as the insert, so concurrent posts cannot
+                // bypass a pre-flight check.
+                beforePost?.invoke(database)
 
                 // Save all accounting records atomically.
                 postedVoucherNumber = finalVoucher.voucherNumber
