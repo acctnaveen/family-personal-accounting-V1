@@ -26,10 +26,7 @@ object LedgerStatementCsvFormatter {
         record("Ledger", ledgerName)
         record("Period", periodLabel)
         record("Opening Balance (INR)", money(openingBalancePaise))
-        record(
-            "Date", "Voucher Number", "Voucher Type", "Particulars",
-            "Ledger Name", "Debit (INR)", "Credit (INR)", "Running Balance (INR)"
-        )
+        record("Date", "Voucher No.", "Particulars", "Dr", "Cr", "Running Balance")
         var debitTotal = 0L
         var creditTotal = 0L
         rows.forEach { row ->
@@ -38,9 +35,7 @@ object LedgerStatementCsvFormatter {
             record(
                 dateFormatter.format(Instant.ofEpochMilli(row.date)),
                 row.voucherNumber,
-                row.voucherType,
-                row.narration,
-                row.ledgerName,
+                row.particulars,
                 money(row.debitPaise),
                 money(row.creditPaise),
                 money(row.runningBalancePaise)
