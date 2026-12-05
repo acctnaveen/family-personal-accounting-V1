@@ -13,6 +13,7 @@ import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.domain.accounting.AccountingRules
 import com.acctnaveen.familyaccounting.domain.accounting.AccountSubType
+import com.acctnaveen.familyaccounting.domain.reporting.LedgerBookCalculator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -81,36 +82,33 @@ fun LedgerBookScreen(bookType: String, externalRefreshKey: Int = 0) {
                 val from = LocalDate.parse(appliedFrom).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
                 val to = LocalDate.parse(appliedTo).plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() - 1L
                 require(from <= to) { "Start date cannot be after end date." }
-                val entries = db.journalEntryDao().getAll()
-                val linesByEntry = db.journalLineDao().getAll()
-                    .filter { it.ledgerId == ledger.ledgerId }.groupBy { it.entryId }
-                val vouchers = db.voucherDao().getAll().associateBy { it.voucherId }
-                var opening = 0L
-                entries.filter { it.postingDate < from }.forEach { entry ->
-                    linesByEntry[entry.entryId].orEmpty().forEach { line ->
-                        opening = Math.addExact(opening, Math.subtractExact(line.debitAmountPaise, line.creditAmountPaise))
-                    }
+                val calculation = LedgerBookCalculator.calculate(
+                    ledgerId = ledger.ledgerId,
+                    fromInclusiveMillis = from,
+                    toInclusiveMillis = to,
+                    entries = db.journalEntryDao().getAll(),
+                    lines = db.journalLineDao().getAll(),
+                    vouchers = db.voucherDao().getAll()
+                )
+                val rows = calculation.rows.map { row ->
+                    BookRow(
+                        date = row.postingDate,
+                        voucher = row.voucherNumber,
+                        type = row.voucherType,
+                        narration = row.narration,
+                        debit = row.debitPaise,
+                        credit = row.creditPaise,
+                        balance = row.runningBalancePaise
+                    )
                 }
-                var running = opening
-                var debitTotal = 0L
-                var creditTotal = 0L
-                val rows = entries.filter { it.postingDate in from..to }
-                    .sortedWith(compareBy({ it.postingDate }, { it.postingSequence ?: Long.MAX_VALUE }, { it.entryId }))
-                    .mapNotNull { entry ->
-                        val lines = linesByEntry[entry.entryId].orEmpty()
-                        if (lines.isEmpty()) return@mapNotNull null
-                        val debit = lines.fold(0L) { sum, line -> Math.addExact(sum, line.debitAmountPaise) }
-                        val credit = lines.fold(0L) { sum, line -> Math.addExact(sum, line.creditAmountPaise) }
-                        require(debit >= 0L && credit >= 0L) { "Invalid negative journal amount." }
-                        debitTotal = Math.addExact(debitTotal, debit)
-                        creditTotal = Math.addExact(creditTotal, credit)
-                        running = Math.addExact(running, Math.subtractExact(debit, credit))
-                        val voucher = vouchers[entry.voucherId]
-                        BookRow(entry.postingDate, voucher?.voucherNumber ?: entry.voucherId,
-                            voucher?.voucherType ?: "UNKNOWN", voucher?.narration.orEmpty(),
-                            debit, credit, running)
-                    }
-                BookReport(ledger, opening, debitTotal, creditTotal, running, rows) to candidates
+                BookReport(
+                    ledger = ledger,
+                    opening = calculation.openingBalancePaise,
+                    debit = calculation.periodDebitPaise,
+                    credit = calculation.periodCreditPaise,
+                    closing = calculation.closingBalancePaise,
+                    rows = rows
+                ) to candidates
             }
             report = loaded.first
             ledgers = loaded.second.sortedBy { it.ledgerName.lowercase(Locale.ROOT) }
