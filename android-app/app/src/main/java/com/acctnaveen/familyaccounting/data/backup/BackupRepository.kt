@@ -63,7 +63,8 @@ class BackupRepository(context: Context) {
         val expenseAllocationCount: Int = 0,
         val merchantCategoryRuleCount: Int = 0,
         val personalLoanAccountCount: Int = 0,
-        val financialYearCount: Int = 0
+        val financialYearCount: Int = 0,
+        val financialScheduleCount: Int = 0
     )
 
     /**
@@ -76,7 +77,7 @@ class BackupRepository(context: Context) {
 
                 BackupFileModel(
                     backupFormatVersion = 1,
-                    databaseVersion = 14,
+                    databaseVersion = 15,
                     exportedAt = System.currentTimeMillis(),
 
                     ledgers = backupDao.getLedgers(),
@@ -291,7 +292,8 @@ class BackupRepository(context: Context) {
                 expenseAllocationCount = model.expenseAllocations.size,
                 merchantCategoryRuleCount = model.merchantCategoryRules.size,
                 personalLoanAccountCount = model.personalLoanAccounts.size,
-                financialYearCount = model.financialYears.size
+                financialYearCount = model.financialYears.size,
+                financialScheduleCount = model.financialSchedules.size
             )
         }
 }
