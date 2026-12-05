@@ -329,6 +329,8 @@ object BackupJsonCodec {
                     put("statementId", allocation.statementId)
                     put("voucherId", allocation.voucherId)
                     put("allocatedAmountPaise", allocation.allocatedAmountPaise)
+                    put("isActive", allocation.isActive)
+                    put("removedAt", allocation.removedAt ?: JSONObject.NULL)
                     put("createdAt", allocation.createdAt)
                 })
             }
@@ -671,6 +673,8 @@ object BackupJsonCodec {
                     statementId = item.requiredString("statementId"),
                     voucherId = item.requiredString("voucherId"),
                     allocatedAmountPaise = item.getLong("allocatedAmountPaise"),
+                    isActive = item.optBoolean("isActive", true),
+                    removedAt = item.nullableLong("removedAt"),
                     createdAt = item.getLong("createdAt")
                 )
             }
@@ -907,7 +911,7 @@ object BackupJsonCodec {
                 "A credit-card statement has an invalid minimum due."
             }
         }
-        val allocationKeys = model.creditCardPaymentAllocations.map { it.statementId + "|" + it.voucherId }
+        val allocationKeys = model.creditCardPaymentAllocations.filter { it.isActive }.map { it.statementId + "|" + it.voucherId }
         require(allocationKeys.size == allocationKeys.toSet().size) {
             "The backup contains duplicate payment allocations for the same statement and voucher."
         }
@@ -919,7 +923,7 @@ object BackupJsonCodec {
                 "A credit-card payment allocation must be positive."
             }
         }
-        val allocatedByStatement = model.creditCardPaymentAllocations.groupBy { it.statementId }
+        val allocatedByStatement = model.creditCardPaymentAllocations.filter { it.isActive }.groupBy { it.statementId }
         model.creditCardStatements.forEach { statement ->
             val allocated = allocatedByStatement[statement.statementId].orEmpty()
                 .fold(0L) { total, allocation -> Math.addExact(total, allocation.allocatedAmountPaise) }
