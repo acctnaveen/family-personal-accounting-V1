@@ -9,6 +9,13 @@ import androidx.room.Update
 import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactionEntity
 import kotlinx.coroutines.flow.Flow
 
+data class BankStatementUnmatchedTotals(
+    val unmatchedDepositPaise: Long,
+    val unmatchedWithdrawalPaise: Long,
+    val unmatchedDepositCount: Int,
+    val unmatchedWithdrawalCount: Int
+)
+
 @Dao
 interface BankStatementTransactionDao {
 
@@ -53,6 +60,31 @@ interface BankStatementTransactionDao {
 
     @Query("SELECT * FROM bank_statement_transactions")
     suspend fun getAllSnapshot(): List<BankStatementTransactionEntity>
+
+    /**
+     * Counts only imported, unconfirmed statement rows through the selected
+     * statement date. Matched, ignored and possible-duplicate rows are kept
+     * out of the outstanding summary until explicitly reviewed.
+     */
+    @Query("""
+        SELECT
+            COALESCE(SUM(CASE WHEN UPPER(direction) = 'CREDIT' THEN amountPaise ELSE 0 END), 0)
+                AS unmatchedDepositPaise,
+            COALESCE(SUM(CASE WHEN UPPER(direction) = 'DEBIT' THEN amountPaise ELSE 0 END), 0)
+                AS unmatchedWithdrawalPaise,
+            COALESCE(SUM(CASE WHEN UPPER(direction) = 'CREDIT' THEN 1 ELSE 0 END), 0)
+                AS unmatchedDepositCount,
+            COALESCE(SUM(CASE WHEN UPPER(direction) = 'DEBIT' THEN 1 ELSE 0 END), 0)
+                AS unmatchedWithdrawalCount
+        FROM bank_statement_transactions
+        WHERE bankLedgerId = :ledgerId
+          AND status = 'IMPORTED'
+          AND transactionDate <= :statementDate
+    """)
+    suspend fun getUnmatchedTotalsThroughDate(
+        ledgerId: String,
+        statementDate: Long
+    ): BankStatementUnmatchedTotals
 
     @Query("""
         SELECT * FROM bank_statement_transactions

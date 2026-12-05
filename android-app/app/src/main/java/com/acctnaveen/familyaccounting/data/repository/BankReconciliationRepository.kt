@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.withTransaction
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
+import com.acctnaveen.familyaccounting.data.local.dao.BankStatementUnmatchedTotals
 import com.acctnaveen.familyaccounting.domain.accounting.BankReconciliationCalculator
 import com.acctnaveen.familyaccounting.domain.accounting.BankReconciliationResult
 import com.acctnaveen.familyaccounting.domain.accounting.GeneralLedgerIntegrityValidator
@@ -12,7 +13,8 @@ import kotlinx.coroutines.withContext
 
 data class BankReconciliationOutcome(
     val result: BankReconciliationResult,
-    val integrityIssueCount: Int
+    val integrityIssueCount: Int,
+    val unmatchedStatementTotals: BankStatementUnmatchedTotals
 )
 
 /**
@@ -41,6 +43,11 @@ class BankReconciliationRepository(context: Context) {
                 "Bank reconciliation is available only for active Asset ledgers."
             }
 
+            val unmatchedStatementTotals = database.bankStatementTransactionDao()
+                .getUnmatchedTotalsThroughDate(
+                    ledgerId = ledgerId,
+                    statementDate = statementDate
+                )
             val projectedLines = database.generalLedgerDao().getPostedLines(
                 toDateInclusive = statementDate
             )
@@ -78,7 +85,8 @@ class BankReconciliationRepository(context: Context) {
                     statementDate = statementDate,
                     statementBalancePaise = statementBalancePaise
                 ),
-                integrityIssueCount = integrity.quarantinedEntryIds.size
+                integrityIssueCount = integrity.quarantinedEntryIds.size,
+                unmatchedStatementTotals = unmatchedStatementTotals
             )
         }
     }
