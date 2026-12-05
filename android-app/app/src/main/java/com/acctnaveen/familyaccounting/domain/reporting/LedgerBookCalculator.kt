@@ -101,8 +101,8 @@ object LedgerBookCalculator {
         require(line.debitAmountPaise >= 0L && line.creditAmountPaise >= 0L) {
             "Negative journal amount found for ledger line ${line.lineId}."
         }
-        require(line.debitAmountPaise == 0L || line.creditAmountPaise == 0L) {
-            "A journal line cannot contain both debit and credit amounts: ${line.lineId}."
+        require((line.debitAmountPaise > 0L) xor (line.creditAmountPaise > 0L)) {
+            "A journal line must contain exactly one positive debit or credit amount: ${line.lineId}."
         }
     }
 }
