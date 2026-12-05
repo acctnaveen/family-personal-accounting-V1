@@ -15,6 +15,23 @@ class VoucherNumberGeneratorTest {
         .toEpochMilli()
 
     @Test
+    fun openingBalanceUsesDedicatedSequentialVoucherNumberPrefix() {
+        assertEquals("OB-2026-", VoucherNumberGenerator.numberStem("OPENING_BALANCE", voucherDate))
+        assertEquals(
+            "OB-2026-00001",
+            VoucherNumberGenerator.nextNumber("OPENING_BALANCE", voucherDate, emptyList())
+        )
+        assertEquals(
+            "OB-2026-00005",
+            VoucherNumberGenerator.nextNumber(
+                "OPENING_BALANCE",
+                voucherDate,
+                listOf(voucher("OB-2026-00004", "OPENING_BALANCE"))
+            )
+        )
+    }
+
+    @Test
     fun yearEndCloseUsesDedicatedVoucherNumberPrefix() {
         val stem = VoucherNumberGenerator.numberStem("YEAR_END_CLOSE", 1_800_000_000_000L)
         assertTrue(stem.startsWith("YC-"))
