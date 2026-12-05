@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -25,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactionEntity
 import com.acctnaveen.familyaccounting.domain.accounting.BankTransactionMatchSuggestion
 import com.acctnaveen.familyaccounting.domain.accounting.BankTransactionMatcher
 import kotlinx.coroutines.CancellationException
@@ -49,7 +51,9 @@ fun BankTransactionMatchingScreen(
     val matcher = remember { BankTransactionMatcher() }
 
     var suggestions by remember { mutableStateOf<List<BankTransactionMatchSuggestion>>(emptyList()) }
-    var possibleDuplicates by remember { mutableStateOf<List<com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactionEntity>>(emptyList()) }
+    var possibleDuplicates by remember { mutableStateOf<List<BankStatementTransactionEntity>>(emptyList()) }
+    var matchedRows by remember { mutableStateOf<List<BankStatementTransactionEntity>>(emptyList()) }
+    var unmatchTarget by remember { mutableStateOf<BankStatementTransactionEntity?>(null) }
     var isLoading by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var error by remember { mutableStateOf(false) }
@@ -58,6 +62,8 @@ fun BankTransactionMatchingScreen(
     LaunchedEffect(bankLedgerId, refreshKey, localRefresh) {
         if (bankLedgerId.isBlank()) {
             suggestions = emptyList()
+            possibleDuplicates = emptyList()
+            matchedRows = emptyList()
             return@LaunchedEffect
         }
         isLoading = true
@@ -108,10 +114,11 @@ fun BankTransactionMatchingScreen(
                         lines = lines
                     )
                 }
-                matchSuggestions to duplicates
+                Triple(matchSuggestions, duplicates, allStatementRows.filter { it.status == "MATCHED" })
             }
             suggestions = loaded.first
             possibleDuplicates = loaded.second
+            matchedRows = loaded.third
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: Exception) {
@@ -120,6 +127,50 @@ fun BankTransactionMatchingScreen(
         } finally {
             isLoading = false
         }
+    }
+
+    if (unmatchTarget != null) {
+        val target = unmatchTarget!!
+        AlertDialog(
+            onDismissRequest = { unmatchTarget = null },
+            title = { Text("Unmatch statement transaction?") },
+            text = {
+                Text(
+                    "This removes only the link between this statement row and its journal entry. " +
+                        "It does not delete, edit or reverse the accounting voucher. The row will return to matching review."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        scope.launch {
+                            try {
+                                val changed = withContext(Dispatchers.IO) {
+                                    database.bankStatementTransactionDao()
+                                        .unmatchIfMatched(target.statementRowId)
+                                }
+                                require(changed == 1) {
+                                    "This statement row is no longer matched. Refresh and review again."
+                                }
+                                message = "Match removed. Statement row returned to matching review."
+                                error = false
+                                localRefresh++
+                            } catch (exception: CancellationException) {
+                                throw exception
+                            } catch (exception: Exception) {
+                                error = true
+                                message = exception.message ?: "Unable to remove this match."
+                            } finally {
+                                unmatchTarget = null
+                            }
+                        }
+                    }
+                ) { Text("Unmatch") }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { unmatchTarget = null }) { Text("Keep match") }
+            }
+        )
     }
 
     Column(
@@ -217,6 +268,49 @@ fun BankTransactionMatchingScreen(
                                             Text("Confirm this match")
                                         }
                                     }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (matchedRows.isNotEmpty()) {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("Matched statement transactions (${matchedRows.size})", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Unmatching removes only the statement link. The posted voucher remains unchanged.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(matchedRows, key = { it.statementRowId }) { matched ->
+                            Card(modifier = Modifier.fillMaxWidth()) {
+                                Column(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Text(matched.narration, style = MaterialTheme.typography.titleSmall)
+                                    Text(
+                                        "${matched.direction} • ₹${formatMatchAmount(matched.amountPaise)} • ${formatMatchDate(matched.transactionDate)}",
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                    Text(
+                                        "Linked journal entry: ${matched.matchedJournalEntryId}",
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                    OutlinedButton(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        onClick = { unmatchTarget = matched }
+                                    ) { Text("Unmatch") }
                                 }
                             }
                         }
