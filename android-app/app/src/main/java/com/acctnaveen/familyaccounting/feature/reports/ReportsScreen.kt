@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.width
 import androidx.room.InvalidationTracker
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+import com.acctnaveen.familyaccounting.domain.accounting.IndianDateTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
@@ -836,7 +837,7 @@ private fun ReportDatePickerDialog(
 ) {
     val pickerState = rememberDatePickerState(
         initialSelectedDateMillis = initialDate
-            ?: System.currentTimeMillis()
+            ?: IndianDateTime.epochMillisToDatePickerMillis(System.currentTimeMillis())
     )
 
     DatePickerDialog(
@@ -924,26 +925,11 @@ private fun toPickerMillis(date: LocalDate): Long {
         .toEpochMilli()
 }
 
-private fun startOfSelectedDay(pickerDateMillis: Long): Long {
-    val date = Instant.ofEpochMilli(pickerDateMillis)
-        .atZone(ZoneOffset.UTC)
-        .toLocalDate()
+private fun startOfSelectedDay(pickerDateMillis: Long): Long =
+    IndianDateTime.startOfDay(IndianDateTime.datePickerMillisToDate(pickerDateMillis))
 
-    return date.atStartOfDay(ZoneId.systemDefault())
-        .toInstant()
-        .toEpochMilli()
-}
-
-private fun endOfSelectedDay(pickerDateMillis: Long): Long {
-    val date = Instant.ofEpochMilli(pickerDateMillis)
-        .atZone(ZoneOffset.UTC)
-        .toLocalDate()
-
-    return date.plusDays(1)
-        .atStartOfDay(ZoneId.systemDefault())
-        .toInstant()
-        .toEpochMilli() - 1L
-}
+private fun endOfSelectedDay(pickerDateMillis: Long): Long =
+    IndianDateTime.datePickerMillisToEndOfDay(pickerDateMillis)
 
 private fun formatSelectedDate(pickerDateMillis: Long): String {
     val date = Instant.ofEpochMilli(pickerDateMillis)
@@ -961,7 +947,7 @@ private fun formatSelectedDate(pickerDateMillis: Long): String {
 private fun formatTimestamp(timestamp: Long): String {
     return runCatching {
         Instant.ofEpochMilli(timestamp)
-            .atZone(ZoneId.systemDefault())
+            .atZone(IndianDateTime.zone)
             .format(
                 DateTimeFormatter.ofPattern(
                     "dd MMM yyyy",
