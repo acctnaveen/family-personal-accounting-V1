@@ -122,7 +122,7 @@ class SmsCrossChannelDuplicateMatcher {
         val hasVpa = Regex("""[A-Z0-9._-]+@[A-Z0-9.-]+""", RegexOption.IGNORE_CASE)
             .containsMatchIn(message)
         return draft.bankName.isNullOrBlank() &&
-            (hasVpa || Regex("""\\bupi\\b""", RegexOption.IGNORE_CASE).containsMatchIn(message))
+            (hasVpa || Regex("""\bupi\b""", RegexOption.IGNORE_CASE).containsMatchIn(message))
     }
 
     private fun isKnownUpiAppSender(senderAddress: String?): Boolean {
@@ -161,7 +161,7 @@ class SmsCrossChannelDuplicateMatcher {
     companion object {
         const val DEFAULT_TOLERANCE_MILLIS = 24L * 60L * 60L * 1000L
         private const val MIN_MERCHANT_TOKEN_LENGTH = 4
-        private val POSTABLE_EVENT_KINDS = setOf("ACTUAL_DEBIT", "ACTUAL_CREDIT", "UNKNOWN")
+        private val POSTABLE_EVENT_KINDS = setOf("ACTUAL_DEBIT", "ACTUAL_CREDIT")
         private val GENERIC_MERCHANT_TOKENS = setOf(
             "payment", "transaction", "merchant", "online", "purchase", "transfer", "upi"
         )
