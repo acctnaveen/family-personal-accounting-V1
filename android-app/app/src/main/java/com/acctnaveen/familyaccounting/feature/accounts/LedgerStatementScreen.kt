@@ -133,6 +133,7 @@ fun LedgerStatementScreen() {
                 // Invalid entries are quarantined as a whole rather than partially shown.
                 val integrity = GeneralLedgerRepository(context.applicationContext)
                     .getValidatedPostedLines(toDateInclusive = to)
+                val linesByEntry = integrity.validLines.groupBy { it.entryId }
                 val ledgerLines = integrity.validLines
                     .filter { it.ledgerId == selectedLedgerId }
                     .sortedWith(
@@ -166,7 +167,12 @@ fun LedgerStatementScreen() {
                         voucherType = line.voucherType ?: "UNKNOWN",
                         date = line.postingDate ?: 0L,
                         narration = line.voucherNarration.orEmpty(),
-                        ledgerName = line.ledgerName.orEmpty()
+                        ledgerName = linesByEntry[line.entryId].orEmpty()
+                            .asSequence()
+                            .filter { it.ledgerId != selectedLedgerId }
+                            .mapNotNull { it.ledgerName }
+                            .distinct()
+                            .joinToString(", ")
                             .ifBlank { line.voucherNarration.orEmpty().ifBlank { line.voucherType ?: "Journal entry" } },
                         debit = line.debitAmountPaise,
                         credit = line.creditAmountPaise,
