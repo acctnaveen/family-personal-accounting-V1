@@ -31,6 +31,7 @@ data class LedgerStatementExportRow(
     val narration: String,
     val ledgerName: String,
     val debitPaise: Long,
+    val particulars: String = narration,
     val creditPaise: Long,
     val runningBalancePaise: Long
 )
@@ -49,6 +50,45 @@ class FinancialReportExportService(
         val name: String,
         val rows: List<List<ExcelCell>>
     )
+
+    /**
+     * Exports any posted transaction history using the application's single
+     * six-column ledger layout. Numeric cells remain numeric in Excel.
+     */
+    fun exportStandardHistoryExcel(
+        uri: Uri,
+        reportTitle: String,
+        rows: List<StandardLedgerHistoryRow>
+    ) {
+        val sheetRows = mutableListOf<List<ExcelCell>>()
+        sheetRows.add(
+            listOf(
+                textCell("Date"),
+                textCell("Voucher No."),
+                textCell("Particulars"),
+                textCell("Dr"),
+                textCell("Cr"),
+                textCell("Running Balance")
+            )
+        )
+        rows.forEach { row ->
+            sheetRows.add(
+                listOf(
+                    textCell(formatDate(row.date)),
+                    textCell(row.voucherNo),
+                    textCell(row.particulars),
+                    moneyCell(row.debitPaise),
+                    moneyCell(row.creditPaise),
+                    moneyCell(row.runningBalancePaise)
+                )
+            )
+        }
+        val output = context.contentResolver.openOutputStream(uri)
+            ?: throw IllegalStateException("Unable to open the selected Excel file.")
+        val sheetName = reportTitle.replace(Regex("[\\\\/?*\\[\\]:]"), " ")
+            .trim().take(31).ifBlank { "History" }
+        output.use { writeWorkbook(it, listOf(ReportSheet(name = sheetName, rows = sheetRows))) }
+    }
 
     fun exportLedgerStatementPdf(
         uri: Uri,
