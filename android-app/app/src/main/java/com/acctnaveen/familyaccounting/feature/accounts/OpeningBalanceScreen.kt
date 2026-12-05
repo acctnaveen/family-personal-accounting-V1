@@ -138,11 +138,16 @@ fun OpeningBalanceScreen() {
     val activeLedgers = ledgers.filter {
         it.isActive &&
             it.ledgerId !in parentLedgerIds &&
+            it.ledgerId !in postedOpeningLedgerIds &&
             it.accountType.trim().uppercase() in setOf("ASSET", "LIABILITY", "EQUITY")
     }
 
-    val equityLedgers = activeLedgers.filter {
-        it.accountType.equals("EQUITY", ignoreCase = true)
+    // The balancing ledger remains selectable even if it already appears on a
+    // prior opening voucher; it must only be excluded from normal balance rows.
+    val equityLedgers = ledgers.filter {
+        it.isActive &&
+            it.ledgerId !in parentLedgerIds &&
+            it.accountType.equals("EQUITY", ignoreCase = true)
     }
 
     LaunchedEffect(refreshKey, database) {
@@ -428,7 +433,7 @@ fun OpeningBalanceScreen() {
         )
 
         if (rows.isEmpty()) {
-            Text("No opening balances added yet.")
+            Text("No opening balances added yet. Ledgers with previously posted opening balances are excluded from this list.")
         } else {
             LazyColumn(
                 modifier = Modifier
