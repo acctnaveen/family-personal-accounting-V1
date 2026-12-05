@@ -42,6 +42,11 @@ class VoucherReversalService(
                 if (original.voucherType.equals("REVERSAL", true)) {
                     return@withTransaction failure("A reversal voucher cannot be reversed.")
                 }
+                if (original.voucherType.equals("YEAR_END_CLOSE", true)) {
+                    return@withTransaction failure(
+                        "Year-end close vouchers are system-generated and cannot be reversed manually."
+                    )
+                }
                 if (original.voucherType.equals("OPENING_BALANCE", true)) {
                     return@withTransaction failure(
                         "Opening balances cannot be reversed here. Correct opening balances through a controlled opening-balance workflow."
