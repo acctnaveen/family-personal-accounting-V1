@@ -8,7 +8,7 @@ Audit type: source inventory and focused architecture review; not a full line-by
 ## Repository/build baseline
 
 - Kotlin Android application, Compose UI, Room persistence, Gradle 8.11.1, Java 17, compile/target SDK 36, min SDK 26.
-- Main had successful GitHub Actions builds through run #1095 after the accounting, SMS and reconciliation fixes; the current post-PR #80/#81 main build must also pass before device validation.
+- Main run #1105 passed after PRs #79–#81; debug APK, Room schema snapshots, signed release APK and Play Store AAB artifacts were verified. Physical-device acceptance remains open.
 - Room database is now version 16 (PR #80 adds optional credit-card minimum-due metadata), not version 10 or 15. Some older committed documentation may still describe version 10/15 and the 3 December baseline; update those documents before using them as current instructions.
 - Migration objects 1→2 through 15→16 are present. The migration test exercises starting versions 1–15 to version 16 and checks core ledger/voucher/journal rows plus the new financial-schedule minimum-due column.
 - CI run #1007 for PR #55 was still running unit tests at audit time; it must not be described as passed.
