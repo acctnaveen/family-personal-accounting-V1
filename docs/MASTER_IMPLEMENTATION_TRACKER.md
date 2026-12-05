@@ -145,7 +145,7 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 ## H. Data architecture, migration and performance — P0/P1
 
 - [ ] Repository/use-case/ViewModel boundaries for every feature.
-- [x] Main is Room version 16; the single integration PR #110 now adds additive migration 16→17 for credit-card statement/allocation tables. Its migration tests upgrade every supported starting version 1–16 to version 17 while preserving core voucher/ledger rows. CI uploads Room schema snapshots.
+- [x] Main is Room version 17; PR #110 adds additive migration 16→17 for credit-card statement/allocation tables. Its migration tests upgrade every supported starting version 1–16 to version 17 while preserving core voucher/ledger rows. CI uploads Room schema snapshots; committing versioned schema snapshots is still open.
 - [x] Main migration tests cover every supported starting version 1–15 to version 16. PR #110 extends this to every supported starting version 1–16 to version 17 with representative legacy fixtures and core data preservation.
 - [ ] Schema snapshots and foreign-key/index/unique constraints are verified.
 - [x] Persisted money uses integer paise; posting/report calculators use checked arithmetic and accounting tests cover rounding/overflow paths.
@@ -177,7 +177,7 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 - [x] Verify latest post-PR #104 main run #1202: all jobs succeeded, including unit tests, debug APK, Room schema, signed release APK, Play Store AAB and release artifact verification.
 - [x] PR #107 — bounded Dashboard recent-activity journal query; PR CI run #1206 passed and the change is merged to main.
 - [x] PR #108 — ledger hierarchy depth and active-descendant validation; main CI run #1211 passed and the change is merged to main.
-- [x] PR #109 — credit-card statement register and partial payment allocation; PR CI run #1212 passed and the code is squash-merged into the PR #110 integration branch (not yet merged to main).
+- [x] PR #109 — credit-card statement register and partial payment allocation; code was integrated into PR #110 and is now on main through PR #110 merge.
 - [x] PR #110 — unified six-column histories, Excel exports, card statement register/partial allocation/reconciliation and additive Room 16→17 migration merged to main as `4b7d9b2fb1a8a2411d6314c5d9e6592c42cc41d2`. Main workflow #1278 passed unit tests, debug APK, Room schema, signed release APK/AAB and artifact verification. Artifacts: debug APK `15939096232`, Room schemas `15938597495`, signed Play Store bundle `15939385529`.
 - [ ] Verify versionCode/versionName, signing identity and package ID.
 - [ ] Install over the current app and fresh-install on a real Android phone.
