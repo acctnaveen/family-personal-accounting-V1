@@ -67,6 +67,15 @@ interface BankStatementTransactionDao {
     @Query("""
         SELECT * FROM bank_statement_transactions
         WHERE bankLedgerId = :ledgerId
+        ORDER BY transactionDate DESC, sourceRowNumber ASC
+    """)
+    suspend fun getByBankLedgerSnapshot(
+        ledgerId: String
+    ): List<BankStatementTransactionEntity>
+
+    @Query("""
+        SELECT * FROM bank_statement_transactions
+        WHERE bankLedgerId = :ledgerId
           AND status = 'POSSIBLE_DUPLICATE'
         ORDER BY transactionDate DESC, sourceRowNumber ASC
     """)
