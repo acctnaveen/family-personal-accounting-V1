@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.repository.BankReconciliationRepository
+import com.acctnaveen.familyaccounting.data.local.dao.BankStatementUnmatchedTotals
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.domain.accounting.IndianDateTime
 import com.acctnaveen.familyaccounting.domain.accounting.BankLedgerSelector
@@ -104,6 +105,10 @@ fun BankReconciliationScreen() {
 
     var result by remember {
         mutableStateOf<BankReconciliationResult?>(null)
+    }
+
+    var unmatchedStatementTotals by remember {
+        mutableStateOf(BankStatementUnmatchedTotals(0L, 0L, 0, 0))
     }
 
     var integrityIssueCount by remember {
@@ -340,6 +345,7 @@ fun BankReconciliationScreen() {
                                         statementBalancePaise = amountPaise
                                     )
                                 result = calculation.result
+                                unmatchedStatementTotals = calculation.unmatchedStatementTotals
                                 integrityIssueCount = calculation.integrityIssueCount
 
                             } catch (exception: CancellationException) {
@@ -438,7 +444,7 @@ fun BankReconciliationScreen() {
                         )
                     }
 
-                    val unmatched = reconciliation.unmatchedStatementTotals
+                    val unmatched = unmatchedStatementTotals
 
                     Text(
                         "Unmatched statement transactions",
