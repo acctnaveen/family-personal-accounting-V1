@@ -1,4 +1,3 @@
-
 package com.acctnaveen.familyaccounting.domain.accounting
 
 import android.content.Context
@@ -19,11 +18,8 @@ class VoucherPostingService {
 
     private val validator = AccountingValidator()
 
-    fun validateVoucher(
-        lines: List<JournalLineEntity>
-    ): Boolean {
-        return validator.validate(lines)
-    }
+    fun validateVoucher(lines: List<JournalLineEntity>): Boolean =
+        validator.validate(lines)
 
     suspend fun postVoucher(
         context: Context,
@@ -33,140 +29,24 @@ class VoucherPostingService {
         afterPost: (suspend (AppDatabase) -> Unit)? = null,
         beforePost: (suspend (AppDatabase) -> Unit)? = null
     ): VoucherPostingResult {
-
-        if (voucher.voucherId.isBlank()) {
-            return rejected("Voucher ID is required.")
-        }
-
-        if (voucher.voucherNumber != voucher.voucherNumber.trim()) {
-            return rejected("Voucher number cannot have leading or trailing spaces.")
-        }
-
-        if (voucher.voucherType.isBlank()) {
-            return rejected("Voucher type is required.")
-        }
-
-        if (voucher.narration.isBlank()) {
-            return rejected("Voucher narration is required.")
-        }
-
-        if (entry.entryId.isBlank()) {
-            return rejected("Journal entry ID is required.")
-        }
-
-        if (entry.voucherId != voucher.voucherId) {
-            return rejected("Journal entry does not belong to this voucher.")
-        }
-
-        if (entry.postingDate < 0L || voucher.voucherDate < 0L) {
-            return rejected("Invalid voucher or posting date.")
-        }
-
-        if (lines.any { it.entryId != entry.entryId }) {
-            return rejected("All journal lines must belong to this journal entry.")
-        }
-
-        if (!validator.validate(lines)) {
-            return rejected(
-                "Invalid accounting entry. Debit and credit must be equal and non-zero."
-            )
-        }
-
-        val database = DatabaseProvider.getDatabase(
-            context.applicationContext
-        )
-
-        var postedVoucherNumber = ""
+        val database = DatabaseProvider.getDatabase(context.applicationContext)
         return try {
-            database.withTransaction {
-
-                // Allocate FY and posting order atomically with this voucher.
-                // Legacy journal rows remain untouched and keep NULL metadata.
-                val postingMetadata = PostingMetadataAllocator.allocate(
+            val number = database.withTransaction {
+                postVoucherInTransaction(
                     database = database,
-                    postingDate = entry.postingDate
-                ).single()
-                if (
-                    entry.financialYearId != null &&
-                    entry.financialYearId != postingMetadata.financialYearId
-                ) {
-                    throw IllegalArgumentException(
-                        "Journal entry financial year does not match its posting date."
-                    )
-                }
-                val entryToPersist = entry.copy(
-                    financialYearId = postingMetadata.financialYearId,
-                    postingSequence = postingMetadata.postingSequence
+                    voucher = voucher,
+                    entry = entry,
+                    lines = lines,
+                    afterPost = afterPost,
+                    beforePost = beforePost
                 )
-
-                // Allocate a sequential number inside this DB transaction.
-                // This prevents simultaneous posts from receiving the same number.
-                val voucherDao = database.voucherDao()
-                val finalVoucher = if (voucher.voucherNumber.isBlank()) {
-                    val numberStem = VoucherNumberGenerator.numberStem(
-                        voucherType = voucher.voucherType,
-                        voucherDateMillis = voucher.voucherDate
-                    )
-                    val existingVouchers = voucherDao.getByVoucherNumberPrefix(
-                        numberStem
-                    )
-                    voucher.copy(
-                        voucherNumber = VoucherNumberGenerator.nextNumber(
-                            voucherType = voucher.voucherType,
-                            voucherDateMillis = voucher.voucherDate,
-                            existingVouchers = existingVouchers
-                        )
-                    )
-                } else {
-                    voucher
-                }
-                val duplicateExists = voucherDao.getByVoucherNumber(
-                    finalVoucher.voucherNumber
-                ) != null
-
-                if (duplicateExists) {
-                    throw IllegalArgumentException(
-                        "Voucher number already exists. Please use a unique number."
-                    )
-                }
-
-                // Validate only the selected ledgers in SQL rather than
-                // loading the complete chart of accounts for every voucher.
-                val requestedLedgerIds = lines.map { it.ledgerId }.distinct()
-                val availableLedgerIds = database.ledgerDao()
-                    .getActivePostableLedgerIds(requestedLedgerIds)
-                    .toSet()
-
-                val missingLedgers = requestedLedgerIds
-                    .filter { it !in availableLedgerIds }
-
-                if (missingLedgers.isNotEmpty()) {
-                    throw IllegalArgumentException(
-                        "One or more selected accounts do not exist or are inactive."
-                    )
-                }
-
-                // Run domain-specific duplicate/integrity checks inside the same
-                // database transaction as the insert, so concurrent posts cannot
-                // bypass a pre-flight check.
-                beforePost?.invoke(database)
-
-                // Save all accounting records atomically.
-                postedVoucherNumber = finalVoucher.voucherNumber
-                database.voucherDao().insert(finalVoucher)
-                database.journalEntryDao().insert(entryToPersist)
-                database.journalLineDao().insertAll(lines)
-                afterPost?.invoke(database)
             }
-
             VoucherPostingResult(
                 success = true,
-                message = "Voucher $postedVoucherNumber posted successfully."
+                message = "Voucher $number posted successfully."
             )
-
         } catch (exception: CancellationException) {
             throw exception
-
         } catch (exception: Exception) {
             VoucherPostingResult(
                 success = false,
@@ -176,12 +56,96 @@ class VoucherPostingService {
         }
     }
 
-    private fun rejected(
-        message: String
-    ): VoucherPostingResult {
-        return VoucherPostingResult(
-            success = false,
-            message = message
+    /**
+     * Canonical persistence boundary for a posted voucher.
+     *
+     * Call only from an existing Room transaction. It validates the journal,
+     * allocates the Indian FY and posting sequence, checks the voucher number
+     * and active postable ledgers, then writes voucher + entry + lines as one
+     * atomic unit. Any failure throws so the caller's complete transaction
+     * (including linked draft/loan updates) rolls back.
+     */
+    internal suspend fun postVoucherInTransaction(
+        database: AppDatabase,
+        voucher: VoucherEntity,
+        entry: JournalEntryEntity,
+        lines: List<JournalLineEntity>,
+        afterPost: (suspend (AppDatabase) -> Unit)? = null,
+        beforePost: (suspend (AppDatabase) -> Unit)? = null
+    ): String {
+        require(voucher.voucherId.isNotBlank()) { "Voucher ID is required." }
+        require(voucher.voucherNumber == voucher.voucherNumber.trim()) {
+            "Voucher number cannot have leading or trailing spaces."
+        }
+        require(voucher.voucherType.isNotBlank()) { "Voucher type is required." }
+        require(voucher.narration.isNotBlank()) { "Voucher narration is required." }
+        require(entry.entryId.isNotBlank()) { "Journal entry ID is required." }
+        require(entry.voucherId == voucher.voucherId) {
+            "Journal entry does not belong to this voucher."
+        }
+        require(entry.postingDate >= 0L && voucher.voucherDate >= 0L) {
+            "Invalid voucher or posting date."
+        }
+        require(lines.all { it.entryId == entry.entryId }) {
+            "All journal lines must belong to this journal entry."
+        }
+        require(validator.validate(lines)) {
+            "Invalid accounting entry. Debit and credit must be equal and non-zero."
+        }
+
+        val postingMetadata = PostingMetadataAllocator.allocate(
+            database = database,
+            postingDate = entry.postingDate
+        ).single()
+        require(
+            entry.financialYearId == null ||
+                entry.financialYearId == postingMetadata.financialYearId
+        ) {
+            "Journal entry financial year does not match its posting date."
+        }
+
+        val voucherDao = database.voucherDao()
+        val finalVoucher = if (voucher.voucherNumber.isBlank()) {
+            val numberStem = VoucherNumberGenerator.numberStem(
+                voucherType = voucher.voucherType,
+                voucherDateMillis = voucher.voucherDate
+            )
+            val existingVouchers = voucherDao.getByVoucherNumberPrefix(numberStem)
+            voucher.copy(
+                voucherNumber = VoucherNumberGenerator.nextNumber(
+                    voucherType = voucher.voucherType,
+                    voucherDateMillis = voucher.voucherDate,
+                    existingVouchers = existingVouchers
+                )
+            )
+        } else {
+            voucher
+        }
+
+        require(voucherDao.getByVoucherNumber(finalVoucher.voucherNumber) == null) {
+            "Voucher number already exists. Please use a unique number."
+        }
+
+        val requestedLedgerIds = lines.map { it.ledgerId }.distinct()
+        val availableLedgerIds = database.ledgerDao()
+            .getActivePostableLedgerIds(requestedLedgerIds)
+            .toSet()
+        require(requestedLedgerIds.all { it in availableLedgerIds }) {
+            "One or more selected accounts do not exist, are inactive or are group accounts."
+        }
+
+        beforePost?.invoke(database)
+
+        voucherDao.insert(finalVoucher)
+        database.journalEntryDao().insert(
+            entry.copy(
+                financialYearId = postingMetadata.financialYearId,
+                postingSequence = postingMetadata.postingSequence
+            )
         )
+        database.journalLineDao().insertAll(lines)
+        afterPost?.invoke(database)
+
+        return finalVoucher.voucherNumber
     }
 }
