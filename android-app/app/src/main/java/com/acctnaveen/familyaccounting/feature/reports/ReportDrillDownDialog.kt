@@ -33,12 +33,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.input.KeyboardType
-import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
-import com.acctnaveen.familyaccounting.domain.accounting.AccountingVoucherClassification
 import com.acctnaveen.familyaccounting.domain.accounting.VoucherCorrectionService
+import com.acctnaveen.familyaccounting.data.repository.ValidatedReportSnapshotRepository
+import com.acctnaveen.familyaccounting.data.repository.ValidatedReportDrillDownRow as DrillDownVoucher
+import com.acctnaveen.familyaccounting.data.repository.ValidatedReportDrillDownLine as DrillDownLine
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.ZoneId
@@ -59,20 +60,6 @@ data class ReportDrillDownRequest(
     val helperText: String? = null,
     val voucherIds: Set<String>? = null,
     val excludeYearEndClose: Boolean = false
-)
-
-private data class DrillDownVoucher(
-    val voucher: VoucherEntity,
-    val reportDebitPaise: Long,
-    val reportCreditPaise: Long,
-    val allLines: List<DrillDownLine>
-)
-
-private data class DrillDownLine(
-    val ledgerId: String,
-    val ledgerName: String,
-    val debitPaise: Long,
-    val creditPaise: Long
 )
 
 @Composable
@@ -99,10 +86,7 @@ fun ReportDrillDownDialog(
 
     LaunchedEffect(pendingEdit?.voucher?.voucherId) {
         availableLedgers = if (pendingEdit == null) emptyList() else withContext(Dispatchers.IO) {
-            val db = DatabaseProvider.getDatabase(context.applicationContext)
-            val all = db.ledgerDao().getAll()
-            val parentIds = all.mapNotNull { it.parentLedgerId }.toSet()
-            all.filter { it.isActive && it.ledgerId !in parentIds }.sortedBy { it.ledgerCode }
+            ValidatedReportSnapshotRepository(context).getActivePostableLedgers()
         }
     }
 
@@ -110,51 +94,14 @@ fun ReportDrillDownDialog(
         loading = true
         error = null
         try {
-            rows = withContext(Dispatchers.IO) {
-                val db = DatabaseProvider.getDatabase(context.applicationContext)
-                val ledgers = db.ledgerDao().getAll().associateBy { it.ledgerId }
-                val vouchers = db.voucherDao().getAll().associateBy { it.voucherId }
-                val entries = db.journalEntryDao().getAll()
-                val lines = db.journalLineDao().getAll()
-                val entriesByVoucher = entries
-                    .filter { entry ->
-                        (request.entryIds == null || entry.entryId in request.entryIds) &&
-                            (request.voucherIds == null || entry.voucherId in request.voucherIds) &&
-                            (request.fromDateInclusive == null || entry.postingDate >= request.fromDateInclusive) &&
-                            (request.toDateInclusive == null || entry.postingDate <= request.toDateInclusive) &&
-                            (!request.excludeYearEndClose ||
-                                !AccountingVoucherClassification.isYearEndClosingVoucher(
-                                    vouchers[entry.voucherId]?.voucherType,
-                                    vouchers[entry.voucherId]?.narration
-                                ))
-                    }
-                    .groupBy { it.voucherId }
-                val linesByEntry = lines.groupBy { it.entryId }
-
-                entriesByVoucher.mapNotNull { (voucherId, matchingEntries) ->
-                    val voucher = vouchers[voucherId] ?: return@mapNotNull null
-                    val entryIds = matchingEntries.map { it.entryId }.toSet()
-                    val voucherLines = entryIds.flatMap { linesByEntry[it].orEmpty() }
-                    val reportLines = if (request.entryIds != null || request.voucherIds != null) voucherLines else voucherLines.filter { it.ledgerId in request.ledgerIds }
-                    if (reportLines.isEmpty()) return@mapNotNull null
-
-                    val reportDebit = reportLines.fold(0L) { total, line ->
-                        Math.addExact(total, line.debitAmountPaise)
-                    }
-                    val reportCredit = reportLines.fold(0L) { total, line ->
-                        Math.addExact(total, line.creditAmountPaise)
-                    }
-                    val details = voucherLines.map { line ->
-                        DrillDownLine(
-                            ledgerId = line.ledgerId,
-                            ledgerName = ledgers[line.ledgerId]?.ledgerName ?: "Unknown ledger",
-                            debitPaise = line.debitAmountPaise,
-                            creditPaise = line.creditAmountPaise
-                        )
-                    }
-                    DrillDownVoucher(voucher, reportDebit, reportCredit, details)
-                }.sortedByDescending { it.voucher.voucherDate }
-            }
+            rows = ValidatedReportSnapshotRepository(context).getDrillDownRows(
+                fromDateInclusive = request.fromDateInclusive,
+                toDateInclusive = request.toDateInclusive,
+                entryIds = request.entryIds,
+                voucherIds = request.voucherIds,
+                ledgerIds = request.ledgerIds,
+                excludeYearEndClose = request.excludeYearEndClose
+            )
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: Exception) {
