@@ -1,10 +1,12 @@
 package com.acctnaveen.familyaccounting.feature.reports
 
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -30,6 +32,7 @@ import java.util.Locale
  */
 data class StandardLedgerHistoryRow(
     val id: String,
+    val voucherId: String = "",
     val date: Long,
     val voucherNo: String,
     val particulars: String,
@@ -59,11 +62,11 @@ fun StandardLedgerHistoryTable(
                 HistoryHeaderCell("Running Balance", 150.dp, true)
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            LazyColumn(modifier = Modifier.fillMaxWidth().then(Modifier), verticalArrangement = Arrangement.spacedBy(0.dp)) {
+            LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = maxHeight), verticalArrangement = Arrangement.spacedBy(0.dp)) {
                 items(rows, key = { it.id }) { row ->
                     val rowModifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
                     Row(
-                        modifier = if (onRowClick == null) rowModifier else rowModifier,
+                        modifier = if (onRowClick == null) rowModifier else rowModifier.clickable { onRowClick(row) },
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(historyDate(row.date), Modifier.width(112.dp), style = MaterialTheme.typography.bodySmall)
