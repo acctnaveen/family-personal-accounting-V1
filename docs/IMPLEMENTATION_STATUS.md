@@ -1,6 +1,8 @@
 # Implementation Status — Complete Personal Accounting Upgrade
 
-Last updated: 3 December 2026
+> Historical baseline note: this document records the 3 December 2026 / PR #35 snapshot and is not the current completion checklist. Its Room v10 baseline and remaining-work table are superseded. For current main-branch status, use `docs/MASTER_IMPLEMENTATION_TRACKER.md` (reconciled after PR #97); current Room database is v16.
+
+Last updated: 3 December 2026 (historical snapshot)
 
 ## Current baseline
 - Repository: acctnaveen/family-personal-accounting-V1
