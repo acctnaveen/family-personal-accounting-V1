@@ -123,7 +123,12 @@ fun ProfitLossDrilldownScreen(refreshKey: Int = 0) {
                 }
                 if (income == 0L && expense == 0L) return@mapNotNull null
                 val hasStatementMatch = voucherLines.any { it.entryId in snapshot.matchedEntryIds }
+                val linkedSource = voucherLines.firstNotNullOfOrNull { line ->
+                    line.reversalOfVoucherId?.let(snapshot.sourceByVoucher::get)
+                        ?: line.correctsVoucherId?.let(snapshot.sourceByVoucher::get)
+                }
                 val source = snapshot.sourceByVoucher[voucherId]
+                    ?: linkedSource
                     ?: if (hasStatementMatch) "BANK STATEMENT" else "MANUAL / OTHER"
                 ProfitLossVoucherDetail(
                     voucher = voucher,
