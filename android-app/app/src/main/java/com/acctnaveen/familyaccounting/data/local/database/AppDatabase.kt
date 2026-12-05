@@ -58,7 +58,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
         FinancialYearEntity::class,
         FinancialScheduleEntity::class
     ],
-    version = 15,
+    version = 16,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -322,6 +322,12 @@ abstract class AppDatabase : RoomDatabase() {
                 database.execSQL("ALTER TABLE journal_entries ADD COLUMN correctsVoucherId TEXT")
                 database.execSQL("CREATE INDEX IF NOT EXISTS index_journal_entries_reversalOfVoucherId ON journal_entries(reversalOfVoucherId)")
                 database.execSQL("CREATE INDEX IF NOT EXISTS index_journal_entries_correctsVoucherId ON journal_entries(correctsVoucherId)")
+            }
+        }
+
+        val MIGRATION_15_16 = object : Migration(15, 16) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE financial_schedules ADD COLUMN minimumDuePaise INTEGER")
             }
         }
 
