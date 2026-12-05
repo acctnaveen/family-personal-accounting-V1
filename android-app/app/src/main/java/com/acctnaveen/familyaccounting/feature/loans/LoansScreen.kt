@@ -23,7 +23,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+import com.acctnaveen.familyaccounting.data.repository.CreditCardBalanceRepository
+import com.acctnaveen.familyaccounting.domain.accounting.CreditCardLedgerBalance
 import com.acctnaveen.familyaccounting.domain.accounting.LoanEmiCalculator
 import com.acctnaveen.familyaccounting.domain.accounting.LoanEmiResult
 import java.math.BigDecimal
@@ -31,14 +32,13 @@ import java.math.RoundingMode
 import java.text.NumberFormat
 import java.util.Locale
 
-private data class CreditCardBalance(val name: String, val balancePaise: Long)
-
 @Composable
 fun LoansScreen(externalRefreshKey: Int = 0) {
     val context = LocalContext.current
-    var cardBalances by remember { mutableStateOf<List<CreditCardBalance>>(emptyList()) }
+    var cardBalances by remember { mutableStateOf<List<CreditCardLedgerBalance>>(emptyList()) }
     var cardLoading by remember { mutableStateOf(true) }
     var cardError by remember { mutableStateOf("") }
+    var cardIntegrityIssueCount by remember { mutableStateOf(0) }
     var principal by remember { mutableStateOf("") }
     var annualRate by remember { mutableStateOf("") }
     var tenureMonths by remember { mutableStateOf("") }
@@ -48,28 +48,9 @@ fun LoansScreen(externalRefreshKey: Int = 0) {
 
     LaunchedEffect(externalRefreshKey) {
         try {
-            val database = DatabaseProvider.getDatabase(context.applicationContext)
-            val ledgers = database.ledgerDao().getAll()
-            val lines = database.journalLineDao().getAll()
-            val parentIds = ledgers.mapNotNull { it.parentLedgerId }.toSet()
-            val cards = ledgers.filter {
-                it.isActive &&
-                    it.accountType == "LIABILITY" &&
-                    it.ledgerId !in parentIds &&
-                    (it.ledgerName.contains("credit card", ignoreCase = true) ||
-                        it.ledgerCode.startsWith("CC", ignoreCase = true))
-            }
-            cardBalances = cards.map { ledger ->
-                val balance = lines.asSequence()
-                    .filter { it.ledgerId == ledger.ledgerId }
-                    .fold(0L) { total, line ->
-                        Math.addExact(
-                            total,
-                            Math.subtractExact(line.creditAmountPaise, line.debitAmountPaise)
-                        )
-                    }
-                CreditCardBalance(ledger.ledgerName, balance)
-            }
+            val snapshot = CreditCardBalanceRepository(context).getBalances()
+            cardBalances = snapshot.balances
+            cardIntegrityIssueCount = snapshot.quarantinedEntryCount
         } catch (exception: Exception) {
             cardError = exception.message ?: "Unable to load credit-card balances."
         } finally {
@@ -224,7 +205,7 @@ fun LoansScreen(externalRefreshKey: Int = 0) {
                     Text("Total outstanding", style = MaterialTheme.typography.labelLarge)
                     Text(formatLoanCurrency(totalCardOutstanding), style = MaterialTheme.typography.headlineSmall)
                     cardBalances.forEach { card ->
-                        LoanSummaryRow(card.name, card.balancePaise)
+                        LoanSummaryRow(card.ledgerName, card.balancePaise)
                     }
                     Text(
                         "Balances are calculated from posted journal entries. Use Quick Entry → Card payment to record a bill payment.",
@@ -233,6 +214,14 @@ fun LoansScreen(externalRefreshKey: Int = 0) {
                     )
                 }
             }
+        }
+
+        if (cardIntegrityIssueCount > 0) {
+            Text(
+                "$cardIntegrityIssueCount journal entries were excluded from the card balance because they need integrity review. Open Settings → Data Integrity.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error
+            )
         }
 
         FinancialScheduleManager()
