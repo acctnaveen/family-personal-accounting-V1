@@ -29,14 +29,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+import com.acctnaveen.familyaccounting.data.repository.BudgetRepository
 import com.acctnaveen.familyaccounting.data.local.entity.BudgetEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
-import com.acctnaveen.familyaccounting.domain.accounting.ChartOfAccountsSeeder
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.Instant
@@ -55,8 +52,8 @@ private data class BudgetUsage(
 fun BudgetScreen(externalRefreshKey: Int = 0) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val database = remember(context) {
-        DatabaseProvider.getDatabase(context.applicationContext)
+    val repository = remember(context) {
+        BudgetRepository(context.applicationContext)
     }
 
     var budgets by remember { mutableStateOf<List<BudgetUsage>>(emptyList()) }
@@ -73,6 +70,7 @@ fun BudgetScreen(externalRefreshKey: Int = 0) {
     var message by remember { mutableStateOf("") }
     var isError by remember { mutableStateOf(false) }
     var refreshKey by remember { mutableStateOf(0) }
+    var integrityWarningCount by remember { mutableStateOf(0) }
 
     LaunchedEffect(externalRefreshKey) {
         refreshKey++
@@ -80,44 +78,16 @@ fun BudgetScreen(externalRefreshKey: Int = 0) {
 
     LaunchedEffect(refreshKey) {
         try {
-            val result = withContext(Dispatchers.IO) {
-                ChartOfAccountsSeeder.ensureSeeded(database.ledgerDao())
-                val allLedgers = database.ledgerDao().getAll().filter { it.isActive }
-                val parentIds = allLedgers.mapNotNull { it.parentLedgerId }.toSet()
-                val expenseAccounts = allLedgers.filter {
-                    it.accountType == "EXPENSE" && it.ledgerId !in parentIds
-                }
-                val allBudgets = database.budgetDao().getAll()
-                val entries = database.journalEntryDao().getAll()
-                val lines = database.journalLineDao().getAll()
-                val entryDates = entries.associate { it.entryId to it.postingDate }
-
-                val usage = allBudgets.map { budget ->
-                    val spent = lines.asSequence()
-                        .filter { line ->
-                            line.ledgerId == budget.categoryLedgerId &&
-                                (entryDates[line.entryId] ?: Long.MIN_VALUE) in
-                                budget.periodStart..budget.periodEnd
-                        }
-                        .fold(0L) { total, line ->
-                            Math.addExact(
-                                total,
-                                Math.subtractExact(line.debitAmountPaise, line.creditAmountPaise)
-                            )
-                        }
-                        .coerceAtLeast(0L)
-                    BudgetUsage(
-                        budget = budget,
-                        categoryName = allLedgers.firstOrNull {
-                            it.ledgerId == budget.categoryLedgerId
-                        }?.ledgerName ?: "Unknown category",
-                        spentPaise = spent
-                    )
-                }
-                expenseAccounts to usage
+            val result = repository.loadOverview()
+            expenseLedgers = result.expenseLedgers
+            budgets = result.budgets.map { usage ->
+                BudgetUsage(
+                    budget = usage.budget,
+                    categoryName = usage.categoryName,
+                    spentPaise = usage.spentPaise
+                )
             }
-            expenseLedgers = result.first
-            budgets = result.second
+            integrityWarningCount = result.quarantinedEntryCount
             if (categoryLedgerId.isBlank()) {
                 categoryLedgerId = expenseLedgers.firstOrNull()?.ledgerId.orEmpty()
             }
@@ -240,7 +210,7 @@ fun BudgetScreen(externalRefreshKey: Int = 0) {
                                 require(limitPaise > 0L) { "Budget limit must be greater than zero." }
                                 val alert = alertPercent.toInt()
                                 require(alert in 1..100) { "Alert percentage must be between 1 and 100." }
-                                val existing = editingId?.let { database.budgetDao().getById(it) }
+                                val existing = editingId?.let { repository.getById(it) }
                                 val now = System.currentTimeMillis()
                                 val budget = BudgetEntity(
                                     budgetId = editingId ?: UUID.randomUUID().toString(),
@@ -254,8 +224,7 @@ fun BudgetScreen(externalRefreshKey: Int = 0) {
                                     createdAt = existing?.createdAt ?: now,
                                     updatedAt = now
                                 )
-                                if (existing == null) database.budgetDao().insert(budget)
-                                else database.budgetDao().update(budget)
+                                repository.save(budget)
                                 message = if (existing == null) "Budget created." else "Budget updated."
                                 isError = false
                                 resetForm()
@@ -283,6 +252,14 @@ fun BudgetScreen(externalRefreshKey: Int = 0) {
 
         if (message.isNotBlank()) {
             Text(message, color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+        }
+
+        if (integrityWarningCount > 0) {
+            Text(
+                "Budget actuals exclude $integrityWarningCount journal entries that need accounting integrity review. Open Settings → Data Integrity.",
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall
+            )
         }
 
         Text("Your budgets (${budgets.size})", style = MaterialTheme.typography.titleLarge)
@@ -334,10 +311,17 @@ fun BudgetScreen(externalRefreshKey: Int = 0) {
                             }) { Text("Edit") }
                             OutlinedButton(onClick = {
                                 scope.launch {
-                                    database.budgetDao().update(
-                                        budget.copy(isActive = !budget.isActive, updatedAt = System.currentTimeMillis())
-                                    )
-                                    refreshKey++
+                                    try {
+                                        repository.setActive(budget.budgetId, !budget.isActive)
+                                        message = if (budget.isActive) "Budget archived." else "Budget restored."
+                                        isError = false
+                                        refreshKey++
+                                    } catch (exception: CancellationException) {
+                                        throw exception
+                                    } catch (exception: Exception) {
+                                        message = exception.message ?: "Unable to update budget."
+                                        isError = true
+                                    }
                                 }
                             }) { Text(if (budget.isActive) "Archive" else "Restore") }
                         }
