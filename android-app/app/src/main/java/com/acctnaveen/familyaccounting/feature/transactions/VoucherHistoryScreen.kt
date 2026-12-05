@@ -32,9 +32,6 @@ import com.acctnaveen.familyaccounting.data.repository.ValidatedReportSnapshotRe
 import com.acctnaveen.familyaccounting.feature.reports.StandardLedgerHistoryRow
 import com.acctnaveen.familyaccounting.feature.reports.StandardLedgerHistoryTable
 import com.acctnaveen.familyaccounting.feature.reports.StandardHistoryExcelExportActions
-import java.math.BigDecimal
-import java.time.Instant
-import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -70,7 +67,6 @@ fun VoucherHistoryScreen(externalRefreshKey: Int = 0) {
         try {
             val loaded = withContext(Dispatchers.IO) {
                 val snapshot = ValidatedReportSnapshotRepository(context.applicationContext).load()
-                val loadedVouchers = snapshot.vouchers.values.sortedByDescending { it.voucherDate }
                 val linesByEntry = snapshot.lines.groupBy { it.entryId }
                 val runningByLedger = mutableMapOf<String, Long>()
                 val historyRows = snapshot.lines
