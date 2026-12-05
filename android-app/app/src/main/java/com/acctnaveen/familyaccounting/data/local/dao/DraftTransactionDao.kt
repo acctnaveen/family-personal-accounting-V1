@@ -117,6 +117,22 @@ interface DraftTransactionDao {
         draftId: String
     ): Boolean
 
+
+    @Query("""
+        SELECT * FROM draft_transactions
+        WHERE status = 'POSTED'
+          AND sourceType = 'SMS'
+          AND postedVoucherId IS NOT NULL
+          AND TRIM(postedVoucherId) != ''
+          AND merchantOrParty IS NOT NULL
+          AND TRIM(merchantOrParty) != ''
+          AND postedVoucherId IN (:voucherIds)
+        ORDER BY updatedAt DESC, draftId ASC
+    """)
+    suspend fun getPostedForCategoryLearningByVoucherIds(
+        voucherIds: List<String>
+    ): List<DraftTransactionEntity>
+
     // All imported transactions for one specific bank account.
     @Query("""
         SELECT * FROM draft_transactions
