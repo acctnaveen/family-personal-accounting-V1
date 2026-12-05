@@ -122,7 +122,7 @@ fun PostedOpeningBalanceCorrectionScreen(initialLedgerId: String? = null) {
         }
     }
 
-    LaunchedEffect(database) { load() }
+    LaunchedEffect(database, initialLedgerId) { load() }
 
     fun buildCorrectedLines(): List<JournalLineEntity>? {
         return try {
