@@ -97,7 +97,7 @@ fun PostedVoucherDetailDialog(
         }
     }
 
-    val canReverse = detail?.voucherType?.uppercase() !in setOf(
+    val canReverse = detail != null && detail?.voucherType?.uppercase() !in setOf(
         "REVERSAL", "OPENING_BALANCE", "YEAR_END_CLOSE"
     )
 
