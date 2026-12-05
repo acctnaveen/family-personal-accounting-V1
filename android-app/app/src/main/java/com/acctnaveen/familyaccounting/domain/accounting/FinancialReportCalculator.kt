@@ -164,6 +164,47 @@ class FinancialReportCalculator {
             )
         }
 
+        if (lines.map { it.lineId }.distinct().size != lines.size) {
+            integrityIssues += ReportIntegrityIssue(
+                "DUPLICATE_JOURNAL_LINE_ID",
+                "Duplicate journal line identifiers were found."
+            )
+        }
+
+        // Balance each journal entry independently. A balanced grand total
+        // must never conceal one debit/credit mismatch offset by another entry.
+        val linesByEntryId = lines.groupBy { it.entryId }
+        entries.forEach { entry ->
+            val entryLines = linesByEntryId[entry.entryId].orEmpty()
+            if (entryLines.isEmpty()) {
+                integrityIssues += ReportIntegrityIssue(
+                    "EMPTY_JOURNAL_ENTRY",
+                    "Journal entry '${entry.entryId}' has no journal lines."
+                )
+                return@forEach
+            }
+
+            try {
+                val debitTotal = entryLines.fold(0L) { total, line ->
+                    Math.addExact(total, line.debitAmountPaise)
+                }
+                val creditTotal = entryLines.fold(0L) { total, line ->
+                    Math.addExact(total, line.creditAmountPaise)
+                }
+                if (debitTotal != creditTotal) {
+                    integrityIssues += ReportIntegrityIssue(
+                        "UNBALANCED_JOURNAL_ENTRY",
+                        "Journal entry '${entry.entryId}' is unbalanced: debit and credit totals differ."
+                    )
+                }
+            } catch (_: ArithmeticException) {
+                integrityIssues += ReportIntegrityIssue(
+                    "JOURNAL_ENTRY_AMOUNT_OVERFLOW",
+                    "Journal entry '${entry.entryId}' exceeds the supported monetary calculation range."
+                )
+            }
+        }
+
         val usedLedgerIds = lines.map { it.ledgerId }.toSet()
         ledgers.filter {
             it.ledgerId in usedLedgerIds &&
