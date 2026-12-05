@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 import com.acctnaveen.familyaccounting.domain.accounting.VoucherReversalService
 import com.acctnaveen.familyaccounting.data.repository.ValidatedReportSnapshotRepository
+import com.acctnaveen.familyaccounting.feature.reports.PostedVoucherDetailDialog
 import com.acctnaveen.familyaccounting.feature.reports.StandardLedgerHistoryRow
 import com.acctnaveen.familyaccounting.feature.reports.StandardLedgerHistoryTable
 import com.acctnaveen.familyaccounting.feature.reports.StandardHistoryExcelExportActions
@@ -57,6 +58,7 @@ fun VoucherHistoryScreen(externalRefreshKey: Int = 0) {
     var resultMessage by remember { mutableStateOf("") }
     var refreshKey by remember { mutableIntStateOf(0) }
     var pendingReversal by remember { mutableStateOf<VoucherEntity?>(null) }
+    var selectedVoucherId by remember { mutableStateOf<String?>(null) }
     var reversingVoucherId by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(externalRefreshKey) { refreshKey++ }
@@ -87,7 +89,7 @@ fun VoucherHistoryScreen(externalRefreshKey: Int = 0) {
                             .mapNotNull { snapshot.ledgers[it.ledgerId]?.ledgerName }
                             .distinct()
                             .joinToString(", ")
-                        val particulars = listOf(counterpart, line.voucherNarration.orEmpty())
+                        val particulars = listOf(snapshot.ledgers[line.ledgerId]?.ledgerName.orEmpty(), counterpart, line.voucherNarration.orEmpty())
                             .filter { it.isNotBlank() }
                             .joinToString(" • ")
                             .ifBlank { line.voucherType ?: "Journal entry" }
@@ -165,19 +167,23 @@ fun VoucherHistoryScreen(externalRefreshKey: Int = 0) {
                     StandardLedgerHistoryTable(
                         rows = historyRows,
                         onRowClick = { row ->
-                            val voucher = vouchersById[row.voucherId]
-                            if (voucher != null &&
-                                !voucher.voucherType.equals("REVERSAL", true) &&
-                                !voucher.voucherType.equals("OPENING_BALANCE", true) &&
-                                !voucher.voucherType.equals("YEAR_END_CLOSE", true)
-                            ) {
-                                pendingReversal = voucher
-                            }
+                            selectedVoucherId = row.voucherId
                         }
                     )
                 }
             }
         }
+    }
+
+    selectedVoucherId?.let { voucherId ->
+        PostedVoucherDetailDialog(
+            voucherId = voucherId,
+            onDismiss = { selectedVoucherId = null },
+            onReverseRequested = {
+                pendingReversal = vouchersById[voucherId]
+                selectedVoucherId = null
+            }
+        )
     }
 
     pendingReversal?.let { item ->

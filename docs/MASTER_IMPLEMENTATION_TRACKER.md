@@ -1,6 +1,6 @@
 # Master Implementation Tracker — Family & Personal Accounting
 
-Last reviewed: 5 December 2026 (reconciled against main after PR #108 and main CI run #1211)  
+Last reviewed: 5 December 2026 (reconciled against PR #110 merge and main CI run #1278)  
 Repository: acctnaveen/family-personal-accounting-V1  
 Source of truth: this tracker + PRODUCT_DIRECTION_2026-12-05.md. Final owner policy: current pre-release test data is disposable; production data preservation becomes mandatory from the first public release onward.
 
@@ -69,12 +69,12 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 - [x] Merchant Spending now calculates amounts from integrity-validated posted GL; SMS is used only to identify confirmed payees (PR #92).
 - [x] P&L drill-down uses validated period GL snapshots and excludes technical year-end closing entries (PR #95).
 - [ ] Audit remaining report drill-downs individually; do not infer all drill-downs are complete from P&L.
-- [ ] Apply the owner-required six-column table to every posted transaction history and report drill-down (PR #110 in progress).
+- [x] Apply the owner-required six-column table to every posted transaction history and report drill-down (PR #110 merged to main); post-success receipt and mobile table refinements are tracked separately.
 - [x] P&L drill-down is implemented from validated period ledger rows (PR #95).
 - [ ] Verify voucher/journal-line drill-down parity for every other report.
 - [x] Ledger Book supports CSV, PDF and Excel export from its report calculation (PR #84).
 - [ ] Verify export parity for every other report; exports must reuse the exact screen calculation output and totals. PR #110 now adds real ZIP/XML workbook tests for the shared six-column history and generic report-table XLSX writers, including numeric cell typing and exact paise conversion; each remaining report's screen/export row parity still needs audit.
-- [ ] Add and verify Excel export for every report/history destination; all transaction-history workbooks must contain exactly Date | Voucher No. | Particulars | Dr | Cr | Running Balance (PR #110 in progress).
+- [x] Add Excel export to report/history destinations; transaction-history workbooks use exactly Date | Voucher No. | Particulars | Dr | Cr | Running Balance (PR #110 merged to main). Report-by-report screen/export parity acceptance remains open.
 - [x] Financial reports use date-bounded journal-entry queries and load only vouchers referenced by validated entries; further pagination/aggregation remains to be assessed.
 - [ ] Verify empty state, no-data state, large history and date-boundary behavior.
 
@@ -132,7 +132,9 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 - [ ] No dead, duplicate, misleading or generic report links.
 - [ ] Clear quick actions for Expense, Income, Transfer, Loan, Card and Journal.
 - [x] Voucher history includes posted-voucher detail and safe reversal workflow; complete search/filter coverage remains to be accepted.
-- [ ] Standardize Voucher History, Opening Balance History, Day Book, Ledger Book, Ledger Statement, Expense Analysis and report drill-downs on the shared six-column table (PR #110 in progress).
+
+- [ ] Show the posted voucher detail automatically after every committed posting path in the exact six-column format. Follow-up branch `feat/voucher-posted-detail-and-accounting-hardening` adds an app-shell committed-post observer and shared receipt; validate CI and all manual/SMS/loan/card/opening-balance/correction/reversal/year-close paths.
+- [x] Standardize Voucher History, Opening Balance History, Day Book, Ledger Book, Ledger Statement, Expense Analysis and report drill-downs on the shared six-column table (PR #110 merged to main).
 - [x] SMS Review exposes pending drafts, original messages, cross-channel bank/UPI duplicate review, undo and Contra suggestions; verify navigation/error-state discoverability.
 - [ ] Consistent design system, labels, number formatting, currency, spacing and hierarchy.
 - [ ] Simple/Professional mode changes density only, never capability or access.
@@ -143,7 +145,7 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 ## H. Data architecture, migration and performance — P0/P1
 
 - [ ] Repository/use-case/ViewModel boundaries for every feature.
-- [x] Main is Room version 16; the single integration PR #110 now adds additive migration 16→17 for credit-card statement/allocation tables. Its migration tests upgrade every supported starting version 1–16 to version 17 while preserving core voucher/ledger rows. CI uploads Room schema snapshots.
+- [x] Main is Room version 17; PR #110 adds additive migration 16→17 for credit-card statement/allocation tables. Its migration tests upgrade every supported starting version 1–16 to version 17 while preserving core voucher/ledger rows. CI uploads Room schema snapshots; committing versioned schema snapshots is still open.
 - [x] Main migration tests cover every supported starting version 1–15 to version 16. PR #110 extends this to every supported starting version 1–16 to version 17 with representative legacy fixtures and core data preservation.
 - [ ] Schema snapshots and foreign-key/index/unique constraints are verified.
 - [x] Persisted money uses integer paise; posting/report calculators use checked arithmetic and accounting tests cover rounding/overflow paths.
@@ -175,8 +177,8 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 - [x] Verify latest post-PR #104 main run #1202: all jobs succeeded, including unit tests, debug APK, Room schema, signed release APK, Play Store AAB and release artifact verification.
 - [x] PR #107 — bounded Dashboard recent-activity journal query; PR CI run #1206 passed and the change is merged to main.
 - [x] PR #108 — ledger hierarchy depth and active-descendant validation; main CI run #1211 passed and the change is merged to main.
-- [x] PR #109 — credit-card statement register and partial payment allocation; PR CI run #1212 passed and the code is squash-merged into the PR #110 integration branch (not yet merged to main).
-- [ ] PR #110 — single integration PR for unified six-column histories, Excel exports, card statement register/partial allocation/reconciliation, additive Room 16→17 migration and backup compatibility; remains draft pending final acceptance. Run #1274 passed all 422 unit tests, debug APK build, Room schema upload and debug APK upload on code head `2c4b884821f1dc7cfd21269200b7b0b69e5d506f`. Artifacts: debug APK `15936564988`, Room schemas `15937645013`.
+- [x] PR #109 — credit-card statement register and partial payment allocation; code was integrated into PR #110 and is now on main through PR #110 merge.
+- [x] PR #110 — unified six-column histories, Excel exports, card statement register/partial allocation/reconciliation and additive Room 16→17 migration merged to main as `4b7d9b2fb1a8a2411d6314c5d9e6592c42cc41d2`. Main workflow #1278 passed unit tests, debug APK, Room schema, signed release APK/AAB and artifact verification. Artifacts: debug APK `15939096232`, Room schemas `15938597495`, signed Play Store bundle `15939385529`.
 - [ ] Verify versionCode/versionName, signing identity and package ID.
 - [ ] Install over the current app and fresh-install on a real Android phone.
 - [ ] Run critical manual journeys: opening balance, expense, income, transfer, loan EMI, card purchase/payment, SMS review, bank reconciliation and all key reports.
@@ -238,3 +240,10 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 - CI run #1276 passed unit tests, Android debug APK build, Room schema snapshot upload and debug APK artifact upload. Debug APK artifact: `15937939093`; Room schema artifact: `15938183480`.
 - Source-level audit covered the report/account screens changed in PR #110. The missing dedicated P&L detailed-screen export was corrected. This is not a claim of physical-device row-for-row verification.
 - Still blocked on owner-provided actual credit-card statement plus corresponding ledger export, and physical Android phone evidence for opening the generated workbook and completing critical journeys. Do not mark these acceptance items complete without those inputs/evidence.
+
+## Deep product audit checkpoint — 5 December 2026
+
+- Added `docs/DEEP_PRODUCT_AUDIT_AND_NEXT_PHASE_2026-12-05.md` with source-level findings across voucher posting, reporting, database, architecture, UX, privacy and device acceptance.
+- Main workflow #1278 passed, including signed release APK/AAB verification after PR #110.
+- Follow-up branch `feat/voucher-posted-detail-and-accounting-hardening` begins the highest-priority owner requirement: automatically open every newly committed voucher using the standard six-column detail, separate detail inspection from reversal, identify the current ledger in Particulars, use India-local manual voucher dates, enforce voucher/posting date consistency, and reduce the history table's minimum width.
+- Still open: database foreign keys/unique constraints/indexes/schema snapshots, bounded report/dashboard queries, cross-source idempotency/refund matching, complete asset/recurring/family-settlement accounting, complete ViewModel/repository boundaries, UI/instrumentation tests and physical-device acceptance.

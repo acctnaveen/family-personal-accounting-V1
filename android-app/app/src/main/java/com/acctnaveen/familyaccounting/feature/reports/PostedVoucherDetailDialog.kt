@@ -1,0 +1,167 @@
+package com.acctnaveen.familyaccounting.feature.reports
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.acctnaveen.familyaccounting.data.repository.ValidatedReportSnapshotRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+private data class PostedVoucherDetailState(
+    val voucherNumber: String,
+    val voucherType: String,
+    val voucherDate: Long,
+    val narration: String,
+    val rows: List<StandardLedgerHistoryRow>,
+    val integrityIssueCount: Int
+)
+
+/**
+ * The single post-success receipt used by every posting flow. The app shell
+ * observes committed journal entries, so manual, SMS, loan, opening-balance,
+ * correction and reversal posts all arrive here after their Room transaction
+ * has completed.
+ */
+@Composable
+fun PostedVoucherDetailDialog(
+    voucherId: String,
+    onDismiss: () -> Unit,
+    onReverseRequested: (() -> Unit)? = null
+) {
+    val context = LocalContext.current
+    var detail by remember(voucherId) { mutableStateOf<PostedVoucherDetailState?>(null) }
+    var loading by remember(voucherId) { mutableStateOf(true) }
+    var error by remember(voucherId) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(voucherId) {
+        loading = true
+        error = null
+        detail = null
+        try {
+            val result = withContext(Dispatchers.IO) {
+                ValidatedReportSnapshotRepository(context.applicationContext)
+                    .getDrillDownRows(voucherIds = setOf(voucherId))
+            }
+            val voucherRow = result.rows.firstOrNull()
+            if (voucherRow == null) {
+                error = if (result.integrityIssueCount > 0) {
+                    "This voucher has no integrity-validated journal lines. Review Settings → Data Integrity."
+                } else {
+                    "The posted voucher could not be found. Refresh the history and try again."
+                }
+            } else {
+                val rows = voucherRow.allLines.map { line ->
+                    StandardLedgerHistoryRow(
+                        id = line.lineId,
+                        voucherId = line.voucherId,
+                        date = line.postingDate,
+                        voucherNo = line.voucherNumber,
+                        particulars = line.particulars,
+                        debitPaise = line.debitPaise,
+                        creditPaise = line.creditPaise,
+                        runningBalancePaise = line.runningBalancePaise,
+                        postingSequence = line.postingSequence ?: Long.MIN_VALUE
+                    )
+                }
+                detail = PostedVoucherDetailState(
+                    voucherNumber = voucherRow.voucher.voucherNumber,
+                    voucherType = voucherRow.voucher.voucherType,
+                    voucherDate = voucherRow.voucher.voucherDate,
+                    narration = voucherRow.voucher.narration,
+                    rows = rows,
+                    integrityIssueCount = result.integrityIssueCount
+                )
+            }
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: Exception) {
+            error = exception.message ?: "Unable to load the posted voucher details."
+        } finally {
+            loading = false
+        }
+    }
+
+    val canReverse = detail != null && detail?.voucherType?.uppercase() !in setOf(
+        "REVERSAL", "OPENING_BALANCE", "YEAR_END_CLOSE"
+    )
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Voucher details")
+                Text(
+                    detail?.voucherNumber ?: if (loading) "Loading voucher..." else "Voucher",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (loading) {
+                    CircularProgressIndicator()
+                    Text("Loading validated journal lines...")
+                } else if (error != null) {
+                    Text(error.orEmpty(), color = MaterialTheme.colorScheme.error)
+                } else {
+                    detail?.let { voucher ->
+                        Text(
+                            "${voucher.voucherType} • ${historyDate(voucher.voucherDate)}",
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                        Text(voucher.narration, style = MaterialTheme.typography.bodyMedium)
+                        if (voucher.integrityIssueCount > 0) {
+                            Text(
+                                "${voucher.integrityIssueCount} other integrity issue(s) were found in the books.",
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        StandardHistoryExcelExportActions(
+                            reportTitle = "Voucher-${voucher.voucherNumber}",
+                            rows = voucher.rows
+                        )
+                        Text(
+                            "Posted journal lines",
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        StandardLedgerHistoryTable(
+                            rows = voucher.rows,
+                            maxHeight = 300.dp
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
+        },
+        dismissButton = {
+            if (onReverseRequested != null && canReverse && !loading && error == null) {
+                TextButton(onClick = onReverseRequested) {
+                    Text("Reverse voucher")
+                }
+            }
+        }
+    )
+}

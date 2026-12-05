@@ -50,17 +50,17 @@ fun StandardLedgerHistoryTable(
     onRowClick: ((StandardLedgerHistoryRow) -> Unit)? = null
 ) {
     Column(modifier = modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-        Column(modifier = Modifier.width(1005.dp)) {
+        Column(modifier = Modifier.width(780.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                HistoryHeaderCell("Date", 112.dp)
-                HistoryHeaderCell("Voucher No.", 150.dp)
-                HistoryHeaderCell("Particulars", 330.dp)
-                HistoryHeaderCell("Dr", 110.dp, true)
-                HistoryHeaderCell("Cr", 110.dp, true)
-                HistoryHeaderCell("Running Balance", 150.dp, true)
+                HistoryHeaderCell("Date", 90.dp)
+                HistoryHeaderCell("Voucher No.", 110.dp)
+                HistoryHeaderCell("Particulars", 240.dp)
+                HistoryHeaderCell("Dr", 80.dp, true)
+                HistoryHeaderCell("Cr", 80.dp, true)
+                HistoryHeaderCell("Running Balance", 140.dp, true)
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = maxHeight), verticalArrangement = Arrangement.spacedBy(0.dp)) {
@@ -70,12 +70,12 @@ fun StandardLedgerHistoryTable(
                         modifier = if (onRowClick == null) rowModifier else rowModifier.clickable { onRowClick(row) },
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(historyDate(row.date), Modifier.width(112.dp), style = MaterialTheme.typography.bodySmall)
-                        Text(row.voucherNo, Modifier.width(150.dp), style = MaterialTheme.typography.bodySmall)
-                        Text(row.particulars, Modifier.width(330.dp), style = MaterialTheme.typography.bodySmall, maxLines = 3)
-                        HistoryAmountCell(row.debitPaise, 110.dp)
-                        HistoryAmountCell(row.creditPaise, 110.dp)
-                        Text(historySignedMoney(row.runningBalancePaise), Modifier.width(150.dp), textAlign = TextAlign.End, style = MaterialTheme.typography.bodySmall)
+                        Text(historyDate(row.date), Modifier.width(90.dp), style = MaterialTheme.typography.bodySmall)
+                        Text(row.voucherNo, Modifier.width(110.dp), style = MaterialTheme.typography.bodySmall)
+                        Text(row.particulars, Modifier.width(240.dp), style = MaterialTheme.typography.bodySmall, maxLines = 3)
+                        HistoryAmountCell(row.debitPaise, 80.dp)
+                        HistoryAmountCell(row.creditPaise, 80.dp)
+                        Text(historySignedMoney(row.runningBalancePaise), Modifier.width(140.dp), textAlign = TextAlign.End, style = MaterialTheme.typography.bodySmall)
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }

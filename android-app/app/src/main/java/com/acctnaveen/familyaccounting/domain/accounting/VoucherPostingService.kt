@@ -86,6 +86,9 @@ class VoucherPostingService {
         require(entry.postingDate >= 0L && voucher.voucherDate >= 0L) {
             "Invalid voucher or posting date."
         }
+        require(entry.postingDate == voucher.voucherDate) {
+            "Voucher date and journal posting date must be the same."
+        }
         require(lines.all { it.entryId == entry.entryId }) {
             "All journal lines must belong to this journal entry."
         }

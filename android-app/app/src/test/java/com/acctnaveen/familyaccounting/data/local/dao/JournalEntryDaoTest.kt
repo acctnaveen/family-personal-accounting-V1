@@ -378,4 +378,25 @@ class JournalEntryDaoTest {
         assertEquals(setOf("BANK", "CAPITAL"), allOpeningLedgerIds.toSet())
     }
 
+
+    @Test
+    fun getAfterPostingSequenceReturnsOnlyNewEntriesInPostingOrder() = runBlocking {
+        val date = 1_796_428_800_000L
+        listOf(
+            VoucherEntity("V-OLD", "PV-001", "PAYMENT", date, "Old voucher"),
+            VoucherEntity("V-NEW-2", "PV-002", "PAYMENT", date + 1L, "New voucher 2"),
+            VoucherEntity("V-NEW-1", "PV-003", "PAYMENT", date + 2L, "New voucher 1")
+        ).forEach { database.voucherDao().insert(it) }
+        entryDao.insert(JournalEntryEntity("E-OLD", "V-OLD", date, postingSequence = 10L))
+        entryDao.insert(JournalEntryEntity("E-NEW-2", "V-NEW-2", date + 1L, postingSequence = 12L))
+        entryDao.insert(JournalEntryEntity("E-NEW-1", "V-NEW-1", date + 2L, postingSequence = 11L))
+
+        val result = entryDao.getAfterPostingSequence(lastSeenSequence = 10L)
+
+        assertEquals(
+            listOf("E-NEW-1", "E-NEW-2"),
+            result.map { it.entryId }
+        )
+    }
+
 }

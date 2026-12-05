@@ -80,6 +80,30 @@ class FinancialReportExportWorkbookTest {
         assertNumericCell(document, "B2", "90071992547409.93")
     }
 
+    @Test
+    fun largeHistoryWorkbookStreamsAllRowsWithoutTruncation() {
+        val output = ByteArrayOutputStream()
+        val rows = (1..5_000).map { index ->
+            StandardLedgerHistoryRow(
+                id = "line-$index",
+                date = IndianDateTime.startOfDay(LocalDate.of(2026, 12, 5)),
+                voucherNo = "PV-$index",
+                particulars = "Ledger entry $index",
+                debitPaise = index.toLong() * 100L,
+                creditPaise = 0L,
+                runningBalancePaise = index.toLong() * 100L
+            )
+        }
+
+        service.writeStandardHistoryWorkbook(output, "Large Ledger", rows)
+
+        val entries = unzip(output.toByteArray())
+        assertValidWorkbookPackage(entries)
+        val document = parseXml(entries.getValue("xl/worksheets/sheet1.xml"))
+        assertEquals("PV-5000", inlineText(document, "B5001"))
+        assertNumericCell(document, "D5001", "5000.00")
+        assertNumericCell(document, "F5001", "5000.00")
+    }
     private fun unzip(bytes: ByteArray): Map<String, String> {
         val result = linkedMapOf<String, String>()
         ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
