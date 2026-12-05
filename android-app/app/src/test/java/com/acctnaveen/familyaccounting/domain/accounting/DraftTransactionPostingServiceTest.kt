@@ -296,6 +296,57 @@ class DraftTransactionPostingServiceTest {
         assertAllPostedEntriesHaveFinancialYearMetadata()
     }
 
+
+    @Test
+    fun closedFinancialYearRejectsSmsPostingAndRollsBackLoanRegisterUpdate() = runBlocking {
+        val transactionDate = 1_700_000_000_000L
+        database.financialYearDao().insert(
+            FinancialYearResolver.entityFor(
+                FinancialYearResolver.periodForEpochMillis(transactionDate)
+            ).copy(status = "CLOSED")
+        )
+        database.personalLoanAccountDao().insert(
+            PersonalLoanAccountEntity(
+                loanId = "closed-year-loan",
+                partyName = "HDFC",
+                loanDirection = "TAKEN",
+                principalPaise = 50_000L,
+                outstandingPaise = 30_000L,
+                startDate = transactionDate,
+                linkedLedgerId = LOAN_LIABILITY_LEDGER
+            )
+        )
+        database.draftTransactionDao().insert(
+            draft("closed-year-repayment", "DEBIT").copy(
+                transactionDate = transactionDate,
+                confirmedPurpose = "LOAN_REPAYMENT",
+                eventKind = "ACTUAL_DEBIT",
+                merchantOrParty = "HDFC"
+            )
+        )
+
+        val result = service.postDraft(
+            context,
+            "closed-year-repayment",
+            BANK_LEDGER,
+            LOAN_LIABILITY_LEDGER
+        )
+
+        assertFalse(result.success)
+        assertTrue(result.message.contains("closed", ignoreCase = true))
+        assertTrue(database.voucherDao().getAll().isEmpty())
+        assertTrue(database.journalEntryDao().getAll().isEmpty())
+        assertTrue(database.journalLineDao().getAll().isEmpty())
+        assertEquals(
+            30_000L,
+            database.personalLoanAccountDao().getById("closed-year-loan")?.outstandingPaise
+        )
+        assertEquals(
+            "READY",
+            database.draftTransactionDao().getById("closed-year-repayment")?.status
+        )
+    }
+
     @Test
     fun postingSameDraftTwice_doesNotCreateSecondVoucher() = runBlocking {
         database.draftTransactionDao().insert(draft("once", "DEBIT"))
