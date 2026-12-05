@@ -101,14 +101,9 @@ class FinancialReportExportService(
         val lines = mutableListOf(
             "Ledger Report: $ledgerName",
             "Period: $periodLabel",
-            "Opening Balance: ${formatSignedRupees(openingBalancePaise)}",
             "Date | Voucher No. | Particulars | Dr | Cr | Running Balance"
         )
-        var periodDebit = 0L
-        var periodCredit = 0L
         rows.forEach { row ->
-            periodDebit = Math.addExact(periodDebit, row.debitPaise)
-            periodCredit = Math.addExact(periodCredit, row.creditPaise)
             lines.add(
                 "${formatDate(row.date)} | ${row.voucherNumber} | " +
                     "${row.particulars} | " +
@@ -116,9 +111,6 @@ class FinancialReportExportService(
                     formatSignedRupees(row.runningBalancePaise)
             )
         }
-        lines.add("Period Debit Total: ${formatRupees(periodDebit)}")
-        lines.add("Period Credit Total: ${formatRupees(periodCredit)}")
-        lines.add("Closing Balance: ${formatSignedRupees(closingBalancePaise)}")
 
         val document = PdfDocument()
         val pageWidth = 595
@@ -156,18 +148,11 @@ class FinancialReportExportService(
         closingBalancePaise: Long
     ) {
         val sheetRows = mutableListOf<List<ExcelCell>>()
-        sheetRows.add(listOf(textCell("Ledger"), textCell(ledgerName)))
-        sheetRows.add(listOf(textCell("Period"), textCell(periodLabel)))
-        sheetRows.add(listOf(textCell("Opening Balance"), textCell(formatSignedRupees(openingBalancePaise))))
         sheetRows.add(listOf(
             textCell("Date"), textCell("Voucher No."), textCell("Particulars"),
             textCell("Dr"), textCell("Cr"), textCell("Running Balance")
         ))
-        var debitTotal = 0L
-        var creditTotal = 0L
         rows.forEach { row ->
-            debitTotal = Math.addExact(debitTotal, row.debitPaise)
-            creditTotal = Math.addExact(creditTotal, row.creditPaise)
             sheetRows.add(listOf(
                 textCell(formatDate(row.date)),
                 textCell(row.voucherNumber),
@@ -177,9 +162,6 @@ class FinancialReportExportService(
                 moneyCell(row.runningBalancePaise)
             ))
         }
-        sheetRows.add(listOf(textCell("Period Debit Total"), moneyCell(debitTotal)))
-        sheetRows.add(listOf(textCell("Period Credit Total"), moneyCell(creditTotal)))
-        sheetRows.add(listOf(textCell("Closing Balance"), moneyCell(closingBalancePaise)))
         val output = context.contentResolver.openOutputStream(uri)
             ?: throw IllegalStateException("Unable to open the selected Excel file.")
         output.use { writeWorkbook(it, listOf(ReportSheet(name = "Ledger Statement", rows = sheetRows))) }
