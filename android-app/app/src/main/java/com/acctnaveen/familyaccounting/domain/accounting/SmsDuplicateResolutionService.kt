@@ -48,11 +48,13 @@ class SmsDuplicateResolutionService {
                     )
                 }
 
-                val match = matcher.suggest(listOf(bankDraft, upiDraft)).singleOrNull()
-                if (match == null ||
-                    match.bankDraftId != bankDraftId ||
-                    match.upiDraftId != upiDraftId
-                ) {
+                // Re-evaluate against the full draft set inside the transaction.
+                // A two-item check would miss a competing bank draft and could
+                // turn an ambiguous suggestion into an unsafe duplicate link.
+                val match = matcher.suggest(dao.getAll()).singleOrNull {
+                    it.bankDraftId == bankDraftId && it.upiDraftId == upiDraftId
+                }
+                if (match == null) {
                     return@withTransaction SmsDuplicateResolutionResult(
                         false,
                         "The two messages no longer meet the duplicate-matching rules. Keep both for manual review."
