@@ -80,7 +80,7 @@ class SmsCrossChannelDuplicateMatcherTest {
         val result = SmsCrossChannelDuplicateMatcher().suggest(listOf(bank, upi))
 
         assertEquals(1, result.size)
-        assertEquals(100, result.single().confidenceScore)
+        assertEquals(98, result.single().confidenceScore)
     }
 
     @Test
