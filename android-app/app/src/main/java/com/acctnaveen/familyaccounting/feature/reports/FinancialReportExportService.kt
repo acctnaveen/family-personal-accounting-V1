@@ -102,7 +102,7 @@ class FinancialReportExportService(
             "Ledger Report: $ledgerName",
             "Period: $periodLabel",
             "Opening Balance: ${formatSignedRupees(openingBalancePaise)}",
-            "Date | Voucher Number | Type | Particulars | Ledger | Debit | Credit | Running Balance"
+            "Date | Voucher No. | Particulars | Dr | Cr | Running Balance"
         )
         var periodDebit = 0L
         var periodCredit = 0L
@@ -110,8 +110,8 @@ class FinancialReportExportService(
             periodDebit = Math.addExact(periodDebit, row.debitPaise)
             periodCredit = Math.addExact(periodCredit, row.creditPaise)
             lines.add(
-                "${formatDate(row.date)} | ${row.voucherNumber} (${row.voucherType}) | " +
-                    "${row.narration} | ${row.ledgerName} | " +
+                "${formatDate(row.date)} | ${row.voucherNumber} | " +
+                    "${row.particulars} | " +
                     "${formatRupees(row.debitPaise)} | ${formatRupees(row.creditPaise)} | " +
                     formatSignedRupees(row.runningBalancePaise)
             )
@@ -160,9 +160,8 @@ class FinancialReportExportService(
         sheetRows.add(listOf(textCell("Period"), textCell(periodLabel)))
         sheetRows.add(listOf(textCell("Opening Balance"), textCell(formatSignedRupees(openingBalancePaise))))
         sheetRows.add(listOf(
-            textCell("Date"), textCell("Voucher Number"), textCell("Voucher Type"),
-            textCell("Particulars"), textCell("Ledger Name"), textCell("Debit (INR)"),
-            textCell("Credit (INR)"), textCell("Running Balance (INR)")
+            textCell("Date"), textCell("Voucher No."), textCell("Particulars"),
+            textCell("Dr"), textCell("Cr"), textCell("Running Balance")
         ))
         var debitTotal = 0L
         var creditTotal = 0L
@@ -172,9 +171,7 @@ class FinancialReportExportService(
             sheetRows.add(listOf(
                 textCell(formatDate(row.date)),
                 textCell(row.voucherNumber),
-                textCell(row.voucherType),
-                textCell(row.narration),
-                textCell(row.ledgerName),
+                textCell(row.particulars),
                 moneyCell(row.debitPaise),
                 moneyCell(row.creditPaise),
                 moneyCell(row.runningBalancePaise)
