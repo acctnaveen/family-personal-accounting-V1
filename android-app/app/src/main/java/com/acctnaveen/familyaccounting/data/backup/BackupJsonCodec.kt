@@ -798,8 +798,8 @@ object BackupJsonCodec {
             require(schedule.statementDay == null || schedule.statementDay in 1..31) {
                 "A financial schedule has an invalid statement day."
             }
-            require(schedule.statementDay == null || schedule.statementDay in 1..31) {
-                "A credit-card schedule has an invalid statement day."
+            require(schedule.scheduleType != "CREDIT_CARD" || schedule.statementDay != null) {
+                "A credit-card schedule must include its statement day."
             }
             require(schedule.dueDay == null || schedule.dueDay in 1..31) {
                 "A financial schedule has an invalid due day."
