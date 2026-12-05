@@ -221,6 +221,8 @@ class FinancialReportCalculatorTest {
         assertTrue(result.trialBalance.isBalanced)
         assertEquals(10000L, result.trialBalance.totalDebitPaise)
         assertEquals(10000L, result.trialBalance.totalCreditPaise)
+        assertEquals("1001", result.trialBalance.rows.single { it.ledgerId == "cash" }.ledgerCode)
+        assertEquals("4001", result.trialBalance.rows.single { it.ledgerId == "sales" }.ledgerCode)
     }
 
     @Test
