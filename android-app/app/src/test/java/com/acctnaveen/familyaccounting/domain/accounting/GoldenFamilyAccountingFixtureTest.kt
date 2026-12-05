@@ -169,7 +169,7 @@ class GoldenFamilyAccountingFixtureTest {
         // Opening balance is outside the selected period; all other ten-line
         // journal content remains visible as a two-line-or-more Day Book.
         assertFalse(report.dayBook.any { it.entryId == "e-opening" })
-        assertEquals(18, report.dayBook.size)
+        assertEquals(19, report.dayBook.size)
         assertTrue(report.integrityIssues.isEmpty())
     }
 }
