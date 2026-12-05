@@ -80,7 +80,17 @@ fun ExpenseAnalysisScreen(refreshKey: Int = 0) {
                 val db = DatabaseProvider.getDatabase(context.applicationContext)
                 val ledgers = db.ledgerDao().getAll().associateBy { it.ledgerId }
                 val vouchers = db.voucherDao().getAll()
-                val reversedIds = entries.mapNotNull { it.reversalOfVoucherId }.toSet()
+                val permanentReversalLinks = entries.mapNotNull { it.reversalOfVoucherId }.toSet()
+                val legacyReversalLinks = vouchers.asSequence()
+                    .filter { it.voucherType == "REVERSAL" }
+                    .mapNotNull { reversal ->
+                        vouchers.firstOrNull { original ->
+                            original.voucherId != reversal.voucherId &&
+                                reversal.narration.startsWith("Reversal of ${original.voucherNumber} |")
+                        }?.voucherId
+                    }
+                    .toSet()
+                val reversedIds = permanentReversalLinks + legacyReversalLinks
                 val entries = db.journalEntryDao().getAll()
                 val allLines = db.journalLineDao().getAll().groupBy { it.entryId }
                 val entriesByVoucher = entries.groupBy { it.voucherId }
