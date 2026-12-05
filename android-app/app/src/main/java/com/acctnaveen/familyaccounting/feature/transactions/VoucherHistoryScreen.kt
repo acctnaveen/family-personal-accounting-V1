@@ -89,7 +89,7 @@ fun VoucherHistoryScreen(externalRefreshKey: Int = 0) {
                             .mapNotNull { snapshot.ledgers[it.ledgerId]?.ledgerName }
                             .distinct()
                             .joinToString(", ")
-                        val particulars = listOf(snapshot.ledgers[line.ledgerId]?.ledgerName, counterpart, line.voucherNarration.orEmpty())
+                        val particulars = listOf(snapshot.ledgers[line.ledgerId]?.ledgerName.orEmpty(), counterpart, line.voucherNarration.orEmpty())
                             .filter { it.isNotBlank() }
                             .joinToString(" • ")
                             .ifBlank { line.voucherType ?: "Journal entry" }
