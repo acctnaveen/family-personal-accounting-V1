@@ -310,24 +310,6 @@ class BackupJsonCodecTest {
     }
 
     @Test
-    fun rejectsCreditCardScheduleWithoutStatementDay() {
-        val original = sampleModel()
-        val invalid = original.copy(
-            financialSchedules = original.financialSchedules.map { schedule ->
-                if (schedule.scheduleType == "CREDIT_CARD") {
-                    schedule.copy(statementDay = null)
-                } else {
-                    schedule
-                }
-            }
-        )
-
-        assertThrows(IllegalArgumentException::class.java) {
-            BackupJsonCodec.toJson(invalid)
-        }
-    }
-
-    @Test
     fun rejectsCreditCardStatementDayOutsideRange() {
         val original = sampleModel()
         val invalid = original.copy(
@@ -353,13 +335,16 @@ class BackupJsonCodecTest {
         for (index in 0 until schedules.length()) {
             val schedule = schedules.getJSONObject(index)
             schedule.remove("minimumDuePaise")
+            if (schedule.optString("scheduleType") == "CREDIT_CARD") {
+                schedule.put("statementDay", JSONObject.NULL)
+            }
         }
 
         val restored = BackupJsonCodec.fromJson(json.toString())
 
-        assertNull(
-            restored.financialSchedules.single { it.scheduleType == "CREDIT_CARD" }.minimumDuePaise
-        )
+        val restoredCardSchedule = restored.financialSchedules.single { it.scheduleType == "CREDIT_CARD" }
+        assertNull(restoredCardSchedule.minimumDuePaise)
+        assertNull(restoredCardSchedule.statementDay)
     }
 
     @Test
