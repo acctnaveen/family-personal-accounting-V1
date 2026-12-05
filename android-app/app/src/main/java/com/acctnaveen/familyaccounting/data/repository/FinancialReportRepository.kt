@@ -59,9 +59,8 @@ class FinancialReportRepository(
         // voucher posted between DAO calls from producing a mixed report.
         database.withTransaction {
             val ledgers = database.ledgerDao().getAll()
-            val vouchers = database.voucherDao().getAll()
             // Trial Balance and Balance Sheet need all valid history through
-            // the selected end date; the calculator applies the P&L date range.
+            // the selected end date; do not load future journal history.
             val projectedLines = database.generalLedgerDao().getPostedLines(
                 fromDateInclusive = null,
                 toDateInclusive = toDateInclusive
@@ -72,8 +71,12 @@ class FinancialReportRepository(
             )
             val integrity = integrityValidator.validate(projectedLines, entriesWithoutLines)
             val validEntryIds = integrity.validLines.map { it.entryId }.toSet()
-            val entries = database.journalEntryDao().getAll()
-                .filter { it.entryId in validEntryIds }
+            val entries = database.journalEntryDao().getByPostingDateRange(
+                toDateInclusive = toDateInclusive
+            ).filter { it.entryId in validEntryIds }
+            val voucherIds = entries.map { it.voucherId }.distinct()
+            val vouchers = if (voucherIds.isEmpty()) emptyList() else
+                database.voucherDao().getByIds(voucherIds)
             val lines = integrity.validLines.map { line ->
                 JournalLineEntity(
                     lineId = line.lineId,
@@ -129,8 +132,9 @@ class FinancialReportRepository(
             )
             val integrity = integrityValidator.validate(projectedLines, entriesWithoutLines)
             val validEntryIds = integrity.validLines.map { it.entryId }.toSet()
-            val entries = database.journalEntryDao().getAll()
-                .filter { it.entryId in validEntryIds }
+            val entries = database.journalEntryDao().getByPostingDateRange(
+                toDateInclusive = toDateInclusive
+            ).filter { it.entryId in validEntryIds }
             val lines = integrity.validLines.map { line ->
                 JournalLineEntity(
                     lineId = line.lineId,
