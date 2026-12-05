@@ -27,6 +27,7 @@ class VoucherCorrectionService(
     }
 ) {
     private val validator = AccountingValidator()
+    private val postingService = VoucherPostingService()
 
     suspend fun correctVoucher(
         context: Context,
@@ -111,19 +112,10 @@ class VoucherCorrectionService(
                     voucherDate = correctionDate,
                     narration = "Reversal of ${original.voucherNumber} | ${original.narration}"
                 )
-                // Allocate two consecutive posting positions in one transaction:
-                // reversal first, corrected replacement second.
-                val postingMetadata = PostingMetadataAllocator.allocate(
-                    database = database,
-                    postingDate = correctionDate,
-                    entryCount = 2
-                )
                 val reversalEntry = JournalEntryEntity(
                     entryId = reversalEntryId,
                     voucherId = reversalVoucherId,
                     postingDate = correctionDate,
-                    financialYearId = postingMetadata[0].financialYearId,
-                    postingSequence = postingMetadata[0].postingSequence,
                     reversalOfVoucherId = originalVoucherId
                 )
                 val reversalLines = originalLines.map { line ->
@@ -157,18 +149,18 @@ class VoucherCorrectionService(
                     entryId = replacementEntryId,
                     voucherId = replacementVoucherId,
                     postingDate = correctionDate,
-                    financialYearId = postingMetadata[1].financialYearId,
-                    postingSequence = postingMetadata[1].postingSequence,
                     correctsVoucherId = originalVoucherId
                 )
 
-                // Both records and all lines are saved atomically.
-                voucherDao.insert(reversalVoucher)
-                database.journalEntryDao().insert(reversalEntry)
-                database.journalLineDao().insertAll(reversalLines)
-                voucherDao.insert(replacementVoucher)
-                database.journalEntryDao().insert(replacementEntry)
-                database.journalLineDao().insertAll(replacementLines)
+                // Both records use the canonical validated posting boundary.
+                // The enclosing transaction rolls back the reversal if the
+                // corrected replacement cannot be posted.
+                postingService.postVoucherInTransaction(
+                    database, reversalVoucher, reversalEntry, reversalLines
+                )
+                postingService.postVoucherInTransaction(
+                    database, replacementVoucher, replacementEntry, replacementLines
+                )
 
                 VoucherCorrectionResult(
                     success = true,
