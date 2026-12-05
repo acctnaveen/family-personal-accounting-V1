@@ -19,10 +19,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+import com.acctnaveen.familyaccounting.data.repository.FamilySpendingReportRepository
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialYearCalculator
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.ZoneId
@@ -40,6 +39,7 @@ fun FamilySpendingReportScreen(refreshKey: Int = 0) {
     var rows by remember { mutableStateOf<List<FamilyMemberSpendingRow>>(emptyList()) }
     var totalAllocated by remember { mutableStateOf(0L) }
     var invalidAllocationVouchers by remember { mutableStateOf(0) }
+    var integrityWarningCount by remember { mutableStateOf(0) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
     val period = remember { FinancialYearCalculator.forDate(LocalDate.now()) }
@@ -48,61 +48,21 @@ fun FamilySpendingReportScreen(refreshKey: Int = 0) {
         loading = true
         error = ""
         try {
-            val result = withContext(Dispatchers.IO) {
-                val database = DatabaseProvider.getDatabase(context.applicationContext)
-                val members = database.familyMemberDao().getAll().associateBy { it.memberId }
-                val vouchers = database.voucherDao().getAll().associateBy { it.voucherId }
-                val ledgers = database.ledgerDao().getAll().associateBy { it.ledgerId }
-                val entries = database.journalEntryDao().getAll()
-                val voucherIdByEntryId = entries.associate { entry -> entry.entryId to entry.voucherId }
-                val allEntryIds = entries.map { it.entryId }
-                val journalLines = if (allEntryIds.isEmpty()) emptyList()
-                    else database.journalLineDao().getByEntryIds(allEntryIds)
-                val expenseLedgerIds = ledgers.values.filter {
-                    it.accountType.equals("EXPENSE", true) ||
-                        it.accountType.equals("EXPENSES", true) ||
-                        it.accountType.equals("COST", true)
-                }.map { it.ledgerId }.toSet()
-                val expenseByVoucher = journalLines.groupBy { line ->
-                    voucherIdByEntryId[line.entryId].orEmpty()
-                }.mapValues { (_, voucherLines) ->
-                    voucherLines.filter { it.ledgerId in expenseLedgerIds }.fold(0L) { total, line ->
-                        Math.addExact(total, Math.subtractExact(line.debitAmountPaise, line.creditAmountPaise))
-                    }.coerceAtLeast(0L)
-                }
-                val start = period.startDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-                val end = period.endDate.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() - 1L
-                val periodVoucherIds = vouchers.values.filter { it.voucherDate in start..end }
-                    .map { it.voucherId }.toSet()
-                val periodAllocations = database.expenseAllocationDao().getAll()
-                    .filter { it.voucherId in periodVoucherIds }
-                val allocationTotalsByVoucher = periodAllocations.groupBy { it.voucherId }.mapValues { (_, items) ->
-                    items.fold(0L) { total, item -> Math.addExact(total, item.allocatedAmountPaise) }
-                }
-                val invalidVoucherIds = allocationTotalsByVoucher.filter { (voucherId, allocated) ->
-                    allocated < 0L ||
-                        periodAllocations.any { it.voucherId == voucherId && it.allocatedAmountPaise < 0L } ||
-                        allocated > (expenseByVoucher[voucherId] ?: 0L)
-                }.keys
-                val allocations = periodAllocations.filter { it.voucherId !in invalidVoucherIds }
-                val grouped = allocations.groupBy { it.memberId }.map { (memberId, memberAllocations) ->
-                    FamilyMemberSpendingRow(
-                        memberName = members[memberId]?.displayName ?: "Unknown family member",
-                        totalAllocatedPaise = memberAllocations.fold(0L) { total, item ->
-                            Math.addExact(total, item.allocatedAmountPaise)
-                        },
-                        allocationCount = memberAllocations.size
-                    )
-                }.sortedByDescending { it.totalAllocatedPaise }
-                Triple(
-                    grouped,
-                    allocations.fold(0L) { total, item -> Math.addExact(total, item.allocatedAmountPaise) },
-                    invalidVoucherIds.size
+            val start = period.startDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            val end = period.endDate.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() - 1L
+            val snapshot = FamilySpendingReportRepository(context).load(start, end)
+            rows = snapshot.calculation.rows.map { row ->
+                FamilyMemberSpendingRow(
+                    memberName = row.memberName,
+                    totalAllocatedPaise = row.totalAllocatedPaise,
+                    allocationCount = row.allocationCount
                 )
             }
-            rows = result.first
-            totalAllocated = result.second
-            invalidAllocationVouchers = result.third
+            totalAllocated = snapshot.calculation.totalAllocatedPaise
+            invalidAllocationVouchers = snapshot.calculation.invalidAllocationVoucherCount
+            integrityWarningCount = snapshot.quarantinedEntryCount
+        } catch (exception: CancellationException) {
+            throw exception
         } catch (exception: Exception) {
             error = exception.message ?: "Unable to load family allocation report."
         } finally {
@@ -131,6 +91,13 @@ fun FamilySpendingReportScreen(refreshKey: Int = 0) {
                     Text(formatFamilyMoney(totalAllocated), style = MaterialTheme.typography.headlineMedium)
                     Text("${rows.sumOf { it.allocationCount }} allocations across ${rows.size} members")
                 }
+            }
+            if (integrityWarningCount > 0) {
+                Text(
+                    "$integrityWarningCount posted journal entries were excluded because they need accounting integrity review. Open Settings → Data Integrity.",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall
+                )
             }
             if (invalidAllocationVouchers > 0) {
                 Text(
