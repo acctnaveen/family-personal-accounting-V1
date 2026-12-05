@@ -1,6 +1,6 @@
 # Master Implementation Tracker — Family & Personal Accounting
 
-Last reviewed: 5 December 2026  
+Last reviewed: 5 December 2026 (updated after PRs #84–#88)  
 Repository: acctnaveen/family-personal-accounting-V1  
 Source of truth: this tracker + PRODUCT_DIRECTION_2026-12-05.md
 
@@ -24,8 +24,10 @@ This is the durable checklist for the owner-approved quality-first rebuild. A ch
 - [ ] Enforce idempotency and duplicate prevention across every import/source path.
 - [x] Prevent posting into closed financial years; verify Indian FY resolution and posting order for canonical posting flows.
 - [x] Verify corrections and reversals preserve the original voucher and cannot be repeated; system year-end close vouchers cannot be manually corrected/reversed.
-- [ ] Verify opening balance journal generation, equity balancing, correction history and no duplicate opening entries.
+- [x] Build a balanced opening-balance journal and calculate the equity balancing difference through the tested OpeningBalanceJournalBuilder (PR #61).
+- [ ] Verify opening-balance correction history end-to-end and prove no duplicate opening entries can be posted.
 - [ ] Verify voucher numbering is unique under concurrent posting.
+- [x] Resolve voucher-number year using the same Asia/Kolkata timezone as Indian financial-year logic (PR #88).
 - [x] Add a deterministic golden family-accounting fixture covering opening balance, Payment, Receipt, Contra, refund, loan principal/interest, card purchase/settlement and asset acquisition.
 - [x] Independently validate every included golden journal and assert that the fixture Trial Balance and Balance Sheet reconcile.
 - [ ] Extend the golden fixture to Journal, correction, reversal, asset disposal and additional edge cases.
@@ -52,9 +54,11 @@ This is the durable checklist for the owner-approved quality-first rebuild. A ch
 - [ ] Balance Sheet: cumulative as-of date; assets = liabilities + equity including accumulated profit.
 - [ ] Cash Flow: classify operating/investing/financing movements; exclude non-cash and own-account transfers appropriately.
 - [ ] Expense analysis: merchant attribution, category filtering, refunds and payment-vs-expense distinction.
-- [ ] Reports must use validated posted journal lines, not SMS text or unposted drafts.
+- [x] Financial statement reports, budget actuals and family spending use integrity-validated posted GL entries (PRs #62, #65, #85 and #86).
+- [ ] Migrate Expense Analysis, Merchant Spending and all report drill-downs to validated GL reads; do not use raw voucher/SMS collections (Expense Analysis PR #89 is under validation).
 - [ ] Every report row drills down to voucher and journal lines; P&L drill-down uses period ledger rows and excludes technical year-end closing entries.
-- [ ] Screen and CSV/PDF export use the same calculation output and totals.
+- [x] Ledger Book supports CSV, PDF and Excel export from its report calculation (PR #84).
+- [ ] Verify export parity for every other report; exports must reuse the exact screen calculation output and totals.
 - [x] Financial reports use date-bounded journal-entry queries and load only vouchers referenced by validated entries; further pagination/aggregation remains to be assessed.
 - [ ] Verify empty state, no-data state, large history and date-boundary behavior.
 
@@ -143,6 +147,7 @@ This is the durable checklist for the owner-approved quality-first rebuild. A ch
 - [ ] Unit tests and Room/Robolectric tests pass on latest main.
 - [x] Debug APK builds and is downloadable from GitHub Actions (main run #1105 artifact verified).
 - [x] Signed release APK and Play Store AAB build and artifact verification pass (main run #1040 release artifact verified).
+- [x] Latest main after PR #88 passed run #1135; debug APK, Room schema, signed release APK and Play Store AAB artifacts were uploaded.
 - [ ] Verify versionCode/versionName, signing identity and package ID.
 - [ ] Install over the current app and fresh-install on a real Android phone.
 - [ ] Run critical manual journeys: opening balance, expense, income, transfer, loan EMI, card purchase/payment, SMS review, bank reconciliation and all key reports.
@@ -169,6 +174,10 @@ This is the durable checklist for the owner-approved quality-first rebuild. A ch
 - [x] PR #79 — add safe unmatch workflow for bank statement rows; posted vouchers remain unchanged; CI passed and merged.
 - [x] PR #80 — add credit-card statement cycle day and minimum due, Room migration 15→16 and backwards-compatible backup/restore; CI passed and merged.
 - [x] PR #81 — restrict bank reconciliation account selection to active bank ledgers; CI passed and merged.
+- [x] PR #84 — add CSV, PDF and Excel export to Ledger Book; merged.
+- [x] PR #85 — calculate budget actuals from validated posted ledger data; merged.
+- [x] PR #86 — use validated posted entries for Family Spending reports; merged.
+- [x] PR #88 — use Asia/Kolkata consistently for voucher-number year extraction; CI run #1134 passed and merged.
 
 ## Working rules
 
