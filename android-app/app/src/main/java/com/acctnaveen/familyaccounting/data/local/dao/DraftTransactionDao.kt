@@ -29,6 +29,12 @@ interface DraftTransactionDao {
 
     @Query("""
         SELECT * FROM draft_transactions
+        ORDER BY transactionDate DESC, draftId ASC
+    """)
+    suspend fun getAllOnce(): List<DraftTransactionEntity>
+
+    @Query("""
+        SELECT * FROM draft_transactions
         WHERE status = :status
         ORDER BY transactionDate DESC
     """)
