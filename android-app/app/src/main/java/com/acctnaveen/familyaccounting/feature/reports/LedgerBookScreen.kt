@@ -238,7 +238,19 @@ fun LedgerBookScreen(bookType: String, externalRefreshKey: Int = 0) {
             if (data.rows.isEmpty()) {
                 Text("No posted transactions in this period.")
             } else {
-                LedgerBookTable(data.rows)
+                StandardLedgerHistoryTable(
+                    rows = data.rows.mapIndexed { index, row ->
+                        StandardLedgerHistoryRow(
+                            id = "${row.voucher}:${row.date}:$index",
+                            date = row.date,
+                            voucherNo = row.voucher,
+                            particulars = row.particulars,
+                            debitPaise = row.debit,
+                            creditPaise = row.credit,
+                            runningBalancePaise = row.balance
+                        )
+                    }
+                )
             }
             LedgerStatementExportActions(
                 ledgerName = data.ledger.ledgerName,
