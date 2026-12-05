@@ -170,8 +170,11 @@ fun DashboardScreen(
 
                         val ledgers = database.ledgerDao().getAll()
                         val registeredAssets = database.assetDao().getActive()
-                        val integrity = GeneralLedgerRepository(context.applicationContext)
-                            .getValidatedPostedLines(toDateInclusive = now)
+                        val ledgerRepository = GeneralLedgerRepository(context.applicationContext)
+                        val integrity = ledgerRepository.getValidatedPostedLines(toDateInclusive = now)
+                        // Keep the full validated snapshot for lifetime bank balances and
+                        // integrity counts, but fetch recent activity as a bounded entry slice.
+                        val recentActivityIntegrity = ledgerRepository.getValidatedRecentPostedLines(5)
                         val postedLines = integrity.validLines
                         // Only integrity-validated posted lines may drive dashboard
                         // balances, bank comparisons and recent transaction amounts.
@@ -240,12 +243,9 @@ fun DashboardScreen(
                         val draftsAwaitingReview = pendingDrafts.size
                         val possibleDuplicateDrafts = database.draftTransactionDao()
                             .getByStatus("DUPLICATE").first().size
-                        val recentActivities = postedLines
+                        val recentActivities = recentActivityIntegrity.validLines
                             .groupBy { it.entryId }
                             .values
-                            .sortedByDescending { group ->
-                                group.maxOfOrNull { it.postingDate ?: 0L } ?: 0L
-                            }
                             .mapNotNull { group ->
                                 val first = group.firstOrNull() ?: return@mapNotNull null
                                 val amount = group.fold(0L) { total, line ->
