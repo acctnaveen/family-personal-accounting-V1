@@ -93,6 +93,23 @@ class GeneralLedgerRepository(context: Context) {
         }
     }
 
+    /**
+     * Validates only the newest journal-entry groups for dashboard activity.
+     * Lifetime balances must continue to use the full validated snapshot;
+     * this bounded API is only for the five-or-fewer recent activity cards.
+     */
+    suspend fun getValidatedRecentPostedLines(
+        limitEntries: Int = 5
+    ): GeneralLedgerIntegrityResult = withContext(Dispatchers.IO) {
+        require(limitEntries in 1..50) { "Recent activity limit must be between 1 and 50." }
+        database.withTransaction {
+            val lines = database.generalLedgerDao().getRecentPostedLines(limitEntries)
+            val entriesWithoutLines = database.generalLedgerDao()
+                .getRecentEntriesWithoutLines(limitEntries)
+            integrityValidator.validate(lines, entriesWithoutLines)
+        }
+    }
+
     suspend fun getEntriesWithoutLines(): List<String> = withContext(Dispatchers.IO) {
         database.generalLedgerDao().getEntriesWithoutLines()
     }
