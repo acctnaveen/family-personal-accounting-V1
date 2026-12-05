@@ -162,6 +162,7 @@ class DraftTransactionPostingServiceTest {
         assertEquals(25_000L, lines.sumOf { it.debitAmountPaise })
         assertEquals(25_000L, lines.sumOf { it.creditAmountPaise })
         assertEquals("POSTED", database.draftTransactionDao().getById("debit")?.status)
+        assertEquals(result.voucherId, database.draftTransactionDao().getById("debit")?.postedVoucherId)
         assertAllPostedEntriesHaveFinancialYearMetadata()
     }
 
