@@ -300,7 +300,7 @@ class CreditCardStatementRepository(
     private suspend fun validatedCardPaymentAmounts(cardLedgerId: String): Map<String, Long> =
         validatedCardPaymentAmounts(cardLedgerId, validatedPostedLines())
 
-    private fun validatedCardPaymentAmounts(
+    private suspend fun validatedCardPaymentAmounts(
         cardLedgerId: String,
         validLines: List<PostedGlLine>
     ): Map<String, Long> {
