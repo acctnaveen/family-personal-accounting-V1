@@ -31,33 +31,73 @@ object LedgerHierarchyValidator {
             return invalid("Ledger name already exists.")
         }
 
-        val existingChildren = existingLedgers.filter { it.parentLedgerId == candidate.ledgerId }
-        if (existingChildren.any { it.accountType.trim().uppercase() != candidate.accountType.trim().uppercase() }) {
-            return invalid("Account type cannot be changed while child ledgers use the current classification.")
-        }
-        if (!candidate.isActive && existingChildren.any { it.isActive }) {
-            return invalid("A group with active child ledgers cannot be deactivated. Deactivate or move its children first.")
-        }
-
         val byId = existingLedgers.associateBy { it.ledgerId }.toMutableMap()
         byId[candidate.ledgerId] = candidate
-        val parentId = candidate.parentLedgerId ?: return LedgerHierarchyValidation(true)
-        if (parentId == candidate.ledgerId) return invalid("A ledger cannot be its own parent.")
-        val parent = byId[parentId] ?: return invalid("Selected parent group does not exist.")
-        if (!parent.isActive) return invalid("An inactive ledger cannot be selected as a parent.")
-        if (parent.accountType.trim().uppercase() != candidate.accountType.trim().uppercase()) {
+        val childrenByParent = byId.values
+            .filter { !it.parentLedgerId.isNullOrBlank() }
+            .groupBy { it.parentLedgerId.orEmpty() }
+
+        val parentPath = linkedSetOf(candidate.ledgerId)
+        var candidateDepth = 1
+        var cursor = candidate.parentLedgerId?.let { parentId ->
+            byId[parentId] ?: return invalid("Selected parent group does not exist.")
+        }
+        if (cursor != null && !cursor.isActive) {
+            return invalid("An inactive ledger cannot be selected as a parent.")
+        }
+        if (cursor != null && cursor.accountType.trim().uppercase() != candidate.accountType.trim().uppercase()) {
             return invalid("Parent and child must belong to the same account type.")
         }
 
-        val seen = mutableSetOf(candidate.ledgerId)
-        var cursor: LedgerEntity? = parent
-        var depth = 1
         while (cursor != null) {
-            if (!seen.add(cursor.ledgerId)) return invalid("Circular Chart of Accounts hierarchy detected.")
-            depth++
-            if (depth > MAX_DEPTH) return invalid("Chart of Accounts supports up to $MAX_DEPTH levels.")
+            if (!parentPath.add(cursor.ledgerId)) {
+                return invalid("Circular Chart of Accounts hierarchy detected.")
+            }
+            candidateDepth++
+            if (candidateDepth > MAX_DEPTH) {
+                return invalid("Chart of Accounts supports up to $MAX_DEPTH levels.")
+            }
             val nextId = cursor.parentLedgerId ?: break
-            cursor = byId[nextId] ?: return invalid("A parent ledger is missing. Repair the hierarchy before saving.")
+            cursor = byId[nextId]
+                ?: return invalid("A parent ledger is missing. Repair the hierarchy before saving.")
+        }
+
+        var hasActiveDescendant = false
+        fun validateDescendants(
+            parentId: String,
+            depth: Int,
+            path: Set<String>
+        ): LedgerHierarchyValidation? {
+            for (child in childrenByParent[parentId].orEmpty()) {
+                if (child.ledgerId in path) {
+                    return invalid("Circular Chart of Accounts hierarchy detected.")
+                }
+                if (child.accountType.trim().uppercase() != candidate.accountType.trim().uppercase()) {
+                    return invalid("Parent and child must belong to the same account type.")
+                }
+                val childDepth = depth + 1
+                if (childDepth > MAX_DEPTH) {
+                    return invalid("Chart of Accounts supports up to $MAX_DEPTH levels.")
+                }
+                if (child.isActive) hasActiveDescendant = true
+                val nested = validateDescendants(
+                    parentId = child.ledgerId,
+                    depth = childDepth,
+                    path = path + child.ledgerId
+                )
+                if (nested != null) return nested
+            }
+            return null
+        }
+
+        validateDescendants(
+            parentId = candidate.ledgerId,
+            depth = candidateDepth,
+            path = parentPath
+        )?.let { return it }
+
+        if (!candidate.isActive && hasActiveDescendant) {
+            return invalid("A group with active child ledgers cannot be deactivated. Deactivate or move its children first.")
         }
         return LedgerHierarchyValidation(true)
     }
