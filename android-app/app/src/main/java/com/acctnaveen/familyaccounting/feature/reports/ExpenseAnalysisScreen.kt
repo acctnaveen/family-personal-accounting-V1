@@ -33,7 +33,9 @@ import com.acctnaveen.familyaccounting.data.repository.GeneralLedgerRepository
 import com.acctnaveen.familyaccounting.domain.reporting.ExpenseAnalysisCalculator
 import com.acctnaveen.familyaccounting.domain.reporting.ExpenseAnalysisRow
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
@@ -47,7 +49,7 @@ fun ExpenseAnalysisScreen(refreshKey: Int = 0) {
     val scope = rememberCoroutineScope()
     val repository = remember(context) { GeneralLedgerRepository(context.applicationContext) }
     val calculator = remember { ExpenseAnalysisCalculator() }
-    val today = remember { LocalDate.now() }
+    val today = remember { LocalDate.now(ZoneId.of("Asia/Kolkata")) }
     var fromDate by rememberSaveable { mutableStateOf(today.withDayOfMonth(1).toString()) }
     var toDate by rememberSaveable { mutableStateOf(today.toString()) }
     var appliedFrom by rememberSaveable { mutableStateOf(today.withDayOfMonth(1).toString()) }
@@ -115,6 +117,8 @@ fun ExpenseAnalysisScreen(refreshKey: Int = 0) {
                     } ?: throw IllegalStateException("Unable to open the selected file.")
                 }
                 exportMessage = "CSV export saved with ${visibleRows.size} transaction(s)."
+            } catch (exception: CancellationException) {
+                throw exception
             } catch (exception: Exception) {
                 exportMessage = exception.message ?: "Unable to export transactions."
             }
