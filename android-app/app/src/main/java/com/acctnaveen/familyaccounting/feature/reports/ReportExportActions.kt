@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.acctnaveen.familyaccounting.core.diagnostics.AppCrashDiagnostics
 import com.acctnaveen.familyaccounting.domain.accounting.CashFlowReport
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialReports
 import kotlinx.coroutines.Dispatchers
@@ -117,10 +118,9 @@ fun ReportExportActions(
     }
 
     val pdfLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument(
-            "application/pdf"
-        )
+        contract = ActivityResultContracts.CreateDocument("application/pdf")
     ) { uri ->
+        AppCrashDiagnostics.recordEvent(context, "Financial Reports PDF picker returned: ${if (uri == null) "cancelled" else "URI received"}")
         performExport(uri, true)
     }
 
@@ -129,6 +129,7 @@ fun ReportExportActions(
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         )
     ) { uri ->
+        AppCrashDiagnostics.recordEvent(context, "Financial Reports Excel picker returned: ${if (uri == null) "cancelled" else "URI received"}")
         performExport(uri, false)
     }
 
@@ -163,9 +164,13 @@ fun ReportExportActions(
                     onClick = {
                         exportMessage = null
                         exportError = null
-                        pdfLauncher.launch(
-                            "Financial-Reports-${safeFileName()}.pdf"
-                        )
+                        AppCrashDiagnostics.recordEvent(context, "Financial Reports PDF picker launch requested")
+                        runCatching {
+                            pdfLauncher.launch("Financial-Reports-${safeFileName()}.pdf")
+                        }.onFailure { exception ->
+                            AppCrashDiagnostics.record(context, "Financial Reports PDF save-picker launch", exception)
+                            exportError = exception.message ?: "Android could not open the PDF save screen."
+                        }
                     },
                     enabled = !isBusy && !isExporting,
                     modifier = Modifier.weight(1f)
@@ -177,9 +182,16 @@ fun ReportExportActions(
                     onClick = {
                         exportMessage = null
                         exportError = null
-                        excelLauncher.launch(
-                            "Financial-Reports-${safeFileName()}.xlsx"
-                        )
+                        AppCrashDiagnostics.recordEvent(context, "Financial Reports Excel picker launch requested")
+                        runCatching {
+                            excelLauncher.launch(
+                                "Financial-Reports-${safeFileName()}.xlsx"
+                            )
+                        }.onFailure { exception ->
+                            AppCrashDiagnostics.record(context, "Financial Reports Excel save-picker launch", exception)
+                            exportError = exception.message
+                                ?: "Android could not open the Save file screen. Check that a Files app is enabled."
+                        }
                     },
                     enabled = !isBusy && !isExporting,
                     modifier = Modifier.weight(1f)
