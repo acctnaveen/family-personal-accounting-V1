@@ -13,7 +13,8 @@ data class LedgerReportRow(
     val totalDebitPaise: Long,
     val totalCreditPaise: Long,
     val closingDebitPaise: Long,
-    val closingCreditPaise: Long
+    val closingCreditPaise: Long,
+    val ledgerCode: String = ""
 )
 
 data class TrialBalanceReport(
@@ -466,6 +467,7 @@ class FinancialReportCalculator {
                     ?: "Unknown ledger",
                 accountType = ledger?.accountType
                     ?: "UNKNOWN",
+                ledgerCode = ledger?.ledgerCode.orEmpty(),
                 totalDebitPaise = debit,
                 totalCreditPaise = credit,
                 closingDebitPaise = if (net > 0L) {
