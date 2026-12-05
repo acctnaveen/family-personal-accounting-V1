@@ -38,7 +38,8 @@ data class StandardLedgerHistoryRow(
     val particulars: String,
     val debitPaise: Long,
     val creditPaise: Long,
-    val runningBalancePaise: Long
+    val runningBalancePaise: Long,
+    val postingSequence: Long = Long.MIN_VALUE
 )
 
 @Composable

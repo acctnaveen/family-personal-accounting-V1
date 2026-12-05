@@ -265,7 +265,8 @@ private fun buildExpenseHistoryRows(
                 .ifBlank { line.voucherType ?: "Journal entry" },
             debitPaise = line.debitAmountPaise,
             creditPaise = line.creditAmountPaise,
-            runningBalancePaise = balanceByLine[line.lineId] ?: 0L
+            runningBalancePaise = balanceByLine[line.lineId] ?: 0L,
+            postingSequence = line.postingSequence ?: Long.MIN_VALUE
         )
-    }.sortedWith(compareByDescending<StandardLedgerHistoryRow> { it.date }.thenByDescending { it.id })
+    }.sortedWith(compareByDescending<StandardLedgerHistoryRow> { it.date }.thenByDescending { it.postingSequence }.thenByDescending { it.id })
 }

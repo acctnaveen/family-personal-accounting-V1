@@ -109,10 +109,11 @@ fun ReportDrillDownDialog(
                     particulars = line.particulars,
                     debitPaise = line.debitPaise,
                     creditPaise = line.creditPaise,
-                    runningBalancePaise = line.runningBalancePaise
+                    runningBalancePaise = line.runningBalancePaise,
+                    postingSequence = line.postingSequence ?: Long.MIN_VALUE
                 )
             }
-        }.sortedWith(compareByDescending<StandardLedgerHistoryRow> { it.date }.thenByDescending { it.id })
+        }.sortedWith(compareByDescending<StandardLedgerHistoryRow> { it.date }.thenByDescending { it.postingSequence }.thenByDescending { it.id })
     }
 
     LaunchedEffect(pendingEdit?.voucher?.voucherId) {

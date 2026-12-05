@@ -28,6 +28,7 @@ data class ValidatedReportDrillDownLine(
     val ledgerName: String,
     val voucherNumber: String,
     val postingDate: Long,
+    val postingSequence: Long?,
     val particulars: String,
     val debitPaise: Long,
     val creditPaise: Long,
@@ -185,6 +186,7 @@ class ValidatedReportSnapshotRepository(context: Context) {
                         ledgerName = snapshot.ledgers[line.ledgerId]?.ledgerName ?: "Unknown ledger",
                         voucherNumber = line.voucherNumber ?: voucher.voucherNumber,
                         postingDate = line.postingDate ?: voucher.voucherDate,
+                        postingSequence = line.postingSequence,
                         particulars = listOf(counterpart, line.voucherNarration.orEmpty())
                             .filter { it.isNotBlank() }.joinToString(" • ")
                             .ifBlank { line.voucherType ?: "Journal entry" },

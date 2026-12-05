@@ -99,10 +99,11 @@ fun VoucherHistoryScreen(externalRefreshKey: Int = 0) {
                             particulars = particulars,
                             debitPaise = line.debitAmountPaise,
                             creditPaise = line.creditAmountPaise,
-                            runningBalancePaise = balance
+                            runningBalancePaise = balance,
+                            postingSequence = line.postingSequence ?: Long.MIN_VALUE
                         )
                     }
-                    .sortedWith(compareByDescending<StandardLedgerHistoryRow> { it.date }.thenByDescending { it.id })
+                    .sortedWith(compareByDescending<StandardLedgerHistoryRow> { it.date }.thenByDescending { it.postingSequence }.thenByDescending { it.id })
                 VoucherHistoryData(
                     vouchersById = snapshot.vouchers,
                     historyRows = historyRows,

@@ -137,10 +137,11 @@ fun CreditCardStatementManager(externalRefreshKey: Int = 0) {
                                 .ifBlank { line.voucherType ?: "Journal entry" },
                             debitPaise = line.debitAmountPaise,
                             creditPaise = line.creditAmountPaise,
-                            runningBalancePaise = balancesByLine[line.lineId] ?: 0L
+                            runningBalancePaise = balancesByLine[line.lineId] ?: 0L,
+                            postingSequence = line.postingSequence ?: Long.MIN_VALUE
                         )
                     }
-                    .sortedWith(compareByDescending<StandardLedgerHistoryRow> { it.date }.thenByDescending { it.id })
+                    .sortedWith(compareByDescending<StandardLedgerHistoryRow> { it.date }.thenByDescending { it.postingSequence }.thenByDescending { it.id })
             }
         } catch (exception: Exception) {
             error = exception.message ?: "Unable to load card statements and ledger history."

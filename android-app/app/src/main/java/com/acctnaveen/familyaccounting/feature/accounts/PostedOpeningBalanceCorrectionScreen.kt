@@ -154,10 +154,11 @@ fun PostedOpeningBalanceCorrectionScreen(initialLedgerId: String? = null) {
                                 .ifBlank { line.voucherType ?: "Opening balance" },
                             debitPaise = line.debitAmountPaise,
                             creditPaise = line.creditAmountPaise,
-                            runningBalancePaise = balanceByLine[line.lineId] ?: 0L
+                            runningBalancePaise = balanceByLine[line.lineId] ?: 0L,
+                            postingSequence = line.postingSequence ?: Long.MIN_VALUE
                         )
                     }
-                    .sortedWith(compareByDescending<StandardLedgerHistoryRow> { it.date }.thenByDescending { it.id })
+                    .sortedWith(compareByDescending<StandardLedgerHistoryRow> { it.date }.thenByDescending { it.postingSequence }.thenByDescending { it.id })
                 if (batches.isNotEmpty()) {
                     selectOpeningVoucher(batches.first())
                 } else {
