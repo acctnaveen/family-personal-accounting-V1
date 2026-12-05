@@ -26,7 +26,7 @@ class BudgetUsageCalculator {
             val spent = validatedLines.asSequence()
                 .filter { line ->
                     line.ledgerId == budget.categoryLedgerId &&
-                        line.postingDate in budget.periodStart..budget.periodEnd
+                        line.postingDate?.let { it in budget.periodStart..budget.periodEnd } == true
                 }
                 .fold(0L) { total, line ->
                     Math.addExact(
