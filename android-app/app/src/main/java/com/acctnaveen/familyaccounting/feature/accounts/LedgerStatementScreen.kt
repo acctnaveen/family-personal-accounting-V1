@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.data.repository.GeneralLedgerRepository
+import com.acctnaveen.familyaccounting.domain.reporting.LedgerStatementCalculator
 import com.acctnaveen.familyaccounting.feature.reports.ReportDrillDownDialog
 import com.acctnaveen.familyaccounting.feature.reports.ReportDrillDownRequest
 import com.acctnaveen.familyaccounting.feature.reports.LedgerStatementExportActions
@@ -133,58 +134,32 @@ fun LedgerStatementScreen() {
                 // Invalid entries are quarantined as a whole rather than partially shown.
                 val integrity = GeneralLedgerRepository(context.applicationContext)
                     .getValidatedPostedLines(toDateInclusive = to)
-                val linesByEntry = integrity.validLines.groupBy { it.entryId }
-                val ledgerLines = integrity.validLines
-                    .filter { it.ledgerId == selectedLedgerId }
-                    .sortedWith(
-                        compareBy<com.acctnaveen.familyaccounting.data.local.projection.PostedGlLine> { it.postingDate ?: Long.MIN_VALUE }
-                            .thenBy { it.postingSequence ?: Long.MAX_VALUE }
-                            .thenBy { it.entryId }
-                            .thenBy { it.lineId }
-                    )
-
-                val opening = ledgerLines.asSequence()
-                    .filter { from != null && (it.postingDate ?: Long.MAX_VALUE) < from }
-                    .fold(0L) { total, line ->
-                        Math.addExact(total, Math.subtractExact(line.debitAmountPaise, line.creditAmountPaise))
-                    }
-
-                val inRange = ledgerLines.filter { line ->
-                    (from == null || (line.postingDate ?: Long.MIN_VALUE) >= from) &&
-                        (to == null || (line.postingDate ?: Long.MAX_VALUE) <= to)
-                }
-
-                var running = opening
-                val rows = inRange.map { line ->
-                    running = Math.addExact(
-                        running,
-                        Math.subtractExact(line.debitAmountPaise, line.creditAmountPaise)
-                    )
+                val calculation = LedgerStatementCalculator.calculate(
+                    ledgerId = selectedLedgerId,
+                    fromInclusiveMillis = from,
+                    toInclusiveMillis = to,
+                    validatedLines = integrity.validLines
+                )
+                val rows = calculation.rows.map { row ->
                     LedgerStatementRow(
-                        lineId = line.lineId,
-                        entryId = line.entryId,
-                        voucherNumber = line.voucherNumber ?: line.voucherId.orEmpty(),
-                        voucherType = line.voucherType ?: "UNKNOWN",
-                        date = line.postingDate ?: 0L,
-                        narration = line.voucherNarration.orEmpty(),
-                        ledgerName = linesByEntry[line.entryId].orEmpty()
-                            .asSequence()
-                            .filter { it.ledgerId != selectedLedgerId }
-                            .mapNotNull { it.ledgerName }
-                            .distinct()
-                            .joinToString(", ")
-                            .ifBlank { line.voucherNarration.orEmpty().ifBlank { line.voucherType ?: "Journal entry" } },
-                        debit = line.debitAmountPaise,
-                        credit = line.creditAmountPaise,
-                        runningBalance = running
+                        lineId = row.lineId,
+                        entryId = row.entryId,
+                        voucherNumber = row.voucherNumber,
+                        voucherType = row.voucherType,
+                        date = row.postingDate,
+                        narration = row.narration,
+                        ledgerName = row.particulars,
+                        debit = row.debitPaise,
+                        credit = row.creditPaise,
+                        runningBalance = row.runningBalancePaise
                     )
                 }
                 LedgerStatementResult(
-                    openingBalance = opening,
-                    closingBalance = running,
+                    openingBalance = calculation.openingBalancePaise,
+                    closingBalance = calculation.closingBalancePaise,
                     rows = rows,
                     integrityWarnings = integrity.issues.map { it.message }.distinct()
-                )
+                )               )
             }
         } catch (exception: CancellationException) {
             throw exception
