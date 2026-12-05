@@ -144,7 +144,7 @@ fun LedgerBookScreen(bookType: String, externalRefreshKey: Int = 0) {
                                 .distinct()
                                 .joinToString(", "),
                             row.narration
-                        ).filter { it.isNotBlank() }.joinToString(" • ").ifBlank { row.type },
+                        ).filter { it.isNotBlank() }.joinToString(" • ").ifBlank { row.voucherType },
                         debit = row.debitPaise,
                         credit = row.creditPaise,
                         balance = row.runningBalancePaise
