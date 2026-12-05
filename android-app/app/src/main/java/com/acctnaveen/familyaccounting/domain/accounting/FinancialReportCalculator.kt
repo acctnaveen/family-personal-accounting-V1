@@ -10,6 +10,7 @@ data class LedgerReportRow(
     val ledgerId: String,
     val ledgerName: String,
     val accountType: String,
+    val ledgerCode: String = "",
     val totalDebitPaise: Long,
     val totalCreditPaise: Long,
     val closingDebitPaise: Long,
@@ -466,6 +467,7 @@ class FinancialReportCalculator {
                     ?: "Unknown ledger",
                 accountType = ledger?.accountType
                     ?: "UNKNOWN",
+                ledgerCode = ledger?.ledgerCode.orEmpty(),
                 totalDebitPaise = debit,
                 totalCreditPaise = credit,
                 closingDebitPaise = if (net > 0L) {
