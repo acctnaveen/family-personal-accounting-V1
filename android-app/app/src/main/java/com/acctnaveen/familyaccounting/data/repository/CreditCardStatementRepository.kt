@@ -14,11 +14,19 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
+data class CreditCardStatementAllocationView(
+    val allocationId: String,
+    val voucherNumber: String,
+    val allocatedAmountPaise: Long,
+    val voucherDate: Long
+)
+
 data class CreditCardStatementSummary(
     val statement: CreditCardStatementEntity,
     val allocatedPaise: Long,
     val remainingPaise: Long,
-    val status: String
+    val status: String,
+    val allocations: List<CreditCardStatementAllocationView>
 )
 
 data class AvailableCreditCardPayment(
@@ -61,8 +69,15 @@ class CreditCardStatementRepository(
             database.withTransaction {
                 val statements = dao.getStatementsForLedger(cardLedgerId)
                 statements.map { statement ->
-                    val allocated = dao.getAllocatedAmountForStatement(statement.statementId)
+                    val allocationRows = dao.getAllocationsForStatement(statement.statementId)
+                    val allocated = allocationRows.fold(0L) { total, item ->
+                        Math.addExact(total, item.allocatedAmountPaise)
+                    }
                     val remaining = Math.subtractExact(statement.totalDuePaise, allocated)
+                    val vouchers = if (allocationRows.isEmpty()) emptyMap() else {
+                        database.voucherDao().getByIds(allocationRows.map { it.voucherId })
+                            .associateBy { it.voucherId }
+                    }
                     CreditCardStatementSummary(
                         statement = statement,
                         allocatedPaise = allocated,
@@ -71,6 +86,15 @@ class CreditCardStatementRepository(
                             remaining == 0L -> "PAID"
                             allocated > 0L -> "PARTIALLY_PAID"
                             else -> "UNPAID"
+                        },
+                        allocations = allocationRows.mapNotNull { allocation ->
+                            val voucher = vouchers[allocation.voucherId] ?: return@mapNotNull null
+                            CreditCardStatementAllocationView(
+                                allocationId = allocation.allocationId,
+                                voucherNumber = voucher.voucherNumber,
+                                allocatedAmountPaise = allocation.allocatedAmountPaise,
+                                voucherDate = voucher.voucherDate
+                            )
                         }
                     )
                 }
