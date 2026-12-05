@@ -333,7 +333,7 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
                         when (action) {
                             "READ_SMS" -> {
                                 if (readPermissionGranted) runInboxImport()
-                                else readPermissionLauncher.launch(Manifest.permission.READ_SMS)
+                                else launchPermissionSafely(readPermissionLauncher, Manifest.permission.READ_SMS)
                             }
                             "RECEIVE_SMS" -> {
                                 if (receivePermissionGranted) {
@@ -341,7 +341,7 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
                                     preferences.edit().putBoolean(SmsImportPreferences.KEY_ENABLED, true).apply()
                                     permissionMessage = "Automatic SMS import enabled."
                                 } else {
-                                    receivePermissionLauncher.launch(Manifest.permission.RECEIVE_SMS)
+                                    launchPermissionSafely(receivePermissionLauncher, Manifest.permission.RECEIVE_SMS)
                                 }
                             }
                         }
