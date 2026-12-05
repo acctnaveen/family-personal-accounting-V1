@@ -36,7 +36,8 @@ data class DayBookRow(
     val creditAmountPaise: Long,
     val lineId: String = "",
     val openingBalancePaise: Long = 0L,
-    val runningBalancePaise: Long = 0L
+    val runningBalancePaise: Long = 0L,
+    val postingSequence: Long? = null
 )
 
 data class ProfitLossReport(
@@ -350,7 +351,8 @@ class FinancialReportCalculator {
                         particulars = otherLedgers.joinToString(", ").ifBlank { "—" },
                         debitAmountPaise = line.debitAmountPaise,
                         creditAmountPaise = line.creditAmountPaise,
-                        lineId = line.lineId
+                        lineId = line.lineId,
+                        postingSequence = entry.postingSequence
                     )
                 }
             }
@@ -358,6 +360,7 @@ class FinancialReportCalculator {
             // same-day transactions always produce the same running balance.
             .sortedWith(
                 compareBy<DayBookRow> { it.postingDate }
+                    .thenBy { it.postingSequence ?: Long.MAX_VALUE }
                     .thenBy { it.entryId }
                     .thenBy { it.lineId }
             )
