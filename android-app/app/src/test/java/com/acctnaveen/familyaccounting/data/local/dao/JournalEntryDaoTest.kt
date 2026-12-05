@@ -170,6 +170,10 @@ class JournalEntryDaoTest {
             .getLedgerIdsWithPostedOpeningBalance(listOf("BANK", "CASH", "CAPITAL", "NEW"))
 
         assertEquals(setOf("BANK", "CAPITAL"), result.toSet())
+
+        val allOpeningLedgerIds = database.journalLineDao()
+            .getAllLedgerIdsWithPostedOpeningBalance()
+        assertEquals(setOf("BANK", "CAPITAL"), allOpeningLedgerIds.toSet())
     }
 
 }
