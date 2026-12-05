@@ -36,24 +36,29 @@ This file is the restart point for any later ChatGPT session. Read this file and
 
 ## Current verified development checkpoint
 
-- Main branch baseline at this continuity checkpoint: `357f1b89e31698906f498f11a240aa5215426e8d`.
+- Main branch baseline at this continuity checkpoint: `357f1b89e31698906f498f11a240aa5215426e8d`; main CI run #1160 passed, including debug APK and signed APK/AAB build and artifact verification.
 - PR #89: merged; Expense Analysis now uses validated posted-ledger calculations with refund/reversal handling and exclusions. CI passed after rerunning a transient dependency/network failure.
 - PR #91: merged; Detailed Trial Balance consumes ledger code from the shared financial report snapshot rather than querying the database directly from the screen. CI passed.
 - PR #92: merged; Merchant Spending now uses a repository + pure calculator path. It attributes confirmed merchant SMS metadata only to validated posted expense movements, nets confirmed refunds, inherits payee attribution for linked reversals/corrections, excludes transfers/loans/card settlements/unknown purposes, uses Indian FY timezone boundaries, bounds SMS draft lookup by posted entry date range, and reports quarantined invalid journal groups. CI run #1159 (run ID 47499850971) passed.
 - PR #92: https://github.com/acctnaveen/family-personal-accounting-V1/pull/92
 - PR #92 CI: https://github.com/acctnaveen/family-personal-accounting-V1/actions/runs/47499850971
-- PR #94 is the current open documentation/continuity handover PR. PR #92 is merged.
+- PR #94 is the current open documentation/continuity handover PR; its current CI run #1161 passed.
+- PR #95 is open and under CI: https://github.com/acctnaveen/family-personal-accounting-V1/pull/95 (run #1163, run ID 47500753201). It refactors Profit & Loss and shared Report Drill Down to use integrity-validated GL snapshots, applies Asia/Kolkata FY boundaries, bounds source metadata queries, and displays integrity warnings. Do not merge until the latest head CI passes.
 
 ## Immediate next actions
 
-1. Verify PR #94 documentation CI, merge it after its latest head passes, and keep this handover + master tracker updated as code PRs merge.
-2. Continue report architecture cleanup with Profit & Loss drill-down and Report Drill Down dialog. They were previously observed to read broad Room tables directly and calculate report details in UI. Refactor them to shared validated repository/calculator output; add regression tests for source attribution, refunds, reversals, FY boundaries and voucher/ledger drill-down.
-3. Audit Ledger Book, Day Book, Cash Book, Bank Book and Reports screen for direct DAO reads, duplicated calculations, unbounded queries and export parity. Fix coherent groups rather than opening tiny overlapping PRs.
-4. Complete Chart of Accounts / account-group / normal Dr-Cr rules and opening-balance review with tests.
-5. Continue SMS and bank-statement workflow: permission education/recovery, historical date-range import, transaction-vs-reminder classification, duplicate evidence across SMS and statement rows, explainable ledger suggestions, exact posting preview, conservative Contra and undo.
-6. Finish loan/card statement workflows, asset/family flows and recurring commitments only after accounting treatment is defined.
-7. Complete schema snapshots, populated migration tests, backup/restore integrity, privacy/security and performance review.
-8. Run full CI and release build; then record physical-device acceptance as a separate owner action. Do not claim a phone install/test was performed unless evidence is supplied.
+1. Verify PR #95 latest CI run #1163. Fix failures from compiler/test logs; merge only after full CI and release artifact checks pass.
+2. Merge PR #94 after its updated documentation CI passes; it is the durable restart/handover source.
+3. Main-source audit found a high-priority Dashboard issue: DashboardScreen reads every voucher, journal entry and journal line directly, then calculates bank balances/reconciliation comparisons/recent activity from raw lines. Move this into a bounded, single-snapshot repository using validated posted GL lines; keep pending SMS counts separate from accounting balances. This is the next P0 vertical slice after PR #95.
+4. OpeningBalanceScreen still loads all vouchers, entries and lines to determine which ledgers already received opening balances. Replace this with a targeted DAO/repository query and transactional service validation; keep the UI check advisory only.
+5. BankReconciliationScreen loads journal entries/lines/vouchers directly. Audit whether all those rows are integrity-validated before they affect book balance; move to a validated repository and add malformed-entry quarantine tests.
+6. SmsReviewScreen uses posted SMS drafts plus broad journal-entry/line reads for merchant/category learning. Verify that only confirmed and integrity-validated posted movements train suggestions, and bound the lookup by relevant dates/vouchers.
+7. Continue report architecture cleanup for Ledger Book, Day Book, Cash Book, Bank Book and Reports screen; check direct DAO reads, duplicated calculations, unbounded queries and export parity.
+8. Complete Chart of Accounts / account-group / normal Dr-Cr rules and opening-balance correction history with tests.
+9. Continue SMS and bank-statement workflow: permission education/recovery, historical date-range import, transaction-vs-reminder classification, duplicate evidence across SMS and statement rows, explainable ledger suggestions, exact posting preview, conservative Contra and undo.
+10. Finish loan/card statement workflows, asset/family flows and recurring commitments only after accounting treatment is defined.
+11. Complete schema snapshots, populated migration tests, backup/restore integrity, privacy/security and performance review.
+12. Run full CI and release build; then record physical-device acceptance as a separate owner action. Do not claim a phone install/test was performed unless evidence is supplied.
 
 ## Engineering guardrails
 
