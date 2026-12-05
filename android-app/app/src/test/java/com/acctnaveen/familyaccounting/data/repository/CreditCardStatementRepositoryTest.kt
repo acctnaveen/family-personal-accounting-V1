@@ -96,6 +96,9 @@ class CreditCardStatementRepositoryTest {
 
         val firstAllocation = repository.allocatePayment(statement.statementId, "V-PAY-1", 8_000L)
         repository.allocatePayment(statement.statementId, "V-PAY-2", 5_000L)
+        assertFalse(runCatching {
+            repository.allocatePayment(statement.statementId, "V-PAY-1", 1_000L)
+        }.isSuccess)
 
         val summary = repository.getStatements("CARD-HDFC").single()
         assertEquals(13_000L, summary.allocatedPaise)
