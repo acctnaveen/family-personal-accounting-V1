@@ -139,7 +139,9 @@ class MerchantSpendingCalculatorTest {
             line("l3", "e2", "v2", "expense", "EXPENSE", debit = 5_000L),
             line("l4", "e2", "v2", "bank", "ASSET", credit = 5_000L),
             line("l5", "e3", "v3", "expense", "EXPENSE", debit = 2_000L),
-            line("l6", "e3", "v3", "bank", "ASSET", credit = 2_000L)
+            line("l6", "e3", "v3", "bank", "ASSET", credit = 2_000L),
+            line("l7", "e4", "v4", "expense", "EXPENSE", debit = 3_000L),
+            line("l8", "e4", "v4", "bank", "ASSET", credit = 3_000L)
         )
         val result = calculator.calculate(
             validatedLines = lines,
@@ -147,6 +149,7 @@ class MerchantSpendingCalculatorTest {
                 draft("transfer", "v1", "Own Account", 10_000L, purpose = "OWN_ACCOUNT_TRANSFER"),
                 draft("loan", "v2", "Lender", 5_000L, purpose = "LOAN_REPAYMENT"),
                 draft("credit", "v3", "Refund?", 2_000L, direction = "CREDIT", purpose = "UNKNOWN"),
+                draft("unknown", "v4", "Unknown Payee", 3_000L, purpose = "UNKNOWN"),
                 draft("pending", "missing", "Pending", 1_000L).copy(status = "PENDING_REVIEW")
             ),
             quarantinedEntryCount = 1
