@@ -4,13 +4,14 @@ import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
 class VoucherNumberGeneratorTest {
 
     private val voucherDate = LocalDate.of(2026, 11, 30)
-        .atStartOfDay(ZoneId.systemDefault())
+        .atStartOfDay(ZoneId.of("Asia/Kolkata"))
         .toInstant()
         .toEpochMilli()
 
@@ -29,6 +30,13 @@ class VoucherNumberGeneratorTest {
                 listOf(voucher("OB-2026-00004", "OPENING_BALANCE"))
             )
         )
+    }
+
+    @Test
+    fun voucherYearUsesIndianCalendarEvenWhenDeviceTimezoneIsUtc() {
+        // 31 Dec 2026, 19:00 UTC is already 1 Jan 2027 in India.
+        val instant = Instant.parse("2026-12-31T19:00:00Z").toEpochMilli()
+        assertEquals("PV-2027-", VoucherNumberGenerator.numberStem("PAYMENT", instant))
     }
 
     @Test
