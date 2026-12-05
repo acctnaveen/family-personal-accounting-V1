@@ -98,6 +98,13 @@ class BackupJsonCodecTest {
                     voucherType = "PAYMENT",
                     voucherDate = 1735776000000L,
                     narration = "Family grocery expense"
+                ),
+                VoucherEntity(
+                    voucherId = "VOUCHER-CARD-PAY",
+                    voucherNumber = "PV-2025-00001",
+                    voucherType = "PAYMENT",
+                    voucherDate = 1735776000000L,
+                    narration = "Credit card bill payment"
                 )
             ),
             journalEntries = listOf(
@@ -107,6 +114,13 @@ class BackupJsonCodecTest {
                     postingDate = 1735776000000L,
                     financialYearId = "FY-2024",
                     postingSequence = 1L
+                ),
+                JournalEntryEntity(
+                    entryId = "ENTRY-CARD-PAY",
+                    voucherId = "VOUCHER-CARD-PAY",
+                    postingDate = 1735776000000L,
+                    financialYearId = "FY-2024",
+                    postingSequence = 2L
                 )
             ),
             draftTransactions = listOf(
@@ -151,6 +165,20 @@ class BackupJsonCodecTest {
                     ledgerId = "LEDGER-001",
                     debitAmountPaise = 0L,
                     creditAmountPaise = 50000L
+                ),
+                JournalLineEntity(
+                    lineId = "LINE-CARD-001",
+                    entryId = "ENTRY-CARD-PAY",
+                    ledgerId = "CARD-001",
+                    debitAmountPaise = 500000L,
+                    creditAmountPaise = 0L
+                ),
+                JournalLineEntity(
+                    lineId = "LINE-CARD-002",
+                    entryId = "ENTRY-CARD-PAY",
+                    ledgerId = "LEDGER-001",
+                    debitAmountPaise = 0L,
+                    creditAmountPaise = 500000L
                 )
             ),
             familyMembers = listOf(
@@ -284,14 +312,14 @@ class BackupJsonCodecTest {
                 CreditCardPaymentAllocationEntity(
                     allocationId = "CARD-ALLOC-001",
                     statementId = "CARD-STMT-001",
-                    voucherId = "VOUCHER-001",
+                    voucherId = "VOUCHER-CARD-PAY",
                     allocatedAmountPaise = 500000L,
                     createdAt = 1735776000000L
                 ),
                 CreditCardPaymentAllocationEntity(
                     allocationId = "CARD-ALLOC-002",
                     statementId = "CARD-STMT-001",
-                    voucherId = "VOUCHER-001",
+                    voucherId = "VOUCHER-CARD-PAY",
                     allocatedAmountPaise = 250000L,
                     isActive = false,
                     removedAt = 1735862400000L,
