@@ -63,6 +63,7 @@ This is the durable checklist for the owner-approved quality-first rebuild. A ch
 - [ ] Import historical inbox by selected date range and show original full SMS before review.
 - [ ] Classify financial transaction vs reminder, failed transaction, balance alert, mandate, marketing and non-financial message.
 - [ ] Never silently post an ambiguous or informational SMS.
+- [x] Completed automatic-debit SMS is retained for review; future due/scheduled reminders remain non-postable (PR #67).
 - [ ] Detect duplicate SMS/UPI/bank-statement representations without losing original evidence.
 - [ ] Merchant/category rules are explicit, editable, directional and future-facing.
 - [ ] Confidence suggestions show why a ledger/purpose was suggested; user confirms before posting.
@@ -150,6 +151,7 @@ This is the durable checklist for the owner-approved quality-first rebuild. A ch
 - [x] PR #61 — Opening Balance journal builder/service and tests merged; PR CI passed.
 - [x] PR #64 — canonical transactional posting boundary for SMS, card, EMI, Contra, correction, reversal and year-end close; CI passed and merged.
 - [x] PR #65 — correct year-end P&L reporting and period-based drill-downs; CI passed and merged.
+- [x] PR #67 — retain completed automatic-debit SMS for review while keeping future reminders non-postable; CI passed and merged.
 - [x] PR #62 — bounded financial-report reads; merged after CI passed.
 
 ## Working rules
