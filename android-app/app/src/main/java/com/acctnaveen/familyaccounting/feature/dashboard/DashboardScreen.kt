@@ -411,14 +411,14 @@ fun DashboardScreen(
                     value = formatRupees(data.monthlyIncomePaise),
                     accent = CreditColor,
                     modifier = Modifier.weight(1f),
-                    onClick = { drillDownRequest = ReportDrillDownRequest("This month's income transactions", data.incomeLedgerIds, fromDateInclusive = LocalDate.now().withDayOfMonth(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()) }
+                    onClick = { drillDownRequest = ReportDrillDownRequest("This month's income transactions", data.incomeLedgerIds, fromDateInclusive = LocalDate.now(ZoneId.of("Asia/Kolkata")).withDayOfMonth(1).atStartOfDay(ZoneId.of("Asia/Kolkata")).toInstant().toEpochMilli()) }
                 )
                 FinancialMetricCard(
                     title = "Expenses",
                     value = formatRupees(data.monthlyExpensePaise),
                     accent = DebitColor,
                     modifier = Modifier.weight(1f),
-                    onClick = { drillDownRequest = ReportDrillDownRequest("This month's expense transactions", data.expenseLedgerIds, fromDateInclusive = LocalDate.now().withDayOfMonth(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()) }
+                    onClick = { drillDownRequest = ReportDrillDownRequest("This month's expense transactions", data.expenseLedgerIds, fromDateInclusive = LocalDate.now(ZoneId.of("Asia/Kolkata")).withDayOfMonth(1).atStartOfDay(ZoneId.of("Asia/Kolkata")).toInstant().toEpochMilli()) }
                 )
             }
             FinancialMetricCard(
@@ -426,7 +426,7 @@ fun DashboardScreen(
                 value = formatRupees(data.monthlySurplusPaise),
                 accent = if (data.monthlySurplusPaise >= 0L) CreditColor else DebitColor,
                 modifier = Modifier.fillMaxWidth(),
-                onClick = { drillDownRequest = ReportDrillDownRequest("This month's income and expense transactions", data.incomeLedgerIds + data.expenseLedgerIds, fromDateInclusive = LocalDate.now().withDayOfMonth(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()) }
+                onClick = { drillDownRequest = ReportDrillDownRequest("This month's income and expense transactions", data.incomeLedgerIds + data.expenseLedgerIds, fromDateInclusive = LocalDate.now(ZoneId.of("Asia/Kolkata")).withDayOfMonth(1).atStartOfDay(ZoneId.of("Asia/Kolkata")).toInstant().toEpochMilli()) }
             )
 
             FinanceSectionHeader(title = "Your financial position")
@@ -717,7 +717,7 @@ fun DashboardScreen(
 
 private fun formatActivityDate(value: Long): String =
     DateTimeFormatter.ofPattern("dd MMM yyyy", Locale("en", "IN"))
-        .withZone(ZoneId.systemDefault())
+        .withZone(ZoneId.of("Asia/Kolkata"))
         .format(Instant.ofEpochMilli(value))
 
 private fun formatRupees(amountPaise: Long): String {
