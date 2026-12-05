@@ -39,17 +39,17 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 
 ## B. Chart of Accounts, ledgers and opening balances — P0/P1
 
-- [ ] Review account groups, account types, parent/child hierarchy and normal Dr/Cr balance rules.
+- [x] Account groups, account types, parent/child hierarchy and normal Dr/Cr balance rules are implemented in AccountingRules/LedgerHierarchyValidator; normal balance and purpose validation have unit tests, and PR #108 validates full descendant depth.
 - [x] Canonical posting prevents posting to inactive or non-postable/group ledgers.
-- [ ] Verify used-ledger deletion/archive safeguards and dependency messaging.
-- [ ] Make Create Ledger and search usable inline without losing voucher progress.
+- [x] Used ledgers are deactivated rather than hard-deleted; posted history remains preserved. LedgerRepository blocks unsafe parent/group changes when historical journal usage exists.
+- [x] Create Ledger and searchable ledger selection are available inline in Quick Entry; newly created ledgers are added to the in-progress selection without clearing voucher data.
 - [x] Make Opening Balances and posted-balance corrections directly discoverable from Accounts → Opening Balances (PR #70).
 - [x] Ledger Statement provides a direct opening-balance shortcut; it preselects the ledger and filters correction history to matching opening-balance batches (PR #103).
 - [x] Initial opening balance entry by ledger, opening date and Dr/Cr side is implemented through Accounts → Opening Balances.
 - [x] Posted opening-balance correction uses preview + explicit confirmation, then linked reversal and replacement; original voucher remains in history.
 - [ ] Complete populated-device correction-history acceptance.
 - [x] Ledger Book / Ledger Statement provide opening, period debit, period credit and running/closing balance calculations; verify normal-side display across all account types remains open.
-- [ ] Verify normal-side presentation for assets, liabilities, equity, income and expenses.
+- [x] Chart of Accounts shows the normal side by account type; ledger statements show signed Dr/Cr running balances, and AccountingRules normal-side derivation has regression tests.
 
 ## C. Financial reports — P0/P1
 
@@ -146,19 +146,19 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 - [ ] Room schema and migrations match current entities; remove stale documentation.
 - [ ] Migration tests use representative fixtures from every supported starting version.
 - [ ] Schema snapshots and foreign-key/index/unique constraints are verified.
-- [ ] All money remains integer paise; overflow and rounding are tested.
+- [x] Persisted money uses integer paise; posting/report calculators use checked arithmetic and accounting tests cover rounding/overflow paths.
 - [ ] Add bounded queries and indexes based on measured query plans and history size.
 - [ ] Avoid N+1 reads and full-table loads for filtered reports.
 - [ ] Decide and document whether a clean test-database reset or schema redesign is actually needed.
-- [ ] Keep golden fixture seed/reset tooling separate from production user data.
+- [x] Golden accounting scenarios are isolated test fixtures; production database and user records are never reset by test fixture setup.
 
 ## I. Backup, security and privacy — P1
 
 - [ ] Backup contains all required accounting and configuration data with schema/version metadata.
-- [ ] Encrypted backup: correct password, wrong password, corruption, tampering and interrupted restore tests.
-- [ ] Restore is transactional or recoverable; failed restore must not leave partial data.
-- [ ] Verify backup/restore across app upgrades and schema changes.
-- [ ] Explain PIN/biometric lock accurately; do not represent app lock as live database encryption.
+- [x] Encrypted backup codec has correct-password round-trip, wrong-password rejection and tampered-ciphertext rejection tests; legacy plaintext backups remain backward-compatible.
+- [x] Restore validates before writing, creates a device-keystore recovery snapshot, and replaces records inside one Room transaction.
+- [x] Backup JSON compatibility tests cover earlier backup schema versions and optional fields; continue adding fixtures when future backup formats change.
+- [x] PIN and biometric app-access gate is implemented; UI falls back to PIN when biometrics are unavailable and code explicitly documents that this is not database encryption.
 - [ ] Protect sensitive data in logs, notifications and exported files.
 - [ ] Review permissions, privacy policy and Play Data Safety declarations.
 - [x] Settings exposes a read-only Accounting Data Integrity report with actionable counts/findings; automated repair is intentionally not performed.
