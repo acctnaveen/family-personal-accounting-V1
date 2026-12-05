@@ -357,8 +357,7 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
                         require(narration.isNotBlank()) { "Enter a short description." }
 
                         val date = LocalDate.parse(transactionDate)
-                        val dateMillis = date.atStartOfDay(ZoneId.systemDefault())
-                            .toInstant().toEpochMilli()
+                        val dateMillis = IndianDateTime.startOfDay(date)
                         val voucherId = UUID.randomUUID().toString()
                         val entryId = UUID.randomUUID().toString()
 
