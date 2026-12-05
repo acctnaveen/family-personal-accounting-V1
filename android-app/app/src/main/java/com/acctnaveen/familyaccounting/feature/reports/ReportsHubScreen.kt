@@ -31,7 +31,7 @@ import com.acctnaveen.familyaccounting.feature.accounts.AssetRegisterScreen
 import com.acctnaveen.familyaccounting.feature.loans.LoansScreen
 import com.acctnaveen.familyaccounting.feature.transactions.VoucherHistoryScreen
 
-private enum class ReportDestination { CATALOGUE, FINANCIAL_STATEMENTS, TRIAL_BALANCE, SPENDING, BUDGETS, FAMILY_SPENDING, MERCHANT_SPENDING, RECURRING_PATTERNS, VOUCHER_REGISTER, LEDGER_STATEMENT, BANK_RECONCILIATION, ASSET_REGISTER, LOAN_REGISTER }
+private enum class ReportDestination { CATALOGUE, FINANCIAL_STATEMENTS, TRIAL_BALANCE, SPENDING, BUDGETS, FAMILY_SPENDING, MERCHANT_SPENDING, RECURRING_PATTERNS, VOUCHER_REGISTER, LEDGER_STATEMENT, BANK_RECONCILIATION, ASSET_REGISTER, LOAN_REGISTER, EXPENSE_ANALYSIS, CASH_BOOK, BANK_BOOK, LEDGER_BOOK }
 private data class ReportLink(val name: String, val category: String, val description: String, val destination: ReportDestination)
 
 private val reportLinks = listOf(
@@ -42,13 +42,17 @@ private val reportLinks = listOf(
     ReportLink("Ledger Balances", "Accounts", "Closing debit and credit balances for individual ledgers.", ReportDestination.FINANCIAL_STATEMENTS),
     ReportLink("Trial Balance", "Accounts", "Debit and credit balances used to verify the books.", ReportDestination.TRIAL_BALANCE),
     ReportLink("Detailed Ledger Balances", "Accounts", "Ledger-wise balance detail and debit/credit position.", ReportDestination.TRIAL_BALANCE),
+    ReportLink("Ledger Book", "Accounts", "Select any ledger to inspect its opening, debit, credit and running balance.", ReportDestination.LEDGER_BOOK),
     ReportLink("Income & Spending Analysis", "Spending", "Income and expense movement with category drill-down.", ReportDestination.SPENDING),
+    ReportLink("Expense Analysis", "Spending", "Date-filtered expense and paid-to-merchant details with CSV export.", ReportDestination.EXPENSE_ANALYSIS),
     ReportLink("Budget vs Actual", "Planning", "Compare budget amounts with recorded spending.", ReportDestination.BUDGETS),
     ReportLink("Family Member Spending", "Family", "Review expenses explicitly allocated to each family member.", ReportDestination.FAMILY_SPENDING),
     ReportLink("Merchant-wise Spending", "Merchants", "Analyse posted SMS expenses by confirmed merchant or payee.", ReportDestination.MERCHANT_SPENDING),
     ReportLink("Recurring Payment Patterns", "Planning", "Identify repeated posted transactions; suggestions never create automatic vouchers.", ReportDestination.RECURRING_PATTERNS),
     ReportLink("Voucher Register", "Activity", "Search posted vouchers and inspect their accounting entries.", ReportDestination.VOUCHER_REGISTER),
     ReportLink("Ledger Statement", "Accounts", "Select a ledger to inspect its opening balance, posted transactions and running balance.", ReportDestination.LEDGER_STATEMENT),
+    ReportLink("Cash Book", "Banking", "Review cash transactions with opening and running balances.", ReportDestination.CASH_BOOK),
+    ReportLink("Bank Book", "Banking", "Review bank transactions with opening and running balances.", ReportDestination.BANK_BOOK),
     ReportLink("Bank Reconciliation", "Banking", "Compare the selected bank ledger with its statement balance.", ReportDestination.BANK_RECONCILIATION),
     ReportLink("Asset Register", "Assets", "Review personal assets and their recorded current values.", ReportDestination.ASSET_REGISTER),
     ReportLink("Loan Register", "Loans", "Review personal loans, linked ledgers and outstanding balances.", ReportDestination.LOAN_REGISTER)
@@ -127,6 +131,10 @@ fun ReportsHubScreen(refreshKey: Int = 0, professionalMode: Boolean = false) {
                         ReportDestination.BANK_RECONCILIATION -> "Bank Reconciliation"
                         ReportDestination.ASSET_REGISTER -> "Asset Register"
                         ReportDestination.LOAN_REGISTER -> "Loan Register"
+                        ReportDestination.EXPENSE_ANALYSIS -> "Expense Analysis"
+                        ReportDestination.CASH_BOOK -> "Cash Book"
+                        ReportDestination.BANK_BOOK -> "Bank Book"
+                        ReportDestination.LEDGER_BOOK -> "Ledger Book"
                         ReportDestination.CATALOGUE -> "Reports"
                     },
                     style = MaterialTheme.typography.titleMedium
@@ -145,6 +153,10 @@ fun ReportsHubScreen(refreshKey: Int = 0, professionalMode: Boolean = false) {
                 ReportDestination.BANK_RECONCILIATION -> BankReconciliationScreen()
                 ReportDestination.ASSET_REGISTER -> AssetRegisterScreen()
                 ReportDestination.LOAN_REGISTER -> LoansScreen(externalRefreshKey = refreshKey)
+                ReportDestination.EXPENSE_ANALYSIS -> ExpenseAnalysisScreen(refreshKey = refreshKey)
+                ReportDestination.CASH_BOOK -> LedgerBookScreen(bookType = "Cash", externalRefreshKey = refreshKey)
+                ReportDestination.BANK_BOOK -> LedgerBookScreen(bookType = "Bank", externalRefreshKey = refreshKey)
+                ReportDestination.LEDGER_BOOK -> LedgerBookScreen(bookType = "Ledger", externalRefreshKey = refreshKey)
                 ReportDestination.CATALOGUE -> Unit
             }
         }
