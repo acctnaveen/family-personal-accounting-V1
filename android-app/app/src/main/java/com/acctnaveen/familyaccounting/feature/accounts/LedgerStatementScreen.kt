@@ -65,6 +65,7 @@ private data class LedgerStatementRow(
     val voucherType: String,
     val date: Long,
     val narration: String,
+    val ledgerName: String,
     val debit: Long,
     val credit: Long,
     val runningBalance: Long
@@ -129,6 +130,8 @@ fun LedgerStatementScreen() {
                 val entries = db.journalEntryDao().getAll()
                 val vouchers = db.voucherDao().getAll().associateBy { it.voucherId }
                 val allLines = db.journalLineDao().getAll()
+                val allLedgersById = db.ledgerDao().getAll().associateBy { it.ledgerId }
+                val linesByEntry = allLines.groupBy { it.entryId }
                 val entryMap = entries.associateBy { it.entryId }
                 val from = appliedFromDate?.let(::startOfSelectedDay)
                 val to = appliedToDate?.let(::endOfSelectedDay)
@@ -163,6 +166,13 @@ fun LedgerStatementScreen() {
                         voucherType = voucher.voucherType,
                         date = entry.postingDate,
                         narration = voucher.narration,
+                        ledgerName = linesByEntry[entry.entryId].orEmpty()
+                            .asSequence()
+                            .filter { it.ledgerId != selectedLedgerId }
+                            .mapNotNull { allLedgersById[it.ledgerId]?.ledgerName }
+                            .distinct()
+                            .joinToString(", ")
+                            .ifBlank { voucher.narration.ifBlank { voucher.voucherType } },
                         debit = line.debitAmountPaise,
                         credit = line.creditAmountPaise,
                         runningBalance = running
@@ -271,6 +281,7 @@ fun LedgerStatementScreen() {
                         voucherNumber = row.voucherNumber,
                         voucherType = row.voucherType,
                         narration = row.narration,
+                        ledgerName = row.ledgerName,
                         debitPaise = row.debit,
                         creditPaise = row.credit,
                         runningBalancePaise = row.runningBalance
@@ -285,7 +296,7 @@ fun LedgerStatementScreen() {
                     Column(modifier = Modifier.width(760.dp)) {
                         Row(modifier = Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             LedgerHeaderCell("Date", 92.dp)
-                            LedgerHeaderCell("Voucher / Narration", 220.dp)
+                            LedgerHeaderCell("Ledger Name / Particulars", 220.dp)
                             LedgerHeaderCell("Dr", 112.dp, true)
                             LedgerHeaderCell("Cr", 112.dp, true)
                             LedgerHeaderCell("Running Balance", 160.dp, true)
@@ -307,8 +318,9 @@ fun LedgerStatementScreen() {
                                 ) {
                                     Text(formatDate(row.date), modifier = Modifier.width(92.dp), style = MaterialTheme.typography.bodySmall)
                                     Column(modifier = Modifier.width(220.dp)) {
-                                        Text("${row.voucherNumber} • ${row.voucherType}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                                        if (row.narration.isNotBlank()) Text(row.narration, style = MaterialTheme.typography.labelSmall, maxLines = 2)
+                                        Text(row.ledgerName, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, maxLines = 2)
+                                        Text("${row.voucherNumber} • ${row.voucherType}", style = MaterialTheme.typography.labelSmall)
+                                        if (row.narration.isNotBlank()) Text(row.narration, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                                     }
                                     LedgerAmountCell(if (row.debit == 0L) "—" else formatMoney(row.debit), 112.dp)
                                     LedgerAmountCell(if (row.credit == 0L) "—" else formatMoney(row.credit), 112.dp)
