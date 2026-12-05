@@ -3,6 +3,9 @@ package com.acctnaveen.familyaccounting.feature.settings
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.content.pm.PackageManager
 import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -24,6 +27,7 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -116,6 +120,7 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
     var showSmsDisclosure by remember { mutableStateOf(false) }
     var disclosureChecked by remember { mutableStateOf(false) }
     var pendingPermissionAction by remember { mutableStateOf("") }
+    var showPermissionHelpDialog by remember { mutableStateOf(false) }
 
     fun runInboxImport() {
         if (isImporting) return
@@ -209,6 +214,48 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
             }
         }
 
+    val smsPermissionsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        receivePermissionGranted = results[Manifest.permission.RECEIVE_SMS]
+            ?: (context.checkSelfPermission(Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED)
+        readPermissionGranted = results[Manifest.permission.READ_SMS]
+            ?: (context.checkSelfPermission(Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED)
+
+        val receiveGranted = receivePermissionGranted
+        val readGranted = readPermissionGranted
+        importEnabled = receiveGranted &&
+            preferences.getBoolean(SmsImportPreferences.KEY_DISCLOSURE_ACCEPTED, false)
+        preferences.edit()
+            .putBoolean(SmsImportPreferences.KEY_ENABLED, importEnabled)
+            .apply()
+
+        permissionMessage = buildString {
+            append("SMS permissions: ")
+            append(if (readGranted) "Inbox access allowed" else "Inbox access not allowed")
+            append("; ")
+            append(if (receiveGranted) "automatic SMS access allowed." else "automatic SMS access not allowed.")
+            if (!readGranted || !receiveGranted) {
+                append(" Open Android App info to review the permission settings.")
+                showPermissionHelpDialog = true
+            }
+        }
+    }
+
+    fun openAppPermissionSettings() {
+        try {
+            context.startActivity(
+                Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:${context.packageName}")
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (exception: Exception) {
+            Log.e("SmsImportSettings", "Unable to open app settings", exception)
+            permissionMessage = "Could not open Android App info. Open Settings > Apps > Family Personal Accounting manually."
+        }
+    }
+
     // Activity Result launch can fail if Settings is leaving the foreground or the
     // ActivityResultRegistry is not in a launchable lifecycle state. Keep that
     // failure inside this optional feature instead of crashing the whole app.
@@ -227,6 +274,17 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
     fun requestSmsPermissionAfterDisclosure(action: String) {
         if (preferences.getBoolean(SmsImportPreferences.KEY_DISCLOSURE_ACCEPTED, false)) {
             when (action) {
+                "SETUP_BOTH" -> {
+                    try {
+                        smsPermissionsLauncher.launch(
+                            arrayOf(Manifest.permission.READ_SMS, Manifest.permission.RECEIVE_SMS)
+                        )
+                    } catch (exception: RuntimeException) {
+                        Log.e("SmsImportSettings", "Unable to launch SMS permission request", exception)
+                        permissionMessage = "Android could not show the permission prompt. Open App permission settings below."
+                        showPermissionHelpDialog = true
+                    }
+                }
                 "READ_SMS" -> {
                     if (readPermissionGranted) runInboxImport()
                     else launchPermissionSafely(readPermissionLauncher, Manifest.permission.READ_SMS)
@@ -331,6 +389,17 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
                         pendingPermissionAction = ""
                         showSmsDisclosure = false
                         when (action) {
+                            "SETUP_BOTH" -> {
+                                try {
+                                    smsPermissionsLauncher.launch(
+                                        arrayOf(Manifest.permission.READ_SMS, Manifest.permission.RECEIVE_SMS)
+                                    )
+                                } catch (exception: RuntimeException) {
+                                    Log.e("SmsImportSettings", "Unable to launch SMS permission request", exception)
+                                    permissionMessage = "Android could not show the permission prompt. Open App permission settings below."
+                                    showPermissionHelpDialog = true
+                                }
+                            }
                             "READ_SMS" -> {
                                 if (readPermissionGranted) runInboxImport()
                                 else launchPermissionSafely(readPermissionLauncher, Manifest.permission.READ_SMS)
@@ -357,6 +426,33 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
         )
     }
 
+    if (showPermissionHelpDialog) {
+        AlertDialog(
+            onDismissRequest = { showPermissionHelpDialog = false },
+            title = { Text("Android is blocking SMS access") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("The app cannot switch on a restricted Android permission by itself.")
+                    Text("1. Open App info using the button below.")
+                    Text("2. Open Permissions > SMS and allow access if Android offers it.")
+                    Text("Important: Android classifies READ_SMS and RECEIVE_SMS as hard-restricted permissions. The app cannot switch these on itself; the installer that installed the app must allow-list them.")
+                    Text("The Allow restricted settings menu does not remove this installer requirement. If this APK was installed by downloading it directly, its installer may not have allow-listed SMS access. Do not uninstall the app just to test this, because that may delete your local accounting data.")
+                    Text("If SMS access remains blocked, continue with manual vouchers and bank-statement imports until an approved installer build is available.")
+                    Text("SMS access is optional. You can continue using manual vouchers and bank statement imports.")
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    showPermissionHelpDialog = false
+                    openAppPermissionSettings()
+                }) { Text("Open App Info") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPermissionHelpDialog = false }) { Text("Close") }
+            }
+        )
+    }
+
     if (showStartDatePicker) {
         val pickerState = rememberDatePickerState(initialSelectedDateMillis = selectedStartDate)
         DatePickerDialog(onDismissRequest = { showStartDatePicker = false }, confirmButton = { TextButton(onClick = { selectedStartDate = pickerState.selectedDateMillis; showStartDatePicker = false; dateRangeError = "" }) { Text("Select") } }, dismissButton = { TextButton(onClick = { showStartDatePicker = false }) { Text("Cancel") } }) { DatePicker(state = pickerState) }
@@ -377,6 +473,26 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
                 text = "Bank SMS Import",
                 style = MaterialTheme.typography.titleLarge
             )
+
+            Text(
+                text = "Set up both SMS permissions together. You can still use the app without SMS access; manual entry and bank statement import remain available.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            OutlinedButton(
+                onClick = { requestSmsPermissionAfterDisclosure("SETUP_BOTH") },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !isImporting
+            ) {
+                Text("Set Up SMS Permissions")
+            }
+            OutlinedButton(
+                onClick = { openAppPermissionSettings() },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !isImporting
+            ) {
+                Text("Open Android App Permission Settings")
+            }
 
             Text(
                 text = "Import recognised bank/UPI transaction SMS as drafts. Amount-bearing upcoming EMI/bill reminders and failed-payment alerts are retained as non-postable review items. OTPs, offers and unrelated notifications are ignored. Explicit bank balance-only SMS can update a saved bank account balance but never create a voucher."
