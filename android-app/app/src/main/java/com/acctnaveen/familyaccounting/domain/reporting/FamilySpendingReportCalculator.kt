@@ -26,7 +26,7 @@ class FamilySpendingReportCalculator {
         val expenseByVoucher = validatedPeriodLines.asSequence()
             .filter { line ->
                 line.voucherId != null &&
-                    line.accountType?.uppercase() in setOf("EXPENSE", "EXPENSES", "COST")
+                    line.accountType?.uppercase()?.let { it in setOf("EXPENSE", "EXPENSES", "COST") } == true
             }
             .groupBy { it.voucherId!! }
             .mapValues { (_, lines) ->
