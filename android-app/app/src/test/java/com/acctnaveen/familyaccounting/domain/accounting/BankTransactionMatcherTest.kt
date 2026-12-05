@@ -61,7 +61,8 @@ class BankTransactionMatcherTest {
         assertEquals(1, result.size)
         assertEquals(1, result.single().candidates.size)
         assertEquals("ENTRY-1", result.single().candidates.single().journalEntryId)
-        assertEquals(100, result.single().candidates.single().confidenceScore)
+        // Even a strong match is capped below 100%; confirmation remains manual.
+        assertEquals(95, result.single().candidates.single().confidenceScore)
     }
 
     @Test
