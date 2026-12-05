@@ -381,6 +381,99 @@ class CreditCardStatementRepositoryTest {
         assertTrue(repository.getAvailablePayments("CARD-ICICI").isEmpty())
     }
 
+    @Test
+    fun statementVarianceUsesCreditNormalLedgerBalanceAtInclusiveIndiaStatementDate() = runBlocking {
+        insertCardPurchase("V-CARD-PURCHASE", "E-CARD-PURCHASE", statementDate, 20_000L)
+        // A purchase after the statement cut-off must not affect this statement.
+        insertCardPurchase(
+            "V-CARD-PURCHASE-AFTER",
+            "E-CARD-PURCHASE-AFTER",
+            statementDate + 86_400_000L,
+            9_000L
+        )
+        val statement = repository.createStatement(
+            cardLedgerId = "CARD-HDFC",
+            statementDate = statementDate,
+            dueDate = dueDate,
+            totalDuePaise = 5_000L,
+            minimumDuePaise = null,
+            notes = null
+        )
+
+        val summary = repository.getStatements("CARD-HDFC").single()
+
+        // 20,000 credit purchase less 15,000 debit payments = 5,000 credit liability.
+        assertEquals(statement.statementId, summary.statement.statementId)
+        assertEquals(5_000L, summary.ledgerBalancePaise)
+        assertEquals(0L, summary.variancePaise)
+    }
+
+    @Test
+    fun statementVarianceShowsBooksAndStatementDifferenceWithoutChangingAllocations() = runBlocking {
+        insertCardPurchase("V-CARD-PURCHASE", "E-CARD-PURCHASE", statementDate, 20_000L)
+        repository.createStatement(
+            cardLedgerId = "CARD-HDFC",
+            statementDate = statementDate,
+            dueDate = dueDate,
+            totalDuePaise = 6_000L,
+            minimumDuePaise = null,
+            notes = null
+        )
+
+        val summary = repository.getStatements("CARD-HDFC").single()
+
+        assertEquals(5_000L, summary.ledgerBalancePaise)
+        assertEquals(-1_000L, summary.variancePaise)
+        assertEquals(0L, summary.allocatedPaise)
+        assertEquals(6_000L, summary.remainingPaise)
+    }
+
+    private suspend fun insertCardPurchase(
+        voucherId: String,
+        entryId: String,
+        postingDate: Long,
+        amountPaise: Long
+    ) {
+        if (database.ledgerDao().getAll().none { it.ledgerId == "EXP-CARD-PURCHASE" }) {
+            database.ledgerDao().insert(
+                LedgerEntity(
+                    ledgerId = "EXP-CARD-PURCHASE",
+                    ledgerCode = "EXP-CARD",
+                    ledgerName = "Card Purchases",
+                    accountType = "EXPENSE",
+                    parentLedgerId = null,
+                    isActive = true,
+                    accountSubType = "EXPENSE",
+                    normalBalance = "DEBIT"
+                )
+            )
+        }
+        database.voucherDao().insert(
+            VoucherEntity(
+                voucherId = voucherId,
+                voucherNumber = "JV-$voucherId",
+                voucherType = "JOURNAL",
+                voucherDate = postingDate,
+                narration = "Credit-card purchase"
+            )
+        )
+        database.journalEntryDao().insert(
+            JournalEntryEntity(
+                entryId = entryId,
+                voucherId = voucherId,
+                postingDate = postingDate,
+                financialYearId = "FY-2026",
+                postingSequence = 20L
+            )
+        )
+        database.journalLineDao().insertAll(
+            listOf(
+                JournalLineEntity("$entryId-EXP", entryId, "EXP-CARD-PURCHASE", amountPaise, 0L),
+                JournalLineEntity("$entryId-CARD", entryId, "CARD-HDFC", 0L, amountPaise)
+            )
+        )
+    }
+
     private suspend fun insertPaymentVoucher(
         voucherId: String,
         voucherNumber: String,

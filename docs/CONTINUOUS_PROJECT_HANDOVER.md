@@ -127,3 +127,12 @@ Every report and history destination must offer Excel (.xlsx) export. Summary re
 2. Fetch live PR #110 metadata and its latest CI run/jobs.
 3. Continue the first genuinely unchecked item above on the same branch.
 4. Update this handover and tracker with the exact commit, PR and CI evidence after substantial work.
+
+
+## PR #110 follow-up — statement reconciliation and XLSX verification
+
+- Credit-card statement summaries now calculate the validated posted credit-normal card-liability balance through the inclusive Asia/Kolkata statement date. The statement variance is defined as posted ledger balance minus statement total; positive means books are higher, negative means the statement is higher.
+- The register UI and statement-register Excel export display ledger balance and variance. A non-zero variance is explicitly flagged; this is a reconciliation warning only and never posts an automatic adjustment.
+- Regression coverage includes a fully matching statement, a mismatching statement, and a later-dated card transaction excluded from the earlier statement cut-off.
+- The production XLSX serializers are directly exercised by Robolectric tests that inspect the generated ZIP package and parse its XML. Tests cover the six required history columns, India-local date rendering, XML escaping, and real numeric Dr/Cr/running-balance and summary/currency cells.
+- Remaining acceptance: verify each report's own exported rows match its visible filtered screen rows; exercise workbook opening in common Android spreadsheet apps and complete populated-device journeys.

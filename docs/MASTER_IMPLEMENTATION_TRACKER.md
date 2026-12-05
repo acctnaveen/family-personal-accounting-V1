@@ -73,7 +73,7 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 - [x] P&L drill-down is implemented from validated period ledger rows (PR #95).
 - [ ] Verify voucher/journal-line drill-down parity for every other report.
 - [x] Ledger Book supports CSV, PDF and Excel export from its report calculation (PR #84).
-- [ ] Verify export parity for every other report; exports must reuse the exact screen calculation output and totals.
+- [ ] Verify export parity for every other report; exports must reuse the exact screen calculation output and totals. PR #110 now adds real ZIP/XML workbook tests for the shared six-column history and generic report-table XLSX writers, including numeric cell typing and exact paise conversion; each remaining report's screen/export row parity still needs audit.
 - [ ] Add and verify Excel export for every report/history destination; all transaction-history workbooks must contain exactly Date | Voucher No. | Particulars | Dr | Cr | Running Balance (PR #110 in progress).
 - [x] Financial reports use date-bounded journal-entry queries and load only vouchers referenced by validated entries; further pagination/aggregation remains to be assessed.
 - [ ] Verify empty state, no-data state, large history and date-boundary behavior.
@@ -119,7 +119,7 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 - [x] Card bill settlement flow reduces card liability against bank without duplicating the purchase expense; statement-level partial allocation remains open.
 - [x] Credit-card reminder schedules capture statement cycle day, next due date, total statement amount and optional minimum due; schedules never post payments automatically (PR #80).
 - [x] Add statement-by-statement card history, link posted payment vouchers, allocate partial payments and calculate remaining statement due. PR #110 now also validates bank/cash counterpart, card subtype, reversal state, orphan and cross-card links with regression tests.
-- [ ] Add statement-total versus validated card-ledger balance variance as of each statement date; payment allocation totals alone do not prove the statement agrees with the posted ledger.
+- [x] Credit-card statement register now compares statement total with the credit-normal, integrity-validated card-ledger balance through the inclusive India-local statement date; variance is shown in the UI and Excel export with regression coverage for exact match, mismatch and post-cut-off transactions (PR #110).
 - [ ] Personal asset register: acquisition, funding ledger, disposal and valuation history where appropriate.
 - [x] Category budgets and recurring reminder schedules exist; schedules are reminders only and do not auto-post.
 - [ ] Complete editable recurring commitment templates and confirmed payment matching.

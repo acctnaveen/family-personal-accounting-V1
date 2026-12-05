@@ -297,7 +297,7 @@ fun CreditCardStatementManager(externalRefreshKey: Int = 0) {
             Text("Saved statements", style = MaterialTheme.typography.titleSmall)
             ReportTableExcelExportActions(
                 reportTitle = "Credit Card Statement Register",
-                headers = listOf("Card Ledger", "Statement Date", "Due Date", "Total Due", "Minimum Due", "Allocated", "Remaining", "Status", "Payment Count"),
+                headers = listOf("Card Ledger", "Statement Date", "Due Date", "Total Due", "Minimum Due", "Allocated", "Remaining", "Ledger Balance", "Variance (Books - Statement)", "Status", "Payment Count"),
                 rows = statements.map { summary ->
                     listOf(
                         cardLedgers.firstOrNull { it.ledgerId == summary.statement.cardLedgerId }?.ledgerName.orEmpty(),
@@ -307,12 +307,14 @@ fun CreditCardStatementManager(externalRefreshKey: Int = 0) {
                         summary.statement.minimumDuePaise?.let { BigDecimal.valueOf(it, 2).toPlainString() }.orEmpty(),
                         BigDecimal.valueOf(summary.allocatedPaise, 2).toPlainString(),
                         BigDecimal.valueOf(summary.remainingPaise, 2).toPlainString(),
+                        BigDecimal.valueOf(summary.ledgerBalancePaise, 2).toPlainString(),
+                        BigDecimal.valueOf(summary.variancePaise, 2).toPlainString(),
                         summary.status,
                         summary.allocations.count { it.isValid }.toString()
                     )
                 },
-                numericColumns = setOf(8),
-                currencyColumns = setOf(3, 4, 5, 6)
+                numericColumns = setOf(10),
+                currencyColumns = setOf(3, 4, 5, 6, 7, 8)
             )
             ReportTableExcelExportActions(
                 reportTitle = "Credit Card Payment Allocations",
@@ -351,6 +353,21 @@ fun CreditCardStatementManager(externalRefreshKey: Int = 0) {
                         CardStatementRow("Statement total", formatCardCurrency(statement.totalDuePaise))
                         CardStatementRow("Paid / allocated", formatCardCurrency(summary.allocatedPaise))
                         CardStatementRow("Remaining due", formatCardCurrency(summary.remainingPaise))
+                        CardStatementRow("Posted ledger balance (statement date)", formatCardCurrency(summary.ledgerBalancePaise))
+                        CardStatementRow("Books vs statement variance", formatCardCurrency(summary.variancePaise))
+                        if (summary.variancePaise != 0L) {
+                            val absoluteVariance = "₹${BigDecimal.valueOf(summary.variancePaise, 2).abs().toPlainString()}"
+                            Text(
+                                if (summary.variancePaise > 0L)
+                                    "Reconciliation difference: posted card liability is higher than the statement by $absoluteVariance."
+                                else
+                                    "Reconciliation difference: statement is higher than posted card liability by $absoluteVariance. Check missing purchases, fees, refunds, opening balance or statement cut-off.",
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        } else {
+                            Text("Statement and posted card ledger agree as of the statement date.", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
+                        }
                         statement.minimumDuePaise?.let {
                             CardStatementRow("Minimum due", formatCardCurrency(it))
                         }

@@ -13,9 +13,11 @@ import com.acctnaveen.familyaccounting.domain.accounting.AccountGroup
 import com.acctnaveen.familyaccounting.domain.accounting.AccountSubType
 import com.acctnaveen.familyaccounting.domain.accounting.AccountingRules
 import com.acctnaveen.familyaccounting.domain.accounting.GeneralLedgerIntegrityValidator
+import com.acctnaveen.familyaccounting.domain.accounting.IndianDateTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import java.time.Instant
 
 data class CreditCardStatementAllocationView(
     val allocationId: String,
@@ -29,6 +31,10 @@ data class CreditCardStatementSummary(
     val statement: CreditCardStatementEntity,
     val allocatedPaise: Long,
     val remainingPaise: Long,
+    /** Credit-normal posted card liability balance at the statement date. */
+    val ledgerBalancePaise: Long,
+    /** Positive means books exceed statement; negative means statement exceeds books. */
+    val variancePaise: Long,
     val status: String,
     val allocations: List<CreditCardStatementAllocationView>
 )
@@ -73,7 +79,8 @@ class CreditCardStatementRepository(
             database.withTransaction {
                 val statements = dao.getStatementsForLedger(cardLedgerId)
                 val allActiveAllocations = dao.getAllAllocations().filter { it.isActive }
-                val validPaymentAmounts = validatedCardPaymentAmounts(cardLedgerId)
+                val validLines = validatedPostedLines()
+                val validPaymentAmounts = validatedCardPaymentAmounts(cardLedgerId, validLines)
                 val allVoucherIds = allActiveAllocations.map { it.voucherId }.distinct()
                 val vouchersById = if (allVoucherIds.isEmpty()) emptyMap() else {
                     database.voucherDao().getByIds(allVoucherIds).associateBy { it.voucherId }
@@ -100,10 +107,15 @@ class CreditCardStatementRepository(
                     }
                     val remaining = Math.subtractExact(statement.totalDuePaise, allocated)
                     val acceptedIds = acceptedRows.map { it.allocationId }.toSet()
+                    val ledgerBalance = validatedCardLedgerBalance(
+                        validLines, cardLedgerId, statement.statementDate
+                    )
                     CreditCardStatementSummary(
                         statement = statement,
                         allocatedPaise = allocated,
                         remainingPaise = remaining,
+                        ledgerBalancePaise = ledgerBalance,
+                        variancePaise = Math.subtractExact(ledgerBalance, statement.totalDuePaise),
                         status = when {
                             remaining == 0L -> "PAID"
                             allocated > 0L -> "PARTIALLY_PAID"
@@ -279,14 +291,21 @@ class CreditCardStatementRepository(
         }.toSet()
     }
 
-    private suspend fun validatedCardPaymentAmounts(cardLedgerId: String): Map<String, Long> {
+    private suspend fun validatedPostedLines(): List<PostedGlLine> {
         val lines = database.generalLedgerDao().getPostedLines()
         val entriesWithoutLines = database.generalLedgerDao().getEntriesWithoutLines()
-        val integrity = integrityValidator.validate(lines, entriesWithoutLines)
-        val validLines = integrity.validLines
+        return integrityValidator.validate(lines, entriesWithoutLines).validLines
+    }
+
+    private suspend fun validatedCardPaymentAmounts(cardLedgerId: String): Map<String, Long> =
+        validatedCardPaymentAmounts(cardLedgerId, validatedPostedLines())
+
+    private fun validatedCardPaymentAmounts(
+        cardLedgerId: String,
+        validLines: List<PostedGlLine>
+    ): Map<String, Long> {
         val reversedVoucherIds = validLines.mapNotNull { it.reversalOfVoucherId }.toSet()
         val ledgersById = database.ledgerDao().getAll().associateBy { it.ledgerId }
-
         // A bill-payment voucher must debit this card liability and credit only
         // cash/bank asset ledgers. A balanced PAYMENT voucher against an expense,
         // income or unrelated liability is not proof of a card bill payment.
@@ -325,7 +344,6 @@ class CreditCardStatementRepository(
                                 AccountSubType.BANK
                             )
                     }
-
                 if (
                     cardDebit > 0L &&
                     cardCredit == 0L &&
@@ -335,6 +353,28 @@ class CreditCardStatementRepository(
                 ) voucherId to cardDebit else null
             }
             .toMap()
+    }
+
+    private fun validatedCardLedgerBalance(
+        validLines: List<PostedGlLine>,
+        cardLedgerId: String,
+        statementDate: Long
+    ): Long {
+        val statementLocalDate = Instant.ofEpochMilli(statementDate)
+            .atZone(IndianDateTime.zone)
+            .toLocalDate()
+        val cutoff = IndianDateTime.endOfDay(statementLocalDate)
+        val cardLines = validLines.asSequence().filter {
+            it.ledgerId == cardLedgerId && (it.postingDate ?: Long.MIN_VALUE) <= cutoff
+        }
+        var debit = 0L
+        var credit = 0L
+        cardLines.forEach { line ->
+            debit = Math.addExact(debit, line.debitAmountPaise)
+            credit = Math.addExact(credit, line.creditAmountPaise)
+        }
+        // Credit-card liability ledgers have a credit-normal balance.
+        return Math.subtractExact(credit, debit)
     }
 
     private fun isCreditCardLedger(ledger: LedgerEntity): Boolean =

@@ -81,6 +81,21 @@ class FinancialReportExportService(
         numericColumns: Set<Int> = emptySet(),
         currencyColumns: Set<Int> = emptySet()
     ) {
+        val output = context.contentResolver.openOutputStream(uri)
+            ?: throw IllegalStateException("Unable to open the selected Excel file.")
+        output.use {
+            writeReportTableWorkbook(it, reportTitle, headers, rows, numericColumns, currencyColumns)
+        }
+    }
+
+    internal fun writeReportTableWorkbook(
+        output: OutputStream,
+        reportTitle: String,
+        headers: List<String>,
+        rows: List<List<String>>,
+        numericColumns: Set<Int> = emptySet(),
+        currencyColumns: Set<Int> = emptySet()
+    ) {
         require(headers.isNotEmpty()) { "At least one report column is required." }
         require(rows.all { it.size == headers.size }) { "Report rows do not match the column layout." }
         val sheetRows = mutableListOf<List<ExcelCell>>()
@@ -100,15 +115,23 @@ class FinancialReportExportService(
                 }
             })
         }
-        val output = context.contentResolver.openOutputStream(uri)
-            ?: throw IllegalStateException("Unable to open the selected Excel file.")
         val sheetName = reportTitle.replace(Regex("[\\\\/?*\\[\\]:]"), " ")
             .trim().take(31).ifBlank { "Report" }
-        output.use { writeWorkbook(it, listOf(ReportSheet(name = sheetName, rows = sheetRows))) }
+        writeWorkbook(output, listOf(ReportSheet(name = sheetName, rows = sheetRows)))
     }
 
     fun exportStandardHistoryExcel(
         uri: Uri,
+        reportTitle: String,
+        rows: List<StandardLedgerHistoryRow>
+    ) {
+        val output = context.contentResolver.openOutputStream(uri)
+            ?: throw IllegalStateException("Unable to open the selected Excel file.")
+        output.use { writeStandardHistoryWorkbook(it, reportTitle, rows) }
+    }
+
+    internal fun writeStandardHistoryWorkbook(
+        output: OutputStream,
         reportTitle: String,
         rows: List<StandardLedgerHistoryRow>
     ) {
@@ -135,11 +158,9 @@ class FinancialReportExportService(
                 )
             )
         }
-        val output = context.contentResolver.openOutputStream(uri)
-            ?: throw IllegalStateException("Unable to open the selected Excel file.")
         val sheetName = reportTitle.replace(Regex("[\\\\/?*\\[\\]:]"), " ")
             .trim().take(31).ifBlank { "History" }
-        output.use { writeWorkbook(it, listOf(ReportSheet(name = sheetName, rows = sheetRows))) }
+        writeWorkbook(output, listOf(ReportSheet(name = sheetName, rows = sheetRows)))
     }
 
     fun exportLedgerStatementPdf(
