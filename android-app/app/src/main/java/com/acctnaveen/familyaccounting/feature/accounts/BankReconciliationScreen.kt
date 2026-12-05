@@ -32,9 +32,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+import com.acctnaveen.familyaccounting.data.repository.BankReconciliationRepository
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.domain.accounting.BankLedgerSelector
-import com.acctnaveen.familyaccounting.domain.accounting.BankReconciliationCalculator
 import com.acctnaveen.familyaccounting.domain.accounting.BankReconciliationResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -57,10 +57,6 @@ fun BankReconciliationScreen() {
 
     val database = remember(context) {
         DatabaseProvider.getDatabase(context.applicationContext)
-    }
-
-    val calculator = remember {
-        BankReconciliationCalculator()
     }
 
     var ledgers by remember {
@@ -107,6 +103,10 @@ fun BankReconciliationScreen() {
 
     var result by remember {
         mutableStateOf<BankReconciliationResult?>(null)
+    }
+
+    var integrityIssueCount by remember {
+        mutableIntStateOf(0)
     }
 
     var refreshKey by remember {
@@ -332,41 +332,14 @@ fun BankReconciliationScreen() {
 
                         scope.launch {
                             try {
-                                val reconciliation = withContext(Dispatchers.IO) {
-                                    val ledger = database.ledgerDao()
-                                        .getById(selectedLedgerId)
-                                        ?: throw IllegalArgumentException(
-                                            "Selected ledger was not found."
-                                        )
-
-                                    val entries = database.journalEntryDao()
-                                        .getForBankReconciliation(
-                                            bankLedgerId = selectedLedgerId,
-                                            statementDate = statementDate
-                                        )
-                                    val entryIds = entries.map { it.entryId }
-                                    val voucherIds = entries.map { it.voucherId }.distinct()
-                                    val lines = if (entryIds.isEmpty()) {
-                                        emptyList()
-                                    } else {
-                                        database.journalLineDao().getByEntryIds(entryIds)
-                                    }
-                                    val vouchers = if (voucherIds.isEmpty()) {
-                                        emptyList()
-                                    } else {
-                                        database.voucherDao().getByIds(voucherIds)
-                                    }
-
-                                    calculator.calculate(
-                                        ledger = ledger,
-                                        vouchers = vouchers,
-                                        entries = entries,
-                                        lines = lines,
+                                val calculation = BankReconciliationRepository(context.applicationContext)
+                                    .reconcile(
+                                        ledgerId = selectedLedgerId,
                                         statementDate = statementDate,
                                         statementBalancePaise = amountPaise
                                     )
-                                }
-                                result = reconciliation
+                                result = calculation.result
+                                integrityIssueCount = calculation.integrityIssueCount
 
                             } catch (exception: CancellationException) {
                                 throw exception
@@ -529,6 +502,13 @@ fun BankReconciliationScreen() {
                         "Opening balance vouchers: " +
                             reconciliation.openingVoucherCount
                     )
+                    if (integrityIssueCount > 0) {
+                        Text(
+                            "$integrityIssueCount invalid or incomplete journal entry group(s) were excluded. Review Settings → Accounting Data Integrity.",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                 }
             }
 

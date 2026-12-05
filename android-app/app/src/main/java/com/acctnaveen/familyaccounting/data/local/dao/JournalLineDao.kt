@@ -22,6 +22,20 @@ interface JournalLineDao {
     ): List<JournalLineEntity>
 
     @Query(
+        """
+        SELECT DISTINCT jl.ledgerId
+        FROM journal_lines AS jl
+        INNER JOIN journal_entries AS je ON je.entryId = jl.entryId
+        INNER JOIN vouchers AS v ON v.voucherId = je.voucherId
+        WHERE UPPER(v.voucherType) = 'OPENING_BALANCE'
+          AND jl.ledgerId IN (:ledgerIds)
+        """
+    )
+    suspend fun getLedgerIdsWithPostedOpeningBalance(
+        ledgerIds: List<String>
+    ): List<String>
+
+    @Query(
         "SELECT COUNT(*) FROM journal_lines WHERE ledgerId = :ledgerId"
     )
     suspend fun getUsageCount(

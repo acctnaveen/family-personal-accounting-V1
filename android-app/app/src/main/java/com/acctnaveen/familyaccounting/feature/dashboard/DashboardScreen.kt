@@ -34,13 +34,13 @@ import com.acctnaveen.familyaccounting.core.ui.components.FinancialMetricCard
 import com.acctnaveen.familyaccounting.core.ui.theme.CreditColor
 import com.acctnaveen.familyaccounting.core.ui.theme.DebitColor
 import com.acctnaveen.familyaccounting.data.repository.FinancialReportRepository
+import com.acctnaveen.familyaccounting.data.repository.GeneralLedgerRepository
 import com.acctnaveen.familyaccounting.feature.reports.ReportDrillDownDialog
 import com.acctnaveen.familyaccounting.feature.reports.ReportDrillDownRequest
 import com.acctnaveen.familyaccounting.domain.accounting.BankLedgerBalanceCalculator
 import com.acctnaveen.familyaccounting.domain.accounting.BankBalanceGapAnalyzer
 import com.acctnaveen.familyaccounting.domain.accounting.BankGapAnalysis
 import com.acctnaveen.familyaccounting.domain.accounting.BankGapAnalysisStatus
-import com.acctnaveen.familyaccounting.domain.accounting.BankReconciliationCalculator
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
@@ -89,6 +89,7 @@ private data class DashboardData(
     val assetRegisterValuePaise: Long = 0L,
     val assetRegisterCount: Int = 0,
     val isBalanceSheetBalanced: Boolean = true,
+    val integrityIssueCount: Int = 0,
     val hasTransactionsThisMonth: Boolean = false,
     val draftsAwaitingReview: Int = 0,
     val possibleDuplicateDrafts: Int = 0,
@@ -156,9 +157,10 @@ fun DashboardScreen(
             .collectLatest {
                 try {
                     val result = withContext(Dispatchers.IO) {
-                        val today = LocalDate.now()
+                        val indiaZone = ZoneId.of("Asia/Kolkata")
+                        val today = LocalDate.now(indiaZone)
                         val monthStart = today.withDayOfMonth(1)
-                            .atStartOfDay(ZoneId.systemDefault())
+                            .atStartOfDay(indiaZone)
                             .toInstant()
                             .toEpochMilli()
                         val now = System.currentTimeMillis()
@@ -167,16 +169,26 @@ fun DashboardScreen(
                             .getReports(monthStart, now)
 
                         val ledgers = database.ledgerDao().getAll()
-                        val vouchers = database.voucherDao().getAll()
                         val registeredAssets = database.assetDao().getActive()
-                        val entries = database.journalEntryDao().getAll()
-                        val journalLines = database.journalLineDao().getAll()
+                        val integrity = GeneralLedgerRepository(context.applicationContext)
+                            .getValidatedPostedLines(toDateInclusive = now)
+                        val postedLines = integrity.validLines
+                        // Only integrity-validated posted lines may drive dashboard
+                        // balances, bank comparisons and recent transaction amounts.
+                        val journalLines = postedLines.map { line ->
+                            com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity(
+                                lineId = line.lineId,
+                                entryId = line.entryId,
+                                ledgerId = line.ledgerId,
+                                debitAmountPaise = line.debitAmountPaise,
+                                creditAmountPaise = line.creditAmountPaise
+                            )
+                        }
                         val bankAccounts = database.bankAccountDao().getAllForLookup()
                             .filter { it.isActive }
                         val pendingDrafts = database.draftTransactionDao()
                             .getPendingForReview().first()
                         val parentLedgerIds = ledgers.mapNotNull { it.parentLedgerId }.toSet()
-                        val vouchersByIdForReconciliation = vouchers.associateBy { it.voucherId }
                         val bankAccountSummaries = bankAccounts.map { account ->
                             val linkedLedger = account.ledgerId?.let { ledgerId ->
                                 ledgers.firstOrNull { it.ledgerId == ledgerId }
@@ -196,26 +208,18 @@ fun DashboardScreen(
                             ) {
                                 try {
                                     val statementDate = account.lastSmsBalanceDate
-                                    val bankEntryIds = journalLines.asSequence()
-                                        .filter { it.ledgerId == validBankLedger.ledgerId }
-                                        .map { it.entryId }
-                                        .toSet()
-                                    val bankEntries = entries.filter { entry ->
-                                        entry.entryId in bankEntryIds &&
-                                            (entry.postingDate <= statementDate ||
-                                                vouchersByIdForReconciliation[entry.voucherId]?.voucherType.equals("OPENING_BALANCE", true))
-                                    }
-                                    val relevantEntryIds = bankEntries.map { it.entryId }.toSet()
-                                    val relevantVoucherIds = bankEntries.map { it.voucherId }.toSet()
-                                    BankReconciliationCalculator().calculate(
-                                        ledger = validBankLedger,
-                                        vouchers = relevantVoucherIds.mapNotNull(vouchersByIdForReconciliation::get),
-                                        entries = bankEntries,
-                                        lines = journalLines.filter { it.entryId in relevantEntryIds },
-                                        statementDate = statementDate,
-                                        statementBalancePaise = account.lastSmsBalancePaise
-                                    ).bookBalancePaise
-                                } catch (_: Exception) {
+                                    postedLines.asSequence()
+                                        .filter { line ->
+                                            line.ledgerId == validBankLedger.ledgerId &&
+                                                (line.postingDate ?: Long.MAX_VALUE) <= statementDate
+                                        }
+                                        .fold(0L) { total, line ->
+                                            Math.addExact(
+                                                total,
+                                                Math.subtractExact(line.debitAmountPaise, line.creditAmountPaise)
+                                            )
+                                        }
+                                } catch (_: ArithmeticException) {
                                     null
                                 }
                             } else null
@@ -236,36 +240,32 @@ fun DashboardScreen(
                         val draftsAwaitingReview = pendingDrafts.size
                         val possibleDuplicateDrafts = database.draftTransactionDao()
                             .getByStatus("DUPLICATE").first().size
-                        val vouchersById = vouchers.associateBy { it.voucherId }
-                        // Aggregate once instead of filtering every journal line for every entry.
-                        // This keeps dashboard refresh work linear as transaction history grows.
-                        val debitTotalByEntryId = journalLines
-                            .groupingBy { it.entryId }
-                            .fold(0L) { total, line ->
-                                Math.addExact(total, line.debitAmountPaise)
+                        val recentActivities = postedLines
+                            .groupBy { it.entryId }
+                            .values
+                            .sortedByDescending { group ->
+                                group.maxOfOrNull { it.postingDate ?: 0L } ?: 0L
                             }
-                        val recentActivities = entries
-                            .asSequence()
-                            .sortedByDescending { it.postingDate }
-                            .mapNotNull { entry ->
-                                val voucher = vouchersById[entry.voucherId] ?: return@mapNotNull null
-                                val amount = debitTotalByEntryId[entry.entryId] ?: 0L
-                                if (amount <= 0L) return@mapNotNull null
+                            .mapNotNull { group ->
+                                val first = group.firstOrNull() ?: return@mapNotNull null
+                                val amount = group.fold(0L) { total, line ->
+                                    Math.addExact(total, line.debitAmountPaise)
+                                }
+                                if (amount <= 0L || first.voucherId.isNullOrBlank()) return@mapNotNull null
                                 DashboardActivity(
-                                    entryId = entry.entryId,
-                                    voucherNumber = voucher.voucherNumber,
-                                    narration = voucher.narration,
-                                    voucherType = voucher.voucherType,
-                                    dateMillis = entry.postingDate,
+                                    entryId = first.entryId,
+                                    voucherNumber = first.voucherNumber.orEmpty(),
+                                    narration = first.voucherNarration.orEmpty(),
+                                    voucherType = first.voucherType.orEmpty(),
+                                    dateMillis = first.postingDate ?: return@mapNotNull null,
                                     amountPaise = amount
                                 )
                             }
                             .take(5)
-                            .toList()
 
                         DashboardData(
                             activeLedgers = ledgers.count { it.isActive },
-                            totalVouchers = vouchers.size,
+                            totalVouchers = postedLines.mapNotNull { it.voucherId }.distinct().size,
                             monthlyIncomePaise = reports.profitLoss.totalIncomePaise,
                             monthlyExpensePaise = reports.profitLoss.totalExpensePaise,
                             totalAssetsPaise = reports.balanceSheet.totalAssetsPaise,
@@ -275,6 +275,7 @@ fun DashboardScreen(
                             },
                             assetRegisterCount = registeredAssets.size,
                             isBalanceSheetBalanced = reports.balanceSheet.isBalanced,
+                            integrityIssueCount = integrity.issues.size,
                             hasTransactionsThisMonth = reports.dayBook.isNotEmpty(),
                             draftsAwaitingReview = draftsAwaitingReview,
                             possibleDuplicateDrafts = possibleDuplicateDrafts,
@@ -410,14 +411,14 @@ fun DashboardScreen(
                     value = formatRupees(data.monthlyIncomePaise),
                     accent = CreditColor,
                     modifier = Modifier.weight(1f),
-                    onClick = { drillDownRequest = ReportDrillDownRequest("This month's income transactions", data.incomeLedgerIds, fromDateInclusive = LocalDate.now().withDayOfMonth(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()) }
+                    onClick = { drillDownRequest = ReportDrillDownRequest("This month's income transactions", data.incomeLedgerIds, fromDateInclusive = LocalDate.now(ZoneId.of("Asia/Kolkata")).withDayOfMonth(1).atStartOfDay(ZoneId.of("Asia/Kolkata")).toInstant().toEpochMilli()) }
                 )
                 FinancialMetricCard(
                     title = "Expenses",
                     value = formatRupees(data.monthlyExpensePaise),
                     accent = DebitColor,
                     modifier = Modifier.weight(1f),
-                    onClick = { drillDownRequest = ReportDrillDownRequest("This month's expense transactions", data.expenseLedgerIds, fromDateInclusive = LocalDate.now().withDayOfMonth(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()) }
+                    onClick = { drillDownRequest = ReportDrillDownRequest("This month's expense transactions", data.expenseLedgerIds, fromDateInclusive = LocalDate.now(ZoneId.of("Asia/Kolkata")).withDayOfMonth(1).atStartOfDay(ZoneId.of("Asia/Kolkata")).toInstant().toEpochMilli()) }
                 )
             }
             FinancialMetricCard(
@@ -425,7 +426,7 @@ fun DashboardScreen(
                 value = formatRupees(data.monthlySurplusPaise),
                 accent = if (data.monthlySurplusPaise >= 0L) CreditColor else DebitColor,
                 modifier = Modifier.fillMaxWidth(),
-                onClick = { drillDownRequest = ReportDrillDownRequest("This month's income and expense transactions", data.incomeLedgerIds + data.expenseLedgerIds, fromDateInclusive = LocalDate.now().withDayOfMonth(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()) }
+                onClick = { drillDownRequest = ReportDrillDownRequest("This month's income and expense transactions", data.incomeLedgerIds + data.expenseLedgerIds, fromDateInclusive = LocalDate.now(ZoneId.of("Asia/Kolkata")).withDayOfMonth(1).atStartOfDay(ZoneId.of("Asia/Kolkata")).toInstant().toEpochMilli()) }
             )
 
             FinanceSectionHeader(title = "Your financial position")
@@ -692,6 +693,13 @@ fun DashboardScreen(
                         },
                         style = MaterialTheme.typography.bodySmall
                     )
+                    if (data.integrityIssueCount > 0) {
+                        Text(
+                            "${data.integrityIssueCount} invalid or incomplete journal entry group(s) were excluded from dashboard balances. Review Settings → Accounting Data Integrity.",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                 }
             }
         }
@@ -709,7 +717,7 @@ fun DashboardScreen(
 
 private fun formatActivityDate(value: Long): String =
     DateTimeFormatter.ofPattern("dd MMM yyyy", Locale("en", "IN"))
-        .withZone(ZoneId.systemDefault())
+        .withZone(ZoneId.of("Asia/Kolkata"))
         .format(Instant.ofEpochMilli(value))
 
 private fun formatRupees(amountPaise: Long): String {
