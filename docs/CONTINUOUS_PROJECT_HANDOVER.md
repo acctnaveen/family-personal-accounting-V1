@@ -36,17 +36,17 @@ This file is the restart point for any later ChatGPT session. Read this file and
 
 ## Current verified development checkpoint
 
-- Main branch baseline at start of this continuity update: `0228c34f1dbf641ecf6fa846897e88a0350e6672`.
+- Main branch baseline at this continuity checkpoint: `357f1b89e31698906f498f11a240aa5215426e8d`.
 - PR #89: merged; Expense Analysis now uses validated posted-ledger calculations with refund/reversal handling and exclusions. CI passed after rerunning a transient dependency/network failure.
 - PR #91: merged; Detailed Trial Balance consumes ledger code from the shared financial report snapshot rather than querying the database directly from the screen. CI passed.
-- PR #92: open; Merchant Spending is being moved to a repository + pure calculator path. It attributes confirmed merchant SMS metadata only to validated posted expense movements, nets confirmed refunds, excludes transfers/loans/card settlements/non-refund credits, uses Indian FY timezone boundaries, and reports quarantined invalid journal groups. Latest observed CI run #1153 (run ID 47499605950) was pending/in progress. Do not merge until CI passes.
+- PR #92: merged; Merchant Spending now uses a repository + pure calculator path. It attributes confirmed merchant SMS metadata only to validated posted expense movements, nets confirmed refunds, inherits payee attribution for linked reversals/corrections, excludes transfers/loans/card settlements/unknown purposes, uses Indian FY timezone boundaries, bounds SMS draft lookup by posted entry date range, and reports quarantined invalid journal groups. CI run #1159 (run ID 47499850971) passed.
 - PR #92: https://github.com/acctnaveen/family-personal-accounting-V1/pull/92
-- PR #92 CI: https://github.com/acctnaveen/family-personal-accounting-V1/actions/runs/47499605950
-- Current open PR list at handover contained PR #92 only.
+- PR #92 CI: https://github.com/acctnaveen/family-personal-accounting-V1/actions/runs/47499850971
+- PR #94 is the current open documentation/continuity handover PR. PR #92 is merged.
 
 ## Immediate next actions
 
-1. Check PR #92 run #1153. If still running, wait/check again. If failed, inspect failing job logs and fix the actual failure. If passed, inspect diff, merge, then update tracker and this file.
+1. Verify PR #94 documentation CI, merge it after its latest head passes, and keep this handover + master tracker updated as code PRs merge.
 2. Continue report architecture cleanup with Profit & Loss drill-down and Report Drill Down dialog. They were previously observed to read broad Room tables directly and calculate report details in UI. Refactor them to shared validated repository/calculator output; add regression tests for source attribution, refunds, reversals, FY boundaries and voucher/ledger drill-down.
 3. Audit Ledger Book, Day Book, Cash Book, Bank Book and Reports screen for direct DAO reads, duplicated calculations, unbounded queries and export parity. Fix coherent groups rather than opening tiny overlapping PRs.
 4. Complete Chart of Accounts / account-group / normal Dr-Cr rules and opening-balance review with tests.
