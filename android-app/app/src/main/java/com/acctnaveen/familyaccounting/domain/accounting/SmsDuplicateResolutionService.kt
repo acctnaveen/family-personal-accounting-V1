@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.withTransaction
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 
 data class SmsDuplicateResolutionResult(
     val success: Boolean,
@@ -52,7 +53,7 @@ class SmsDuplicateResolutionService {
                 // Re-evaluate against the full draft set inside the transaction.
                 // A two-item check would miss a competing bank draft and could
                 // turn an ambiguous suggestion into an unsafe duplicate link.
-                val match = matcher.suggest(dao.getAll()).singleOrNull {
+                val match = matcher.suggest(dao.getAll().first()).singleOrNull {
                     it.bankDraftId == bankDraftId && it.upiDraftId == upiDraftId
                 }
                 if (match == null) {
