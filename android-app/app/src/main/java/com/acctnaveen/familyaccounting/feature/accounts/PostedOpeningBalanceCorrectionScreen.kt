@@ -47,6 +47,7 @@ fun PostedOpeningBalanceCorrectionScreen() {
     val database = remember(context) { DatabaseProvider.getDatabase(context.applicationContext) }
     val correctionService = remember { OpeningBalanceCorrectionService() }
     val rows = remember { mutableStateListOf<EditableOpeningLine>() }
+    val openingVouchers = remember { mutableStateListOf<VoucherEntity>() }
 
     var voucher by remember { mutableStateOf<VoucherEntity?>(null) }
     var loading by remember { mutableStateOf(true) }
@@ -56,37 +57,56 @@ fun PostedOpeningBalanceCorrectionScreen() {
     var error by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
 
+    suspend fun selectOpeningVoucher(openingVoucher: VoucherEntity) {
+        loading = true
+        try {
+            voucher = openingVoucher
+            rows.clear()
+            preview = null
+            val marker = "Reversal of ${openingVoucher.voucherNumber} |"
+            alreadyCorrected = database.voucherDao().getReversalForOriginalVoucher(marker) != null
+            val entries = database.journalEntryDao().getByVoucherId(openingVoucher.voucherId)
+            val lines = database.journalLineDao().getByEntryIds(entries.map { it.entryId })
+            val ledgers = database.ledgerDao().getAll().associateBy { it.ledgerId }
+            rows.addAll(lines.mapNotNull { line ->
+                val ledger = ledgers[line.ledgerId] ?: return@mapNotNull null
+                val debit = line.debitAmountPaise > 0L
+                val paise = if (debit) line.debitAmountPaise else line.creditAmountPaise
+                EditableOpeningLine(
+                    original = line,
+                    ledgerName = ledger.ledgerName,
+                    amountText = BigDecimal.valueOf(paise, 2).toPlainString(),
+                    isDebit = debit
+                )
+            })
+            status = null
+            error = false
+        } catch (exception: Exception) {
+            status = exception.message ?: "Unable to load the selected opening-balance batch."
+            error = true
+        } finally {
+            loading = false
+        }
+    }
+
     fun load() {
         scope.launch {
             loading = true
             try {
-                val openingVoucher = database.voucherDao().getAll()
+                val batches = database.voucherDao().getAll()
                     .filter { it.voucherType.equals("OPENING_BALANCE", true) }
-                    .maxByOrNull { it.voucherDate }
-                voucher = openingVoucher
-                rows.clear()
-                alreadyCorrected = false
-                if (openingVoucher != null) {
-                    val marker = "Reversal of ${openingVoucher.voucherNumber} |"
-                    alreadyCorrected = database.voucherDao().getReversalForOriginalVoucher(marker) != null
-                    val entries = database.journalEntryDao().getByVoucherId(openingVoucher.voucherId)
-                    val lines = database.journalLineDao().getByEntryIds(entries.map { it.entryId })
-                    val ledgers = database.ledgerDao().getAll().associateBy { it.ledgerId }
-                    rows.addAll(lines.mapNotNull { line ->
-                        val ledger = ledgers[line.ledgerId] ?: return@mapNotNull null
-                        val debit = line.debitAmountPaise > 0L
-                        val paise = if (debit) line.debitAmountPaise else line.creditAmountPaise
-                        EditableOpeningLine(
-                            original = line,
-                            ledgerName = ledger.ledgerName,
-                            amountText = BigDecimal.valueOf(paise, 2).toPlainString(),
-                            isDebit = debit
-                        )
-                    })
+                    .sortedByDescending { it.voucherDate }
+                openingVouchers.clear()
+                openingVouchers.addAll(batches)
+                if (batches.isNotEmpty()) {
+                    selectOpeningVoucher(batches.first())
+                } else {
+                    voucher = null
+                    rows.clear()
+                    alreadyCorrected = false
                 }
-                status = null
             } catch (exception: Exception) {
-                status = exception.message ?: "Unable to load the posted opening balance."
+                status = exception.message ?: "Unable to load posted opening balances."
                 error = true
             } finally {
                 loading = false
@@ -129,10 +149,35 @@ fun PostedOpeningBalanceCorrectionScreen() {
         )
 
         if (loading) {
-            Text("Loading posted opening balance…")
+            Text("Loading posted opening balances…")
         } else if (voucher == null) {
             Text("No opening-balance voucher has been posted yet. Enter the starting balances above.")
         } else {
+            Text(
+                "Opening-balance batches (${openingVouchers.size})",
+                style = MaterialTheme.typography.titleMedium
+            )
+            Text(
+                "Select any previously posted batch to review or correct it. The newest batch is selected automatically.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                openingVouchers.forEach { batch ->
+                    val selected = batch.voucherId == voucher?.voucherId
+                    OutlinedButton(
+                        onClick = { if (!selected && !busy) scope.launch { selectOpeningVoucher(batch) } },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !busy && !loading
+                    ) {
+                        Text(
+                            (if (selected) "✓ " else "") + batch.voucherNumber + " — " + batch.narration,
+                            maxLines = 2
+                        )
+                    }
+                }
+            }
+
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text("Voucher ${voucher!!.voucherNumber}", style = MaterialTheme.typography.titleMedium)
