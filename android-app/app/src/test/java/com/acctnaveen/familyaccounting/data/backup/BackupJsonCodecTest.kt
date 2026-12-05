@@ -66,7 +66,7 @@ class BackupJsonCodecTest {
     private fun sampleModel(): BackupFileModel {
         return BackupFileModel(
             backupFormatVersion = 1,
-            databaseVersion = 15,
+            databaseVersion = 16,
             exportedAt = 1735776000000L,
             ledgers = listOf(
                 LedgerEntity(
@@ -241,6 +241,21 @@ class BackupJsonCodecTest {
                     notes = "Household bill reminder",
                     createdAt = 1735776000000L,
                     updatedAt = 1735776000000L
+                ),
+                FinancialScheduleEntity(
+                    scheduleId = "SCHEDULE-CARD-001",
+                    scheduleType = "CREDIT_CARD",
+                    title = "HDFC credit card",
+                    amountPaise = 2500000L,
+                    direction = "PAYMENT",
+                    frequency = "MONTHLY",
+                    nextDueDate = 1738368000000L,
+                    statementDay = 20,
+                    dueDay = 5,
+                    minimumDuePaise = 250000L,
+                    notes = "Statement cycle and minimum due",
+                    createdAt = 1735776000000L,
+                    updatedAt = 1735776000000L
                 )
             )
         )
@@ -274,6 +289,24 @@ class BackupJsonCodecTest {
             7500000L,
             restored.bankStatementTransactions[1].balancePaise
         )
+    }
+
+    @Test
+    fun rejectsCreditCardMinimumDueGreaterThanStatementTotal() {
+        val original = sampleModel()
+        val invalid = original.copy(
+            financialSchedules = original.financialSchedules.map { schedule ->
+                if (schedule.scheduleType == "CREDIT_CARD") {
+                    schedule.copy(minimumDuePaise = schedule.amountPaise + 1L)
+                } else {
+                    schedule
+                }
+            }
+        )
+
+        assertThrows(IllegalArgumentException::class.java) {
+            BackupJsonCodec.toJson(invalid)
+        }
     }
 
     @Test
