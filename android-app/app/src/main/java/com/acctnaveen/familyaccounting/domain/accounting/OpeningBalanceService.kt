@@ -209,8 +209,9 @@ class OpeningBalanceService {
                     val openingVouchers = transactionDb.voucherDao().getAll()
                         .filter { it.voucherType.equals("OPENING_BALANCE", ignoreCase = true) }
                     val openingVoucherIds = openingVouchers.map { it.voucherId }
-                    val openingEntries = if (openingVoucherIds.isEmpty()) emptyList()
-                        else transactionDb.journalEntryDao().getByVoucherIds(openingVoucherIds)
+                    val openingEntries = openingVoucherIds.flatMap { voucherId ->
+                        transactionDb.journalEntryDao().getByVoucherId(voucherId)
+                    }
                     val openingEntryIds = openingEntries.map { it.entryId }
                     val existingLedgerIds = if (openingEntryIds.isEmpty()) emptySet()
                         else transactionDb.journalLineDao().getByEntryIds(openingEntryIds)
