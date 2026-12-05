@@ -598,10 +598,10 @@ fun SmsReviewScreen() {
                         }
                     }
                 }
-                if (duplicateResolutionMessage.isNotBlank()) {
-                    Text(duplicateResolutionMessage, style = MaterialTheme.typography.bodySmall)
-                }
             }
+        }
+        if (duplicateResolutionMessage.isNotBlank()) {
+            item { Text(duplicateResolutionMessage, style = MaterialTheme.typography.bodySmall) }
         }
 
         if (lenderPaymentConfirmations.isNotEmpty()) {
