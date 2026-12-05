@@ -283,10 +283,20 @@ class FinancialReportCalculator {
             it.entryId in cumulativeEntryIds
         }
 
-        // Period balances for Profit and Loss.
+        // A year-end P&L closing journal is a technical transfer from
+        // nominal ledgers to retained earnings, not a new period income or
+        // expense. Keep it in Day Book, Trial Balance and Balance Sheet, but
+        // exclude it from the Profit & Loss calculation. Recognise the old
+        // JOURNAL + narration form so historical closes remain correct.
+        val profitLossEntryIds = periodEntries
+            .filterNot { entry -> isYearEndClosingVoucher(voucherMap[entry.voucherId]) }
+            .map { it.entryId }
+            .toSet()
+        val profitLossLines = periodLines.filter { it.entryId in profitLossEntryIds }
+
         val periodLedgerRows = buildLedgerRows(
             ledgers = ledgers,
-            lines = periodLines
+            lines = profitLossLines
         )
 
         val profitLoss = calculateProfitLoss(
@@ -600,6 +610,15 @@ class FinancialReportCalculator {
         }
 
         return total
+    }
+
+    private fun isYearEndClosingVoucher(voucher: VoucherEntity?): Boolean {
+        if (voucher == null) return false
+        return voucher.voucherType.equals(VoucherType.YEAR_END_CLOSE.name, ignoreCase = true) ||
+            (
+                voucher.voucherType.equals(VoucherType.JOURNAL.name, ignoreCase = true) &&
+                    voucher.narration.startsWith("Year-end P&L closing for", ignoreCase = true)
+            )
     }
 
     private fun normalAccountType(
