@@ -82,8 +82,9 @@ This is the durable checklist for the owner-approved quality-first rebuild. A ch
 - [ ] Re-import identifies duplicates without silently discarding rows.
 - [ ] Matching is explainable and allows manual correction/unmatch.
 - [ ] Reconciliation shows statement balance, book balance, unmatched deposits/withdrawals and difference.
-- [ ] Reconciled items cannot be accidentally matched twice.
+- [x] Reconciled items cannot be suggested for matching again; already-matched journal entries are excluded from all unmatched statement-row suggestions (PR #75).
 - [ ] Bank balance dashboard uses posted ledger balances and labels imported/statement balances distinctly.
+- [x] Credit-card outstanding summary now uses a transactionally consistent, integrity-validated posted-GL snapshot and surfaces quarantined-entry count (PR #76).
 - [ ] Balance gap assistant explains likely causes without auto-adjusting books.
 
 ## F. Loans, credit cards, assets and commitments — P1
@@ -159,6 +160,9 @@ This is the durable checklist for the owner-approved quality-first rebuild. A ch
 - [x] PR #69 — review-first bank/UPI cross-channel duplicate suggestions, original-message retention, explicit confirmation and undo; CI passed and merged.
 - [x] PR #70 — expose posted opening-balance correction directly under Accounts → Opening Balances; CI passed and merged.
 - [x] PR #71 — deterministic golden family-accounting scenario validating journal balance, P&L, Trial Balance, Balance Sheet and Day Book; CI passed and merged.
+- [x] PR #74 — new opening-balance vouchers receive sequential `OB-YYYY-` numbers inside the canonical posting transaction; CI passed and merged.
+- [x] PR #75 — previously matched bank statement entries are excluded from future matching suggestions; CI passed and merged.
+- [x] PR #76 — credit-card outstanding is calculated from validated posted journal lines in a consistent snapshot; integrity warnings are visible; CI passed and merged.
 
 ## Working rules
 
