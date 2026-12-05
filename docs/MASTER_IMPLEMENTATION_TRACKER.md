@@ -25,7 +25,7 @@ This is the durable checklist for the owner-approved quality-first rebuild. A ch
 - [x] Prevent posting into closed financial years; verify Indian FY resolution and posting order for canonical posting flows.
 - [x] Verify corrections and reversals preserve the original voucher and cannot be repeated; system year-end close vouchers cannot be manually corrected/reversed.
 - [ ] Verify opening balance journal generation, equity balancing, correction history and no duplicate opening entries.
-- [ ] Verify voucher numbering is unique under concurrent posting.
+- [ ] Verify voucher numbering is unique under concurrent posting across all voucher types.\n- [x] New opening-balance batches use sequential `OB-YYYY-00001` numbering through the canonical posting boundary (PR #74).
 - [x] Add a deterministic golden family-accounting fixture covering opening balance, Payment, Receipt, Contra, refund, loan principal/interest, card purchase/settlement and asset acquisition.
 - [x] Independently validate every included golden journal and assert that the fixture Trial Balance and Balance Sheet reconcile.
 - [ ] Extend the golden fixture to Journal, correction, reversal, asset disposal and additional edge cases.
@@ -80,7 +80,7 @@ This is the durable checklist for the owner-approved quality-first rebuild. A ch
 - [ ] Bank account setup creates/reuses a correct bank ledger and maps last-four digits safely.
 - [ ] Import CSV/statement with preview, column mapping, validation and batch audit trail.
 - [ ] Re-import identifies duplicates without silently discarding rows.
-- [ ] Matching is explainable and allows manual correction/unmatch.
+- [x] Matching suggestions exclude journal entries already matched to another statement row; candidate rows are loaded with matched-row context (PR #75).\n- [ ] Add an explicit unmatch/correction workflow for an already-confirmed statement match.
 - [ ] Reconciliation shows statement balance, book balance, unmatched deposits/withdrawals and difference.
 - [ ] Reconciled items cannot be accidentally matched twice.
 - [ ] Bank balance dashboard uses posted ledger balances and labels imported/statement balances distinctly.
@@ -92,7 +92,7 @@ This is the durable checklist for the owner-approved quality-first rebuild. A ch
 - [ ] EMI split: principal reduces liability; interest/charges go to expense; total equals bank movement.
 - [ ] Multiple loans sharing one liability ledger require explicit loan/party selection.
 - [ ] Credit card purchase posts expense/asset against card liability, not bank.
-- [ ] Card bill settlement reduces card liability and bank; does not duplicate purchase expense.
+- [ ] Card bill settlement reduces card liability and bank; does not duplicate purchase expense.\n- [x] Credit-card outstanding is calculated from validated posted journal lines only; invalid entries are quarantined with an integrity warning (PR #76).
 - [ ] Card statement cycle, due date, minimum due, payment and outstanding reconciliation.
 - [ ] Personal asset register: acquisition, funding ledger, disposal and valuation history where appropriate.
 - [ ] Budgets and recurring commitments are distinct from recurring-pattern analytics.
@@ -159,6 +159,9 @@ This is the durable checklist for the owner-approved quality-first rebuild. A ch
 - [x] PR #69 — review-first bank/UPI cross-channel duplicate suggestions, original-message retention, explicit confirmation and undo; CI passed and merged.
 - [x] PR #70 — expose posted opening-balance correction directly under Accounts → Opening Balances; CI passed and merged.
 - [x] PR #71 — deterministic golden family-accounting scenario validating journal balance, P&L, Trial Balance, Balance Sheet and Day Book; CI passed and merged.
+- [x] PR #74 — sequential `OB-YYYY-` voucher numbering for new opening-balance batches; CI passed and merged.
+- [x] PR #75 — bank statement matcher now receives matched-row context and excludes previously matched journal entries; CI passed and merged.
+- [x] PR #76 — credit-card balances calculated from validated posted GL entries; CI passed and merged.
 
 ## Working rules
 
