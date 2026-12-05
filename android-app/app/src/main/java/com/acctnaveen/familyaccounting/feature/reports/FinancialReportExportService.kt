@@ -55,6 +55,45 @@ class FinancialReportExportService(
      * Exports any posted transaction history using the application's single
      * six-column ledger layout. Numeric cells remain numeric in Excel.
      */
+    /**
+     * Exports a report's currently displayed summary table. Numeric columns
+     * are written as real Excel numbers; the caller supplies the exact screen
+     * rows so the export cannot silently recalculate different totals.
+     */
+    fun exportReportTableExcel(
+        uri: Uri,
+        reportTitle: String,
+        headers: List<String>,
+        rows: List<List<String>>,
+        numericColumns: Set<Int> = emptySet(),
+        currencyColumns: Set<Int> = emptySet()
+    ) {
+        require(headers.isNotEmpty()) { "At least one report column is required." }
+        require(rows.all { it.size == headers.size }) { "Report rows do not match the column layout." }
+        val sheetRows = mutableListOf<List<ExcelCell>>()
+        sheetRows.add(headers.map(::textCell))
+        rows.forEach { row ->
+            sheetRows.add(row.mapIndexed { index, value ->
+                if (index in numericColumns || index in currencyColumns) {
+                    val normalized = value.replace(",", "").replace("₹", "").trim()
+                    val numeric = normalized.toBigDecimalOrNull()
+                    if (numeric == null) textCell(value) else ExcelCell(
+                        value = numeric.toPlainString(),
+                        numeric = true,
+                        currency = index in currencyColumns
+                    )
+                } else {
+                    textCell(value)
+                }
+            })
+        }
+        val output = context.contentResolver.openOutputStream(uri)
+            ?: throw IllegalStateException("Unable to open the selected Excel file.")
+        val sheetName = reportTitle.replace(Regex("[\\\\/?*\\[\\]:]"), " ")
+            .trim().take(31).ifBlank { "Report" }
+        output.use { writeWorkbook(it, listOf(ReportSheet(name = sheetName, rows = sheetRows))) }
+    }
+
     fun exportStandardHistoryExcel(
         uri: Uri,
         reportTitle: String,
