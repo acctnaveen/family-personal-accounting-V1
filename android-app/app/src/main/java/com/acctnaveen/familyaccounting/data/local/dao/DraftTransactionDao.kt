@@ -29,9 +29,19 @@ interface DraftTransactionDao {
 
     @Query("""
         SELECT * FROM draft_transactions
+        WHERE sourceType = 'SMS'
+          AND amountPaise = :amountPaise
+          AND UPPER(direction) = UPPER(:direction)
+          AND transactionDate BETWEEN :fromDateInclusive AND :toDateInclusive
+          AND status IN ('PENDING_REVIEW', 'READY', 'POSTED')
         ORDER BY transactionDate DESC, draftId ASC
     """)
-    suspend fun getAllOnce(): List<DraftTransactionEntity>
+    suspend fun getPotentialCrossChannelDuplicates(
+        amountPaise: Long,
+        direction: String,
+        fromDateInclusive: Long,
+        toDateInclusive: Long
+    ): List<DraftTransactionEntity>
 
     @Query("""
         SELECT * FROM draft_transactions
