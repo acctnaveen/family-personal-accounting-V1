@@ -30,6 +30,10 @@ import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 import com.acctnaveen.familyaccounting.domain.accounting.VoucherReversalService
+import com.acctnaveen.familyaccounting.data.repository.ValidatedReportSnapshotRepository
+import com.acctnaveen.familyaccounting.feature.reports.StandardLedgerHistoryRow
+import com.acctnaveen.familyaccounting.feature.reports.StandardLedgerHistoryTable
+import com.acctnaveen.familyaccounting.feature.reports.StandardHistoryExcelExportActions
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.ZoneId
@@ -39,10 +43,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private data class VoucherHistoryData(
-    val vouchers: List<VoucherEntity>,
-    val linesByVoucher: Map<String, List<JournalLineEntity>>,
+    val vouchersById: Map<String, VoucherEntity>,
+    val historyRows: List<StandardLedgerHistoryRow>,
     val reversedVoucherNumbers: Set<String>,
-    val ledgerNames: Map<String, String>
+    val integrityIssueCount: Int
 )
 
 @Composable
@@ -52,9 +56,10 @@ fun VoucherHistoryScreen(externalRefreshKey: Int = 0) {
     val reversalService = remember { VoucherReversalService() }
 
     var vouchers by remember { mutableStateOf<List<VoucherEntity>>(emptyList()) }
-    var linesByVoucher by remember { mutableStateOf<Map<String, List<JournalLineEntity>>>(emptyMap()) }
+    var historyRows by remember { mutableStateOf<List<StandardLedgerHistoryRow>>(emptyList()) }
+    var vouchersById by remember { mutableStateOf<Map<String, VoucherEntity>>(emptyMap()) }
     var reversedVoucherNumbers by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var ledgerNames by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var integrityIssueCount by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf("") }
     var resultMessage by remember { mutableStateOf("") }
@@ -69,26 +74,59 @@ fun VoucherHistoryScreen(externalRefreshKey: Int = 0) {
         errorMessage = ""
         try {
             val loaded = withContext(Dispatchers.IO) {
-                val database = DatabaseProvider.getDatabase(context.applicationContext)
-                val loadedVouchers = database.voucherDao().getAll()
-                    .sortedByDescending { it.voucherDate }
-                val entriesByVoucher = database.journalEntryDao().getAll().groupBy { it.voucherId }
-                val linesByEntry = database.journalLineDao().getAll().groupBy { it.entryId }
-                val groupedLines = loadedVouchers.associate { item ->
-                    val entryIds = entriesByVoucher[item.voucherId].orEmpty().map { it.entryId }
-                    item.voucherId to entryIds.flatMap { entryId -> linesByEntry[entryId].orEmpty() }
-                }
+                val snapshot = ValidatedReportSnapshotRepository(context.applicationContext).load()
+                val loadedVouchers = snapshot.vouchers.values.sortedByDescending { it.voucherDate }
+                val linesByEntry = snapshot.lines.groupBy { it.entryId }
+                val runningByLedger = mutableMapOf<String, Long>()
+                val historyRows = snapshot.lines
+                    .sortedWith(
+                        compareBy<com.acctnaveen.familyaccounting.data.local.projection.PostedGlLine> { it.postingDate ?: Long.MIN_VALUE }
+                            .thenBy { it.postingSequence ?: Long.MAX_VALUE }
+                            .thenBy { it.entryId }
+                            .thenBy { it.lineId }
+                    )
+                    .mapNotNull { line ->
+                        val voucherId = line.voucherId ?: return@mapNotNull null
+                        val date = line.postingDate ?: return@mapNotNull null
+                        val movement = Math.subtractExact(line.debitAmountPaise, line.creditAmountPaise)
+                        val balance = Math.addExact(runningByLedger[line.ledgerId] ?: 0L, movement)
+                        runningByLedger[line.ledgerId] = balance
+                        val counterpart = linesByEntry[line.entryId].orEmpty()
+                            .filter { it.ledgerId != line.ledgerId }
+                            .mapNotNull { snapshot.ledgers[it.ledgerId]?.ledgerName }
+                            .distinct()
+                            .joinToString(", ")
+                        val particulars = listOf(counterpart, line.voucherNarration.orEmpty())
+                            .filter { it.isNotBlank() }
+                            .joinToString(" • ")
+                            .ifBlank { line.voucherType ?: "Journal entry" }
+                        StandardLedgerHistoryRow(
+                            id = line.lineId,
+                            voucherId = voucherId,
+                            date = date,
+                            voucherNo = line.voucherNumber.orEmpty(),
+                            particulars = particulars,
+                            debitPaise = line.debitAmountPaise,
+                            creditPaise = line.creditAmountPaise,
+                            runningBalancePaise = balance
+                        )
+                    }
+                    .sortedWith(compareByDescending<StandardLedgerHistoryRow> { it.date }.thenByDescending { it.id })
                 val reversedNumbers = loadedVouchers
                     .filter { it.voucherType.equals("REVERSAL", true) }
                     .mapNotNull { it.narration.removePrefix("Reversal of ").substringBefore(" |").takeIf(String::isNotBlank) }
                     .toSet()
-                val names = database.ledgerDao().getAll().associate { it.ledgerId to it.ledgerName }
-                VoucherHistoryData(loadedVouchers, groupedLines, reversedNumbers, names)
+                VoucherHistoryData(
+                    vouchersById = snapshot.vouchers,
+                    historyRows = historyRows,
+                    reversedVoucherNumbers = reversedNumbers,
+                    integrityIssueCount = snapshot.integrityIssues.size
+                )
             }
-            vouchers = loaded.vouchers
-            linesByVoucher = loaded.linesByVoucher
+            vouchersById = loaded.vouchersById
+            historyRows = loaded.historyRows
             reversedVoucherNumbers = loaded.reversedVoucherNumbers
-            ledgerNames = loaded.ledgerNames
+            integrityIssueCount = loaded.integrityIssueCount
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: Exception) {
@@ -134,15 +172,34 @@ fun VoucherHistoryScreen(externalRefreshKey: Int = 0) {
             }
         }
         if (!loading && errorMessage.isBlank()) {
-            items(vouchers, key = { it.voucherId }) { item ->
-                VoucherHistoryCard(
-                    voucher = item,
-                    voucherLines = linesByVoucher[item.voucherId].orEmpty(),
-                    ledgerNames = ledgerNames,
-                    isReversed = item.voucherNumber in reversedVoucherNumbers,
-                    reversing = reversingVoucherId == item.voucherId,
-                    onReverse = { pendingReversal = item }
-                )
+            item {
+                if (integrityIssueCount > 0) {
+                    Text(
+                        "$integrityIssueCount invalid or incomplete journal record(s) were excluded. Review Settings → Data Integrity.",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                StandardHistoryExcelExportActions("Voucher History", historyRows)
+            }
+            item {
+                if (historyRows.isEmpty()) {
+                    Text("No posted voucher history found.")
+                } else {
+                    StandardLedgerHistoryTable(
+                        rows = historyRows,
+                        onRowClick = { row ->
+                            val voucher = vouchersById[row.voucherId]
+                            if (voucher != null &&
+                                !voucher.voucherType.equals("REVERSAL", true) &&
+                                !voucher.voucherType.equals("OPENING_BALANCE", true) &&
+                                !voucher.voucherType.equals("YEAR_END_CLOSE", true)
+                            ) {
+                                pendingReversal = voucher
+                            }
+                        }
+                    )
+                }
             }
         }
     }
