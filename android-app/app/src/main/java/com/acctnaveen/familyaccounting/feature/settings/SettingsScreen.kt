@@ -429,7 +429,7 @@ fun SettingsScreen(
                         "records on this device.\n\n" +
                         "This includes ledgers, vouchers, journal entries, " +
                         "draft transactions, bank accounts, personal loan register, assets, budgets, family members, expense allocations, merchant rules and imported bank statement records.\n\n" +
-                        "Current data will be replaced by the selected backup. Before this happens, the app will create an encrypted recovery snapshot of the current data in private app storage.\n\n
+                        "Current data will be replaced by the selected backup. Before this happens, the app will create an encrypted recovery snapshot of the current data in private app storage.\n\n" +
                         "Do you want to continue?"
                 )
             },
