@@ -78,6 +78,29 @@ class BankStatementImportServiceTest {
     }
 
     @Test
+    fun bankLedgerSnapshotIncludesMatchedRowsForDuplicateMatchExclusion() = runBlocking {
+        val imported = service.importPreview(database, "statement.csv", "BANK-1", preview())
+        val firstRow = database.bankStatementTransactionDao()
+            .getByBatch(imported.batchId).first()
+
+        database.bankStatementTransactionDao().markMatched(
+            firstRow.statementRowId,
+            "ENTRY-ALREADY-MATCHED"
+        )
+
+        val snapshot = database.bankStatementTransactionDao()
+            .getByBankLedgerSnapshot("BANK-1")
+
+        assertEquals(2, snapshot.size)
+        assertTrue(snapshot.any {
+            it.statementRowId == firstRow.statementRowId &&
+                it.status == "MATCHED" &&
+                it.matchedJournalEntryId == "ENTRY-ALREADY-MATCHED"
+        })
+        assertTrue(snapshot.any { it.status == "IMPORTED" })
+    }
+
+    @Test
     fun importingSameStatementAgain_marksRowsAsPossibleDuplicates() = runBlocking {
         service.importPreview(database, "statement.csv", "BANK-1", preview())
 

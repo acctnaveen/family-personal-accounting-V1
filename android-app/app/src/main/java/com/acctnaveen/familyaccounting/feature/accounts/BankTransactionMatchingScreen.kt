@@ -65,13 +65,15 @@ fun BankTransactionMatchingScreen(
         try {
             val loaded = withContext(Dispatchers.IO) {
                 val dao = database.bankStatementTransactionDao()
-                val unmatchedRows = dao.getUnmatchedByBankLedger(bankLedgerId)
-                val duplicates = dao.getPossibleDuplicatesByBankLedger(bankLedgerId)
+                // Include already-matched rows so their journal entries are
+                // excluded from suggestions for every other imported row.
+                val allStatementRows = dao.getByBankLedgerSnapshot(bankLedgerId)
+                val unmatchedRows = allStatementRows.filter { it.status == "IMPORTED" }
+                val duplicates = allStatementRows.filter { it.status == "POSSIBLE_DUPLICATE" }
                 val matchSuggestions = if (unmatchedRows.isEmpty()) {
                     emptyList()
                 } else {
-                    // The matcher floors day differences, so a gap just under four days can qualify.
-                    val dateToleranceMillis = 4L * 86_400_000L
+                    val dateToleranceMillis = 3L * 86_400_000L
                     val earliestDate = unmatchedRows.minOf { it.transactionDate }
                     val latestDate = unmatchedRows.maxOf { it.transactionDate }
                     val startDate = if (earliestDate < Long.MIN_VALUE + dateToleranceMillis) {
@@ -100,7 +102,7 @@ fun BankTransactionMatchingScreen(
                     }
 
                     matcher.suggestMatches(
-                        statementRows = unmatchedRows,
+                        statementRows = allStatementRows,
                         vouchers = vouchers,
                         entries = entries,
                         lines = lines
