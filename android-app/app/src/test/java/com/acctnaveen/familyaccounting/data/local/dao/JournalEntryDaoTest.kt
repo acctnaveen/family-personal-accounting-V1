@@ -146,4 +146,30 @@ class JournalEntryDaoTest {
         )
     }
 
+    @Test
+    fun getLedgerIdsWithPostedOpeningBalance_checksOnlyRequestedLedgersAndIgnoresNormalVouchers() = runBlocking {
+        val date = 1_735_689_600_000L
+        database.voucherDao().insert(
+            VoucherEntity("V-OPENING", "OB-2026-00001", "OPENING_BALANCE", date, "Opening balances")
+        )
+        database.voucherDao().insert(
+            VoucherEntity("V-PAYMENT", "PV-2026-00001", "PAYMENT", date, "Normal payment")
+        )
+        entryDao.insert(JournalEntryEntity("ENTRY-OPENING", "V-OPENING", date))
+        entryDao.insert(JournalEntryEntity("ENTRY-PAYMENT", "V-PAYMENT", date))
+        database.journalLineDao().insertAll(
+            listOf(
+                JournalLineEntity("OPEN-BANK", "ENTRY-OPENING", "BANK", 100_000L, 0L),
+                JournalLineEntity("OPEN-CAPITAL", "ENTRY-OPENING", "CAPITAL", 0L, 100_000L),
+                JournalLineEntity("PAY-CASH", "ENTRY-PAYMENT", "CASH", 0L, 10_000L),
+                JournalLineEntity("PAY-EXPENSE", "ENTRY-PAYMENT", "EXPENSE", 10_000L, 0L)
+            )
+        )
+
+        val result = database.journalLineDao()
+            .getLedgerIdsWithPostedOpeningBalance(listOf("BANK", "CASH", "CAPITAL", "NEW"))
+
+        assertEquals(setOf("BANK", "CAPITAL"), result.toSet())
+    }
+
 }
