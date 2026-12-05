@@ -63,8 +63,15 @@ fun PostedOpeningBalanceCorrectionScreen(initialLedgerId: String? = null) {
             voucher = openingVoucher
             rows.clear()
             preview = null
-            val marker = "Reversal of ${openingVoucher.voucherNumber} |"
-            alreadyCorrected = database.voucherDao().getReversalForOriginalVoucher(marker) != null
+            // The immutable voucher ID relationship is authoritative. Keep
+            // the narration fallback for older reversals created before the link
+            // was persisted, so historic corrections cannot be repeated.
+            val voucherDao = database.voucherDao()
+            val linkedReversal = voucherDao
+                .getReversalForOriginalVoucherId(openingVoucher.voucherId)
+            val legacyNarrationMarker = "Reversal of ${openingVoucher.voucherNumber} |"
+            alreadyCorrected = linkedReversal != null ||
+                voucherDao.getReversalForOriginalVoucher(legacyNarrationMarker) != null
             val entries = database.journalEntryDao().getByVoucherId(openingVoucher.voucherId)
             val lines = database.journalLineDao().getByEntryIds(entries.map { it.entryId })
             val ledgers = database.ledgerDao().getAll().associateBy { it.ledgerId }
