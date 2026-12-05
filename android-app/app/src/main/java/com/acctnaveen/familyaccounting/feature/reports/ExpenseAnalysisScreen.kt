@@ -209,7 +209,7 @@ fun ExpenseAnalysisScreen(refreshKey: Int = 0) {
         }
         if (loading) Text("Loading posted transactions...")
         if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
-        if (integrityWarningCount > 0) Text(\"$integrityWarningCount invalid journal entry group(s) were excluded. Review Settings → Data Integrity.\", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        if (integrityWarningCount > 0) Text("$integrityWarningCount invalid journal entry group(s) were excluded. Review Settings → Data Integrity.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         if (exportMessage.isNotBlank()) Text(exportMessage, color = MaterialTheme.colorScheme.primary)
         visibleRows.forEach { row ->
             Card(modifier = Modifier.fillMaxWidth()) {
