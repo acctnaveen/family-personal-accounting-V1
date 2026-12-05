@@ -657,4 +657,48 @@ class FinancialReportCalculatorTest {
         assertEquals(8_000L, pnbRow.totalDebitPaise - pnbRow.totalCreditPaise)
         assertTrue(result.trialBalance.isBalanced)
     }
+
+    @Test
+    fun reportIntegrity_detectsIndividuallyUnbalancedEntriesEvenWhenTotalsNetToZero() {
+        val entries = listOf(
+            entry("e1", "v1", 100L),
+            entry("e2", "v2", 200L)
+        )
+        val vouchers = listOf(
+            voucher("v1", "JV-001", 100L, "First unbalanced entry"),
+            voucher("v2", "JV-002", 200L, "Second unbalanced entry")
+        )
+        val lines = listOf(
+            line("l1", "e1", "cash", debit = 100L),
+            line("l2", "e1", "sales", credit = 90L),
+            line("l3", "e2", "cash", debit = 90L),
+            line("l4", "e2", "sales", credit = 100L)
+        )
+
+        val result = calculator.calculate(
+            ledgers = listOf(cash, sales),
+            vouchers = vouchers,
+            entries = entries,
+            lines = lines
+        )
+
+        // The aggregate Trial Balance balances, but each source entry is wrong.
+        assertTrue(result.trialBalance.isBalanced)
+        assertEquals(
+            2,
+            result.integrityIssues.count { it.code == "UNBALANCED_JOURNAL_ENTRY" }
+        )
+    }
+
+    @Test
+    fun reportIntegrity_detectsJournalEntriesWithoutLines() {
+        val result = calculator.calculate(
+            ledgers = listOf(cash, sales),
+            vouchers = listOf(voucher("v1", "JV-001", 100L, "Empty entry")),
+            entries = listOf(entry("e1", "v1", 100L)),
+            lines = emptyList()
+        )
+
+        assertTrue(result.integrityIssues.any { it.code == "EMPTY_JOURNAL_ENTRY" })
+    }
 }
