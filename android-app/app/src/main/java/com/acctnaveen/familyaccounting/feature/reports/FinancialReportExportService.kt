@@ -64,7 +64,11 @@ class FinancialReportExportService(
             "Opening Balance: ${formatSignedRupees(openingBalancePaise)}",
             "Date | Voucher Number | Type | Particulars | Ledger | Debit | Credit | Running Balance"
         )
+        var periodDebit = 0L
+        var periodCredit = 0L
         rows.forEach { row ->
+            periodDebit = Math.addExact(periodDebit, row.debitPaise)
+            periodCredit = Math.addExact(periodCredit, row.creditPaise)
             lines.add(
                 "${formatDate(row.date)} | ${row.voucherNumber} (${row.voucherType}) | " +
                     "${row.narration} | ${row.ledgerName} | " +
@@ -72,6 +76,8 @@ class FinancialReportExportService(
                     formatSignedRupees(row.runningBalancePaise)
             )
         }
+        lines.add("Period Debit Total: ${formatRupees(periodDebit)}")
+        lines.add("Period Credit Total: ${formatRupees(periodCredit)}")
         lines.add("Closing Balance: ${formatSignedRupees(closingBalancePaise)}")
 
         val document = PdfDocument()
