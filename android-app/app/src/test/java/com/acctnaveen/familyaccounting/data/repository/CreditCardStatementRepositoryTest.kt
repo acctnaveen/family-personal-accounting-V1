@@ -134,6 +134,39 @@ class CreditCardStatementRepositoryTest {
     }
 
     @Test
+    fun reversedCardPaymentIsNotAvailableForStatementAllocation() = runBlocking {
+        database.voucherDao().insert(
+            VoucherEntity(
+                voucherId = "V-REV-1",
+                voucherNumber = "RV-2026-00001",
+                voucherType = "REVERSAL",
+                voucherDate = statementDate,
+                narration = "Reverse card bill payment"
+            )
+        )
+        database.journalEntryDao().insert(
+            JournalEntryEntity(
+                entryId = "E-REV-1",
+                voucherId = "V-REV-1",
+                postingDate = statementDate,
+                financialYearId = "FY-2026",
+                postingSequence = 3L,
+                reversalOfVoucherId = "V-PAY-1"
+            )
+        )
+        database.journalLineDao().insertAll(
+            listOf(
+                JournalLineEntity("E-REV-1-CARD", "E-REV-1", "CARD-HDFC", 0L, 10_000L),
+                JournalLineEntity("E-REV-1-BANK", "E-REV-1", "BANK-HDFC", 10_000L, 0L)
+            )
+        )
+
+        val available = repository.getAvailablePayments("CARD-HDFC")
+
+        assertEquals(listOf("V-PAY-2"), available.map { it.voucherId })
+    }
+
+    @Test
     fun statementCycleIsUniqueAndOnlyCardLiabilityLedgersAreAccepted() = runBlocking {
         repository.createStatement(
             cardLedgerId = "CARD-HDFC",
