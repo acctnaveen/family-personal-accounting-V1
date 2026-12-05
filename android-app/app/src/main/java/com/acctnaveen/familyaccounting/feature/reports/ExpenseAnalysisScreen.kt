@@ -54,7 +54,7 @@ fun ExpenseAnalysisScreen(refreshKey: Int = 0) {
     var merchantFilter by rememberSaveable { mutableStateOf("") }
     var selectedTab by rememberSaveable { mutableStateOf(0) }
     var expenseRows by remember { mutableStateOf<List<ExpenseAnalysisRow>>(emptyList()) }
-    var paymentRows by remember { mutableStateOf<List<ExpenseActivityRow>>(emptyList()) }
+    var paymentRows by remember { mutableStateOf<List<ExpenseAnalysisRow>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
     var integrityWarningCount by remember { mutableStateOf(0) }
