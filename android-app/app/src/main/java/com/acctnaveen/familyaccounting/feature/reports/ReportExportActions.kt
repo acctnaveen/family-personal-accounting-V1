@@ -1,9 +1,6 @@
-
 package com.acctnaveen.familyaccounting.feature.reports
 
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -30,6 +27,43 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private const val EXCEL_MIME =
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+private const val PDF_MIME = "application/pdf"
+
+@Composable
+internal fun ExportFileActions(
+    uri: Uri?,
+    mimeType: String,
+    fileName: String,
+    message: String?
+) {
+    val context = LocalContext.current
+    if (uri != null) {
+        Text(
+            text = "${message.orEmpty()} Saved in ${ExportFileManager.FOLDER_LABEL}.",
+            color = MaterialTheme.colorScheme.primary,
+            style = MaterialTheme.typography.bodyMedium
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = {
+                runCatching { ExportFileManager.open(context, uri, mimeType) }
+                    .onFailure { exception ->
+                        AppCrashDiagnostics.record(context, "Open exported file", exception)
+                    }
+            }) { Text("Open") }
+            Button(onClick = {
+                runCatching { ExportFileManager.share(context, uri, mimeType, fileName) }
+                    .onFailure { exception ->
+                        AppCrashDiagnostics.record(context, "Share exported file", exception)
+                    }
+            }) { Text("Share") }
+        }
+    } else if (message != null) {
+        Text(message, color = MaterialTheme.colorScheme.primary)
+    }
+}
+
 @Composable
 fun ReportExportActions(
     reports: FinancialReports,
@@ -38,194 +72,103 @@ fun ReportExportActions(
     isBusy: Boolean = false
 ) {
     val context = LocalContext.current
-
     val scope = rememberCoroutineScope()
-
     val exportService = remember(context) {
         FinancialReportExportService(context.applicationContext)
     }
+    var isExporting by remember { mutableStateOf(false) }
+    var exportMessage by remember { mutableStateOf<String?>(null) }
+    var exportError by remember { mutableStateOf<String?>(null) }
+    var exportedUri by remember { mutableStateOf<Uri?>(null) }
+    var exportedMime by remember { mutableStateOf(PDF_MIME) }
+    var exportedName by remember { mutableStateOf("") }
 
-    var isExporting by remember {
-        mutableStateOf(false)
-    }
+    fun safeFileName(): String = periodLabel
+        .replace(Regex("[^A-Za-z0-9-]+"), "-")
+        .trim('-')
+        .ifBlank { "All-Dates" }
 
-    var exportMessage by remember {
-        mutableStateOf<String?>(null)
-    }
-
-    var exportError by remember {
-        mutableStateOf<String?>(null)
-    }
-
-    fun safeFileName(): String {
-        return periodLabel
-            .replace(Regex("[^A-Za-z0-9-]+"), "-")
-            .trim('-')
-            .ifBlank { "All-Dates" }
-    }
-
-    fun performExport(
-        uri: Uri?,
-        isPdf: Boolean
-    ) {
-        if (uri == null) {
-            exportMessage = "Export cancelled."
-            return
-        }
-
+    fun performExport(isPdf: Boolean) {
         exportMessage = null
         exportError = null
+        exportedUri = null
         isExporting = true
-
+        val fileName = "Financial-Reports-${safeFileName()}.${if (isPdf) "pdf" else "xlsx"}"
+        val mimeType = if (isPdf) PDF_MIME else EXCEL_MIME
         scope.launch {
             try {
-                withContext(Dispatchers.IO) {
-                    if (isPdf) {
-                        exportService.exportPdf(
-                            uri = uri,
-                            reports = reports,
-                            cashFlow = cashFlow,
-                            periodLabel = periodLabel
-                        )
-                    } else {
-                        exportService.exportExcel(
-                            uri = uri,
-                            reports = reports,
-                            cashFlow = cashFlow,
-                            periodLabel = periodLabel
-                        )
+                val uri = withContext(Dispatchers.IO) {
+                    val destination = ExportFileManager.createDestination(
+                        context, fileName, mimeType
+                    )
+                    try {
+                        if (isPdf) {
+                            exportService.exportPdf(destination, reports, cashFlow, periodLabel)
+                        } else {
+                            exportService.exportExcel(destination, reports, cashFlow, periodLabel)
+                        }
+                        ExportFileManager.publish(context, destination)
+                        destination
+                    } catch (exception: Exception) {
+                        ExportFileManager.delete(context, destination)
+                        throw exception
                     }
                 }
-
-                exportMessage = if (isPdf) {
-                    "PDF report saved successfully."
-                } else {
-                    "Excel report saved successfully."
-                }
-
+                exportedUri = uri
+                exportedMime = mimeType
+                exportedName = fileName
+                exportMessage = if (isPdf) "PDF report exported." else "Excel report exported."
                 if (cashFlow == null) {
-                    exportMessage =
-                        exportMessage +
-                            " Cash Flow sheet was omitted because it was unavailable."
+                    exportMessage += " Cash Flow sheet was omitted because it was unavailable."
                 }
+                runCatching { ExportFileManager.open(context, uri, mimeType) }
+                    .onFailure { exception ->
+                        AppCrashDiagnostics.record(context, "Auto-open financial report export", exception)
+                    }
             } catch (exception: Exception) {
-                exportError = exception.message
-                    ?: "Unable to export the report."
+                exportError = exception.message ?: "Unable to export the report."
             } finally {
                 isExporting = false
             }
         }
     }
 
-    val pdfLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/pdf")
-    ) { uri ->
-        AppCrashDiagnostics.recordEvent(context, "Financial Reports PDF picker returned: ${if (uri == null) "cancelled" else "URI received"}")
-        performExport(uri, true)
-    }
-
-    val excelLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument(
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-        )
-    ) { uri ->
-        AppCrashDiagnostics.recordEvent(context, "Financial Reports Excel picker returned: ${if (uri == null) "cancelled" else "URI received"}")
-        performExport(uri, false)
-    }
-
-    Card(
-        modifier = Modifier.fillMaxWidth()
-    ) {
+    Card(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            Text("Export Financial Reports", style = MaterialTheme.typography.titleLarge)
+            Text("Selected period: $periodLabel", style = MaterialTheme.typography.bodyMedium)
             Text(
-                text = "Export Financial Reports",
-                style = MaterialTheme.typography.titleLarge
-            )
-
-            Text(
-                text = "Selected period: $periodLabel",
-                style = MaterialTheme.typography.bodyMedium
-            )
-
-            Text(
-                text = "Save your reports as a printable PDF or an " +
-                    "Excel workbook containing separate report sheets.",
+                "Files are saved automatically in Downloads/Family Accounting, then opened. You can share the same file from here.",
                 style = MaterialTheme.typography.bodySmall
             )
-
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Button(
-                    onClick = {
-                        exportMessage = null
-                        exportError = null
-                        AppCrashDiagnostics.recordEvent(context, "Financial Reports PDF picker launch requested")
-                        runCatching {
-                            pdfLauncher.launch("Financial-Reports-${safeFileName()}.pdf")
-                        }.onFailure { exception ->
-                            AppCrashDiagnostics.record(context, "Financial Reports PDF save-picker launch", exception)
-                            exportError = exception.message ?: "Android could not open the PDF save screen."
-                        }
-                    },
+                    onClick = { performExport(true) },
                     enabled = !isBusy && !isExporting,
                     modifier = Modifier.weight(1f)
-                ) {
-                    Text("Export PDF")
-                }
-
+                ) { Text("Export PDF") }
                 OutlinedButton(
-                    onClick = {
-                        exportMessage = null
-                        exportError = null
-                        AppCrashDiagnostics.recordEvent(context, "Financial Reports Excel picker launch requested")
-                        runCatching {
-                            excelLauncher.launch(
-                                "Financial-Reports-${safeFileName()}.xlsx"
-                            )
-                        }.onFailure { exception ->
-                            AppCrashDiagnostics.record(context, "Financial Reports Excel save-picker launch", exception)
-                            exportError = exception.message
-                                ?: "Android could not open the Save file screen. Check that a Files app is enabled."
-                        }
-                    },
+                    onClick = { performExport(false) },
                     enabled = !isBusy && !isExporting,
                     modifier = Modifier.weight(1f)
-                ) {
-                    Text("Export Excel")
-                }
+                ) { Text("Export Excel") }
             }
-
             if (isExporting) {
                 CircularProgressIndicator()
                 Text("Preparing your report...")
             }
-
-            if (exportMessage != null) {
-                Text(
-                    text = exportMessage.orEmpty(),
-                    color = MaterialTheme.colorScheme.primary,
-                    style = MaterialTheme.typography.bodyMedium
-                )
+            ExportFileActions(exportedUri, exportedMime, exportedName, exportMessage)
+            exportError?.let {
+                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
             }
-
-            if (exportError != null) {
-                Text(
-                    text = exportError.orEmpty(),
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
-
             if (isBusy) {
-                Text(
-                    text = "Please wait until report calculations finish.",
-                    style = MaterialTheme.typography.bodySmall
-                )
+                Text("Please wait until report calculations finish.", style = MaterialTheme.typography.bodySmall)
             }
         }
     }
