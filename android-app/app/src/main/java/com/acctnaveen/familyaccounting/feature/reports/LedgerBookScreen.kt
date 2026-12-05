@@ -3,6 +3,7 @@ package com.acctnaveen.familyaccounting.feature.reports
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -11,8 +12,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
+import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
+import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
+import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
+import com.acctnaveen.familyaccounting.data.repository.GeneralLedgerRepository
 import com.acctnaveen.familyaccounting.domain.accounting.AccountingRules
 import com.acctnaveen.familyaccounting.domain.accounting.AccountSubType
+import com.acctnaveen.familyaccounting.domain.reporting.LedgerBookCalculator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -30,7 +36,8 @@ private data class BookRow(
 )
 private data class BookReport(
     val ledger: LedgerEntity, val opening: Long, val debit: Long,
-    val credit: Long, val closing: Long, val rows: List<BookRow>
+    val credit: Long, val closing: Long, val rows: List<BookRow>,
+    val integrityWarnings: List<String> = emptyList()
 )
 
 @Composable
@@ -81,36 +88,68 @@ fun LedgerBookScreen(bookType: String, externalRefreshKey: Int = 0) {
                 val from = LocalDate.parse(appliedFrom).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
                 val to = LocalDate.parse(appliedTo).plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() - 1L
                 require(from <= to) { "Start date cannot be after end date." }
-                val entries = db.journalEntryDao().getAll()
-                val linesByEntry = db.journalLineDao().getAll()
-                    .filter { it.ledgerId == ledger.ledgerId }.groupBy { it.entryId }
-                val vouchers = db.voucherDao().getAll().associateBy { it.voucherId }
-                var opening = 0L
-                entries.filter { it.postingDate < from }.forEach { entry ->
-                    linesByEntry[entry.entryId].orEmpty().forEach { line ->
-                        opening = Math.addExact(opening, Math.subtractExact(line.debitAmountPaise, line.creditAmountPaise))
-                    }
+                val integrity = GeneralLedgerRepository(context.applicationContext)
+                    .getValidatedPostedLines(toDateInclusive = to)
+                val selectedLines = integrity.validLines.filter { it.ledgerId == ledger.ledgerId }
+                val entries = selectedLines.distinctBy { it.entryId }.mapNotNull { line ->
+                    val voucherId = line.voucherId ?: return@mapNotNull null
+                    val postingDate = line.postingDate ?: return@mapNotNull null
+                    JournalEntryEntity(
+                        entryId = line.entryId,
+                        voucherId = voucherId,
+                        postingDate = postingDate,
+                        financialYearId = line.financialYearId,
+                        postingSequence = line.postingSequence
+                    )
                 }
-                var running = opening
-                var debitTotal = 0L
-                var creditTotal = 0L
-                val rows = entries.filter { it.postingDate in from..to }
-                    .sortedWith(compareBy({ it.postingDate }, { it.postingSequence ?: Long.MAX_VALUE }, { it.entryId }))
-                    .mapNotNull { entry ->
-                        val lines = linesByEntry[entry.entryId].orEmpty()
-                        if (lines.isEmpty()) return@mapNotNull null
-                        val debit = lines.fold(0L) { sum, line -> Math.addExact(sum, line.debitAmountPaise) }
-                        val credit = lines.fold(0L) { sum, line -> Math.addExact(sum, line.creditAmountPaise) }
-                        require(debit >= 0L && credit >= 0L) { "Invalid negative journal amount." }
-                        debitTotal = Math.addExact(debitTotal, debit)
-                        creditTotal = Math.addExact(creditTotal, credit)
-                        running = Math.addExact(running, Math.subtractExact(debit, credit))
-                        val voucher = vouchers[entry.voucherId]
-                        BookRow(entry.postingDate, voucher?.voucherNumber ?: entry.voucherId,
-                            voucher?.voucherType ?: "UNKNOWN", voucher?.narration.orEmpty(),
-                            debit, credit, running)
-                    }
-                BookReport(ledger, opening, debitTotal, creditTotal, running, rows) to candidates
+                val journalLines = selectedLines.map { line ->
+                    JournalLineEntity(
+                        lineId = line.lineId,
+                        entryId = line.entryId,
+                        ledgerId = line.ledgerId,
+                        debitAmountPaise = line.debitAmountPaise,
+                        creditAmountPaise = line.creditAmountPaise
+                    )
+                }
+                val vouchers = selectedLines.distinctBy { it.voucherId }.mapNotNull { line ->
+                    val voucherId = line.voucherId ?: return@mapNotNull null
+                    val voucherNumber = line.voucherNumber ?: return@mapNotNull null
+                    VoucherEntity(
+                        voucherId = voucherId,
+                        voucherNumber = voucherNumber,
+                        voucherType = line.voucherType ?: "UNKNOWN",
+                        voucherDate = line.postingDate ?: 0L,
+                        narration = line.voucherNarration.orEmpty()
+                    )
+                }
+                val calculation = LedgerBookCalculator.calculate(
+                    ledgerId = ledger.ledgerId,
+                    fromInclusiveMillis = from,
+                    toInclusiveMillis = to,
+                    entries = entries,
+                    lines = journalLines,
+                    vouchers = vouchers
+                )
+                val rows = calculation.rows.map { row ->
+                    BookRow(
+                        date = row.postingDate,
+                        voucher = row.voucherNumber,
+                        type = row.voucherType,
+                        narration = row.narration,
+                        debit = row.debitPaise,
+                        credit = row.creditPaise,
+                        balance = row.runningBalancePaise
+                    )
+                }
+                BookReport(
+                    ledger = ledger,
+                    opening = calculation.openingBalancePaise,
+                    debit = calculation.periodDebitPaise,
+                    credit = calculation.periodCreditPaise,
+                    closing = calculation.closingBalancePaise,
+                    rows = rows,
+                    integrityWarnings = integrity.issues.map { it.message }.distinct()
+                ) to candidates
             }
             report = loaded.first
             ledgers = loaded.second.sortedBy { it.ledgerName.lowercase(Locale.ROOT) }
@@ -174,27 +213,57 @@ fun LedgerBookScreen(bookType: String, externalRefreshKey: Int = 0) {
                     BookAmountRow("Period debit", data.debit)
                     BookAmountRow("Period credit", data.credit)
                     BookAmountRow("Closing balance", data.closing, true)
-                    Text("Dr is positive; Cr is negative. Balances come from posted journal lines.",
+                    if (data.integrityWarnings.isNotEmpty()) {
+                        Text(
+                            "Some entries were excluded because of accounting data issues: " +
+                                data.integrityWarnings.size + ". Review Settings → Data Integrity.",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    Text("Dr is positive; Cr is negative. Balances come from validated posted journal lines.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             Text("Transactions: " + data.rows.size, style = MaterialTheme.typography.titleLarge)
-            if (data.rows.isEmpty()) Text("No posted transactions in this period.")
-            data.rows.forEach { row ->
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(row.voucher, style = MaterialTheme.typography.titleMedium)
-                            Text(formatBookDate(row.date), style = MaterialTheme.typography.bodySmall)
-                        }
-                        Text(row.type, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                        if (row.narration.isNotBlank()) Text(row.narration)
-                        BookAmountRow("Debit", row.debit)
-                        BookAmountRow("Credit", row.credit)
-                        BookAmountRow("Running balance", row.balance, true)
-                    }
-                }
+            if (data.rows.isEmpty()) {
+                Text("No posted transactions in this period.")
+            } else {
+                LedgerBookTable(data.rows)
             }
+        }
+    }
+}
+
+
+@Composable
+private fun LedgerBookTable(rows: List<BookRow>) {
+    val tableWidth = 900.dp
+    Column(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+        Row(Modifier.width(tableWidth).padding(vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Date", Modifier.width(105.dp), style = MaterialTheme.typography.labelLarge)
+            Text("Particulars", Modifier.width(260.dp), style = MaterialTheme.typography.labelLarge)
+            Text("Dr", Modifier.width(125.dp), style = MaterialTheme.typography.labelLarge)
+            Text("Cr", Modifier.width(125.dp), style = MaterialTheme.typography.labelLarge)
+            Text("Running Balance", Modifier.width(190.dp), style = MaterialTheme.typography.labelLarge)
+        }
+        HorizontalDivider()
+        rows.forEachIndexed { index, row ->
+            Row(Modifier.width(tableWidth).padding(vertical = 9.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(formatBookDate(row.date), Modifier.width(105.dp), style = MaterialTheme.typography.bodySmall)
+                Column(Modifier.width(260.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(row.voucher, style = MaterialTheme.typography.bodyMedium)
+                    Text(row.type, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    if (row.narration.isNotBlank()) Text(row.narration, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Text(if (row.debit == 0L) "—" else formatBookMoney(row.debit), Modifier.width(125.dp), style = MaterialTheme.typography.bodySmall)
+                Text(if (row.credit == 0L) "—" else formatBookMoney(row.credit), Modifier.width(125.dp), style = MaterialTheme.typography.bodySmall)
+                val balanceSide = if (row.balance < 0L) " Cr" else " Dr"
+                Text(formatBookMoney(kotlin.math.abs(row.balance)) + balanceSide, Modifier.width(190.dp), style = MaterialTheme.typography.bodySmall)
+            }
+            if (index < rows.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
     }
 }
