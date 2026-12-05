@@ -60,7 +60,7 @@ This is the durable checklist for the owner-approved quality-first rebuild. A ch
 
 ## D. SMS, UPI and transaction intelligence — P0/P1
 
-- [ ] SMS permission is optional; manual entry and statement import remain fully usable without it.
+- [x] SMS permission is optional; first-run setup explains each permission and can be skipped, while manual entry and statement import remain usable without SMS access.
 - [ ] Permission education, allow/skip/retry and Android settings recovery.
 - [ ] Import historical inbox by selected date range and show original full SMS before review.
 - [ ] Classify financial transaction vs reminder, failed transaction, balance alert, mandate, marketing and non-financial message.
@@ -83,6 +83,8 @@ This is the durable checklist for the owner-approved quality-first rebuild. A ch
 - [ ] Matching is explainable and allows manual correction/unmatch.
 - [ ] Reconciliation shows statement balance, book balance, unmatched deposits/withdrawals and difference.
 - [x] Reconciled items cannot be suggested for matching again; already-matched journal entries are excluded from all unmatched statement-row suggestions (PR #75).
+- [x] Bank reconciliation selector shows active bank leaf ledgers under Savings/Current Bank groups or explicitly linked bank accounts; excludes cash and other assets (PR #81).
+- [x] Users can unmatch a statement row without changing or reversing its posted voucher (PR #79).
 - [ ] Bank balance dashboard uses posted ledger balances and labels imported/statement balances distinctly.
 - [x] Credit-card outstanding summary now uses a transactionally consistent, integrity-validated posted-GL snapshot and surfaces quarantined-entry count (PR #76).
 - [ ] Balance gap assistant explains likely causes without auto-adjusting books.
@@ -94,7 +96,8 @@ This is the durable checklist for the owner-approved quality-first rebuild. A ch
 - [ ] Multiple loans sharing one liability ledger require explicit loan/party selection.
 - [ ] Credit card purchase posts expense/asset against card liability, not bank.
 - [ ] Card bill settlement reduces card liability and bank; does not duplicate purchase expense.
-- [ ] Card statement cycle, due date, minimum due, payment and outstanding reconciliation.
+- [x] Credit-card reminder schedules capture statement cycle day, next due date, total statement amount and optional minimum due; schedules never post payments automatically (PR #80).
+- [ ] Add statement-by-statement history, link posted payment vouchers, allocate partial payments and reconcile remaining statement due.
 - [ ] Personal asset register: acquisition, funding ledger, disposal and valuation history where appropriate.
 - [ ] Budgets and recurring commitments are distinct from recurring-pattern analytics.
 - [ ] Family members, expense allocations, contributions and settlements have explicit accounting treatment.
@@ -163,6 +166,9 @@ This is the durable checklist for the owner-approved quality-first rebuild. A ch
 - [x] PR #74 — new opening-balance vouchers receive sequential `OB-YYYY-` numbers inside the canonical posting transaction; CI passed and merged.
 - [x] PR #75 — previously matched bank statement entries are excluded from future matching suggestions; CI passed and merged.
 - [x] PR #76 — credit-card outstanding is calculated from validated posted journal lines in a consistent snapshot; integrity warnings are visible; CI passed and merged.
+- [x] PR #79 — add safe unmatch workflow for bank statement rows; posted vouchers remain unchanged; CI passed and merged.
+- [x] PR #80 — add credit-card statement cycle day and minimum due, Room migration 15→16 and backwards-compatible backup/restore; CI passed and merged.
+- [x] PR #81 — restrict bank reconciliation account selection to active bank ledgers; CI passed and merged.
 
 ## Working rules
 
