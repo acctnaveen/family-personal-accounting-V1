@@ -57,6 +57,25 @@ class DraftTransactionDaoTest {
     }
 
     @Test
+    fun getPostedForCategoryLearningByVoucherIdsReturnsOnlyLinkedPostedSmsWithMerchant() = runBlocking {
+        dao.insert(draft("sms-posted", "POSTED", "fp-1", "voucher-1").copy(merchantOrParty = "Corner Cafe"))
+        dao.insert(draft("sms-pending", "PENDING_REVIEW", "fp-2", "voucher-2").copy(merchantOrParty = "Pending Shop"))
+        dao.insert(draft("manual-posted", "POSTED", "fp-3", "voucher-3").copy(
+            sourceType = "MANUAL",
+            merchantOrParty = "Manual Shop"
+        ))
+        dao.insert(draft("sms-no-merchant", "POSTED", "fp-4", "voucher-4"))
+        dao.insert(draft("sms-other", "POSTED", "fp-5", "voucher-5").copy(merchantOrParty = "Other Shop"))
+
+        val result = dao.getPostedForCategoryLearningByVoucherIds(
+            listOf("voucher-1", "voucher-2", "voucher-3", "voucher-4")
+        )
+
+        assertTrue(result.map { it.draftId }.contains("sms-posted"))
+        assertFalse(result.any { it.draftId in setOf("sms-pending", "manual-posted", "sms-no-merchant", "sms-other") })
+    }
+
+    @Test
     fun hasOtherPostedFingerprint_detectsPostedDraft() = runBlocking {
         dao.insert(draft("posted", status = "POSTED", fingerprint = "same-fingerprint"))
 
