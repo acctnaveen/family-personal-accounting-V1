@@ -49,7 +49,7 @@ Status snapshot: 5 December 2026. The Android project to build is `android-app/`
 **Status: Implemented; CI verified, real-device restore test pending**
 - JSON backup/restore uses Android document picker and atomic Room transactions.
 - Backup/restore includes all implemented Room tables, including financial years, financial schedules, personal loan records and SMS classification fields; the backup file format remains version 1 with backwards-compatible defaults.
-- PR #80 extends backups for Room v16 with optional credit-card minimum-due amounts while retaining compatibility with older backups.
+- Room v16 backups include optional credit-card minimum-due amounts while retaining compatibility with older backups.
 - Older backup compatibility remains supported by the codec; verify populated real-device round-trips before release.
 - Pending: verify export/restore on a real device with populated data and compare counts, balances and asset/budget records.
 
