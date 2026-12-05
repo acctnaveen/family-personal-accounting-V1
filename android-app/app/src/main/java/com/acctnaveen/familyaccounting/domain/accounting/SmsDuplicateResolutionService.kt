@@ -73,7 +73,11 @@ class SmsDuplicateResolutionService {
 
                 SmsDuplicateResolutionResult(
                     success = true,
-                    message = "UPI message linked as a duplicate. Only the bank SMS remains postable."
+                    message = if (bankDraft.status == "POSTED") {
+                        "Bank SMS is already posted. UPI message linked as duplicate evidence; no second voucher was created."
+                    } else {
+                        "UPI message linked as a duplicate. Only the bank SMS remains postable."
+                    }
                 )
             }
         } catch (exception: CancellationException) {
