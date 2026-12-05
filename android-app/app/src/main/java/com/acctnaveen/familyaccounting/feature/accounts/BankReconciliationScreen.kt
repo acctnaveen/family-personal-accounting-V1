@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.repository.BankReconciliationRepository
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
+import com.acctnaveen.familyaccounting.domain.accounting.IndianDateTime
 import com.acctnaveen.familyaccounting.domain.accounting.BankLedgerSelector
 import com.acctnaveen.familyaccounting.domain.accounting.BankReconciliationResult
 import kotlinx.coroutines.CancellationException
@@ -77,7 +78,7 @@ fun BankReconciliationScreen() {
 
     var statementDate by remember {
         mutableStateOf(
-            Instant.now().toEpochMilli()
+            IndianDateTime.todayEndOfDay()
         )
     }
 
@@ -162,7 +163,7 @@ fun BankReconciliationScreen() {
 
     if (showDatePicker) {
         val dateState = rememberDatePickerState(
-            initialSelectedDateMillis = statementDate
+            initialSelectedDateMillis = IndianDateTime.epochMillisToDatePickerMillis(statementDate)
         )
 
         DatePickerDialog(
@@ -173,7 +174,7 @@ fun BankReconciliationScreen() {
                 TextButton(
                     onClick = {
                         dateState.selectedDateMillis?.let {
-                            statementDate = it
+                            statementDate = IndianDateTime.datePickerMillisToEndOfDay(it)
                             result = null
                         }
                         showDatePicker = false
