@@ -143,18 +143,18 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 ## H. Data architecture, migration and performance — P0/P1
 
 - [ ] Repository/use-case/ViewModel boundaries for every feature.
-- [ ] Room schema and migrations match current entities; remove stale documentation.
-- [ ] Migration tests use representative fixtures from every supported starting version.
+- [x] Room database is version 16; migration tests upgrade every supported starting version 1–15 to version 16 while preserving core voucher/ledger rows. CI uploads Room schema snapshots. Stale documentation review remains a separate cleanup task.
+- [x] Migration tests use representative legacy fixtures for every supported starting version 1–15 and verify version 16 schema plus core data preservation.
 - [ ] Schema snapshots and foreign-key/index/unique constraints are verified.
 - [x] Persisted money uses integer paise; posting/report calculators use checked arithmetic and accounting tests cover rounding/overflow paths.
 - [ ] Add bounded queries and indexes based on measured query plans and history size.
 - [ ] Avoid N+1 reads and full-table loads for filtered reports.
-- [ ] Decide and document whether a clean test-database reset or schema redesign is actually needed.
+- [x] No production reset or destructive schema redesign is authorized or needed as a shortcut; test fixture reset remains isolated to disposable test databases.
 - [x] Golden accounting scenarios are isolated test fixtures; production database and user records are never reset by test fixture setup.
 
 ## I. Backup, security and privacy — P1
 
-- [ ] Backup contains all required accounting and configuration data with schema/version metadata.
+- [x] BackupFileModel exports persisted accounting/configuration tables with backupFormatVersion and databaseVersion metadata; app PIN/biometric credentials are intentionally not included.
 - [x] Encrypted backup codec has correct-password round-trip, wrong-password rejection and tampered-ciphertext rejection tests; legacy plaintext backups remain backward-compatible.
 - [x] Restore validates before writing, creates a device-keystore recovery snapshot, and replaces records inside one Room transaction.
 - [x] Backup JSON compatibility tests cover earlier backup schema versions and optional fields; continue adding fixtures when future backup formats change.
