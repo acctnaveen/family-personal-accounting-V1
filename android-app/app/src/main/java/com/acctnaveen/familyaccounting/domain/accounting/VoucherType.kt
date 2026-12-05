@@ -8,5 +8,7 @@ enum class VoucherType {
 
     CONTRA,
 
-    JOURNAL
+    JOURNAL,
+
+    YEAR_END_CLOSE
 }
