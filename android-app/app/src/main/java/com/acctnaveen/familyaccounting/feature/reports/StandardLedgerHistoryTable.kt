@@ -49,7 +49,7 @@ fun StandardLedgerHistoryTable(
     onRowClick: ((StandardLedgerHistoryRow) -> Unit)? = null
 ) {
     Column(modifier = modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-        Column(modifier = Modifier.width(980.dp)) {
+        Column(modifier = Modifier.width(1005.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
