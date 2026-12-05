@@ -63,6 +63,7 @@ fun BankTransactionMatchingScreen(
             suggestions = emptyList()
             possibleDuplicates = emptyList()
             matchedRows = emptyList()
+            integrityIssueCount = 0
             return@LaunchedEffect
         }
         isLoading = true
