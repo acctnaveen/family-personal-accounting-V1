@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,6 +61,11 @@ fun SettingsScreen(
     }
 
     var isWorking by remember { mutableStateOf(false) }
+    var hasRecoverySnapshot by remember { mutableStateOf(false) }
+
+    LaunchedEffect(repository) {
+        hasRecoverySnapshot = runCatching { repository.hasRecoverySnapshot() }.getOrDefault(false)
+    }
     var statusMessage by remember { mutableStateOf("") }
     var selectedRestoreUri by remember { mutableStateOf<Uri?>(null) }
     var showRestoreConfirmation by remember { mutableStateOf(false) }
@@ -109,6 +115,8 @@ fun SettingsScreen(
                         Family members: ${result.familyMemberCount}
                         Expense allocations: ${result.expenseAllocationCount}
                         Merchant auto-categorisation rules: ${result.merchantCategoryRuleCount}
+                        Financial years: ${result.financialYearCount}
+                        Financial schedules: ${result.financialScheduleCount}
 
                         Keep this file in a safe location.
                     """.trimIndent()
@@ -203,6 +211,7 @@ fun SettingsScreen(
                 Text("• Family members and expense allocations")
                 Text("• Learned merchant auto-categorisation rules")
                 Text("• Personal loan register and outstanding balances")
+                Text("• Financial years, posting order, reversal links and recurring schedules")
 
                 Text(
                     text = "Your backup is encrypted with AES-256-GCM. The app cannot recover a forgotten backup password. Older unencrypted JSON backups can still be restored.",
@@ -217,6 +226,8 @@ fun SettingsScreen(
                 ) {
                     Text("Create Encrypted Backup")
                 }
+
+                Text("Before every restore, the app automatically saves an encrypted recovery snapshot in its private storage. You can use it to return to the data that existed immediately before the last restore.")
 
                 OutlinedButton(
                     onClick = {
@@ -233,6 +244,30 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("Restore Backup")
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        scope.launch {
+                            isWorking = true
+                            statusMessage = "Restoring the encrypted pre-restore recovery snapshot..."
+                            try {
+                                val result = repository.restorePreRestoreRecoverySnapshot()
+                                statusMessage = "Previous data restored successfully. Ledgers: ${result.ledgerCount}; vouchers: ${result.voucherCount}; journal entries: ${result.journalEntryCount}; schedules: ${result.financialScheduleCount}. Please verify your reports."
+                                hasRecoverySnapshot = repository.hasRecoverySnapshot()
+                            } catch (exception: CancellationException) {
+                                throw exception
+                            } catch (exception: Exception) {
+                                statusMessage = "Recovery restore failed: ${exception.message ?: "Unknown error"}"
+                            } finally {
+                                isWorking = false
+                            }
+                        }
+                    },
+                    enabled = hasRecoverySnapshot && !isWorking,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Restore Previous Data Snapshot")
                 }
 
                 if (isWorking) {
@@ -394,9 +429,7 @@ fun SettingsScreen(
                         "records on this device.\n\n" +
                         "This includes ledgers, vouchers, journal entries, " +
                         "draft transactions, bank accounts, personal loan register, assets, budgets, family members, expense allocations, merchant rules and imported bank statement records.\n\n" +
-                        "Current data will be deleted and replaced by the selected " +
-                        "backup. This action cannot be undone from the app.\n\n" +
-                        "Create a backup of your current data before continuing.\n\n" +
+                        "Current data will be replaced by the selected backup. Before this happens, the app will create an encrypted recovery snapshot of the current data in private app storage.\n\n
                         "Do you want to continue?"
                 )
             },
@@ -418,6 +451,7 @@ fun SettingsScreen(
                                     val result =
                                         repository.restoreFromUri(uri, restorePassphrase.takeIf { it.isNotEmpty() }?.toCharArray())
 
+                                    hasRecoverySnapshot = repository.hasRecoverySnapshot()
                                     statusMessage = """
                                         Backup restored successfully.
 
@@ -435,6 +469,8 @@ fun SettingsScreen(
                                         Family members: ${result.familyMemberCount}
                                         Expense allocations: ${result.expenseAllocationCount}
                                         Merchant auto-categorisation rules: ${result.merchantCategoryRuleCount}
+                                        Financial years: ${result.financialYearCount}
+                                        Financial schedules: ${result.financialScheduleCount}
 
                                         Please verify your accounting records.
                                     """.trimIndent()
