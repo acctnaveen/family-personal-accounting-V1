@@ -102,16 +102,31 @@ class CreditCardStatementRepositoryTest {
         assertEquals(2_000L, summary.remainingPaise)
         assertEquals("PARTIALLY_PAID", summary.status)
 
+        val nextStatement = repository.createStatement(
+            cardLedgerId = "CARD-HDFC",
+            statementDate = statementDate + 31L * 86_400_000L,
+            dueDate = dueDate + 31L * 86_400_000L,
+            totalDuePaise = 5_000L,
+            minimumDuePaise = null,
+            notes = null
+        )
         assertFalse(runCatching {
-            repository.allocatePayment(statement.statementId, "V-PAY-1", 3_000L)
+            repository.allocatePayment(nextStatement.statementId, "V-PAY-1", 3_000L)
         }.isSuccess)
 
         assertTrue(repository.removeAllocation(firstAllocation.allocationId))
-        val afterRemoval = repository.getStatements("CARD-HDFC").single()
+        val afterRemoval = repository.getStatements("CARD-HDFC")
+            .first { it.statement.statementId == statement.statementId }
         assertEquals(5_000L, afterRemoval.allocatedPaise)
         assertEquals(10_000L, afterRemoval.remainingPaise)
-        assertEquals(8_000L, repository.getAvailablePayments("CARD-HDFC")
+        assertEquals(10_000L, repository.getAvailablePayments("CARD-HDFC")
             .first { it.voucherId == "V-PAY-1" }.availablePaise)
+
+        repository.allocatePayment(statement.statementId, "V-PAY-1", 10_000L)
+        val paid = repository.getStatements("CARD-HDFC")
+            .first { it.statement.statementId == statement.statementId }
+        assertEquals(0L, paid.remainingPaise)
+        assertEquals("PAID", paid.status)
     }
 
     @Test
