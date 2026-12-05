@@ -152,3 +152,65 @@ fun StandardHistoryExcelExportActions(
     message?.let { Text(it, color = androidx.compose.material3.MaterialTheme.colorScheme.primary) }
     error?.let { Text(it, color = androidx.compose.material3.MaterialTheme.colorScheme.error) }
 }
+
+
+/** Excel action for summary reports whose rows are not journal transactions. */
+@Composable
+fun ReportTableExcelExportActions(
+    reportTitle: String,
+    headers: List<String>,
+    rows: List<List<String>>,
+    numericColumns: Set<Int> = emptySet(),
+    currencyColumns: Set<Int> = emptySet()
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val service = remember(context) { FinancialReportExportService(context.applicationContext) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var exporting by remember { mutableStateOf(false) }
+
+    val launcher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument(
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        )
+    ) { uri ->
+        if (uri != null) {
+            exporting = true
+            message = null
+            error = null
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) {
+                        service.exportReportTableExcel(
+                            uri = uri,
+                            reportTitle = reportTitle,
+                            headers = headers,
+                            rows = rows,
+                            numericColumns = numericColumns,
+                            currencyColumns = currencyColumns
+                        )
+                    }
+                    message = "Excel export saved."
+                } catch (exception: Exception) {
+                    error = exception.message ?: "Unable to export this report."
+                } finally {
+                    exporting = false
+                }
+            }
+        }
+    }
+
+    OutlinedButton(
+        onClick = {
+            val safeName = reportTitle.replace(Regex("[^A-Za-z0-9-]+"), "-")
+                .trim('-').ifBlank { "Report" }
+            launcher.launch("$safeName.xlsx")
+        },
+        enabled = !exporting
+    ) {
+        Text(if (exporting) "Preparing Excel..." else "Export Excel")
+    }
+    message?.let { Text(it, color = androidx.compose.material3.MaterialTheme.colorScheme.primary) }
+    error?.let { Text(it, color = androidx.compose.material3.MaterialTheme.colorScheme.error) }
+}
