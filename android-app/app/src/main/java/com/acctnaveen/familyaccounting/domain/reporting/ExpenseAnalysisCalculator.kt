@@ -1,8 +1,6 @@
 package com.acctnaveen.familyaccounting.domain.reporting
 
-import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
-import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 import com.acctnaveen.familyaccounting.data.local.projection.PostedGlLine
 import java.util.Locale
 
@@ -26,22 +24,9 @@ data class ExpenseAnalysisCalculation(
 class ExpenseAnalysisCalculator {
     fun calculate(
         ledgers: List<LedgerEntity>,
-        vouchers: List<VoucherEntity>,
-        entries: List<JournalEntryEntity>,
         validatedLines: List<PostedGlLine>
     ): ExpenseAnalysisCalculation {
         val ledgerById = ledgers.associateBy { it.ledgerId }
-        val permanentReversalLinks = entries.mapNotNull { it.reversalOfVoucherId }.toSet()
-        val legacyReversalLinks = vouchers.asSequence()
-            .filter { it.voucherType == "REVERSAL" }
-            .mapNotNull { reversal ->
-                vouchers.firstOrNull { original ->
-                    original.voucherId != reversal.voucherId &&
-                        reversal.narration.startsWith("Reversal of ${original.voucherNumber} |")
-                }?.voucherId
-            }
-            .toSet()
-        val reversedIds = permanentReversalLinks + legacyReversalLinks
         val expenseRows = mutableListOf<ExpenseAnalysisRow>()
         val paymentRows = mutableListOf<ExpenseAnalysisRow>()
 
@@ -51,8 +36,6 @@ class ExpenseAnalysisCalculator {
             .forEach { voucherLines ->
                 val header = voucherLines.first()
                 val voucherId = header.voucherId ?: return@forEach
-                if (header.voucherType == "REVERSAL" || voucherId in reversedIds) return@forEach
-
                 val expenseLines = voucherLines.filter { line ->
                     line.accountType?.uppercase(Locale.ROOT)?.let { it in EXPENSE_ACCOUNT_TYPES } == true &&
                         (line.debitAmountPaise > 0L || line.creditAmountPaise > 0L)
@@ -88,7 +71,8 @@ class ExpenseAnalysisCalculator {
                         amountPaise = netExpensePaise
                     )
                 }
-                partyLines.filter { it.debitAmountPaise > 0L }.forEach { partyLine ->
+                if (header.voucherType != "REVERSAL") {
+                    partyLines.filter { it.debitAmountPaise > 0L }.forEach { partyLine ->
                     val party = ledgerById[partyLine.ledgerId] ?: return@forEach
                     paymentRows += ExpenseAnalysisRow(
                         voucherId = voucherId,
@@ -100,6 +84,7 @@ class ExpenseAnalysisCalculator {
                         narration = narration,
                         amountPaise = partyLine.debitAmountPaise
                     )
+                    }
                 }
             }
 
