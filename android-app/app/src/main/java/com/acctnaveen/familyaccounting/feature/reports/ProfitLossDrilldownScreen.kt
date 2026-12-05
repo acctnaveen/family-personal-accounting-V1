@@ -207,6 +207,39 @@ fun ProfitLossDrilldownScreen(refreshKey: Int = 0) {
                 style = MaterialTheme.typography.bodySmall
             )
             val net = Math.subtractExact(current.incomePaise, current.expensePaise)
+            val profitLossExportRows = buildList {
+                add(listOf(
+                    "Summary", "Total", "",
+                    BigDecimal.valueOf(current.incomePaise, 2).toPlainString(),
+                    BigDecimal.valueOf(current.expensePaise, 2).toPlainString(),
+                    BigDecimal.valueOf(net, 2).toPlainString()
+                ))
+                current.ledgers.forEach { row ->
+                    val income = if (row.accountType == "INCOME") row.amountPaise else 0L
+                    val expense = if (row.accountType == "EXPENSE") row.amountPaise else 0L
+                    add(listOf(
+                        "Ledger", row.ledgerName, row.accountType,
+                        BigDecimal.valueOf(income, 2).toPlainString(),
+                        BigDecimal.valueOf(expense, 2).toPlainString(),
+                        BigDecimal.valueOf(Math.subtractExact(income, expense), 2).toPlainString()
+                    ))
+                }
+                current.sources.forEach { row ->
+                    add(listOf(
+                        "Source", row.source, "",
+                        BigDecimal.valueOf(row.incomePaise, 2).toPlainString(),
+                        BigDecimal.valueOf(row.expensePaise, 2).toPlainString(),
+                        BigDecimal.valueOf(Math.subtractExact(row.incomePaise, row.expensePaise), 2).toPlainString()
+                    ))
+                }
+            }
+            ReportTableExcelExportActions(
+                reportTitle = "Profit and Loss Detailed",
+                headers = listOf("Section", "Particulars", "Account Type", "Income", "Expense", "Net"),
+                rows = profitLossExportRows,
+                numericColumns = setOf(3, 4, 5),
+                currencyColumns = setOf(3, 4, 5)
+            )
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     SummaryLine("Total income", money.format(BigDecimal.valueOf(current.incomePaise, 2)))
