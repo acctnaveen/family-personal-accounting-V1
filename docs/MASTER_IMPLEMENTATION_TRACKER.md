@@ -85,9 +85,9 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 - [x] Completed automatic-debit SMS is retained for review; future due/scheduled reminders remain non-postable (PR #67).
 - [x] Suggest cross-channel bank/UPI SMS duplicates; retain original messages and require explicit confirmation, with undo back to Pending Review (PR #69).
 - [ ] Detect and resolve duplicates spanning bank SMS and imported bank-statement rows with linked evidence.
-- [ ] Merchant/category rules are explicit, editable, directional and future-facing.
-- [ ] Confidence suggestions show why a ledger/purpose was suggested; user confirms before posting.
-- [ ] Bulk actions require confirmation and only combine compatible transaction types.
+- [x] Merchant/category rules are editable per merchant and direction, validate active expense/income ledgers, and preselect only for future review; posting still requires user approval.
+- [x] Confidence suggestions display confidence percentage and reason text; suggested ledger is verified and user confirms before posting.
+- [x] Similar-transaction bulk posting groups same merchant, direction, bank account and category; each row must be valid and selected, and posting requires explicit confirmation.
 - [x] Contra matcher suggests opposite-direction, same-amount, different-account pairs; user confirmation posts one Contra voucher and excludes reminders, failed, refund and reversal events.
 - [ ] Refund/reversal SMS must match the original transaction or enter a dedicated review workflow.
 - [ ] Test sender variations, amount formats, dates, references, partial account numbers, false positives and duplicate clusters.
@@ -111,7 +111,7 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 
 - [x] Personal loan register and loan ledger workflows are implemented; verify multi-loan/shared-ledger edge cases remain open.
 - [x] EMI calculator and confirmed SMS EMI split workflow allocate principal to loan liability and interest/charges to expense; total must reconcile to the bank movement.
-- [ ] Multiple loans sharing one liability ledger require explicit loan/party selection.
+- [x] EMI posting requires an unambiguous loan/party when multiple loans share one liability ledger; regression test rejects ambiguous selection without posting.
 - [x] Credit-card purchase flow posts expense/asset against card liability, not bank.
 - [x] Card bill settlement flow reduces card liability against bank without duplicating the purchase expense; statement-level partial allocation remains open.
 - [x] Credit-card reminder schedules capture statement cycle day, next due date, total statement amount and optional minimum due; schedules never post payments automatically (PR #80).
