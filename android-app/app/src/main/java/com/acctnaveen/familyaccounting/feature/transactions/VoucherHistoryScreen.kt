@@ -55,7 +55,6 @@ fun VoucherHistoryScreen(externalRefreshKey: Int = 0) {
     val scope = rememberCoroutineScope()
     val reversalService = remember { VoucherReversalService() }
 
-    var vouchers by remember { mutableStateOf<List<VoucherEntity>>(emptyList()) }
     var historyRows by remember { mutableStateOf<List<StandardLedgerHistoryRow>>(emptyList()) }
     var vouchersById by remember { mutableStateOf<Map<String, VoucherEntity>>(emptyMap()) }
     var reversedVoucherNumbers by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -161,16 +160,6 @@ fun VoucherHistoryScreen(externalRefreshKey: Int = 0) {
         if (errorMessage.isNotBlank()) {
             item { Text(errorMessage, color = MaterialTheme.colorScheme.error) }
         }
-        if (!loading && errorMessage.isBlank() && vouchers.isEmpty()) {
-            item {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("No vouchers found", style = MaterialTheme.typography.titleMedium)
-                        Text("Posted vouchers will appear here.")
-                    }
-                }
-            }
-        }
         if (!loading && errorMessage.isBlank()) {
             item {
                 if (integrityIssueCount > 0) {
@@ -184,7 +173,7 @@ fun VoucherHistoryScreen(externalRefreshKey: Int = 0) {
             }
             item {
                 if (historyRows.isEmpty()) {
-                    Text("No posted voucher history found.")
+                    Text("No posted voucher history found. Post a valid voucher to see its ledger lines here.")
                 } else {
                     StandardLedgerHistoryTable(
                         rows = historyRows,
