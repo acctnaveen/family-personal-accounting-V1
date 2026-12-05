@@ -328,6 +328,23 @@ class BackupJsonCodecTest {
     }
 
     @Test
+    fun versionFifteenBackupWithoutMinimumDueFieldRemainsCompatible() {
+        val json = JSONObject(BackupJsonCodec.toJson(sampleModel()))
+        json.put("databaseVersion", 15)
+        val schedules = json.getJSONArray("financialSchedules")
+        for (index in 0 until schedules.length()) {
+            val schedule = schedules.getJSONObject(index)
+            schedule.remove("minimumDuePaise")
+        }
+
+        val restored = BackupJsonCodec.fromJson(json.toString())
+
+        assertNull(
+            restored.financialSchedules.single { it.scheduleType == "CREDIT_CARD" }.minimumDuePaise
+        )
+    }
+
+    @Test
     fun versionOneBackupWithoutNewSections_isAccepted() {
         val json = JSONObject(BackupJsonCodec.toJson(sampleModel()))
 
