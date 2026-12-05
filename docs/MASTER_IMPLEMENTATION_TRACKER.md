@@ -169,7 +169,6 @@ This is the durable checklist for the owner-approved quality-first rebuild. A ch
 - [x] PR #79 — add safe unmatch workflow for bank statement rows; posted vouchers remain unchanged; CI passed and merged.
 - [x] PR #80 — add credit-card statement cycle day and minimum due, Room migration 15→16 and backwards-compatible backup/restore; CI passed and merged.
 - [x] PR #81 — restrict bank reconciliation account selection to active bank ledgers; CI passed and merged.
-- [x] PR #82 — refresh baseline/tracker documentation for Room v16 and merged reconciliation improvements; CI passed and merged.
 
 ## Working rules
 
