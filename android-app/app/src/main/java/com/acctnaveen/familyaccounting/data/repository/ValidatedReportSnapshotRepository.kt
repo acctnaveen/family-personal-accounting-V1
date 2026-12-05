@@ -67,13 +67,9 @@ class ValidatedReportSnapshotRepository(context: Context) {
                 database.voucherDao().getByIds(chunk)
             }.associateBy { it.voucherId }
 
-            val postedDrafts = if (fromDateInclusive != null && toDateInclusive != null) {
-                database.draftTransactionDao().getPostedForReportDateRange(
-                    fromDateInclusive, toDateInclusive
-                )
-            } else {
-                database.draftTransactionDao().getPostedForCategoryLearning()
-            }
+            val postedDrafts = database.draftTransactionDao().getPostedForReportDateRange(
+                fromDateInclusive, toDateInclusive
+            )
             val sourceByVoucher = linkedMapOf<String, String>()
             postedDrafts.forEach { draft ->
                 val voucherId = draft.postedVoucherId
@@ -81,13 +77,9 @@ class ValidatedReportSnapshotRepository(context: Context) {
                     sourceByVoucher.putIfAbsent(voucherId, draft.sourceType.uppercase())
                 }
             }
-            val matchedEntryIds = if (fromDateInclusive != null && toDateInclusive != null) {
-                database.bankStatementTransactionDao()
-                    .getMatchedJournalEntryIdsForPostingDateRange(fromDateInclusive, toDateInclusive)
-                    .toSet()
-            } else {
-                emptySet()
-            }
+            val matchedEntryIds = database.bankStatementTransactionDao()
+                .getMatchedJournalEntryIdsForPostingDateRange(fromDateInclusive, toDateInclusive)
+                .toSet()
 
             ValidatedReportSnapshot(
                 ledgers = ledgers,
