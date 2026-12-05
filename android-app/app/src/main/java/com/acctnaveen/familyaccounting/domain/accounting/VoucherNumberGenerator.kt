@@ -28,7 +28,7 @@ object VoucherNumberGenerator {
 
     fun numberStem(voucherType: String, voucherDateMillis: Long): String {
         val year = Instant.ofEpochMilli(voucherDateMillis)
-            .atZone(ZoneId.systemDefault())
+            .atZone(ZoneId.of("Asia/Kolkata"))
             .year
         val prefix = when (voucherType.uppercase()) {
             "RECEIPT" -> "RV"
