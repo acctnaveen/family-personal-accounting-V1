@@ -135,7 +135,7 @@ fun PostedOpeningBalanceCorrectionScreen(initialLedgerId: String? = null) {
                     runningByLedger[line.ledgerId] = balance
                     balanceByLine[line.lineId] = balance
                 }
-                historyRows = snapshot.lines.filter { it.voucherId in allowedVoucherIds }
+                historyRows = snapshot.lines.filter { it.voucherId != null && it.voucherId in allowedVoucherIds }
                     .mapNotNull { line ->
                         val voucherId = line.voucherId ?: return@mapNotNull null
                         val date = line.postingDate ?: return@mapNotNull null
