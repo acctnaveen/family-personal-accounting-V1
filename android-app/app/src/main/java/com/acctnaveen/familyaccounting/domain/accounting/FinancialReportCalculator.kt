@@ -10,11 +10,11 @@ data class LedgerReportRow(
     val ledgerId: String,
     val ledgerName: String,
     val accountType: String,
-    val ledgerCode: String = "",
     val totalDebitPaise: Long,
     val totalCreditPaise: Long,
     val closingDebitPaise: Long,
-    val closingCreditPaise: Long
+    val closingCreditPaise: Long,
+    val ledgerCode: String = ""
 )
 
 data class TrialBalanceReport(
