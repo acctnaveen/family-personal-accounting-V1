@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.acctnaveen.familyaccounting.data.local.database.AppDatabase
+import com.acctnaveen.familyaccounting.data.local.entity.CreditCardPaymentAllocationEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
@@ -193,6 +194,34 @@ class CreditCardStatementRepositoryTest {
         assertEquals(2, afterReplacement.allocations.size)
         assertTrue(afterReplacement.allocations.any { it.isValid })
         assertFalse(afterReplacement.allocations.single { it.voucherNumber == "PV-2026-00001" }.isValid)
+    }
+
+    @Test
+    fun allocationToMissingVoucherNeverCountsAsPaid() = runBlocking {
+        val statement = repository.createStatement(
+            cardLedgerId = "CARD-HDFC",
+            statementDate = statementDate,
+            dueDate = dueDate,
+            totalDuePaise = 8_000L,
+            minimumDuePaise = null,
+            notes = null
+        )
+        database.creditCardStatementDao().insertAllocation(
+            CreditCardPaymentAllocationEntity(
+                allocationId = "ORPHAN-ALLOCATION",
+                statementId = statement.statementId,
+                voucherId = "MISSING-VOUCHER",
+                allocatedAmountPaise = 8_000L
+            )
+        )
+
+        val summary = repository.getStatements("CARD-HDFC").single()
+
+        assertEquals(0L, summary.allocatedPaise)
+        assertEquals(8_000L, summary.remainingPaise)
+        assertEquals("UNPAID", summary.status)
+        assertFalse(summary.allocations.single().isValid)
+        assertEquals("Unavailable payment", summary.allocations.single().voucherNumber)
     }
 
     @Test

@@ -73,11 +73,12 @@ class CreditCardStatementRepository(
             database.withTransaction {
                 val statements = dao.getStatementsForLedger(cardLedgerId)
                 val allActiveAllocations = dao.getAllAllocations().filter { it.isActive }
-                val invalidVoucherIds = findInvalidAllocationVoucherIds(cardLedgerId, allActiveAllocations)
                 val allVoucherIds = allActiveAllocations.map { it.voucherId }.distinct()
                 val vouchersById = if (allVoucherIds.isEmpty()) emptyMap() else {
                     database.voucherDao().getByIds(allVoucherIds).associateBy { it.voucherId }
                 }
+                val invalidVoucherIds = findInvalidAllocationVoucherIds(cardLedgerId, allActiveAllocations) +
+                    allVoucherIds.filterNot { it in vouchersById }
 
                 statements.map { statement ->
                     val allocationRows = dao.getAllocationsForStatement(statement.statementId)
