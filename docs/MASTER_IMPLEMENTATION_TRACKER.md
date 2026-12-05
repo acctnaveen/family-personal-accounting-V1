@@ -1,6 +1,6 @@
 # Master Implementation Tracker — Family & Personal Accounting
 
-Last reviewed: 5 December 2026 (reconciled against main after PR #104 and main CI run #1202)  
+Last reviewed: 5 December 2026 (reconciled against main after PR #108 and main CI run #1211)  
 Repository: acctnaveen/family-personal-accounting-V1  
 Source of truth: this tracker + PRODUCT_DIRECTION_2026-12-05.md. The Product Direction's data-preservation policy overrides any older contradictory wording in historical notes.
 
@@ -14,6 +14,8 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 - [x] No business sales, purchases, inventory, GST, payroll, supplier/customer management or business invoicing.
 - [x] User has authorized a full quality-first rebuild: retain what is correct and redesign/fix what is weak or incomplete. Preserve all existing user data; only disposable automated test fixtures may be reset.
 - [x] Preserve existing user vouchers, ledgers, opening balances, SMS records, bank records, loan/family data and backups. Never reset or delete user data as a shortcut; any destructive test reset must be isolated to disposable test fixtures.
+- [x] Owner-required history layout fixed: Date | Voucher No. | Particulars | Dr | Cr | Running Balance. Transaction histories and report drill-downs must use this one layout; summary statements retain their necessary summary columns and drill into this layout.
+- [x] Every report and history must offer Excel (.xlsx) export. Transaction histories export the six standard columns; summary reports export their displayed report-specific columns.
 - [ ] Final owner acceptance on a physical Android phone.
 
 ## A. Accounting foundation — P0
@@ -68,10 +70,12 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 - [x] Merchant Spending now calculates amounts from integrity-validated posted GL; SMS is used only to identify confirmed payees (PR #92).
 - [x] P&L drill-down uses validated period GL snapshots and excludes technical year-end closing entries (PR #95).
 - [ ] Audit remaining report drill-downs individually; do not infer all drill-downs are complete from P&L.
+- [ ] Apply the owner-required six-column table to every posted transaction history and report drill-down (PR #110 in progress).
 - [x] P&L drill-down is implemented from validated period ledger rows (PR #95).
 - [ ] Verify voucher/journal-line drill-down parity for every other report.
 - [x] Ledger Book supports CSV, PDF and Excel export from its report calculation (PR #84).
 - [ ] Verify export parity for every other report; exports must reuse the exact screen calculation output and totals.
+- [ ] Add and verify Excel export for every report/history destination; all transaction-history workbooks must contain exactly Date | Voucher No. | Particulars | Dr | Cr | Running Balance (PR #110 in progress).
 - [x] Financial reports use date-bounded journal-entry queries and load only vouchers referenced by validated entries; further pagination/aggregation remains to be assessed.
 - [ ] Verify empty state, no-data state, large history and date-boundary behavior.
 
@@ -128,6 +132,7 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 - [ ] No dead, duplicate, misleading or generic report links.
 - [ ] Clear quick actions for Expense, Income, Transfer, Loan, Card and Journal.
 - [x] Voucher history includes posted-voucher detail and safe reversal workflow; complete search/filter coverage remains to be accepted.
+- [ ] Standardize Voucher History, Opening Balance History, Day Book, Ledger Book, Ledger Statement, Expense Analysis and report drill-downs on the shared six-column table (PR #110 in progress).
 - [x] SMS Review exposes pending drafts, original messages, cross-channel bank/UPI duplicate review, undo and Contra suggestions; verify navigation/error-state discoverability.
 - [ ] Consistent design system, labels, number formatting, currency, spacing and hierarchy.
 - [ ] Simple/Professional mode changes density only, never capability or access.
@@ -168,6 +173,9 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 - [x] PR #100 India-date consistency CI run #1188 passed unit tests and debug APK build; main run #1190 was superseded/cancelled by the subsequent main push.
 - [x] Main after PR #99 passed run #1191; signed Play Store AAB and release APK artifacts were uploaded and verified.
 - [x] Verify latest post-PR #104 main run #1202: all jobs succeeded, including unit tests, debug APK, Room schema, signed release APK, Play Store AAB and release artifact verification.
+- [x] PR #107 — bounded Dashboard recent-activity journal query; PR CI run #1206 passed and the change is merged to main.
+- [x] PR #108 — ledger hierarchy depth and active-descendant validation; main CI run #1211 passed and the change is merged to main.
+- [ ] PR #110 — unified transaction-history layout and Excel export coverage across reports; draft integration PR, implementation and CI validation in progress.
 - [ ] Verify versionCode/versionName, signing identity and package ID.
 - [ ] Install over the current app and fresh-install on a real Android phone.
 - [ ] Run critical manual journeys: opening balance, expense, income, transfer, loan EMI, card purchase/payment, SMS review, bank reconciliation and all key reports.
