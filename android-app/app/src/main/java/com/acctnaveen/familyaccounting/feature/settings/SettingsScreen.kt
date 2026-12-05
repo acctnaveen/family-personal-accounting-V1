@@ -36,9 +36,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.acctnaveen.familyaccounting.data.backup.BackupRepository
+import com.acctnaveen.familyaccounting.data.local.database.DatabaseIntegrityAuditor
+import com.acctnaveen.familyaccounting.data.local.database.DatabaseIntegrityReport
+import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialYearCalculator
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -62,6 +67,9 @@ fun SettingsScreen(
 
     var isWorking by remember { mutableStateOf(false) }
     var hasRecoverySnapshot by remember { mutableStateOf(false) }
+    var isAuditing by remember { mutableStateOf(false) }
+    var integrityReport by remember { mutableStateOf<DatabaseIntegrityReport?>(null) }
+    var integrityError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(repository) {
         hasRecoverySnapshot = runCatching { repository.hasRecoverySnapshot() }.getOrDefault(false)
@@ -185,6 +193,66 @@ fun SettingsScreen(
         }
 
         AppLockSettingsCard(onAppLockChanged = onAppLockChanged)
+
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("Accounting Data Integrity", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    "Run a read-only check for missing voucher links, orphan journal lines, unknown ledgers, duplicate voucher numbers and unbalanced journal entries. This check never repairs, deletes or changes your data.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Button(
+                    onClick = {
+                        scope.launch {
+                            isAuditing = true
+                            integrityError = null
+                            try {
+                                integrityReport = withContext(Dispatchers.IO) {
+                                    DatabaseIntegrityAuditor.inspect(
+                                        DatabaseProvider.getDatabase(context.applicationContext)
+                                    )
+                                }
+                            } catch (exception: CancellationException) {
+                                throw exception
+                            } catch (exception: Exception) {
+                                integrityError = exception.message ?: "Unable to complete the integrity check."
+                            } finally {
+                                isAuditing = false
+                            }
+                        }
+                    },
+                    enabled = !isAuditing && !isWorking,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (isAuditing) "Checking accounting data..." else "Run Read-only Data Check")
+                }
+                if (isAuditing) CircularProgressIndicator()
+                integrityError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                integrityReport?.let { report ->
+                    Text(
+                        if (report.isClean) "No integrity issues were found."
+                        else "${report.totalFindings} integrity finding(s) need review.",
+                        color = if (report.isClean) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Text("Orphan journal entries: ${report.orphanJournalEntries}")
+                    Text("Orphan journal lines: ${report.orphanJournalLines}")
+                    Text("Lines with unknown ledgers: ${report.journalLinesWithUnknownLedgers}")
+                    Text("Duplicate voucher-number groups: ${report.duplicateVoucherNumberGroups}")
+                    Text("Invalid journal lines: ${report.invalidJournalLines}")
+                    Text("Unbalanced journal entries: ${report.unbalancedJournalEntries}")
+                    Text(
+                        "This is an audit report only. Historical records are not changed; resolve any finding by reviewing the affected voucher and ledger.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
 
         // Automatic bank and UPI SMS import configuration.
         SmsImportSettingsCard(onOpenReview = onOpenSmsReview)
