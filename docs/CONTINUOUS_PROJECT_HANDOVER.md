@@ -1,0 +1,123 @@
+# Continuous Project Handover — Family & Personal Accounting
+
+Last updated: 5 December 2026
+Repository: https://github.com/acctnaveen/family-personal-accounting-V1
+Primary branch: `main`
+Master source of truth: `docs/MASTER_IMPLEMENTATION_TRACKER.md`
+Product direction: `docs/PRODUCT_DIRECTION_2026-12-05.md`
+
+## Why this file exists
+
+This is the durable restart point for future sessions. Read this file and the master tracker first, then inspect live GitHub state. The owner should not need to restate the app requirements or repeat prior decisions.
+
+## Owner's product intent and working expectations
+
+- Build a polished, reliable Android app for personal and family accounting only.
+- Keep everyday flows simple while preserving professional double-entry accounting, ledgers, vouchers and reports.
+- The app should be fast, modern, uncluttered, consistent, offline-first and mostly automatic where evidence is clear.
+- Automatic suggestions must explain why they were made and remain reviewable until the user confirms.
+- Preserve all existing user vouchers, journal entries/lines, ledgers, opening balances/corrections, SMS, bank accounts/statements/matches, loans, family records, assets, settings and backups. Never reset production/user data as a shortcut.
+- No business sales/purchases, inventory, GST, payroll, supplier/customer management or business invoicing.
+- Take initiative, inspect the repository, execute work and keep GitHub as the durable project memory. Do not stop after making a plan.
+- Use one integration PR for the remaining rebuild work as the owner requested. Do not open parallel implementation PRs. Keep the integration PR draft until the full scope and CI are verified.
+- Do not claim background connectivity or physical-device testing without evidence.
+
+## Fixed product and accounting rules
+
+1. Every posted journal entry has at least two valid lines, exactly one positive Dr/Cr side per line, equal non-zero totals and atomic posting.
+2. Use integer paise and checked arithmetic.
+3. Own-account transfers are not income/expense; loan principal is not income/expense; interest/fees are separate; card purchase and settlement must not double-count expenses.
+4. SMS/statement reminders, failures, balance alerts and ambiguous events are never silently posted.
+5. Show original evidence and the exact Dr ledger, Cr ledger, amount and voucher type before posting.
+6. Corrections/reversals preserve the original voucher and are explicit.
+7. PIN/biometric is an app-access gate, not database encryption. Backup encryption is a separate control.
+8. Keep all user data intact through code changes and Room migrations.
+
+## Owner-required report/history contract
+
+Every posted transaction history and transaction-level report drill-down must use exactly:
+
+`Date | Voucher No. | Particulars | Dr | Cr | Running Balance`
+
+This applies to Voucher History, Opening Balance History, Day Book, Ledger Book, Ledger Statement, Cash Book, Bank Book, Expense Analysis transaction details and transaction drill-downs from reports. Running balances are calculated from integrity-validated posted journal lines in chronological posting order, per ledger, then displayed in the selected screen order.
+
+Every report and history destination must offer Excel (.xlsx) export. Summary reports (P&L, Balance Sheet, Trial Balance, Cash Flow, budgets, family/merchant summaries, assets, loans and reconciliation) retain meaningful summary columns and totals; their transaction-level details use the six-column contract. Excel numeric cells and exported totals must match the displayed filtered calculations. Never invent voucher numbers or running balances for summary-only rows.
+
+## Current verified GitHub checkpoint
+
+- Main HEAD: `60babcb550358665a4e3196a488b65c1118b5ce4`
+- Main CI run #1211 (run ID `47520178766`) passed all jobs, including unit tests, debug APK, Room schema, signed release APK/AAB and artifact verification.
+- PR #105: merged — data-preservation and quality-first rebuild policy.
+- PR #107: merged — bounded Dashboard recent-activity query; PR CI passed.
+- PR #108: merged — full ledger subtree depth and active-descendant validation; main CI #1211 passed.
+- PR #94: old continuity-documentation PR is superseded by this updated handover and should be closed after confirming this file is present on the integration branch.
+- PR #110: current single integration PR, draft and open:
+  https://github.com/acctnaveen/family-personal-accounting-V1/pull/110
+- PR #110 branch: `feat/unified-history-layout-excel-all-reports`
+- Latest PR #110 head at this handover: `27480e0ee9e3682dc5236ec1f246f103e48f07f8`
+- Latest PR #110 CI run #1253 (run ID `47525664788`) was in progress at handover. Earlier code-equivalent CI run #1252 (run ID `47525165775`) passed unit tests and debug APK build; the latest head must still be checked.
+
+## What PR #110 already implements
+
+- Shared six-column posted-ledger history table.
+- Voucher History now reads integrity-validated posted GL lines, displays the six-column table and preserves safe reversal confirmation.
+- Opening Balance History uses validated GL rows, keeps the correction workflow and offers Excel export.
+- Ledger Statement and Ledger/Cash/Bank Book screens use the six-column format.
+- Day Book screen, PDF and Excel sheet use the six-column format and have a dedicated Excel export.
+- Expense Analysis and merchant-payment transaction details use the common history table and Excel export.
+- Report drill-downs use the common six-column table, cumulative per-ledger balances and Excel export.
+- Excel exports added for Trial Balance, Budgets, Family Spending, Merchant Spending, Recurring Patterns, Bank Reconciliation, Asset Register, Personal Loan Register, Financial Schedules, EMI schedules and Credit Card Outstanding.
+- Financial statement workbook includes P&L, Trial Balance, Balance Sheet, Day Book and Cash Flow.
+- Ledger Statement CSV/PDF/Excel exports use the standard six columns.
+- Numeric Excel columns are written as numeric cells.
+- Master tracker and product direction updated with the owner-required format/export contract.
+- Obsolete card-style Voucher History and alternate P&L detail dialog were removed from the active implementation.
+
+## Already implemented on main — do not redo
+
+- Canonical transactional posting and balanced double-entry validation.
+- Voucher numbering concurrency protection and India financial-year timezone handling.
+- Opening balance journal builder, correction/reversal workflow and targeted duplicate-opening lookup.
+- General Ledger, Ledger Book, Ledger Statement, Day Book, Cash Book, Bank Book, Trial Balance, Balance Sheet, P&L and Cash Flow calculations.
+- Expense Analysis and Merchant Spending from integrity-validated posted GL.
+- SMS date-range import, review-first workflow, optional permission recovery, merchant/category suggestions, duplicate SMS review and conservative Contra suggestions.
+- Bank statement CSV import, duplicate fingerprinting, match/unmatch and reconciliation summary.
+- Personal loan register, EMI calculator/split, credit-card purchase/settlement and due-date reminders.
+- Budgets, recurring reminder schedules, family members and expense allocations.
+- AccountingRules normal-balance/purpose validation and tests; Chart of Accounts hierarchy and normal-side display.
+- Inline searchable ledger creation in Quick Entry; used ledgers are deactivated rather than hard-deleted.
+- PIN/biometric app lock; encrypted backup codec; transactional restore with recovery snapshot.
+- Room database version 16 and migration tests from every supported starting version 1–15.
+
+## Genuinely outstanding work to audit/implement on the same PR #110 branch
+
+1. Cross-channel duplicate detection linking bank SMS with imported bank-statement rows.
+2. Refund/reversal SMS matching to the original transaction or a dedicated review path.
+3. Idempotency/duplicate prevention proof across every import and posting source.
+4. Extend golden accounting fixtures for Journal, correction, reversal and asset disposal; complete independent hand-calculated report reconciliation.
+5. Card statement-by-statement history, posted payment linking, partial allocations and remaining-due reconciliation.
+6. Asset acquisition/funding/disposal history with appropriate journal treatment.
+7. Recurring commitment templates and confirmed payment matching.
+8. Family contributions, member balances and settlement accounting.
+9. Audit every Home, Activity, Accounts, Reports and Settings destination for dead/duplicate navigation, discoverability and critical states.
+10. Accessibility and responsive testing: small screens, landscape, large text, TalkBack and light/dark mode.
+11. Reduce direct broad Room reads and accounting calculations in Compose; complete repository/use-case boundaries and measured query/index performance.
+12. Sensitive-data logging/export review, privacy policy and Play Data Safety declarations.
+13. Populated-device upgrade, backup/restore and all critical manual journeys. These cannot be claimed complete without physical-device evidence.
+
+## Engineering guardrails
+
+- Keep the implementation on the single PR #110 branch unless the owner explicitly changes this instruction.
+- No destructive database reset or user-data modification. Any schema change requires a non-destructive migration and representative migration tests.
+- Every report uses integrity-validated posted GL lines and explicit date semantics.
+- On-screen totals and exports must share the same calculation result.
+- Keep financial calculations in domain/repository layers, not Compose screens.
+- Merge only after source review and all CI checks pass. CI success alone does not prove populated-book correctness or phone UX.
+- Do not mark physical-device acceptance complete without evidence.
+
+## How to resume
+
+1. Read this file and `docs/MASTER_IMPLEMENTATION_TRACKER.md`.
+2. Fetch live PR #110 metadata and its latest CI run/jobs.
+3. Continue the first genuinely unchecked item above on the same branch.
+4. Update this handover and tracker with the exact commit, PR and CI evidence after substantial work.
