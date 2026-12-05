@@ -115,7 +115,9 @@ class OpeningBalanceService {
 
             val voucher = VoucherEntity(
                 voucherId = voucherId,
-                voucherNumber = "OB-${System.currentTimeMillis()}",
+                // Let the canonical posting boundary allocate the next unique
+                // OB-YYYY sequence while holding the Room write transaction.
+                voucherNumber = "",
                 voucherType = "OPENING_BALANCE",
                 voucherDate = openingDate,
                 narration = narration.trim()
