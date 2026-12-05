@@ -9,12 +9,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -80,8 +78,6 @@ fun ProfitLossDrilldownScreen(refreshKey: Int = 0) {
     var report by remember { mutableStateOf<ProfitLossDrilldownData?>(null) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
-    var detailTitle by remember { mutableStateOf<String?>(null) }
-    var detailVouchers by remember { mutableStateOf<List<ProfitLossVoucherDetail>>(emptyList()) }
     var sharedDrillDownRequest by remember { mutableStateOf<ReportDrillDownRequest?>(null) }
     var localRefreshKey by remember { mutableStateOf(0) }
     val money = remember { NumberFormat.getCurrencyInstance(Locale("en", "IN")) }
@@ -262,33 +258,6 @@ fun ProfitLossDrilldownScreen(refreshKey: Int = 0) {
             }
             Text("Tap any ledger or source to see the original vouchers and every Dr/Cr ledger line.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-    }
-
-    if (detailTitle != null) {
-        AlertDialog(
-            onDismissRequest = { detailTitle = null },
-            title = { Text(detailTitle!!) },
-            text = {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    if (detailVouchers.isEmpty()) Text("No voucher details found.")
-                    detailVouchers.forEach { item ->
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("${item.voucher.voucherNumber} • ${item.voucher.voucherType}", style = MaterialTheme.typography.titleSmall)
-                            Text(item.voucher.narration, style = MaterialTheme.typography.bodySmall)
-                            Text("Source: ${item.source}", style = MaterialTheme.typography.labelSmall)
-                            item.lines.forEach { line ->
-                                if (line.debitPaise > 0L) Text("Dr  ${line.ledgerName}  ${money.format(BigDecimal.valueOf(line.debitPaise, 2))}")
-                                if (line.creditPaise > 0L) Text("Cr  ${line.ledgerName}  ${money.format(BigDecimal.valueOf(line.creditPaise, 2))}")
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { detailTitle = null }) { Text("Close") } }
-        )
     }
 
     sharedDrillDownRequest?.let { request ->
