@@ -12,6 +12,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,6 +37,7 @@ import java.text.NumberFormat
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 @Composable
 fun BankAccountsScreen() {
@@ -47,6 +49,10 @@ fun BankAccountsScreen() {
     }
     var assetLedgers by remember { mutableStateOf<List<LedgerEntity>>(emptyList()) }
     var ledgerLoadError by remember { mutableStateOf("") }
+    var newBankName by remember { mutableStateOf("") }
+    var newAccountLast4 by remember { mutableStateOf("") }
+    var isCreatingAccount by remember { mutableStateOf(false) }
+    var createAccountMessage by remember { mutableStateOf("") }
 
     LaunchedEffect(database) {
         try {
@@ -93,6 +99,79 @@ fun BankAccountsScreen() {
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall
                 )
+            }
+        }
+
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("Add Bank Account Manually", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "You can add HDFC, PNB or another bank even when SMS access is unavailable. Enter only the last four digits.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                OutlinedTextField(
+                    value = newBankName,
+                    onValueChange = { newBankName = it; createAccountMessage = "" },
+                    label = { Text("Bank Name") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = newAccountLast4,
+                    onValueChange = { value -> newAccountLast4 = value.filter(Char::isDigit).take(4); createAccountMessage = "" },
+                    label = { Text("Account Last 4 Digits") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+                Button(
+                    onClick = {
+                        val bankName = newBankName.trim().replace(Regex("\\s+"), " ")
+                        when {
+                            bankName.isBlank() -> createAccountMessage = "Enter the bank name."
+                            !newAccountLast4.matches(Regex("[0-9]{4}")) -> createAccountMessage = "Enter exactly four account digits."
+                            isCreatingAccount -> Unit
+                            else -> {
+                                isCreatingAccount = true
+                                scope.launch {
+                                    try {
+                                        val existing = database.bankAccountDao().getAllForLookup()
+                                            .firstOrNull { it.bankName.equals(bankName, ignoreCase = true) && it.accountLast4 == newAccountLast4 }
+                                        if (existing != null) {
+                                            createAccountMessage = "This bank account is already added."
+                                        } else {
+                                            val inserted = database.bankAccountDao().insertIfNotExists(
+                                                BankAccountEntity(
+                                                    accountId = UUID.randomUUID().toString(),
+                                                    bankName = bankName,
+                                                    accountLast4 = newAccountLast4
+                                                )
+                                            )
+                                            createAccountMessage = if (inserted >= 0L) {
+                                                newBankName = ""
+                                                newAccountLast4 = ""
+                                                "Bank account added. Link its accounting ledger below."
+                                            } else {
+                                                "This bank account already exists."
+                                            }
+                                        }
+                                    } catch (exception: Exception) {
+                                        createAccountMessage = exception.message ?: "Unable to add bank account."
+                                    } finally {
+                                        isCreatingAccount = false
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    enabled = !isCreatingAccount,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (isCreatingAccount) "Adding..." else "Add Bank Account") }
+                if (createAccountMessage.isNotBlank()) {
+                    Text(createAccountMessage, style = MaterialTheme.typography.bodySmall)
+                }
             }
         }
 
@@ -298,6 +377,12 @@ private fun BankAccountCard(
                         isSavingLink = true
                         scope.launch {
                             try {
+                                val otherAccountUsesLedger = database.bankAccountDao()
+                                    .getAllForLookup()
+                                    .any { it.accountId != account.accountId && it.isActive && it.ledgerId == selectedLedgerId }
+                                if (otherAccountUsesLedger) {
+                                    throw IllegalArgumentException("This accounting ledger is already linked to another active bank account. Select a separate bank ledger.")
+                                }
                                 database.bankAccountDao().linkLedger(
                                     accountId = account.accountId,
                                     ledgerId = selectedLedgerId
