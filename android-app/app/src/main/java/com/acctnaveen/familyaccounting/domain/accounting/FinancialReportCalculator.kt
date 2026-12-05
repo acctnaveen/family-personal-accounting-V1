@@ -66,7 +66,9 @@ data class FinancialReports(
     val trialBalance: TrialBalanceReport,
     val profitLoss: ProfitLossReport,
     val balanceSheet: BalanceSheetReport,
-    val integrityIssues: List<ReportIntegrityIssue> = emptyList()
+    val integrityIssues: List<ReportIntegrityIssue> = emptyList(),
+    /** Period-only nominal ledger balances used by P&L drill-downs. */
+    val profitLossLedgerRows: List<LedgerReportRow> = emptyList()
 )
 
 class FinancialReportCalculator {
@@ -289,7 +291,13 @@ class FinancialReportCalculator {
         // exclude it from the Profit & Loss calculation. Recognise the old
         // JOURNAL + narration form so historical closes remain correct.
         val profitLossEntryIds = periodEntries
-            .filterNot { entry -> isYearEndClosingVoucher(voucherMap[entry.voucherId]) }
+            .filterNot { entry ->
+                val voucher = voucherMap[entry.voucherId]
+                AccountingVoucherClassification.isYearEndClosingVoucher(
+                    voucher?.voucherType,
+                    voucher?.narration
+                )
+            }
             .map { it.entryId }
             .toSet()
         val profitLossLines = periodLines.filter { it.entryId in profitLossEntryIds }
@@ -395,7 +403,8 @@ class FinancialReportCalculator {
             trialBalance = trialBalance,
             profitLoss = profitLoss,
             balanceSheet = balanceSheet,
-            integrityIssues = integrityIssues.distinctBy { it.code + it.message }
+            integrityIssues = integrityIssues.distinctBy { it.code + it.message },
+            profitLossLedgerRows = periodLedgerRows
         )
     }
 
@@ -610,15 +619,6 @@ class FinancialReportCalculator {
         }
 
         return total
-    }
-
-    private fun isYearEndClosingVoucher(voucher: VoucherEntity?): Boolean {
-        if (voucher == null) return false
-        return voucher.voucherType.equals(VoucherType.YEAR_END_CLOSE.name, ignoreCase = true) ||
-            (
-                voucher.voucherType.equals(VoucherType.JOURNAL.name, ignoreCase = true) &&
-                    voucher.narration.startsWith("Year-end P&L closing for", ignoreCase = true)
-            )
     }
 
     private fun normalAccountType(
