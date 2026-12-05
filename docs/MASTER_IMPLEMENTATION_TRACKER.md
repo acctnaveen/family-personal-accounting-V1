@@ -230,3 +230,11 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 3. Never merge a failing or unverified accounting change.
 4. If a requirement is blocked, record the blocker and a concrete next action here.
 5. Update this tracker when a PR merges or acceptance evidence changes.
+
+
+## PR #110 — current acceptance status (2026-12-05)
+
+- Latest code follow-up commit: `31d8682a402a8b956e4823919006a135b9e1e9ed` adds the missing Excel export to the dedicated Profit & Loss Detailed screen. The workbook contains summary, ledger-wise and source-wise rows, with Income, Expense and Net stored as numeric currency cells.
+- CI run #1276 passed unit tests, Android debug APK build, Room schema snapshot upload and debug APK artifact upload. Debug APK artifact: `15937939093`; Room schema artifact: `15938183480`.
+- Source-level audit covered the report/account screens changed in PR #110. The missing dedicated P&L detailed-screen export was corrected. This is not a claim of physical-device row-for-row verification.
+- Still blocked on owner-provided actual credit-card statement plus corresponding ledger export, and physical Android phone evidence for opening the generated workbook and completing critical journeys. Do not mark these acceptance items complete without those inputs/evidence.
