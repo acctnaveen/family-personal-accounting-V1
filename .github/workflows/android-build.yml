@@ -110,6 +110,13 @@ jobs:
 
       - name: Run unit tests (retry transient Robolectric artifact downloads)
         shell: bash
+        env:
+          # Robolectric fetches Android framework jars outside Gradle's dependency
+          # resolver. Use Google's Maven Central mirror instead of repo1.maven.org,
+          # which has intermittently failed from GitHub-hosted runners.
+          JAVA_TOOL_OPTIONS: >-
+            -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2
+            -Drobolectric.dependency.repo.id=google-maven-central
         run: |
           set -uo pipefail
           for attempt in 1 2 3; do
