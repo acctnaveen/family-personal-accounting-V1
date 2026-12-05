@@ -115,7 +115,8 @@ class ValidatedReportSnapshotRepository(context: Context) {
                 (!excludeYearEndClose || !com.acctnaveen.familyaccounting.domain.accounting.AccountingVoucherClassification
                     .isYearEndClosingVoucher(line.voucherType, line.voucherNarration))
         }
-        val selectedEntryIds = if (entryIds != null || voucherIds != null || ledgerIds.isEmpty()) {
+        val hasExplicitVoucherScope = entryIds != null || voucherIds != null
+        val selectedEntryIds = if (hasExplicitVoucherScope) {
             candidates.map { it.entryId }.toSet()
         } else {
             candidates.filter { it.ledgerId in ledgerIds }.map { it.entryId }.toSet()
@@ -125,7 +126,7 @@ class ValidatedReportSnapshotRepository(context: Context) {
             .filterKeys { it.isNotBlank() }
         return rows.mapNotNull { (voucherId, voucherLines) ->
             val voucher = snapshot.vouchers[voucherId] ?: return@mapNotNull null
-            val reportLines = if (entryIds != null || voucherIds != null || ledgerIds.isEmpty()) {
+            val reportLines = if (hasExplicitVoucherScope) {
                 voucherLines
             } else {
                 voucherLines.filter { it.ledgerId in ledgerIds }
