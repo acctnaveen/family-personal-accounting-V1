@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-Status snapshot: 5 December 2026. The Android project to build is `android-app/` at the repository root. The main branch currently uses Room v15; PR #80 proposes Room v16 for credit-card minimum-due tracking. The authoritative item-by-item checklist is `docs/MASTER_IMPLEMENTATION_TRACKER.md`; this roadmap is a high-level orientation only.
+Status snapshot: 5 December 2026. The Android project to build is `android-app/` at the repository root. Main uses Room v16 after PR #80 added optional credit-card minimum-due tracking. The authoritative item-by-item checklist is `docs/MASTER_IMPLEMENTATION_TRACKER.md`; this roadmap is a high-level orientation only.
 
 ## Phase 1 — Project foundation
 **Status: Build foundation complete; end-to-end device acceptance remains open**
@@ -78,12 +78,12 @@ Status snapshot: 5 December 2026. The Android project to build is `android-app/`
 **Status: Partially implemented**
 - Automatic Android cloud backup disabled for financial data.
 - SMS import remains opt-in and requires disclosure consent; receiver now schedules durable WorkManager processing.
-- Pending: PIN/biometric app lock, local database encryption, expanded audit history, refund/reversal linking and data privacy review. Encrypted backup is not equivalent to encrypted live database.
+- PIN/biometric app lock is implemented; it is access control, not live Room database encryption. Encrypted backup is not equivalent to encrypted live database encryption.\n- Pending: expanded audit history, refund/reversal linking and data privacy review.
 
 ## Phase 9 — Release and quality
 **Status: Partially complete**
 - CI now runs unit tests, Android manifest/resource validation, debug APK build, Room schema snapshot upload and (when signing is configured) signed release APK/AAB verification. Use the latest successful run on `main` and its artifacts for installation; a successful pull-request build alone is not a production Play Store acceptance.
-- Pending: add Compose navigation/UI regression tests and Room migration tests; current CI covers JVM unit tests and Android compilation, not full device UI behaviour.
+- Pending: expand version-specific Room migration fixtures and add Compose navigation/UI regression tests; current CI includes Room migration tests and Android compilation, not full device UI behaviour.
 - Pending: complete Google Play SMS-based money-management permission declaration and policy review before production publication.
 - Pending: real-device install, migration, backup/restore, SMS, bank matching and accounting acceptance tests.
 - Do not uninstall an existing app until its data has been backed up and restore verified.
