@@ -1,0 +1,56 @@
+package com.acctnaveen.familyaccounting.domain.accounting
+
+import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
+
+/**
+ * Restricts bank reconciliation to active, postable bank ledgers. It follows
+ * the Savings Bank and Current Bank COA groups, and also accepts ledgers
+ * explicitly linked to a BankAccountEntity (including custom bank groups).
+ */
+object BankLedgerSelector {
+
+    private val bankGroupCodes = setOf("1020", "1030")
+
+    fun select(
+        ledgers: List<LedgerEntity>,
+        linkedBankLedgerIds: Set<String> = emptySet()
+    ): List<LedgerEntity> {
+        val activeLedgers = ledgers.filter { it.isActive }
+        val parentIds = ledgers.mapNotNull { it.parentLedgerId }.toSet()
+        val childrenByParent = activeLedgers
+            .filter { !it.parentLedgerId.isNullOrBlank() }
+            .groupBy { it.parentLedgerId!! }
+
+        val bankGroupIds = activeLedgers
+            .filter {
+                it.accountType.equals("ASSET", ignoreCase = true) &&
+                    it.ledgerCode.trim() in bankGroupCodes
+            }
+            .map { it.ledgerId }
+
+        val bankLeafIds = linkedSetOf<String>()
+        val visited = mutableSetOf<String>()
+
+        fun visit(parentId: String) {
+            childrenByParent[parentId].orEmpty().forEach { child ->
+                if (!visited.add(child.ledgerId)) return@forEach
+                if (childrenByParent[child.ledgerId].isNullOrEmpty()) {
+                    bankLeafIds += child.ledgerId
+                } else {
+                    visit(child.ledgerId)
+                }
+            }
+        }
+
+        bankGroupIds.forEach(::visit)
+        bankLeafIds += linkedBankLedgerIds
+
+        return activeLedgers
+            .filter { ledger ->
+                ledger.ledgerId in bankLeafIds &&
+                    ledger.ledgerId !in parentIds &&
+                    ledger.accountType.equals("ASSET", ignoreCase = true)
+            }
+            .sortedBy { it.ledgerName.lowercase() }
+    }
+}
