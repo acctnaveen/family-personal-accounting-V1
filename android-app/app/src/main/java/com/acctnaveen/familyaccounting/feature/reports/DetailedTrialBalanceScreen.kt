@@ -2,6 +2,7 @@
 package com.acctnaveen.familyaccounting.feature.reports
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -370,71 +372,55 @@ fun DetailedTrialBalanceScreen(externalRefreshKey: Int = 0) {
             )
 
             if (rows.isEmpty()) {
-
-                Card(
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                Card(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         "No ledger records found. Create ledgers and post vouchers first.",
                         modifier = Modifier.padding(16.dp)
                     )
                 }
-
             } else {
-
-                LazyColumn(
+                // Accounting reports use a real ledger table. On narrow phones the
+                // table scrolls horizontally; on tablets the columns are visible
+                // together without turning every ledger into a tall card.
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 560.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                        .horizontalScroll(rememberScrollState())
                 ) {
-                    items(rows, key = { it.ledgerId }) { row ->
-                        Card(
-                            modifier = Modifier.fillMaxWidth()
+                    Column(modifier = Modifier.width(700.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    row.ledgerName,
-                                    modifier = Modifier.clickable {
+                            Text("Ledger / Particulars", modifier = Modifier.width(250.dp), style = MaterialTheme.typography.titleSmall)
+                            Text("Group", modifier = Modifier.width(130.dp), style = MaterialTheme.typography.titleSmall)
+                            Text("Debit (Dr)", modifier = Modifier.width(145.dp), style = MaterialTheme.typography.titleSmall, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                            Text("Credit (Cr)", modifier = Modifier.width(145.dp), style = MaterialTheme.typography.titleSmall, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                        }
+                        androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                        rows.forEach { row ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
                                         drillDownRequest = ReportDrillDownRequest(
                                             title = row.ledgerName + " transactions",
                                             ledgerIds = setOf(row.ledgerId),
                                             toDateInclusive = selectedDate?.let(::endOfSelectedDay)
                                         )
-                                    },
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Text(
-                                    "${row.accountType} | Code: ${row.ledgerCode}",
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                                SummaryRow(
-                                    "Closing Debit",
-                                    formatTrialMoney(row.debitBalance),
-                                    onClick = {
-                                        drillDownRequest = ReportDrillDownRequest(
-                                            title = row.ledgerName + " debit transactions",
-                                            ledgerIds = setOf(row.ledgerId),
-                                            toDateInclusive = selectedDate?.let(::endOfSelectedDay)
-                                        )
                                     }
-                                )
-                                SummaryRow(
-                                    "Closing Credit",
-                                    formatTrialMoney(row.creditBalance),
-                                    onClick = {
-                                        drillDownRequest = ReportDrillDownRequest(
-                                            title = row.ledgerName + " credit transactions",
-                                            ledgerIds = setOf(row.ledgerId),
-                                            toDateInclusive = selectedDate?.let(::endOfSelectedDay)
-                                        )
-                                    }
-                                )
+                                    .padding(vertical = 10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Column(modifier = Modifier.width(250.dp)) {
+                                    Text(row.ledgerName, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                                    Text("Code: ${row.ledgerCode}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Text(row.accountType, modifier = Modifier.width(130.dp), style = MaterialTheme.typography.bodySmall)
+                                Text(formatTrialMoney(row.debitBalance), modifier = Modifier.width(145.dp), style = MaterialTheme.typography.bodyMedium, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                                Text(formatTrialMoney(row.creditBalance), modifier = Modifier.width(145.dp), style = MaterialTheme.typography.bodyMedium, textAlign = androidx.compose.ui.text.style.TextAlign.End)
                             }
+                            androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         }
                     }
                 }
