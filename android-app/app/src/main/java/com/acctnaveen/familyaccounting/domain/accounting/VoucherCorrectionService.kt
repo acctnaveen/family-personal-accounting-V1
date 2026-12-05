@@ -55,7 +55,7 @@ class VoucherCorrectionService(
                     return@withTransaction failure("Use the dedicated opening-balance correction workflow.")
                 }
                 val reversalMarker = "Reversal of ${original.voucherNumber} |"
-                if (database.journalEntryDao().getReversalForOriginalVoucherId(originalVoucherId) != null ||
+                if (voucherDao.getReversalForOriginalVoucherId(originalVoucherId) != null ||
                     voucherDao.getReversalForOriginalVoucher(reversalMarker) != null) {
                     return@withTransaction failure("This voucher has already been corrected or reversed.")
                 }
