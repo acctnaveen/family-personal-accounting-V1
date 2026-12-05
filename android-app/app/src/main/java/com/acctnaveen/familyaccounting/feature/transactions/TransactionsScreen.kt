@@ -52,7 +52,7 @@ import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
-import java.time.ZoneId
+import com.acctnaveen.familyaccounting.domain.accounting.IndianDateTime
 import java.util.UUID
 
 private data class VoucherLineInput(
@@ -145,7 +145,7 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
     var previewRefreshKey by remember { mutableStateOf(0) }
 
     var voucherDate by remember {
-        mutableStateOf(LocalDate.now().toString())
+        mutableStateOf(LocalDate.now(IndianDateTime.zone).toString())
     }
 
     var narration by remember { mutableStateOf("") }
@@ -207,7 +207,7 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
     LaunchedEffect(selectedType, voucherDate, externalRefreshKey, previewRefreshKey) {
         voucherNumberPreview = try {
             val dateMillis = LocalDate.parse(voucherDate)
-                .atStartOfDay(ZoneId.systemDefault())
+                .atStartOfDay(IndianDateTime.zone)
                 .toInstant()
                 .toEpochMilli()
             val database = DatabaseProvider.getDatabase(context.applicationContext)
