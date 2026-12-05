@@ -31,8 +31,8 @@ Deliver one coordinated release for the personal/family accounting application. 
 
 ### B. Opening balances
 
-- [ ] Add a register for every OPENING_BALANCE voucher, not only the latest voucher.
-- [ ] Allow selecting a specific opening batch for review/correction.
+- [x] Add a register for every OPENING_BALANCE voucher, not only the latest voucher.
+- [x] Allow selecting a specific opening batch for review/correction.
 - [ ] Preserve original, reversal and replacement references.
 - [ ] Validate all selected ledgers and balancing ledger inside one database transaction.
 - [ ] Test multiple batches, repeat submission, partial failure and concurrent submission.
