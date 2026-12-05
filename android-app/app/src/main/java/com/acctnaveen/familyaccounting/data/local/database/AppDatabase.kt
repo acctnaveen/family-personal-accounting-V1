@@ -11,6 +11,7 @@ import com.acctnaveen.familyaccounting.data.local.dao.BudgetDao
 import com.acctnaveen.familyaccounting.data.local.dao.ExpenseAllocationDao
 import com.acctnaveen.familyaccounting.data.local.dao.FamilyMemberDao
 import com.acctnaveen.familyaccounting.data.local.dao.FinancialYearDao
+import com.acctnaveen.familyaccounting.data.local.dao.FinancialScheduleDao
 import com.acctnaveen.familyaccounting.data.local.dao.GeneralLedgerDao
 import com.acctnaveen.familyaccounting.data.local.dao.BackupDao
 import com.acctnaveen.familyaccounting.data.local.dao.BankAccountDao
@@ -28,6 +29,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.BudgetEntity
 import com.acctnaveen.familyaccounting.data.local.entity.ExpenseAllocationEntity
 import com.acctnaveen.familyaccounting.data.local.entity.FamilyMemberEntity
 import com.acctnaveen.familyaccounting.data.local.entity.FinancialYearEntity
+import com.acctnaveen.familyaccounting.data.local.entity.FinancialScheduleEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
@@ -53,9 +55,10 @@ import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
         ExpenseAllocationEntity::class,
         MerchantCategoryRuleEntity::class,
         PersonalLoanAccountEntity::class,
-        FinancialYearEntity::class
+        FinancialYearEntity::class,
+        FinancialScheduleEntity::class
     ],
-    version = 12,
+    version = 14,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -85,6 +88,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun familyMemberDao(): FamilyMemberDao
 
     abstract fun financialYearDao(): FinancialYearDao
+
+    abstract fun financialScheduleDao(): FinancialScheduleDao
 
     abstract fun generalLedgerDao(): GeneralLedgerDao
 
@@ -276,6 +281,45 @@ abstract class AppDatabase : RoomDatabase() {
                 database.execSQL(
                     "CREATE INDEX IF NOT EXISTS `index_budgets_periodStart_periodEnd` ON `budgets` (`periodStart`, `periodEnd`)"
                 )
+            }
+        }
+
+        val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS financial_schedules (
+                        scheduleId TEXT NOT NULL PRIMARY KEY,
+                        scheduleType TEXT NOT NULL,
+                        title TEXT NOT NULL,
+                        amountPaise INTEGER NOT NULL,
+                        direction TEXT NOT NULL,
+                        frequency TEXT NOT NULL,
+                        nextDueDate INTEGER NOT NULL,
+                        endDate INTEGER,
+                        linkedLedgerId TEXT,
+                        categoryLedgerId TEXT,
+                        bankLedgerId TEXT,
+                        principalOutstandingPaise INTEGER,
+                        annualInterestRateBps INTEGER,
+                        statementDay INTEGER,
+                        dueDay INTEGER,
+                        notes TEXT,
+                        isActive INTEGER NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_financial_schedules_scheduleType_isActive ON financial_schedules(scheduleType, isActive)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_financial_schedules_nextDueDate_isActive ON financial_schedules(nextDueDate, isActive)")
+            }
+        }
+
+        val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE ledgers ADD COLUMN accountSubType TEXT NOT NULL DEFAULT 'GENERAL'")
+                database.execSQL("ALTER TABLE ledgers ADD COLUMN normalBalance TEXT NOT NULL DEFAULT ''")
             }
         }
 
