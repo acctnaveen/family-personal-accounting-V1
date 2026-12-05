@@ -27,6 +27,7 @@ import com.acctnaveen.familyaccounting.data.repository.CreditCardBalanceReposito
 import com.acctnaveen.familyaccounting.domain.accounting.CreditCardLedgerBalance
 import com.acctnaveen.familyaccounting.domain.accounting.LoanEmiCalculator
 import com.acctnaveen.familyaccounting.domain.accounting.LoanEmiResult
+import com.acctnaveen.familyaccounting.feature.reports.ReportTableExcelExportActions
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.text.NumberFormat
@@ -155,6 +156,21 @@ fun LoansScreen(externalRefreshKey: Int = 0) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             val visibleSchedule = if (showFullSchedule) calculation.schedule else calculation.schedule.take(12)
+            ReportTableExcelExportActions(
+                reportTitle = "Loan EMI Schedule",
+                headers = listOf("Month", "EMI", "Principal", "Interest", "Closing Balance"),
+                rows = visibleSchedule.map { month ->
+                    listOf(
+                        month.monthNumber.toString(),
+                        BigDecimal.valueOf(month.emiPaise, 2).toPlainString(),
+                        BigDecimal.valueOf(month.principalPaise, 2).toPlainString(),
+                        BigDecimal.valueOf(month.interestPaise, 2).toPlainString(),
+                        BigDecimal.valueOf(month.closingBalancePaise, 2).toPlainString()
+                    )
+                },
+                numericColumns = setOf(0),
+                currencyColumns = setOf(1, 2, 3, 4)
+            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -200,6 +216,14 @@ fun LoansScreen(externalRefreshKey: Int = 0) {
             val totalCardOutstanding = cardBalances.fold(0L) { total, card ->
                 Math.addExact(total, card.balancePaise)
             }
+            ReportTableExcelExportActions(
+                reportTitle = "Credit Card Outstanding",
+                headers = listOf("Card / Ledger", "Outstanding Balance"),
+                rows = cardBalances.map { card ->
+                    listOf(card.ledgerName, BigDecimal.valueOf(card.balancePaise, 2).toPlainString())
+                },
+                currencyColumns = setOf(1)
+            )
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Total outstanding", style = MaterialTheme.typography.labelLarge)
@@ -223,6 +247,8 @@ fun LoansScreen(externalRefreshKey: Int = 0) {
                 color = MaterialTheme.colorScheme.error
             )
         }
+
+        CreditCardStatementManager(externalRefreshKey)
 
         FinancialScheduleManager()
 

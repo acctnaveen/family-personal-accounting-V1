@@ -5,6 +5,8 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import com.acctnaveen.familyaccounting.data.local.entity.CreditCardPaymentAllocationEntity
+import com.acctnaveen.familyaccounting.data.local.entity.CreditCardStatementEntity
 import com.acctnaveen.familyaccounting.data.local.entity.AssetEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BudgetEntity
 import com.acctnaveen.familyaccounting.data.local.entity.ExpenseAllocationEntity
@@ -72,6 +74,12 @@ interface BackupDao {
     @Query("SELECT * FROM financial_schedules")
     suspend fun getFinancialSchedules(): List<FinancialScheduleEntity>
 
+    @Query("SELECT * FROM credit_card_statements")
+    suspend fun getCreditCardStatements(): List<CreditCardStatementEntity>
+
+    @Query("SELECT * FROM credit_card_payment_allocations")
+    suspend fun getCreditCardPaymentAllocations(): List<CreditCardPaymentAllocationEntity>
+
 
     // -------------------- INSERT RECORDS --------------------
 
@@ -122,6 +130,12 @@ interface BackupDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertFinancialSchedules(items: List<FinancialScheduleEntity>)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertCreditCardStatements(items: List<CreditCardStatementEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertCreditCardPaymentAllocations(items: List<CreditCardPaymentAllocationEntity>)
+
 
     // -------------------- CLEAR RECORDS --------------------
 
@@ -148,6 +162,12 @@ interface BackupDao {
 
     @Query("DELETE FROM financial_schedules")
     suspend fun clearFinancialSchedules()
+
+    @Query("DELETE FROM credit_card_payment_allocations")
+    suspend fun clearCreditCardPaymentAllocations()
+
+    @Query("DELETE FROM credit_card_statements")
+    suspend fun clearCreditCardStatements()
 
     @Query("DELETE FROM family_members")
     suspend fun clearFamilyMembers()

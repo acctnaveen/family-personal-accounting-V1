@@ -108,8 +108,31 @@ jobs:
           print("All Android XML resources are valid.")
           PY
 
-      - name: Run unit tests
-        run: gradle -p android-app clean testDebugUnitTest --stacktrace --console=plain
+      - name: Run unit tests (retry transient Robolectric artifact downloads)
+        shell: bash
+        run: |
+          set -uo pipefail
+          for attempt in 1 2 3; do
+            log_file="$(mktemp)"
+            echo "Running unit tests (attempt ${attempt}/3)..."
+            gradle -p android-app clean testDebugUnitTest --stacktrace --console=plain 2>&1 | tee "$log_file"
+            test_status=${PIPESTATUS[0]}
+            if [[ "$test_status" -eq 0 ]]; then
+              rm -f "$log_file"
+              exit 0
+            fi
+            # Robolectric downloads Android runtime artifacts directly at test
+            # execution time. Retry only this known transient network failure;
+            # real assertion/compile failures should fail immediately.
+            if grep -q "MavenArtifactFetcher" "$log_file" && [[ "$attempt" -lt 3 ]]; then
+              echo "Transient Robolectric Maven artifact fetch failed; retrying after backoff."
+              rm -f "$log_file"
+              sleep $((attempt * 15))
+              continue
+            fi
+            rm -f "$log_file"
+            exit "$test_status"
+          done
 
       - name: Build debug APK
         run: gradle -p android-app assembleDebug --stacktrace --console=plain

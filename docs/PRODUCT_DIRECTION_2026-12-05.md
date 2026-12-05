@@ -4,9 +4,9 @@
 
 The approved direction is to rebuild and correct the entire Family & Personal Accounting application. Existing implementation that is already correct should be retained; weak, incomplete or incorrect parts should be redesigned and replaced in controlled, tested batches.
 
-**Existing user data must be preserved.** This includes vouchers, journal entries and lines, ledgers, opening balances and their correction history, SMS records, bank accounts/statements/matches, loans, family data, assets, settings and backups. Do not reset production/user data, drop populated tables, or use destructive migrations as a shortcut. Any schema change must have a tested, non-destructive migration path from every supported database version. Destructive resets are allowed only for isolated disposable test fixtures that cannot touch user data.
+**Final owner decision: current testing data is disposable and does not need to be preserved.** The application has not launched on the Play Store and is still in testing. We may clear/reset the current test database, replace the schema, remove obsolete test records, and rebuild the data model where this improves the final product. Do not let legacy test data or compatibility with old test builds constrain accounting correctness or architecture.
 
-The user has explicitly confirmed this data-preservation rule in the project conversations. Any older wording elsewhere in this repository that appears to authorize resetting real user/test-device data is superseded by this policy and must be corrected.
+**Production-data rule for the future:** before the first public release, establish the final stable database baseline. From the first public release onward, every upgrade must preserve real user data through tested Room migrations and reliable backup/restore. This future production obligation does not apply to the current disposable test database.
 
 Engineering rules:
 - Preserve sound completed functionality; do not rewrite it without evidence of a defect or a clear architectural benefit.
@@ -55,6 +55,16 @@ The app should make accurate personal accounting understandable and low-friction
 - Ledger statements use Date | Voucher No. | Particulars | Dr | Cr | Running Balance, with opening/period/closing totals and export.
 - Permission onboarding explains why each permission is needed and allows later grant/skip/retry through Android system settings where applicable. SMS access remains optional; manual entry and statement import remain usable without it.
 - Simple and Professional modes may change presentation density, not accounting capability or data access.
+
+## Owner-required report and history contract
+
+Every posted transaction history and every transaction-level report drill-down must use exactly this column order:
+
+`Date | Voucher No. | Particulars | Dr | Cr | Running Balance`
+
+This applies consistently to Voucher History, Opening Balance History, Day Book, Ledger Book, Ledger Statement, Cash Book, Bank Book, Expense Analysis transaction details, and transaction drill-downs opened from financial statements and other reports. The same six columns must be used in Excel exports for these histories. Running balances must be calculated from integrity-validated posted journal lines in chronological posting order, per ledger, then displayed in the selected screen order.
+
+Every report and history destination must provide an Excel (.xlsx) export. Summary reports such as Profit & Loss, Balance Sheet, Trial Balance, Cash Flow, budgets, family allocations, merchant summaries, assets, loans and reconciliation keep meaningful summary-specific columns and totals; their transaction drill-downs use the six-column ledger contract. Exported numbers must be numeric Excel cells where applicable and must match the visible filtered report calculation. Do not fabricate voucher numbers or running balances for summary-only rows.
 
 ## Delivery method
 

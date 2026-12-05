@@ -1,15 +1,8 @@
 package com.acctnaveen.familyaccounting.feature.reports
 
 import java.math.BigDecimal
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
-
 /** Pure CSV formatter shared by Ledger Statement and Ledger Book exports. */
 object LedgerStatementCsvFormatter {
-    private val dateFormatter = DateTimeFormatter.ofPattern("dd-MM-yyyy", Locale.ROOT)
-        .withZone(ZoneId.systemDefault())
 
     fun format(
         ledgerName: String,
@@ -23,32 +16,17 @@ object LedgerStatementCsvFormatter {
             output.append(cells.joinToString(",") { escape(it) }).append("\r\n")
         }
 
-        record("Ledger", ledgerName)
-        record("Period", periodLabel)
-        record("Opening Balance (INR)", money(openingBalancePaise))
-        record(
-            "Date", "Voucher Number", "Voucher Type", "Particulars",
-            "Ledger Name", "Debit (INR)", "Credit (INR)", "Running Balance (INR)"
-        )
-        var debitTotal = 0L
-        var creditTotal = 0L
+        record("Date", "Voucher No.", "Particulars", "Dr", "Cr", "Running Balance")
         rows.forEach { row ->
-            debitTotal = Math.addExact(debitTotal, row.debitPaise)
-            creditTotal = Math.addExact(creditTotal, row.creditPaise)
             record(
-                dateFormatter.format(Instant.ofEpochMilli(row.date)),
+                historyDate(row.date),
                 row.voucherNumber,
-                row.voucherType,
-                row.narration,
-                row.ledgerName,
+                row.particulars,
                 money(row.debitPaise),
                 money(row.creditPaise),
                 money(row.runningBalancePaise)
             )
         }
-        record("Period Debit Total (INR)", money(debitTotal))
-        record("Period Credit Total (INR)", money(creditTotal))
-        record("Closing Balance (INR)", money(closingBalancePaise))
         return output.toString()
     }
 

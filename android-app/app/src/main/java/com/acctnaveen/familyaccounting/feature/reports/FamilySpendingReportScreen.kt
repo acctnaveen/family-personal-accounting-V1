@@ -106,6 +106,19 @@ fun FamilySpendingReportScreen(refreshKey: Int = 0) {
                     style = MaterialTheme.typography.bodySmall
                 )
             }
+            ReportTableExcelExportActions(
+                reportTitle = "Family Spending",
+                headers = listOf("Family Member", "Allocated Amount", "Allocation Count"),
+                rows = rows.map { row ->
+                    listOf(
+                        row.memberName,
+                        BigDecimal.valueOf(row.totalAllocatedPaise, 2).toPlainString(),
+                        row.allocationCount.toString()
+                    )
+                },
+                numericColumns = setOf(2),
+                currencyColumns = setOf(1)
+            )
             if (rows.isEmpty()) {
                 Text("No valid family expense allocations were recorded in this financial year. Allocate posted expense vouchers to family members to build this report.")
             } else {

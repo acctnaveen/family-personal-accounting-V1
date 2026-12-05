@@ -21,10 +21,18 @@ data class ValidatedReportSnapshot(
 )
 
 data class ValidatedReportDrillDownLine(
+    val lineId: String,
+    val entryId: String,
+    val voucherId: String,
     val ledgerId: String,
     val ledgerName: String,
+    val voucherNumber: String,
+    val postingDate: Long,
+    val postingSequence: Long?,
+    val particulars: String,
     val debitPaise: Long,
-    val creditPaise: Long
+    val creditPaise: Long,
+    val runningBalancePaise: Long
 )
 
 data class ValidatedReportDrillDownRow(
@@ -113,9 +121,28 @@ class ValidatedReportSnapshotRepository(context: Context) {
         ledgerIds: Set<String> = emptySet(),
         excludeYearEndClose: Boolean = false
     ): ValidatedReportDrillDownResult {
-        val snapshot = load(fromDateInclusive, toDateInclusive)
+        // Load all history through the report end date so each selected row's
+        // running balance remains cumulative even when the report has a start date.
+        val snapshot = load(fromDateInclusive = null, toDateInclusive = toDateInclusive)
+        val linesByEntry = snapshot.lines.groupBy { it.entryId }
+        val runningByLedger = mutableMapOf<String, Long>()
+        val balanceByLine = mutableMapOf<String, Long>()
+        snapshot.lines.sortedWith(
+            compareBy<PostedGlLine> { it.postingDate ?: Long.MIN_VALUE }
+                .thenBy { it.postingSequence ?: Long.MAX_VALUE }
+                .thenBy { it.entryId }
+                .thenBy { it.lineId }
+        ).forEach { line ->
+            val movement = Math.subtractExact(line.debitAmountPaise, line.creditAmountPaise)
+            val balance = Math.addExact(runningByLedger[line.ledgerId] ?: 0L, movement)
+            runningByLedger[line.ledgerId] = balance
+            balanceByLine[line.lineId] = balance
+        }
         val candidates = snapshot.lines.filter { line ->
-            (entryIds == null || line.entryId in entryIds) &&
+            val date = line.postingDate ?: Long.MIN_VALUE
+            (fromDateInclusive == null || date >= fromDateInclusive) &&
+                (toDateInclusive == null || date <= toDateInclusive) &&
+                (entryIds == null || line.entryId in entryIds) &&
                 (voucherIds == null || line.voucherId in voucherIds) &&
                 (!excludeYearEndClose || !com.acctnaveen.familyaccounting.domain.accounting.AccountingVoucherClassification
                     .isYearEndClosingVoucher(line.voucherType, line.voucherNarration))
@@ -146,11 +173,26 @@ class ValidatedReportSnapshotRepository(context: Context) {
                     Math.addExact(total, line.creditAmountPaise)
                 },
                 allLines = voucherLines.map { line ->
+                    val counterpart = linesByEntry[line.entryId].orEmpty()
+                        .filter { it.ledgerId != line.ledgerId }
+                        .mapNotNull { snapshot.ledgers[it.ledgerId]?.ledgerName }
+                        .distinct()
+                        .joinToString(", ")
                     ValidatedReportDrillDownLine(
+                        lineId = line.lineId,
+                        entryId = line.entryId,
+                        voucherId = voucherId,
                         ledgerId = line.ledgerId,
                         ledgerName = snapshot.ledgers[line.ledgerId]?.ledgerName ?: "Unknown ledger",
+                        voucherNumber = line.voucherNumber ?: voucher.voucherNumber,
+                        postingDate = line.postingDate ?: voucher.voucherDate,
+                        postingSequence = line.postingSequence,
+                        particulars = listOf(counterpart, line.voucherNarration.orEmpty())
+                            .filter { it.isNotBlank() }.joinToString(" • ")
+                            .ifBlank { line.voucherType ?: "Journal entry" },
                         debitPaise = line.debitAmountPaise,
-                        creditPaise = line.creditAmountPaise
+                        creditPaise = line.creditAmountPaise,
+                        runningBalancePaise = balanceByLine[line.lineId] ?: 0L
                     )
                 }
             )

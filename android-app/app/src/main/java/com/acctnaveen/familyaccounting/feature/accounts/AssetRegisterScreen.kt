@@ -36,6 +36,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.AssetEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.domain.accounting.ChartOfAccountsSeeder
 import com.acctnaveen.familyaccounting.domain.accounting.IndianDateTime
+import com.acctnaveen.familyaccounting.feature.reports.ReportTableExcelExportActions
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -322,6 +323,23 @@ fun AssetRegisterScreen() {
         }
 
         Text("Saved assets (${assets.size})", style = MaterialTheme.typography.titleMedium)
+        ReportTableExcelExportActions(
+            reportTitle = "Asset Register",
+            headers = listOf("Asset", "Category", "Purchase Date", "Purchase Cost", "Current Value", "Linked Ledger", "Status", "Notes"),
+            rows = assets.map { asset ->
+                listOf(
+                    asset.assetName,
+                    asset.assetCategory,
+                    java.time.Instant.ofEpochMilli(asset.purchaseDate).atZone(IndianDateTime.zone).toLocalDate().toString(),
+                    BigDecimal.valueOf(asset.purchaseCostPaise, 2).toPlainString(),
+                    BigDecimal.valueOf(asset.currentValuePaise, 2).toPlainString(),
+                    assetLedgers.firstOrNull { it.ledgerId == asset.linkedLedgerId }?.ledgerName.orEmpty(),
+                    if (asset.isActive) "Active" else "Inactive",
+                    asset.notes.orEmpty()
+                )
+            },
+            currencyColumns = setOf(3, 4)
+        )
         if (assets.isEmpty()) {
             Text("No assets recorded yet.")
         } else {

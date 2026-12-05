@@ -1,12 +1,23 @@
 package com.acctnaveen.familyaccounting.feature.reports
 
+import java.time.Instant
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LedgerStatementCsvFormatterTest {
 
     @Test
-    fun includesOpeningPeriodRowsTotalsAndClosingBalance() {
+    fun allReportAndLedgerExportDatesUseIndianTimezone() {
+        val timestamp = Instant.parse("2026-12-04T20:00:00Z").toEpochMilli()
+
+        assertEquals("05/12/2026", historyDate(timestamp))
+        assertEquals("05-12-2026", financialReportExportDate(timestamp))
+        assertEquals("90071992547409.93", exactRupeesFromPaise(9_007_199_254_740_993L))
+    }
+
+    @Test
+    fun usesOnlyTheStandardSixColumnHistoryLayout() {
         val csv = LedgerStatementCsvFormatter.format(
             ledgerName = "HDFC Bank",
             periodLabel = "2026-12-01 to 2026-12-31",
@@ -36,12 +47,12 @@ class LedgerStatementCsvFormatterTest {
             closingBalancePaise = 125_000L
         )
 
-        assertTrue(csv.startsWith("\uFEFFLedger,HDFC Bank"))
-        assertTrue(csv.contains("Opening Balance (INR),1000.00"))
-        assertTrue(csv.contains("PV-2026-00001,PAYMENT,Monthly rent,HDFC Bank,0.00,250.00,750.00"))
-        assertTrue(csv.contains("Period Debit Total (INR),500.00"))
-        assertTrue(csv.contains("Period Credit Total (INR),250.00"))
-        assertTrue(csv.contains("Closing Balance (INR),1250.00"))
+        assertTrue(csv.startsWith("\uFEFFDate,Voucher No.,Particulars,Dr,Cr,Running Balance"))
+        assertTrue(csv.contains("PV-2026-00001,Monthly rent,0.00,250.00,750.00"))
+        assertTrue(csv.contains("RV-2026-00001,Salary,500.00,0.00,1250.00"))
+        assertTrue(!csv.contains("Voucher Type"))
+        assertTrue(!csv.contains("Opening Balance (INR)"))
+        assertTrue(!csv.contains("Period Debit Total"))
     }
 
     @Test
@@ -65,7 +76,6 @@ class LedgerStatementCsvFormatterTest {
             closingBalancePaise = 1L
         )
 
-        assertTrue(csv.contains("\"Family, HDFC\""))
         assertTrue(csv.contains("\"Refund, \"\"cash\"\"\nreceived\""))
     }
 }

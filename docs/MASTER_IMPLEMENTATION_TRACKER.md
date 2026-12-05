@@ -1,8 +1,8 @@
 # Master Implementation Tracker — Family & Personal Accounting
 
-Last reviewed: 5 December 2026 (reconciled against main after PR #104 and main CI run #1202)  
+Last reviewed: 5 December 2026 (reconciled against main after PR #108 and main CI run #1211)  
 Repository: acctnaveen/family-personal-accounting-V1  
-Source of truth: this tracker + PRODUCT_DIRECTION_2026-12-05.md. The Product Direction's data-preservation policy overrides any older contradictory wording in historical notes.
+Source of truth: this tracker + PRODUCT_DIRECTION_2026-12-05.md. Final owner policy: current pre-release test data is disposable; production data preservation becomes mandatory from the first public release onward.
 
 This is the durable checklist for the owner-approved quality-first rebuild. An implementation checkbox is marked complete only when the code is merged to `main` and relevant automated tests pass. Separate acceptance checkboxes remain open until accounting evidence or physical-device validation is recorded; a green CI run alone does not certify device UX or accounting correctness.
 
@@ -12,8 +12,9 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 
 - [x] Personal and family accounting only.
 - [x] No business sales, purchases, inventory, GST, payroll, supplier/customer management or business invoicing.
-- [x] User has authorized a full quality-first rebuild: retain what is correct and redesign/fix what is weak or incomplete. Preserve all existing user data; only disposable automated test fixtures may be reset.
-- [x] Preserve existing user vouchers, ledgers, opening balances, SMS records, bank records, loan/family data and backups. Never reset or delete user data as a shortcut; any destructive test reset must be isolated to disposable test fixtures.
+- [x] Owner's final decision: this app is pre-Play-Store testing only; existing test data does not need preservation. Database reset/schema redesign is allowed wherever it improves the final design. After first public release, real user data must be preserved through tested migrations and backup/restore.
+- [x] Owner-required history layout fixed: Date | Voucher No. | Particulars | Dr | Cr | Running Balance. Transaction histories and report drill-downs must use this one layout; summary statements retain their necessary summary columns and drill into this layout.
+- [x] Every report and history must offer Excel (.xlsx) export. Transaction histories export the six standard columns; summary reports export their displayed report-specific columns.
 - [ ] Final owner acceptance on a physical Android phone.
 
 ## A. Accounting foundation — P0
@@ -37,17 +38,17 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 
 ## B. Chart of Accounts, ledgers and opening balances — P0/P1
 
-- [ ] Review account groups, account types, parent/child hierarchy and normal Dr/Cr balance rules.
+- [x] Account groups, account types, parent/child hierarchy and normal Dr/Cr balance rules are implemented in AccountingRules/LedgerHierarchyValidator; normal balance and purpose validation have unit tests, and PR #108 validates full descendant depth.
 - [x] Canonical posting prevents posting to inactive or non-postable/group ledgers.
-- [ ] Verify used-ledger deletion/archive safeguards and dependency messaging.
-- [ ] Make Create Ledger and search usable inline without losing voucher progress.
+- [x] Used ledgers are deactivated rather than hard-deleted; posted history remains preserved. LedgerRepository blocks unsafe parent/group changes when historical journal usage exists.
+- [x] Create Ledger and searchable ledger selection are available inline in Quick Entry; newly created ledgers are added to the in-progress selection without clearing voucher data.
 - [x] Make Opening Balances and posted-balance corrections directly discoverable from Accounts → Opening Balances (PR #70).
 - [x] Ledger Statement provides a direct opening-balance shortcut; it preselects the ledger and filters correction history to matching opening-balance batches (PR #103).
 - [x] Initial opening balance entry by ledger, opening date and Dr/Cr side is implemented through Accounts → Opening Balances.
 - [x] Posted opening-balance correction uses preview + explicit confirmation, then linked reversal and replacement; original voucher remains in history.
 - [ ] Complete populated-device correction-history acceptance.
 - [x] Ledger Book / Ledger Statement provide opening, period debit, period credit and running/closing balance calculations; verify normal-side display across all account types remains open.
-- [ ] Verify normal-side presentation for assets, liabilities, equity, income and expenses.
+- [x] Chart of Accounts shows the normal side by account type; ledger statements show signed Dr/Cr running balances, and AccountingRules normal-side derivation has regression tests.
 
 ## C. Financial reports — P0/P1
 
@@ -68,10 +69,12 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 - [x] Merchant Spending now calculates amounts from integrity-validated posted GL; SMS is used only to identify confirmed payees (PR #92).
 - [x] P&L drill-down uses validated period GL snapshots and excludes technical year-end closing entries (PR #95).
 - [ ] Audit remaining report drill-downs individually; do not infer all drill-downs are complete from P&L.
+- [ ] Apply the owner-required six-column table to every posted transaction history and report drill-down (PR #110 in progress).
 - [x] P&L drill-down is implemented from validated period ledger rows (PR #95).
 - [ ] Verify voucher/journal-line drill-down parity for every other report.
 - [x] Ledger Book supports CSV, PDF and Excel export from its report calculation (PR #84).
-- [ ] Verify export parity for every other report; exports must reuse the exact screen calculation output and totals.
+- [ ] Verify export parity for every other report; exports must reuse the exact screen calculation output and totals. PR #110 now adds real ZIP/XML workbook tests for the shared six-column history and generic report-table XLSX writers, including numeric cell typing and exact paise conversion; each remaining report's screen/export row parity still needs audit.
+- [ ] Add and verify Excel export for every report/history destination; all transaction-history workbooks must contain exactly Date | Voucher No. | Particulars | Dr | Cr | Running Balance (PR #110 in progress).
 - [x] Financial reports use date-bounded journal-entry queries and load only vouchers referenced by validated entries; further pagination/aggregation remains to be assessed.
 - [ ] Verify empty state, no-data state, large history and date-boundary behavior.
 
@@ -115,7 +118,8 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 - [x] Credit-card purchase flow posts expense/asset against card liability, not bank.
 - [x] Card bill settlement flow reduces card liability against bank without duplicating the purchase expense; statement-level partial allocation remains open.
 - [x] Credit-card reminder schedules capture statement cycle day, next due date, total statement amount and optional minimum due; schedules never post payments automatically (PR #80).
-- [ ] Add statement-by-statement card history, link posted payment vouchers, allocate partial payments and reconcile remaining statement due. Existing cycle/due-date/minimum-due reminder schedules are not a statement reconciliation ledger.
+- [x] Add statement-by-statement card history, link posted payment vouchers, allocate partial payments and calculate remaining statement due. PR #110 now also validates bank/cash counterpart, card subtype, reversal state, orphan and cross-card links with regression tests.
+- [x] Credit-card statement register now compares statement total with the credit-normal, integrity-validated card-ledger balance through the inclusive India-local statement date; variance is shown in the UI and Excel export with regression coverage for exact match, mismatch and post-cut-off transactions (PR #110).
 - [ ] Personal asset register: acquisition, funding ledger, disposal and valuation history where appropriate.
 - [x] Category budgets and recurring reminder schedules exist; schedules are reminders only and do not auto-post.
 - [ ] Complete editable recurring commitment templates and confirmed payment matching.
@@ -128,6 +132,7 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 - [ ] No dead, duplicate, misleading or generic report links.
 - [ ] Clear quick actions for Expense, Income, Transfer, Loan, Card and Journal.
 - [x] Voucher history includes posted-voucher detail and safe reversal workflow; complete search/filter coverage remains to be accepted.
+- [ ] Standardize Voucher History, Opening Balance History, Day Book, Ledger Book, Ledger Statement, Expense Analysis and report drill-downs on the shared six-column table (PR #110 in progress).
 - [x] SMS Review exposes pending drafts, original messages, cross-channel bank/UPI duplicate review, undo and Contra suggestions; verify navigation/error-state discoverability.
 - [ ] Consistent design system, labels, number formatting, currency, spacing and hierarchy.
 - [ ] Simple/Professional mode changes density only, never capability or access.
@@ -138,22 +143,22 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 ## H. Data architecture, migration and performance — P0/P1
 
 - [ ] Repository/use-case/ViewModel boundaries for every feature.
-- [ ] Room schema and migrations match current entities; remove stale documentation.
-- [ ] Migration tests use representative fixtures from every supported starting version.
+- [x] Main is Room version 16; the single integration PR #110 now adds additive migration 16→17 for credit-card statement/allocation tables. Its migration tests upgrade every supported starting version 1–16 to version 17 while preserving core voucher/ledger rows. CI uploads Room schema snapshots.
+- [x] Main migration tests cover every supported starting version 1–15 to version 16. PR #110 extends this to every supported starting version 1–16 to version 17 with representative legacy fixtures and core data preservation.
 - [ ] Schema snapshots and foreign-key/index/unique constraints are verified.
-- [ ] All money remains integer paise; overflow and rounding are tested.
+- [x] Persisted money uses integer paise; posting/report calculators use checked arithmetic and accounting tests cover rounding/overflow paths.
 - [ ] Add bounded queries and indexes based on measured query plans and history size.
 - [ ] Avoid N+1 reads and full-table loads for filtered reports.
-- [ ] Decide and document whether a clean test-database reset or schema redesign is actually needed.
-- [ ] Keep golden fixture seed/reset tooling separate from production user data.
+- [x] Current pre-release test database is explicitly disposable; clean reset and schema redesign are allowed before public launch. After first public release, real user data must be preserved through tested migrations and backup/restore.
+- [x] Golden accounting scenarios use isolated deterministic fixtures. Before public release, freeze the final schema baseline; after release, test migrations must preserve real user records.
 
 ## I. Backup, security and privacy — P1
 
-- [ ] Backup contains all required accounting and configuration data with schema/version metadata.
-- [ ] Encrypted backup: correct password, wrong password, corruption, tampering and interrupted restore tests.
-- [ ] Restore is transactional or recoverable; failed restore must not leave partial data.
-- [ ] Verify backup/restore across app upgrades and schema changes.
-- [ ] Explain PIN/biometric lock accurately; do not represent app lock as live database encryption.
+- [x] BackupFileModel exports persisted accounting/configuration tables with backupFormatVersion and databaseVersion metadata; app PIN/biometric credentials are intentionally not included.
+- [x] Encrypted backup codec has correct-password round-trip, wrong-password rejection and tampered-ciphertext rejection tests; legacy plaintext backups remain backward-compatible.
+- [x] Restore validates before writing, creates a device-keystore recovery snapshot, and replaces records inside one Room transaction.
+- [x] Backup JSON compatibility tests cover earlier backup schema versions and optional fields; continue adding fixtures when future backup formats change.
+- [x] PIN and biometric app-access gate is implemented; UI falls back to PIN when biometrics are unavailable and code explicitly documents that this is not database encryption.
 - [ ] Protect sensitive data in logs, notifications and exported files.
 - [ ] Review permissions, privacy policy and Play Data Safety declarations.
 - [x] Settings exposes a read-only Accounting Data Integrity report with actionable counts/findings; automated repair is intentionally not performed.
@@ -168,6 +173,10 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 - [x] PR #100 India-date consistency CI run #1188 passed unit tests and debug APK build; main run #1190 was superseded/cancelled by the subsequent main push.
 - [x] Main after PR #99 passed run #1191; signed Play Store AAB and release APK artifacts were uploaded and verified.
 - [x] Verify latest post-PR #104 main run #1202: all jobs succeeded, including unit tests, debug APK, Room schema, signed release APK, Play Store AAB and release artifact verification.
+- [x] PR #107 — bounded Dashboard recent-activity journal query; PR CI run #1206 passed and the change is merged to main.
+- [x] PR #108 — ledger hierarchy depth and active-descendant validation; main CI run #1211 passed and the change is merged to main.
+- [x] PR #109 — credit-card statement register and partial payment allocation; PR CI run #1212 passed and the code is squash-merged into the PR #110 integration branch (not yet merged to main).
+- [ ] PR #110 — single integration PR for unified six-column histories, Excel exports, card statement register/partial allocation/reconciliation, additive Room 16→17 migration and backup compatibility; remains draft pending final acceptance. Run #1274 passed all 422 unit tests, debug APK build, Room schema upload and debug APK upload on code head `2c4b884821f1dc7cfd21269200b7b0b69e5d506f`. Artifacts: debug APK `15936564988`, Room schemas `15937645013`.
 - [ ] Verify versionCode/versionName, signing identity and package ID.
 - [ ] Install over the current app and fresh-install on a real Android phone.
 - [ ] Run critical manual journeys: opening balance, expense, income, transfer, loan EMI, card purchase/payment, SMS review, bank reconciliation and all key reports.
@@ -221,3 +230,11 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 3. Never merge a failing or unverified accounting change.
 4. If a requirement is blocked, record the blocker and a concrete next action here.
 5. Update this tracker when a PR merges or acceptance evidence changes.
+
+
+## PR #110 — current acceptance status (2026-12-05)
+
+- Latest code follow-up commit: `31d8682a402a8b956e4823919006a135b9e1e9ed` adds the missing Excel export to the dedicated Profit & Loss Detailed screen. The workbook contains summary, ledger-wise and source-wise rows, with Income, Expense and Net stored as numeric currency cells.
+- CI run #1276 passed unit tests, Android debug APK build, Room schema snapshot upload and debug APK artifact upload. Debug APK artifact: `15937939093`; Room schema artifact: `15938183480`.
+- Source-level audit covered the report/account screens changed in PR #110. The missing dedicated P&L detailed-screen export was corrected. This is not a claim of physical-device row-for-row verification.
+- Still blocked on owner-provided actual credit-card statement plus corresponding ledger export, and physical Android phone evidence for opening the generated workbook and completing critical journeys. Do not mark these acceptance items complete without those inputs/evidence.

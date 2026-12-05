@@ -125,6 +125,8 @@ fun SettingsScreen(
                         Merchant auto-categorisation rules: ${result.merchantCategoryRuleCount}
                         Financial years: ${result.financialYearCount}
                         Financial schedules: ${result.financialScheduleCount}
+                        Credit-card statements: ${result.creditCardStatementCount}
+                        Card payment allocations: ${result.creditCardPaymentAllocationCount}
 
                         Keep this file in a safe location.
                     """.trimIndent()
@@ -321,7 +323,7 @@ fun SettingsScreen(
                             statusMessage = "Restoring the encrypted pre-restore recovery snapshot..."
                             try {
                                 val result = repository.restorePreRestoreRecoverySnapshot()
-                                statusMessage = "Previous data restored successfully. Ledgers: ${result.ledgerCount}; vouchers: ${result.voucherCount}; journal entries: ${result.journalEntryCount}; schedules: ${result.financialScheduleCount}. Please verify your reports."
+                                statusMessage = "Previous data restored successfully. Ledgers: ${result.ledgerCount}; vouchers: ${result.voucherCount}; journal entries: ${result.journalEntryCount}; schedules: ${result.financialScheduleCount}; card statements: ${result.creditCardStatementCount}; card payment allocations: ${result.creditCardPaymentAllocationCount}. Please verify your reports."
                                 hasRecoverySnapshot = repository.hasRecoverySnapshot()
                             } catch (exception: CancellationException) {
                                 throw exception
@@ -539,6 +541,8 @@ fun SettingsScreen(
                                         Merchant auto-categorisation rules: ${result.merchantCategoryRuleCount}
                                         Financial years: ${result.financialYearCount}
                                         Financial schedules: ${result.financialScheduleCount}
+                                        Credit-card statements: ${result.creditCardStatementCount}
+                                        Card payment allocations: ${result.creditCardPaymentAllocationCount}
 
                                         Please verify your accounting records.
                                     """.trimIndent()

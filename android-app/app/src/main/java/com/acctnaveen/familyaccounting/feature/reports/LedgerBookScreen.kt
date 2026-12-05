@@ -32,7 +32,7 @@ import java.util.Locale
 
 private data class BookRow(
     val date: Long, val voucher: String, val type: String, val narration: String,
-    val debit: Long, val credit: Long, val balance: Long
+    val particulars: String, val debit: Long, val credit: Long, val balance: Long
 )
 private data class BookReport(
     val ledger: LedgerEntity, val opening: Long, val debit: Long,
@@ -90,6 +90,7 @@ fun LedgerBookScreen(bookType: String, externalRefreshKey: Int = 0) {
                 require(from <= to) { "Start date cannot be after end date." }
                 val integrity = GeneralLedgerRepository(context.applicationContext)
                     .getValidatedPostedLines(toDateInclusive = to)
+                val allLinesByEntry = integrity.validLines.groupBy { it.entryId }
                 val selectedLines = integrity.validLines.filter { it.ledgerId == ledger.ledgerId }
                 val entries = selectedLines.distinctBy { it.entryId }.mapNotNull { line ->
                     val voucherId = line.voucherId ?: return@mapNotNull null
@@ -136,6 +137,14 @@ fun LedgerBookScreen(bookType: String, externalRefreshKey: Int = 0) {
                         voucher = row.voucherNumber,
                         type = row.voucherType,
                         narration = row.narration,
+                        particulars = listOf(
+                            allLinesByEntry[row.entryId].orEmpty()
+                                .filter { it.ledgerId != ledger.ledgerId }
+                                .mapNotNull { it.ledgerName }
+                                .distinct()
+                                .joinToString(", "),
+                            row.narration
+                        ).filter { it.isNotBlank() }.joinToString(" • ").ifBlank { row.voucherType },
                         debit = row.debitPaise,
                         credit = row.creditPaise,
                         balance = row.runningBalancePaise
@@ -229,7 +238,19 @@ fun LedgerBookScreen(bookType: String, externalRefreshKey: Int = 0) {
             if (data.rows.isEmpty()) {
                 Text("No posted transactions in this period.")
             } else {
-                LedgerBookTable(data.rows)
+                StandardLedgerHistoryTable(
+                    rows = data.rows.mapIndexed { index, row ->
+                        StandardLedgerHistoryRow(
+                            id = "${row.voucher}:${row.date}:$index",
+                            date = row.date,
+                            voucherNo = row.voucher,
+                            particulars = row.particulars,
+                            debitPaise = row.debit,
+                            creditPaise = row.credit,
+                            runningBalancePaise = row.balance
+                        )
+                    }
+                )
             }
             LedgerStatementExportActions(
                 ledgerName = data.ledger.ledgerName,
@@ -242,6 +263,7 @@ fun LedgerBookScreen(bookType: String, externalRefreshKey: Int = 0) {
                         voucherType = row.type,
                         narration = row.narration,
                         ledgerName = data.ledger.ledgerName,
+                        particulars = row.particulars,
                         debitPaise = row.debit,
                         creditPaise = row.credit,
                         runningBalancePaise = row.balance
@@ -256,12 +278,13 @@ fun LedgerBookScreen(bookType: String, externalRefreshKey: Int = 0) {
 
 @Composable
 private fun LedgerBookTable(rows: List<BookRow>) {
-    val tableWidth = 900.dp
+    val tableWidth = 1040.dp
     Column(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
         Row(Modifier.width(tableWidth).padding(vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Date", Modifier.width(105.dp), style = MaterialTheme.typography.labelLarge)
-            Text("Particulars", Modifier.width(260.dp), style = MaterialTheme.typography.labelLarge)
+            Text("Voucher No.", Modifier.width(150.dp), style = MaterialTheme.typography.labelLarge)
+            Text("Particulars", Modifier.width(300.dp), style = MaterialTheme.typography.labelLarge)
             Text("Dr", Modifier.width(125.dp), style = MaterialTheme.typography.labelLarge)
             Text("Cr", Modifier.width(125.dp), style = MaterialTheme.typography.labelLarge)
             Text("Running Balance", Modifier.width(190.dp), style = MaterialTheme.typography.labelLarge)
@@ -271,10 +294,9 @@ private fun LedgerBookTable(rows: List<BookRow>) {
             Row(Modifier.width(tableWidth).padding(vertical = 9.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(formatBookDate(row.date), Modifier.width(105.dp), style = MaterialTheme.typography.bodySmall)
-                Column(Modifier.width(260.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(row.voucher, style = MaterialTheme.typography.bodyMedium)
-                    Text(row.type, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                    if (row.narration.isNotBlank()) Text(row.narration, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(row.voucher, Modifier.width(150.dp), style = MaterialTheme.typography.bodySmall)
+                Column(Modifier.width(300.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(row.particulars, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3)
                 }
                 Text(if (row.debit == 0L) "—" else formatBookMoney(row.debit), Modifier.width(125.dp), style = MaterialTheme.typography.bodySmall)
                 Text(if (row.credit == 0L) "—" else formatBookMoney(row.credit), Modifier.width(125.dp), style = MaterialTheme.typography.bodySmall)
