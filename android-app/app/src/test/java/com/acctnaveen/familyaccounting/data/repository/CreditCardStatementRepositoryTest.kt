@@ -8,7 +8,6 @@ import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
-import com.acctnaveen.familyaccounting.data.local.entity.AssetEntity
 import com.acctnaveen.familyaccounting.domain.accounting.IndianDateTime
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -181,6 +180,17 @@ class CreditCardStatementRepositoryTest {
         assertEquals("UNPAID", summary.status)
         assertEquals(1, summary.allocations.size)
         assertFalse(summary.allocations.single().isValid)
+
+        // A reversed payment must release its old allocation so a replacement
+        // valid payment can be linked to the still-outstanding statement.
+        repository.allocatePayment(statement.statementId, "V-PAY-2", 5_000L)
+        val afterReplacement = repository.getStatements("CARD-HDFC").single()
+        assertEquals(5_000L, afterReplacement.allocatedPaise)
+        assertEquals(5_000L, afterReplacement.remainingPaise)
+        assertEquals("PARTIALLY_PAID", afterReplacement.status)
+        assertEquals(2, afterReplacement.allocations.size)
+        assertTrue(afterReplacement.allocations.any { it.isValid })
+        assertFalse(afterReplacement.allocations.single { it.voucherNumber == "PV-2026-00001" }.isValid)
     }
 
     @Test
