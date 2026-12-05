@@ -170,7 +170,8 @@ fun ReportDrillDownDialog(
                             val selected = rows.firstOrNull { it.voucher.voucherId == historyRow.voucherId }
                             if (selected != null &&
                                 !selected.voucher.voucherType.equals("REVERSAL", true) &&
-                                !selected.voucher.voucherType.equals("OPENING_BALANCE", true)
+                                !selected.voucher.voucherType.equals("OPENING_BALANCE", true) &&
+                                !selected.voucher.voucherType.equals("YEAR_END_CLOSE", true)
                             ) {
                                 pendingEdit = selected
                                 editNarration = selected.voucher.narration
