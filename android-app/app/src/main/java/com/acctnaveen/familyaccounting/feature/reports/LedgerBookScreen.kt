@@ -16,6 +16,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 import com.acctnaveen.familyaccounting.data.repository.GeneralLedgerRepository
+import com.acctnaveen.familyaccounting.domain.accounting.IndianDateTime
 import com.acctnaveen.familyaccounting.domain.accounting.AccountingRules
 import com.acctnaveen.familyaccounting.domain.accounting.AccountSubType
 import com.acctnaveen.familyaccounting.domain.reporting.LedgerBookCalculator
@@ -25,7 +26,6 @@ import kotlinx.coroutines.withContext
 import java.text.NumberFormat
 import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -43,7 +43,7 @@ private data class BookReport(
 @Composable
 fun LedgerBookScreen(bookType: String, externalRefreshKey: Int = 0) {
     val context = LocalContext.current
-    val today = remember { LocalDate.now() }
+    val today = remember { LocalDate.now(IndianDateTime.zone) }
     var ledgers by remember { mutableStateOf<List<LedgerEntity>>(emptyList()) }
     var ledgerId by rememberSaveable { mutableStateOf("") }
     var fromDate by rememberSaveable { mutableStateOf(today.withDayOfMonth(1).toString()) }
@@ -85,8 +85,8 @@ fun LedgerBookScreen(bookType: String, externalRefreshKey: Int = 0) {
                         else if (bookType.equals("Bank", true)) "No active Bank ledger was found. Create or activate a bank ledger first."
                         else "No active ledgers are available."
                     )
-                val from = LocalDate.parse(appliedFrom).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-                val to = LocalDate.parse(appliedTo).plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() - 1L
+                val from = IndianDateTime.startOfDay(LocalDate.parse(appliedFrom))
+                val to = IndianDateTime.endOfDay(LocalDate.parse(appliedTo))
                 require(from <= to) { "Start date cannot be after end date." }
                 val integrity = GeneralLedgerRepository(context.applicationContext)
                     .getValidatedPostedLines(toDateInclusive = to)
@@ -314,5 +314,5 @@ private fun formatBookMoney(paise: Long): String =
     NumberFormat.getCurrencyInstance(Locale("en", "IN")).format(java.math.BigDecimal.valueOf(paise).movePointLeft(2))
 
 private fun formatBookDate(millis: Long): String =
-    Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate()
+    Instant.ofEpochMilli(millis).atZone(IndianDateTime.zone).toLocalDate()
         .format(DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH))
