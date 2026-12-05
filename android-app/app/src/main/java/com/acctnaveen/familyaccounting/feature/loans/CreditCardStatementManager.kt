@@ -33,6 +33,11 @@ import com.acctnaveen.familyaccounting.data.repository.CreditCardStatementReposi
 import com.acctnaveen.familyaccounting.data.repository.CreditCardStatementSummary
 import com.acctnaveen.familyaccounting.domain.accounting.IndianDateTime
 import com.acctnaveen.familyaccounting.feature.reports.ReportTableExcelExportActions
+import com.acctnaveen.familyaccounting.feature.reports.StandardLedgerHistoryRow
+import com.acctnaveen.familyaccounting.feature.reports.StandardLedgerHistoryTable
+import com.acctnaveen.familyaccounting.feature.reports.StandardHistoryExcelExportActions
+import com.acctnaveen.familyaccounting.data.repository.ValidatedReportSnapshotRepository
+import com.acctnaveen.familyaccounting.data.local.projection.PostedGlLine
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -52,6 +57,8 @@ fun CreditCardStatementManager(externalRefreshKey: Int = 0) {
     var cardLedgers by remember { mutableStateOf<List<LedgerEntity>>(emptyList()) }
     var selectedLedgerId by remember { mutableStateOf("") }
     var statements by remember { mutableStateOf<List<CreditCardStatementSummary>>(emptyList()) }
+    var cardLedgerHistory by remember { mutableStateOf<List<StandardLedgerHistoryRow>>(emptyList()) }
+    var historyIntegrityIssueCount by remember { mutableStateOf(0) }
     var statementDate by remember { mutableStateOf(today.toString()) }
     var dueDate by remember { mutableStateOf(today.plusDays(20).toString()) }
     var totalDue by remember { mutableStateOf("") }
@@ -90,8 +97,53 @@ fun CreditCardStatementManager(externalRefreshKey: Int = 0) {
     LaunchedEffect(selectedLedgerId, externalRefreshKey) {
         try {
             refreshStatements()
+            if (selectedLedgerId.isBlank()) {
+                cardLedgerHistory = emptyList()
+                historyIntegrityIssueCount = 0
+            } else {
+                val snapshot = ValidatedReportSnapshotRepository(context.applicationContext).load()
+                historyIntegrityIssueCount = snapshot.integrityIssues.size
+                val linesByEntry = snapshot.lines.groupBy { it.entryId }
+                val runningByLedger = mutableMapOf<String, Long>()
+                val balancesByLine = mutableMapOf<String, Long>()
+                val orderedLines = snapshot.lines.sortedWith(
+                    compareBy<PostedGlLine> { it.postingDate ?: Long.MIN_VALUE }
+                        .thenBy { it.postingSequence ?: Long.MAX_VALUE }
+                        .thenBy { it.entryId }
+                        .thenBy { it.lineId }
+                )
+                orderedLines.forEach { line ->
+                    val movement = Math.subtractExact(line.debitAmountPaise, line.creditAmountPaise)
+                    val balance = Math.addExact(runningByLedger[line.ledgerId] ?: 0L, movement)
+                    runningByLedger[line.ledgerId] = balance
+                    balancesByLine[line.lineId] = balance
+                }
+                cardLedgerHistory = orderedLines.filter { it.ledgerId == selectedLedgerId }
+                    .mapNotNull { line ->
+                        val voucherId = line.voucherId ?: return@mapNotNull null
+                        val date = line.postingDate ?: return@mapNotNull null
+                        val counterpart = linesByEntry[line.entryId].orEmpty()
+                            .filter { it.ledgerId != line.ledgerId }
+                            .mapNotNull { snapshot.ledgers[it.ledgerId]?.ledgerName }
+                            .distinct()
+                            .joinToString(", ")
+                        StandardLedgerHistoryRow(
+                            id = line.lineId,
+                            voucherId = voucherId,
+                            date = date,
+                            voucherNo = line.voucherNumber.orEmpty(),
+                            particulars = listOf(counterpart, line.voucherNarration.orEmpty())
+                                .filter { it.isNotBlank() }.joinToString(" • ")
+                                .ifBlank { line.voucherType ?: "Journal entry" },
+                            debitPaise = line.debitAmountPaise,
+                            creditPaise = line.creditAmountPaise,
+                            runningBalancePaise = balancesByLine[line.lineId] ?: 0L
+                        )
+                    }
+                    .sortedWith(compareByDescending<StandardLedgerHistoryRow> { it.date }.thenByDescending { it.id })
+            }
         } catch (exception: Exception) {
-            error = exception.message ?: "Unable to load card statements."
+            error = exception.message ?: "Unable to load card statements and ledger history."
         }
     }
 
@@ -218,6 +270,23 @@ fun CreditCardStatementManager(externalRefreshKey: Int = 0) {
 
         if (error.isNotBlank()) {
             Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
+
+        if (selectedLedgerId.isNotBlank()) {
+            Text("Card ledger history", style = MaterialTheme.typography.titleSmall)
+            if (historyIntegrityIssueCount > 0) {
+                Text(
+                    "$historyIntegrityIssueCount invalid or incomplete journal record(s) were excluded from the card ledger history.",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+            StandardHistoryExcelExportActions("Credit Card Ledger History", cardLedgerHistory)
+            if (cardLedgerHistory.isEmpty()) {
+                Text("No posted transactions are available for this card ledger.")
+            } else {
+                StandardLedgerHistoryTable(rows = cardLedgerHistory, maxHeight = 360.dp)
+            }
         }
         if (message.isNotBlank()) {
             Text(message, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
