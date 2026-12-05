@@ -941,6 +941,34 @@ object BackupJsonCodec {
             }
         }
 
+        val statementById = model.creditCardStatements.associateBy { it.statementId }
+        val voucherById = model.vouchers.associateBy { it.voucherId }
+        val entriesByVoucher = model.journalEntries.groupBy { it.voucherId }
+        val activeAllocationsByVoucherAndLedger = model.creditCardPaymentAllocations
+            .filter { it.isActive }
+            .groupBy { allocation ->
+                statementById.getValue(allocation.statementId).cardLedgerId + "|" + allocation.voucherId
+            }
+        activeAllocationsByVoucherAndLedger.forEach { (key, allocations) ->
+            val separator = key.indexOf('|')
+            val cardLedgerId = key.substring(0, separator)
+            val voucherId = key.substring(separator + 1)
+            val voucher = voucherById[voucherId]
+            require(voucher != null && voucher.voucherType.equals("PAYMENT", ignoreCase = true)) {
+                "A card payment allocation must refer to a payment voucher."
+            }
+            val entryIdsForVoucher = entriesByVoucher[voucherId].orEmpty().map { it.entryId }.toSet()
+            val paymentCapacity = model.journalLines.asSequence()
+                .filter { it.entryId in entryIdsForVoucher && it.ledgerId == cardLedgerId }
+                .fold(0L) { total, line -> Math.addExact(total, line.debitAmountPaise) }
+            val allocated = allocations.fold(0L) { total, allocation ->
+                Math.addExact(total, allocation.allocatedAmountPaise)
+            }
+            require(paymentCapacity > 0L && allocated <= paymentCapacity) {
+                "Card payment allocations exceed the posted payment amount for the selected card ledger."
+            }
+        }
+
         val merchantRuleKeys = model.merchantCategoryRules.map {
             it.merchantKey.trim().lowercase() + "|" + it.direction.trim().uppercase()
         }
