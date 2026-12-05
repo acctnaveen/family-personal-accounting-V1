@@ -63,6 +63,9 @@ object OpeningBalanceJournalBuilder {
             )
         }
 
+        require(lines.all { it.lineId.isNotBlank() }) {
+            "Journal line identifiers are required."
+        }
         require(lines.map { it.lineId }.distinct().size == lines.size) {
             "Journal line identifiers must be unique."
         }
