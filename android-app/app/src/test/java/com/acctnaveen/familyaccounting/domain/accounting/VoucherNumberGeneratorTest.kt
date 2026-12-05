@@ -14,6 +14,12 @@ class VoucherNumberGeneratorTest {
         .toEpochMilli()
 
     @Test
+    fun yearEndCloseUsesDedicatedVoucherNumberPrefix() {
+        val stem = VoucherNumberGenerator.numberStem("YEAR_END_CLOSE", 1_800_000_000_000L)
+        assertTrue(stem.startsWith("YC-"))
+    }
+
+    @Test
     fun generatesFirstNumberForEachVoucherType() {
         assertEquals(
             "RV-2026-00001",
