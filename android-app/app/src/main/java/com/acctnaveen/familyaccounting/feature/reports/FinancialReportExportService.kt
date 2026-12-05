@@ -175,6 +175,9 @@ class FinancialReportExportService(
         rows: List<LedgerStatementExportRow>,
         closingBalancePaise: Long
     ) {
+        require(rows.size.toLong() <= MAX_PDF_DETAIL_ROWS) {
+            "This PDF is too large to prepare safely on the phone. Apply a date filter or use Excel export."
+        }
         val lines = mutableListOf(
             "Ledger Report: $ledgerName",
             "Period: $periodLabel",
@@ -252,16 +255,20 @@ class FinancialReportExportService(
         rows: List<LedgerStatementExportRow>,
         closingBalancePaise: Long
     ) {
-        val csv = LedgerStatementCsvFormatter.format(
-            ledgerName = ledgerName,
-            periodLabel = periodLabel,
-            openingBalancePaise = openingBalancePaise,
-            rows = rows,
-            closingBalancePaise = closingBalancePaise
-        )
         val output = context.contentResolver.openOutputStream(uri)
             ?: throw IllegalStateException("Unable to open the selected CSV file.")
-        output.use { it.write(csv.toByteArray(Charsets.UTF_8)) }
+        output.use { stream ->
+            val writer = java.io.OutputStreamWriter(stream, Charsets.UTF_8)
+            LedgerStatementCsvFormatter.writeTo(
+                output = writer,
+                ledgerName = ledgerName,
+                periodLabel = periodLabel,
+                openingBalancePaise = openingBalancePaise,
+                rows = rows,
+                closingBalancePaise = closingBalancePaise
+            )
+            writer.flush()
+        }
     }
 
     fun exportPdf(
@@ -270,6 +277,12 @@ class FinancialReportExportService(
         cashFlow: CashFlowReport?,
         periodLabel: String
     ) {
+        require(
+            reports.dayBook.size.toLong() + reports.trialBalance.rows.size +
+                reports.ledgerRows.size <= MAX_PDF_DETAIL_ROWS
+        ) {
+            "This PDF is too large to prepare safely on the phone. Apply a date filter or use Excel export."
+        }
         val lines = buildPdfLines(
             reports = reports,
             cashFlow = cashFlow,
@@ -1162,6 +1175,7 @@ class FinancialReportExportService(
     private companion object {
         const val MAX_EXCEL_ROWS = 1_048_576L
         const val MAX_EXCEL_COLUMNS = 16_384
+        const val MAX_PDF_DETAIL_ROWS = 10_000L
     }
     private fun columnName(columnNumber: Int): String {
         var number = columnNumber
