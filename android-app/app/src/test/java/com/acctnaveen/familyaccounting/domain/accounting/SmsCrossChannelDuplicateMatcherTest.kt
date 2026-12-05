@@ -84,6 +84,30 @@ class SmsCrossChannelDuplicateMatcherTest {
     }
 
     @Test
+    fun appliesInclusiveOneDayToleranceAcrossCalendarDayBoundary() {
+        val bank = draft("bank", "HDFCBK", "SHOP", date = 1_800_000_000_000L)
+        val upiWithinWindow = draft(
+            "upi-within",
+            "PAYTM",
+            "SHOP@OKHDFC",
+            date = 1_800_000_000_000L + SmsCrossChannelDuplicateMatcher.DEFAULT_TOLERANCE_MILLIS
+        )
+        val upiOutsideWindow = draft(
+            "upi-outside",
+            "PAYTM",
+            "SHOP@OKHDFC",
+            date = 1_800_000_000_000L +
+                SmsCrossChannelDuplicateMatcher.DEFAULT_TOLERANCE_MILLIS + 1L
+        )
+
+        val result = SmsCrossChannelDuplicateMatcher()
+            .suggest(listOf(bank, upiWithinWindow, upiOutsideWindow))
+
+        assertEquals(1, result.size)
+        assertEquals("upi-within", result.single().upiDraftId)
+    }
+
+    @Test
     fun doesNotSuggestWhenAmountOrReferenceDiffers() {
         val bank = draft(
             id = "bank",
