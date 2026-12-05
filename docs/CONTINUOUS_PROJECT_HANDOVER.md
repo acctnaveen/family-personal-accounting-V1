@@ -16,7 +16,7 @@ This is the durable restart point for future sessions. Read this file and the ma
 - Keep everyday flows simple while preserving professional double-entry accounting, ledgers, vouchers and reports.
 - The app should be fast, modern, uncluttered, consistent, offline-first and mostly automatic where evidence is clear.
 - Automatic suggestions must explain why they were made and remain reviewable until the user confirms.
-- Preserve all existing user vouchers, journal entries/lines, ledgers, opening balances/corrections, SMS, bank accounts/statements/matches, loans, family records, assets, settings and backups. Never reset production/user data as a shortcut.
+- Current testing data is disposable: the app is not on Play Store, so reset/rebuild the test database and redesign schemas whenever justified. Do not spend effort preserving legacy test records. Before first public release, freeze a clean schema baseline; after release, preserve real user data with tested migrations and backup/restore.
 - No business sales/purchases, inventory, GST, payroll, supplier/customer management or business invoicing.
 - Take initiative, inspect the repository, execute work and keep GitHub as the durable project memory. Do not stop after making a plan.
 - Use one integration PR for the remaining rebuild work as the owner requested. Do not open parallel implementation PRs. Keep the integration PR draft until the full scope and CI are verified.
@@ -31,7 +31,7 @@ This is the durable restart point for future sessions. Read this file and the ma
 5. Show original evidence and the exact Dr ledger, Cr ledger, amount and voucher type before posting.
 6. Corrections/reversals preserve the original voucher and are explicit.
 7. PIN/biometric is an app-access gate, not database encryption. Backup encryption is a separate control.
-8. Keep all user data intact through code changes and Room migrations.
+8. Current pre-release test data may be reset. Before public launch, freeze the production schema; from the first public version onward, upgrades must preserve real user data through tested migrations and backup/restore.
 
 ## Owner-required report/history contract
 
@@ -57,8 +57,9 @@ Every report and history destination must offer Excel (.xlsx) export. Summary re
 - PR #109: CI run #1212 passed; its credit-card statement register and partial payment allocation are squash-merged into the PR #110 integration branch. PR #109 is closed as merged into the integration branch, not main.
 - PR #110 includes additive Room migration 16→17, card statement/payment allocation entities, repository/UI, backup/restore compatibility and migration/repository tests.
 - PR #110 also includes Excel export for the card statement register and allocation history.
-- Latest PR #110 head at this handover: `a63d6163f4dfdfde32983d7d27732a174fe4e9d6`
-- Combined PR run #1255 (run ID `47526309707`) failed because existing tests could not download a Maven artifact (`MavenArtifactFetcher` / HTTP IO failures); it did not show Kotlin compile errors or card-statement assertion failures. Latest rerun #1257 (run ID `47526651983`) was pending at handover. Check its final status/logs.
+- Latest audited PR #110 head before this policy/CI correction: `e837df4da80c0f3b7fdfe988179f545e58dccd03`.
+- Run #1255 (ID `47526309707`) failed 83/413 tests with a common Robolectric `MavenArtifactFetcher` / `HttpURLConnection` IO exception. The common stack trace indicates an external runtime artifact fetch failure, not 83 independent assertion failures.
+- Runs #1256–#1258 were cancelled by newer commits while work was being pushed. Run #1259 (ID `47527150819`) passed unit tests and built the debug APK; artifact upload/post-job completion was still in progress at the time of this audit. Verify the final run conclusion before treating it as green.
 
 ## What PR #110 already implements
 
@@ -111,7 +112,7 @@ Every report and history destination must offer Excel (.xlsx) export. Summary re
 ## Engineering guardrails
 
 - Keep the implementation on the single PR #110 branch unless the owner explicitly changes this instruction.
-- No destructive database reset or user-data modification. Any schema change requires a non-destructive migration and representative migration tests.
+- Pre-release test database resets and schema redesign are allowed; current test data has no preservation guarantee. Keep migration/schema tests for the final schema and supported upgrade path. Before first public release, establish the baseline; every later production upgrade must preserve real user data.
 - Every report uses integrity-validated posted GL lines and explicit date semantics.
 - On-screen totals and exports must share the same calculation result.
 - Keep financial calculations in domain/repository layers, not Compose screens.

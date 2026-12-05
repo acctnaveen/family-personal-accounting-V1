@@ -4,9 +4,9 @@
 
 The approved direction is to rebuild and correct the entire Family & Personal Accounting application. Existing implementation that is already correct should be retained; weak, incomplete or incorrect parts should be redesigned and replaced in controlled, tested batches.
 
-**Existing user data must be preserved.** This includes vouchers, journal entries and lines, ledgers, opening balances and their correction history, SMS records, bank accounts/statements/matches, loans, family data, assets, settings and backups. Do not reset production/user data, drop populated tables, or use destructive migrations as a shortcut. Any schema change must have a tested, non-destructive migration path from every supported database version. Destructive resets are allowed only for isolated disposable test fixtures that cannot touch user data.
+**Final owner decision: current testing data is disposable and does not need to be preserved.** The application has not launched on the Play Store and is still in testing. We may clear/reset the current test database, replace the schema, remove obsolete test records, and rebuild the data model where this improves the final product. Do not let legacy test data or compatibility with old test builds constrain accounting correctness or architecture.
 
-The user has explicitly confirmed this data-preservation rule in the project conversations. Any older wording elsewhere in this repository that appears to authorize resetting real user/test-device data is superseded by this policy and must be corrected.
+**Production-data rule for the future:** before the first public release, establish the final stable database baseline. From the first public release onward, every upgrade must preserve real user data through tested Room migrations and reliable backup/restore. This future production obligation does not apply to the current disposable test database.
 
 Engineering rules:
 - Preserve sound completed functionality; do not rewrite it without evidence of a defect or a clear architectural benefit.

@@ -2,7 +2,7 @@
 
 Last reviewed: 5 December 2026 (reconciled against main after PR #108 and main CI run #1211)  
 Repository: acctnaveen/family-personal-accounting-V1  
-Source of truth: this tracker + PRODUCT_DIRECTION_2026-12-05.md. The Product Direction's data-preservation policy overrides any older contradictory wording in historical notes.
+Source of truth: this tracker + PRODUCT_DIRECTION_2026-12-05.md. Final owner policy: current pre-release test data is disposable; production data preservation becomes mandatory from the first public release onward.
 
 This is the durable checklist for the owner-approved quality-first rebuild. An implementation checkbox is marked complete only when the code is merged to `main` and relevant automated tests pass. Separate acceptance checkboxes remain open until accounting evidence or physical-device validation is recorded; a green CI run alone does not certify device UX or accounting correctness.
 
@@ -12,8 +12,7 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 
 - [x] Personal and family accounting only.
 - [x] No business sales, purchases, inventory, GST, payroll, supplier/customer management or business invoicing.
-- [x] User has authorized a full quality-first rebuild: retain what is correct and redesign/fix what is weak or incomplete. Preserve all existing user data; only disposable automated test fixtures may be reset.
-- [x] Preserve existing user vouchers, ledgers, opening balances, SMS records, bank records, loan/family data and backups. Never reset or delete user data as a shortcut; any destructive test reset must be isolated to disposable test fixtures.
+- [x] Owner's final decision: this app is pre-Play-Store testing only; existing test data does not need preservation. Database reset/schema redesign is allowed wherever it improves the final design. After first public release, real user data must be preserved through tested migrations and backup/restore.
 - [x] Owner-required history layout fixed: Date | Voucher No. | Particulars | Dr | Cr | Running Balance. Transaction histories and report drill-downs must use this one layout; summary statements retain their necessary summary columns and drill into this layout.
 - [x] Every report and history must offer Excel (.xlsx) export. Transaction histories export the six standard columns; summary reports export their displayed report-specific columns.
 - [ ] Final owner acceptance on a physical Android phone.
@@ -149,8 +148,8 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 - [x] Persisted money uses integer paise; posting/report calculators use checked arithmetic and accounting tests cover rounding/overflow paths.
 - [ ] Add bounded queries and indexes based on measured query plans and history size.
 - [ ] Avoid N+1 reads and full-table loads for filtered reports.
-- [x] No production reset or destructive schema redesign is authorized or needed as a shortcut; test fixture reset remains isolated to disposable test databases.
-- [x] Golden accounting scenarios are isolated test fixtures; production database and user records are never reset by test fixture setup.
+- [x] Current pre-release test database is explicitly disposable; clean reset and schema redesign are allowed before public launch.
+- [x] Golden accounting scenarios use isolated deterministic fixtures. Before public release, freeze the final schema baseline; after release, test migrations must preserve real user records.
 
 ## I. Backup, security and privacy — P1
 
