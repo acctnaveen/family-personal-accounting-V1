@@ -56,6 +56,39 @@ class LedgerStatementCsvFormatterTest {
     }
 
     @Test
+    fun streamingCsvWriterMatchesStringFormatter() {
+        val rows = listOf(
+            LedgerStatementExportRow(
+                date = 1_796_774_400_000L,
+                voucherNumber = "PV-1",
+                voucherType = "PAYMENT",
+                narration = "Tea, coffee",
+                ledgerName = "Bank",
+                debitPaise = 1_250L,
+                creditPaise = 0L,
+                runningBalancePaise = 1_250L
+            )
+        )
+        val expected = LedgerStatementCsvFormatter.format(
+            ledgerName = "Bank",
+            periodLabel = "FY",
+            openingBalancePaise = 0L,
+            rows = rows,
+            closingBalancePaise = 1_250L
+        )
+        val actual = StringBuilder()
+        LedgerStatementCsvFormatter.writeTo(
+            output = actual,
+            ledgerName = "Bank",
+            periodLabel = "FY",
+            openingBalancePaise = 0L,
+            rows = rows,
+            closingBalancePaise = 1_250L
+        )
+        assertEquals(expected, actual.toString())
+    }
+
+    @Test
     fun quotesCsvFieldsContainingCommasQuotesOrNewlines() {
         val csv = LedgerStatementCsvFormatter.format(
             ledgerName = "Family, HDFC",
