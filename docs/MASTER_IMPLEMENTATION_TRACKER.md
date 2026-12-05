@@ -119,7 +119,7 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 - [x] Credit-card purchase flow posts expense/asset against card liability, not bank.
 - [x] Card bill settlement flow reduces card liability against bank without duplicating the purchase expense; statement-level partial allocation remains open.
 - [x] Credit-card reminder schedules capture statement cycle day, next due date, total statement amount and optional minimum due; schedules never post payments automatically (PR #80).
-- [ ] Add statement-by-statement card history, link posted payment vouchers, allocate partial payments and reconcile remaining statement due. Existing cycle/due-date/minimum-due reminder schedules are not a statement reconciliation ledger.
+- [ ] Add statement-by-statement card history, link posted payment vouchers, allocate partial payments and reconcile remaining statement due. Implementation is now integrated into PR #110 via PR #109; await combined PR CI and main merge before marking complete.
 - [ ] Personal asset register: acquisition, funding ledger, disposal and valuation history where appropriate.
 - [x] Category budgets and recurring reminder schedules exist; schedules are reminders only and do not auto-post.
 - [ ] Complete editable recurring commitment templates and confirmed payment matching.
@@ -143,8 +143,8 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 ## H. Data architecture, migration and performance — P0/P1
 
 - [ ] Repository/use-case/ViewModel boundaries for every feature.
-- [x] Room database is version 16; migration tests upgrade every supported starting version 1–15 to version 16 while preserving core voucher/ledger rows. CI uploads Room schema snapshots. Stale documentation review remains a separate cleanup task.
-- [x] Migration tests use representative legacy fixtures for every supported starting version 1–15 and verify version 16 schema plus core data preservation.
+- [x] Main is Room version 16; the single integration PR #110 now adds additive migration 16→17 for credit-card statement/allocation tables. Its migration tests upgrade every supported starting version 1–16 to version 17 while preserving core voucher/ledger rows. CI uploads Room schema snapshots.
+- [x] Main migration tests cover every supported starting version 1–15 to version 16. PR #110 extends this to every supported starting version 1–16 to version 17 with representative legacy fixtures and core data preservation.
 - [ ] Schema snapshots and foreign-key/index/unique constraints are verified.
 - [x] Persisted money uses integer paise; posting/report calculators use checked arithmetic and accounting tests cover rounding/overflow paths.
 - [ ] Add bounded queries and indexes based on measured query plans and history size.
@@ -175,7 +175,8 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 - [x] Verify latest post-PR #104 main run #1202: all jobs succeeded, including unit tests, debug APK, Room schema, signed release APK, Play Store AAB and release artifact verification.
 - [x] PR #107 — bounded Dashboard recent-activity journal query; PR CI run #1206 passed and the change is merged to main.
 - [x] PR #108 — ledger hierarchy depth and active-descendant validation; main CI run #1211 passed and the change is merged to main.
-- [ ] PR #110 — unified transaction-history layout and Excel export coverage across reports; draft integration PR, implementation and CI validation in progress.
+- [x] PR #109 — credit-card statement register and partial payment allocation; PR CI run #1212 passed and the code is squash-merged into the PR #110 integration branch (not yet merged to main).
+- [ ] PR #110 — single integration PR for unified six-column histories, Excel exports, card statement register/partial allocation, additive Room 16→17 migration and backup compatibility; draft, combined CI validation in progress.
 - [ ] Verify versionCode/versionName, signing identity and package ID.
 - [ ] Install over the current app and fresh-install on a real Android phone.
 - [ ] Run critical manual journeys: opening balance, expense, income, transfer, loan EMI, card purchase/payment, SMS review, bank reconciliation and all key reports.
