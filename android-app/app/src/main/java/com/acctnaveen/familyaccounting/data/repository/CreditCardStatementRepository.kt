@@ -9,6 +9,9 @@ import com.acctnaveen.familyaccounting.data.local.entity.CreditCardStatementEnti
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 import com.acctnaveen.familyaccounting.data.local.projection.PostedGlLine
+import com.acctnaveen.familyaccounting.domain.accounting.AccountGroup
+import com.acctnaveen.familyaccounting.domain.accounting.AccountSubType
+import com.acctnaveen.familyaccounting.domain.accounting.AccountingRules
 import com.acctnaveen.familyaccounting.domain.accounting.GeneralLedgerIntegrityValidator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -18,7 +21,8 @@ data class CreditCardStatementAllocationView(
     val allocationId: String,
     val voucherNumber: String,
     val allocatedAmountPaise: Long,
-    val voucherDate: Long
+    val voucherDate: Long,
+    val isValid: Boolean
 )
 
 data class CreditCardStatementSummary(
@@ -68,16 +72,47 @@ class CreditCardStatementRepository(
         withContext(Dispatchers.IO) {
             database.withTransaction {
                 val statements = dao.getStatementsForLedger(cardLedgerId)
+                val validPaymentAmounts = validatedCardPaymentAmounts(cardLedgerId)
+                val allActiveAllocations = dao.getAllAllocations().filter { it.isActive }
+                val allocationsByVoucher = allActiveAllocations.groupBy { it.voucherId }
+                val allVoucherIds = allActiveAllocations.map { it.voucherId }.distinct()
+                val vouchersById = if (allVoucherIds.isEmpty()) emptyMap() else {
+                    database.voucherDao().getByIds(allVoucherIds).associateBy { it.voucherId }
+                }
+                val invalidVoucherIds = allocationsByVoucher.mapNotNull { (voucherId, rows) ->
+                    val validPayment = validPaymentAmounts[voucherId]
+                    val allocatedForVoucher = runCatching {
+                        rows.fold(0L) { total, item ->
+                            Math.addExact(total, item.allocatedAmountPaise)
+                        }
+                    }.getOrNull()
+                    if (
+                        validPayment == null ||
+                        vouchersById[voucherId] == null ||
+                        rows.any { it.allocatedAmountPaise <= 0L } ||
+                        allocatedForVoucher == null ||
+                        allocatedForVoucher > validPayment
+                    ) voucherId else null
+                }.toSet()
+
                 statements.map { statement ->
                     val allocationRows = dao.getAllocationsForStatement(statement.statementId)
-                    val allocated = allocationRows.fold(0L) { total, item ->
+                    val candidateRows = allocationRows.filter { it.voucherId !in invalidVoucherIds }
+                    val candidateTotal = runCatching {
+                        candidateRows.fold(0L) { total, item ->
+                            Math.addExact(total, item.allocatedAmountPaise)
+                        }
+                    }.getOrNull()
+                    // Corrupt/restored over-allocation must never show a negative due
+                    // or a false PAID state. Keep the links visible so the user can unlink.
+                    val acceptedRows = if (
+                        candidateTotal == null || candidateTotal > statement.totalDuePaise
+                    ) emptyList() else candidateRows
+                    val allocated = acceptedRows.fold(0L) { total, item ->
                         Math.addExact(total, item.allocatedAmountPaise)
                     }
                     val remaining = Math.subtractExact(statement.totalDuePaise, allocated)
-                    val vouchers = if (allocationRows.isEmpty()) emptyMap() else {
-                        database.voucherDao().getByIds(allocationRows.map { it.voucherId })
-                            .associateBy { it.voucherId }
-                    }
+                    val acceptedIds = acceptedRows.map { it.allocationId }.toSet()
                     CreditCardStatementSummary(
                         statement = statement,
                         allocatedPaise = allocated,
@@ -87,13 +122,14 @@ class CreditCardStatementRepository(
                             allocated > 0L -> "PARTIALLY_PAID"
                             else -> "UNPAID"
                         },
-                        allocations = allocationRows.mapNotNull { allocation ->
-                            val voucher = vouchers[allocation.voucherId] ?: return@mapNotNull null
+                        allocations = allocationRows.map { allocation ->
+                            val voucher = vouchersById[allocation.voucherId]
                             CreditCardStatementAllocationView(
                                 allocationId = allocation.allocationId,
-                                voucherNumber = voucher.voucherNumber,
+                                voucherNumber = voucher?.voucherNumber ?: "Unavailable payment",
                                 allocatedAmountPaise = allocation.allocatedAmountPaise,
-                                voucherDate = voucher.voucherDate
+                                voucherDate = voucher?.voucherDate ?: 0L,
+                                isValid = allocation.allocationId in acceptedIds
                             )
                         }
                     )
@@ -212,23 +248,58 @@ class CreditCardStatementRepository(
         val lines = database.generalLedgerDao().getPostedLines()
         val entriesWithoutLines = database.generalLedgerDao().getEntriesWithoutLines()
         val integrity = integrityValidator.validate(lines, entriesWithoutLines)
-        val reversedVoucherIds = integrity.validLines.mapNotNull { it.reversalOfVoucherId }.toSet()
-        return integrity.validLines.asSequence()
+        val validLines = integrity.validLines
+        val reversedVoucherIds = validLines.mapNotNull { it.reversalOfVoucherId }.toSet()
+        val ledgersById = database.ledgerDao().getAll().associateBy { it.ledgerId }
+
+        // A bill-payment voucher must debit this card liability and credit only
+        // cash/bank asset ledgers. A balanced PAYMENT voucher against an expense,
+        // income or unrelated liability is not proof of a card bill payment.
+        return validLines.asSequence()
             .filter { line ->
-                line.ledgerId == cardLedgerId &&
-                    line.debitAmountPaise > 0L &&
-                    line.voucherId != null &&
+                line.voucherId != null &&
                     line.voucherType.equals("PAYMENT", ignoreCase = true) &&
                     line.reversalOfVoucherId == null &&
                     line.voucherId !in reversedVoucherIds
             }
             .groupBy { it.voucherId!! }
-            .mapValues { (_, group) ->
-                group.fold(0L) { total, line ->
+            .mapNotNull { (voucherId, voucherLines) ->
+                val cardLines = voucherLines.filter { it.ledgerId == cardLedgerId }
+                val counterpartLines = voucherLines.filter { it.ledgerId != cardLedgerId }
+                val cardDebit = cardLines.fold(0L) { total, line ->
                     Math.addExact(total, line.debitAmountPaise)
                 }
+                val cardCredit = cardLines.fold(0L) { total, line ->
+                    Math.addExact(total, line.creditAmountPaise)
+                }
+                val counterpartDebit = counterpartLines.fold(0L) { total, line ->
+                    Math.addExact(total, line.debitAmountPaise)
+                }
+                val counterpartCredit = counterpartLines.fold(0L) { total, line ->
+                    Math.addExact(total, line.creditAmountPaise)
+                }
+                val cashOrBankOnly = counterpartLines.isNotEmpty() &&
+                    counterpartLines.all { line ->
+                        val ledger = ledgersById[line.ledgerId]
+                        line.debitAmountPaise == 0L &&
+                            line.creditAmountPaise > 0L &&
+                            ledger != null &&
+                            AccountingRules.groupOf(ledger) == AccountGroup.ASSET &&
+                            AccountingRules.subTypeOf(ledger) in setOf(
+                                AccountSubType.CASH,
+                                AccountSubType.BANK
+                            )
+                    }
+
+                if (
+                    cardDebit > 0L &&
+                    cardCredit == 0L &&
+                    counterpartDebit == 0L &&
+                    counterpartCredit == cardDebit &&
+                    cashOrBankOnly
+                ) voucherId to cardDebit else null
             }
-            .filterValues { it > 0L }
+            .toMap()
     }
 
     private fun isCreditCardLedger(ledger: LedgerEntity): Boolean =

@@ -8,6 +8,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
+import com.acctnaveen.familyaccounting.data.local.entity.AssetEntity
 import com.acctnaveen.familyaccounting.domain.accounting.IndianDateTime
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -161,9 +162,25 @@ class CreditCardStatementRepositoryTest {
             )
         )
 
+        val statement = repository.createStatement(
+            cardLedgerId = "CARD-HDFC",
+            statementDate = statementDate,
+            dueDate = dueDate,
+            totalDuePaise = 10_000L,
+            minimumDuePaise = null,
+            notes = null
+        )
+        repository.allocatePayment(statement.statementId, "V-PAY-1", 10_000L)
+
         val available = repository.getAvailablePayments("CARD-HDFC")
+        val summary = repository.getStatements("CARD-HDFC").single()
 
         assertEquals(listOf("V-PAY-2"), available.map { it.voucherId })
+        assertEquals(0L, summary.allocatedPaise)
+        assertEquals(10_000L, summary.remainingPaise)
+        assertEquals("UNPAID", summary.status)
+        assertEquals(1, summary.allocations.size)
+        assertFalse(summary.allocations.single().isValid)
     }
 
     @Test
@@ -196,6 +213,32 @@ class CreditCardStatementRepositoryTest {
                 notes = null
             )
         }.isSuccess)
+    }
+
+    @Test
+    fun paymentVoucherWithExpenseCounterpartIsNotAcceptedAsCardBillPayment() = runBlocking {
+        database.ledgerDao().insert(
+            LedgerEntity(
+                ledgerId = "EXP-FOOD",
+                ledgerCode = "EXP001",
+                ledgerName = "Food Expense",
+                accountType = "EXPENSE",
+                parentLedgerId = null,
+                isActive = true,
+                accountSubType = "EXPENSE",
+                normalBalance = "DEBIT"
+            )
+        )
+        insertPaymentVoucher(
+            voucherId = "V-PAY-EXP",
+            voucherNumber = "PV-2026-00003",
+            entryId = "E-PAY-EXP",
+            sequence = 4L,
+            cardDebitPaise = 7_000L,
+            counterpartLedgerId = "EXP-FOOD"
+        )
+
+        assertFalse(repository.getAvailablePayments("CARD-HDFC").any { it.voucherId == "V-PAY-EXP" })
     }
 
     @Test
@@ -232,7 +275,8 @@ class CreditCardStatementRepositoryTest {
         voucherNumber: String,
         entryId: String,
         sequence: Long,
-        cardDebitPaise: Long
+        cardDebitPaise: Long,
+        counterpartLedgerId: String = "BANK-HDFC"
     ) {
         database.voucherDao().insert(
             VoucherEntity(
@@ -264,7 +308,7 @@ class CreditCardStatementRepositoryTest {
                 JournalLineEntity(
                     lineId = "$entryId-BANK",
                     entryId = entryId,
-                    ledgerId = "BANK-HDFC",
+                    ledgerId = counterpartLedgerId,
                     debitAmountPaise = 0L,
                     creditAmountPaise = cardDebitPaise
                 )

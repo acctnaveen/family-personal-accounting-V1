@@ -307,7 +307,7 @@ fun CreditCardStatementManager(externalRefreshKey: Int = 0) {
                         BigDecimal.valueOf(summary.allocatedPaise, 2).toPlainString(),
                         BigDecimal.valueOf(summary.remainingPaise, 2).toPlainString(),
                         summary.status,
-                        summary.allocations.size.toString()
+                        summary.allocations.count { it.isValid }.toString()
                     )
                 },
                 numericColumns = setOf(8),
@@ -324,7 +324,7 @@ fun CreditCardStatementManager(externalRefreshKey: Int = 0) {
                             allocation.voucherNumber,
                             formatCardDate(allocation.voucherDate),
                             BigDecimal.valueOf(allocation.allocatedAmountPaise, 2).toPlainString(),
-                            summary.status
+                            if (allocation.isValid) "Linked" else "Invalid — payment reversed or unavailable"
                         )
                     }
                 },
@@ -362,9 +362,18 @@ fun CreditCardStatementManager(externalRefreshKey: Int = 0) {
                                 ) {
                                     Column(Modifier.weight(1f)) {
                                         Text(allocation.voucherNumber, style = MaterialTheme.typography.bodySmall)
-                                        Text(formatCardDate(allocation.voucherDate), style = MaterialTheme.typography.labelSmall)
+                                        Text(
+                                            if (allocation.isValid) formatCardDate(allocation.voucherDate)
+                                            else "Invalid link • payment reversed or unavailable",
+                                            color = if (allocation.isValid) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
                                     }
-                                    Text(formatCardCurrency(allocation.allocatedAmountPaise), style = MaterialTheme.typography.bodySmall)
+                                    Text(
+                                        formatCardCurrency(allocation.allocatedAmountPaise),
+                                        color = if (allocation.isValid) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
                                     TextButton(onClick = { removeAllocationId = allocation.allocationId }) {
                                         Text("Unlink")
                                     }
