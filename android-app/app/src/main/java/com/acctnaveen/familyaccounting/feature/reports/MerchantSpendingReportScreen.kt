@@ -19,81 +19,49 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+import com.acctnaveen.familyaccounting.data.repository.MerchantSpendingReportRepository
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialYearCalculator
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
 
-private data class MerchantSpendRow(
-    val merchant: String,
-    val totalExpensePaise: Long,
-    val transactionCount: Int
-)
-
 @Composable
 fun MerchantSpendingReportScreen(refreshKey: Int = 0) {
     val context = LocalContext.current
-    var rows by remember { mutableStateOf<List<MerchantSpendRow>>(emptyList()) }
+    val repository = remember(context) {
+        MerchantSpendingReportRepository(context.applicationContext)
+    }
+    var rows by remember { mutableStateOf<List<com.acctnaveen.familyaccounting.domain.reporting.MerchantSpendingRow>>(emptyList()) }
     var total by remember { mutableStateOf(0L) }
+    var transactionCount by remember { mutableStateOf(0) }
+    var quarantinedEntryCount by remember { mutableStateOf(0) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
-    val period = remember { FinancialYearCalculator.forDate(LocalDate.now()) }
+    val reportingZone = remember { ZoneId.of("Asia/Kolkata") }
+    val period = remember {
+        FinancialYearCalculator.forDate(LocalDate.now(reportingZone))
+    }
 
-    LaunchedEffect(refreshKey) {
+    LaunchedEffect(refreshKey, period) {
         loading = true
         error = ""
         try {
-            val result = withContext(Dispatchers.IO) {
-                val db = DatabaseProvider.getDatabase(context.applicationContext)
-                val ledgers = db.ledgerDao().getAll().associateBy { it.ledgerId }
-                val expenseIds = ledgers.values.filter {
-                    it.accountType.equals("EXPENSE", true) ||
-                        it.accountType.equals("EXPENSES", true) ||
-                        it.accountType.equals("COST", true)
-                }.map { it.ledgerId }.toSet()
-                val vouchers = db.voucherDao().getAll().associateBy { it.voucherId }
-                val entries = db.journalEntryDao().getAll()
-                val entryById = entries.associateBy { it.entryId }
-                val lines = if (entries.isEmpty()) emptyList()
-                    else db.journalLineDao().getByEntryIds(entries.map { it.entryId })
-                val expenseByVoucher = lines.groupBy { entryById[it.entryId]?.voucherId.orEmpty() }
-                    .mapValues { (_, voucherLines) ->
-                        voucherLines.filter { it.ledgerId in expenseIds }.fold(0L) { sum, line ->
-                            Math.addExact(sum, Math.subtractExact(line.debitAmountPaise, line.creditAmountPaise))
-                        }.coerceAtLeast(0L)
-                    }
-                val start = period.startDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-                val end = period.endDate.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() - 1L
-                val drafts = db.draftTransactionDao().getPostedForCategoryLearning().filter { draft ->
-                    val voucher = draft.postedVoucherId?.let { vouchers[it] }
-                    voucher != null && voucher.voucherDate in start..end &&
-                        !draft.merchantOrParty.isNullOrBlank() &&
-                        draft.direction.equals("DEBIT", ignoreCase = true) &&
-                        draft.confirmedPurpose.orEmpty() !in setOf("LOAN_GIVEN", "LOAN_RECEIVED", "LOAN_REPAYMENT", "LOAN_RECOVERY", "OWN_ACCOUNT_TRANSFER", "CASH_WITHDRAWAL", "CASH_DEPOSIT", "CARD_BILL_SETTLEMENT", "REFUND")
-                }.distinctBy { it.postedVoucherId }
-                val valid = drafts.mapNotNull { draft ->
-                    val voucherId = draft.postedVoucherId ?: return@mapNotNull null
-                    val expense = expenseByVoucher[voucherId] ?: 0L
-                    val attributableExpense = minOf(expense, draft.amountPaise)
-                    if (attributableExpense <= 0L) null else draft to attributableExpense
-                }
-                val grouped = valid.groupBy { it.first.merchantOrParty!!.trim().lowercase(Locale.ROOT) }
-                    .map { (_, items) ->
-                        MerchantSpendRow(
-                            merchant = items.first().first.merchantOrParty!!.trim(),
-                            totalExpensePaise = items.fold(0L) { sum, item -> Math.addExact(sum, item.second) },
-                            transactionCount = items.size
-                        )
-                    }.sortedByDescending { it.totalExpensePaise }
-                grouped to grouped.fold(0L) { sum, item -> Math.addExact(sum, item.totalExpensePaise) }
-            }
-            rows = result.first
-            total = result.second
+            val start = period.startDate.atStartOfDay(reportingZone).toInstant().toEpochMilli()
+            val end = period.endDate.plusDays(1).atStartOfDay(reportingZone).toInstant().toEpochMilli() - 1L
+            val report = repository.getReport(start, end)
+            rows = report.rows
+            total = report.totalExpensePaise
+            transactionCount = report.transactionCount
+            quarantinedEntryCount = report.quarantinedEntryCount
+        } catch (exception: CancellationException) {
+            throw exception
         } catch (exception: Exception) {
+            rows = emptyList()
+            total = 0L
+            transactionCount = 0
+            quarantinedEntryCount = 0
             error = exception.message ?: "Unable to load merchant spending."
         } finally {
             loading = false
@@ -106,7 +74,7 @@ fun MerchantSpendingReportScreen(refreshKey: Int = 0) {
     ) {
         Text("Spending by merchant / payee", style = MaterialTheme.typography.headlineSmall)
         Text(
-            "Financial year ${period.label}. This view uses posted SMS-originated transactions with an identified payee and an expense ledger. It does not infer a merchant from free-text narration.",
+            "Financial year ${period.label}. Merchant names come from confirmed SMS review; amounts come only from integrity-validated posted expense ledgers. Refunds reduce net spending.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -117,10 +85,17 @@ fun MerchantSpendingReportScreen(refreshKey: Int = 0) {
         } else {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Identified merchant spending", style = MaterialTheme.typography.labelLarge)
+                    Text("Net identified merchant spending", style = MaterialTheme.typography.labelLarge)
                     Text(formatMerchantMoney(total), style = MaterialTheme.typography.headlineMedium)
-                    Text("${rows.sumOf { it.transactionCount }} posted transactions across ${rows.size} payees")
+                    Text("$transactionCount posted transactions across ${rows.size} payees")
                 }
+            }
+            if (quarantinedEntryCount > 0) {
+                Text(
+                    "$quarantinedEntryCount invalid journal entry group(s) were excluded. Review Settings → Data Integrity.",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall
+                )
             }
             if (rows.isEmpty()) {
                 Text("No posted SMS transactions with a confirmed merchant/payee were found in this financial year.")
