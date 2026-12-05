@@ -55,7 +55,8 @@ class VoucherCorrectionService(
                     return@withTransaction failure("Use the dedicated opening-balance correction workflow.")
                 }
                 val reversalMarker = "Reversal of ${original.voucherNumber} |"
-                if (voucherDao.getReversalForOriginalVoucher(reversalMarker) != null) {
+                if (database.journalEntryDao().getReversalForOriginalVoucherId(originalVoucherId) != null ||
+                    voucherDao.getReversalForOriginalVoucher(reversalMarker) != null) {
                     return@withTransaction failure("This voucher has already been corrected or reversed.")
                 }
 
@@ -122,7 +123,8 @@ class VoucherCorrectionService(
                     voucherId = reversalVoucherId,
                     postingDate = correctionDate,
                     financialYearId = postingMetadata[0].financialYearId,
-                    postingSequence = postingMetadata[0].postingSequence
+                    postingSequence = postingMetadata[0].postingSequence,
+                    reversalOfVoucherId = originalVoucherId
                 )
                 val reversalLines = originalLines.map { line ->
                     JournalLineEntity(
@@ -156,7 +158,8 @@ class VoucherCorrectionService(
                     voucherId = replacementVoucherId,
                     postingDate = correctionDate,
                     financialYearId = postingMetadata[1].financialYearId,
-                    postingSequence = postingMetadata[1].postingSequence
+                    postingSequence = postingMetadata[1].postingSequence,
+                    correctsVoucherId = originalVoucherId
                 )
 
                 // Both records and all lines are saved atomically.
