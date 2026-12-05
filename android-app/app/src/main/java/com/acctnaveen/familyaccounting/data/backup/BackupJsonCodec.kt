@@ -1,6 +1,8 @@
 
 package com.acctnaveen.familyaccounting.data.backup
 
+import com.acctnaveen.familyaccounting.data.local.entity.CreditCardPaymentAllocationEntity
+import com.acctnaveen.familyaccounting.data.local.entity.CreditCardStatementEntity
 import com.acctnaveen.familyaccounting.data.local.entity.AssetEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BudgetEntity
 import com.acctnaveen.familyaccounting.data.local.entity.ExpenseAllocationEntity
@@ -24,7 +26,7 @@ import org.json.JSONObject
 object BackupJsonCodec {
 
     private const val CURRENT_BACKUP_FORMAT_VERSION = 1
-    private const val CURRENT_DATABASE_VERSION = 16
+    private const val CURRENT_DATABASE_VERSION = 17
 
     fun toJson(model: BackupFileModel): String {
         validateModel(model)
@@ -300,6 +302,34 @@ object BackupJsonCodec {
                     put("isActive", item.isActive)
                     put("createdAt", item.createdAt)
                     put("updatedAt", item.updatedAt)
+                })
+            }
+        })
+
+        root.put("creditCardStatements", JSONArray().apply {
+            model.creditCardStatements.forEach { statement ->
+                put(JSONObject().apply {
+                    put("statementId", statement.statementId)
+                    put("cardLedgerId", statement.cardLedgerId)
+                    put("statementDate", statement.statementDate)
+                    put("dueDate", statement.dueDate)
+                    put("totalDuePaise", statement.totalDuePaise)
+                    put("minimumDuePaise", statement.minimumDuePaise ?: JSONObject.NULL)
+                    putNullable("notes", statement.notes)
+                    put("createdAt", statement.createdAt)
+                    put("updatedAt", statement.updatedAt)
+                })
+            }
+        })
+
+        root.put("creditCardPaymentAllocations", JSONArray().apply {
+            model.creditCardPaymentAllocations.forEach { allocation ->
+                put(JSONObject().apply {
+                    put("allocationId", allocation.allocationId)
+                    put("statementId", allocation.statementId)
+                    put("voucherId", allocation.voucherId)
+                    put("allocatedAmountPaise", allocation.allocatedAmountPaise)
+                    put("createdAt", allocation.createdAt)
                 })
             }
         })
@@ -613,6 +643,44 @@ object BackupJsonCodec {
             emptyList()
         }
 
+        val creditCardStatements = if (root.has("creditCardStatements")) {
+            root.requiredArray("creditCardStatements").toList { item ->
+                CreditCardStatementEntity(
+                    statementId = item.requiredString("statementId"),
+                    cardLedgerId = item.requiredString("cardLedgerId"),
+                    statementDate = item.getLong("statementDate"),
+                    dueDate = item.getLong("dueDate"),
+                    totalDuePaise = item.getLong("totalDuePaise"),
+                    minimumDuePaise = item.nullableLong("minimumDuePaise"),
+                    notes = item.nullableString("notes"),
+                    createdAt = item.getLong("createdAt"),
+                    updatedAt = item.getLong("updatedAt")
+                )
+            }
+        } else {
+            require(databaseVersion < 17) {
+                "The version 17 backup is missing its credit-card statements section."
+            }
+            emptyList()
+        }
+
+        val creditCardPaymentAllocations = if (root.has("creditCardPaymentAllocations")) {
+            root.requiredArray("creditCardPaymentAllocations").toList { item ->
+                CreditCardPaymentAllocationEntity(
+                    allocationId = item.requiredString("allocationId"),
+                    statementId = item.requiredString("statementId"),
+                    voucherId = item.requiredString("voucherId"),
+                    allocatedAmountPaise = item.getLong("allocatedAmountPaise"),
+                    createdAt = item.getLong("createdAt")
+                )
+            }
+        } else {
+            require(databaseVersion < 17) {
+                "The version 17 backup is missing its credit-card payment allocations section."
+            }
+            emptyList()
+        }
+
         val model = BackupFileModel(
             backupFormatVersion = formatVersion,
             databaseVersion = databaseVersion,
@@ -673,7 +741,9 @@ object BackupJsonCodec {
             merchantCategoryRules = merchantCategoryRules,
             personalLoanAccounts = personalLoanAccounts,
             financialYears = financialYears,
-            financialSchedules = financialSchedules
+            financialSchedules = financialSchedules,
+            creditCardStatements = creditCardStatements,
+            creditCardPaymentAllocations = creditCardPaymentAllocations
         )
 
         validateModel(model)
@@ -711,12 +781,15 @@ object BackupJsonCodec {
         requireUniqueIds(model.merchantCategoryRules.map { it.ruleId }, "merchant category rule")
         requireUniqueIds(model.personalLoanAccounts.map { it.loanId }, "personal loan account")
         requireUniqueIds(model.financialSchedules.map { it.scheduleId }, "financial schedule")
+        requireUniqueIds(model.creditCardStatements.map { it.statementId }, "credit-card statement")
+        requireUniqueIds(model.creditCardPaymentAllocations.map { it.allocationId }, "credit-card payment allocation")
 
         val ledgerIds = model.ledgers.map { it.ledgerId }.toSet()
         val voucherIds = model.vouchers.map { it.voucherId }.toSet()
         val entryIds = model.journalEntries.map { it.entryId }.toSet()
         val draftIds = model.draftTransactions.map { it.draftId }.toSet()
         val financialYearIds = model.financialYears.map { it.financialYearId }.toSet()
+        val statementIds = model.creditCardStatements.map { it.statementId }.toSet()
 
         require(model.financialYears.map { it.label }.distinct().size == model.financialYears.size) {
             "The backup contains duplicate financial year labels."
@@ -810,6 +883,48 @@ object BackupJsonCodec {
             }
             require(schedule.scheduleType != "CREDIT_CARD" || schedule.dueDay != null) {
                 "A credit-card schedule must include its due day."
+            }
+        }
+
+        val cardStatementKeys = model.creditCardStatements.map { it.cardLedgerId + "|" + it.statementDate }
+        require(cardStatementKeys.size == cardStatementKeys.toSet().size) {
+            "The backup contains duplicate credit-card statement cycles."
+        }
+        model.creditCardStatements.forEach { statement ->
+            val cardLedger = model.ledgers.firstOrNull { it.ledgerId == statement.cardLedgerId }
+            require(cardLedger != null && cardLedger.accountType.equals("LIABILITY", ignoreCase = true)) {
+                "A credit-card statement refers to a missing or non-liability ledger."
+            }
+            require(statement.statementDate > 0L && statement.dueDate >= statement.statementDate) {
+                "A credit-card statement has an invalid statement or due date."
+            }
+            require(statement.totalDuePaise > 0L) {
+                "A credit-card statement must have a positive total due."
+            }
+            require(statement.minimumDuePaise == null ||
+                statement.minimumDuePaise in 0L..statement.totalDuePaise
+            ) {
+                "A credit-card statement has an invalid minimum due."
+            }
+        }
+        val allocationKeys = model.creditCardPaymentAllocations.map { it.statementId + "|" + it.voucherId }
+        require(allocationKeys.size == allocationKeys.toSet().size) {
+            "The backup contains duplicate payment allocations for the same statement and voucher."
+        }
+        model.creditCardPaymentAllocations.forEach { allocation ->
+            require(allocation.statementId in statementIds && allocation.voucherId in voucherIds) {
+                "A credit-card payment allocation refers to a missing statement or voucher."
+            }
+            require(allocation.allocatedAmountPaise > 0L) {
+                "A credit-card payment allocation must be positive."
+            }
+        }
+        val allocatedByStatement = model.creditCardPaymentAllocations.groupBy { it.statementId }
+        model.creditCardStatements.forEach { statement ->
+            val allocated = allocatedByStatement[statement.statementId].orEmpty()
+                .fold(0L) { total, allocation -> Math.addExact(total, allocation.allocatedAmountPaise) }
+            require(allocated <= statement.totalDuePaise) {
+                "Credit-card payment allocations exceed the statement total."
             }
         }
 
