@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
+import com.acctnaveen.familyaccounting.domain.accounting.BankLedgerSelector
 import com.acctnaveen.familyaccounting.domain.accounting.BankReconciliationCalculator
 import com.acctnaveen.familyaccounting.domain.accounting.BankReconciliationResult
 import kotlinx.coroutines.CancellationException
@@ -64,6 +65,10 @@ fun BankReconciliationScreen() {
 
     var ledgers by remember {
         mutableStateOf<List<LedgerEntity>>(emptyList())
+    }
+
+    var linkedBankLedgerIds by remember {
+        mutableStateOf<Set<String>>(emptySet())
     }
 
     var selectedLedgerId by remember {
@@ -108,14 +113,12 @@ fun BankReconciliationScreen() {
         mutableIntStateOf(0)
     }
 
-    val parentLedgerIds = ledgers.mapNotNull { it.parentLedgerId }.toSet()
-    val assetLedgers = ledgers.filter {
-        it.isActive &&
-            it.ledgerId !in parentLedgerIds &&
-            it.accountType.equals("ASSET", ignoreCase = true)
-    }
+    val bankLedgers = BankLedgerSelector.select(
+        ledgers = ledgers,
+        linkedBankLedgerIds = linkedBankLedgerIds
+    )
 
-    val selectedLedger = assetLedgers.firstOrNull {
+    val selectedLedger = bankLedgers.firstOrNull {
         it.ledgerId == selectedLedgerId
     }
 
@@ -124,19 +127,22 @@ fun BankReconciliationScreen() {
         errorMessage = ""
 
         try {
-            val refreshedLedgers = withContext(Dispatchers.IO) {
-                database.ledgerDao().getAll()
-                    .sortedBy { it.ledgerName.lowercase() }
+            val (refreshedLedgers, refreshedBankLedgerIds) = withContext(Dispatchers.IO) {
+                val allLedgers = database.ledgerDao().getAll()
+                val linkedIds = database.bankAccountDao().getAllForLookup()
+                    .filter { it.isActive }
+                    .mapNotNull { it.ledgerId }
+                    .toSet()
+                allLedgers.sortedBy { it.ledgerName.lowercase() } to linkedIds
             }
-            val refreshedParentIds = refreshedLedgers.mapNotNull { it.parentLedgerId }.toSet()
-            val refreshedAssetLedgers = refreshedLedgers.filter {
-                it.isActive &&
-                    it.ledgerId !in refreshedParentIds &&
-                    it.accountType.equals("ASSET", ignoreCase = true)
-            }
+            val refreshedBankLedgers = BankLedgerSelector.select(
+                ledgers = refreshedLedgers,
+                linkedBankLedgerIds = refreshedBankLedgerIds
+            )
             ledgers = refreshedLedgers
+            linkedBankLedgerIds = refreshedBankLedgerIds
 
-            if (refreshedAssetLedgers.none {
+            if (refreshedBankLedgers.none {
                     it.ledgerId == selectedLedgerId
                 }
             ) {
@@ -236,7 +242,7 @@ fun BankReconciliationScreen() {
                     showLedgerMenu = false
                 }
             ) {
-                assetLedgers.forEach { ledger ->
+                bankLedgers.forEach { ledger ->
                     DropdownMenuItem(
                         text = {
                             Text(ledger.ledgerName)
@@ -250,7 +256,7 @@ fun BankReconciliationScreen() {
                 }
             }
 
-            if (assetLedgers.isEmpty()) {
+            if (bankLedgers.isEmpty()) {
                 Text(
                     text = "No active Asset ledgers found. " +
                         "Create your bank ledger under Asset in Accounts.",
