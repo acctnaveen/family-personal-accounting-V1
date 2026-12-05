@@ -590,12 +590,12 @@ fun ReportsScreen(externalRefreshKey: Int = 0, initialReport: String? = null) {
                     if (data.dayBook.isEmpty()) {
                         Text("No posted transactions found.")
                     } else {
-                        val firstRowByLedger = data.dayBook.groupBy { it.ledgerId }.mapValues { (_, rows) -> rows.first().lineId }
                         Column(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                            Column(modifier = Modifier.width(760.dp)) {
+                            Column(modifier = Modifier.width(980.dp)) {
                                 Row(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    DayBookHeaderCell("Date", 92.dp)
-                                    DayBookHeaderCell("Ledger / Particulars", 220.dp)
+                                    DayBookHeaderCell("Date", 105.dp)
+                                    DayBookHeaderCell("Voucher No.", 150.dp)
+                                    DayBookHeaderCell("Particulars", 300.dp)
                                     DayBookHeaderCell("Dr", 112.dp, true)
                                     DayBookHeaderCell("Cr", 112.dp, true)
                                     DayBookHeaderCell("Running Balance", 160.dp, true)
@@ -607,17 +607,15 @@ fun ReportsScreen(externalRefreshKey: Int = 0, initialReport: String? = null) {
                                         Row(modifier = Modifier.fillMaxWidth().clickable {
                                             drillDownRequest = ReportDrillDownRequest(line.voucherNumber + " transaction details", emptySet(), appliedFromDate?.let(::startOfSelectedDay), appliedToDate?.let(::endOfSelectedDay), setOf(line.entryId))
                                         }.padding(vertical = 9.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            Text(formatTimestamp(line.postingDate), modifier = Modifier.width(92.dp), style = MaterialTheme.typography.bodySmall)
-                                            Column(modifier = Modifier.width(220.dp)) {
-                                                Text(line.ledgerName, style = MaterialTheme.typography.bodySmall)
-                                                Text("${line.voucherNumber} • ${line.voucherType}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                                                if (line.particulars.isNotBlank() || line.narration.isNotBlank()) {
-                                                    Text(listOf(line.particulars, line.narration).filter { it.isNotBlank() }.joinToString(" • "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
-                                                }
-                                                if (firstRowByLedger[line.ledgerId] == line.lineId) {
-                                                    Text("Opening: ${formatSignedBalance(line.openingBalancePaise)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                }
-                                            }
+                                            Text(formatTimestamp(line.postingDate), modifier = Modifier.width(105.dp), style = MaterialTheme.typography.bodySmall)
+                                            Text(line.voucherNumber, modifier = Modifier.width(150.dp), style = MaterialTheme.typography.bodySmall)
+                                            Text(
+                                                listOf(line.particulars, line.narration).filter { it.isNotBlank() }
+                                                    .joinToString(" • ").ifBlank { line.ledgerName },
+                                                modifier = Modifier.width(300.dp),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                maxLines = 3
+                                            )
                                             DayBookAmountCell(if (line.debitAmountPaise == 0L) "—" else formatAmount(line.debitAmountPaise), 112.dp)
                                             DayBookAmountCell(if (line.creditAmountPaise == 0L) "—" else formatAmount(line.creditAmountPaise), 112.dp)
                                             DayBookAmountCell(formatSignedBalance(line.runningBalancePaise), 160.dp, emphasized = true)
