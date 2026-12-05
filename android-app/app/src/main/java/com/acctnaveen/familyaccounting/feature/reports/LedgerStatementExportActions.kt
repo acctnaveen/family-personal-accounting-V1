@@ -42,7 +42,7 @@ fun LedgerStatementExportActions(
         return "$ledger-Statement.$extension"
     }
 
-    fun export(uri: Uri?, pdf: Boolean) {
+    fun export(uri: Uri?, format: String) {
         if (uri == null) return
         message = null
         error = null
@@ -50,13 +50,17 @@ fun LedgerStatementExportActions(
         scope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                    if (pdf) {
-                        service.exportLedgerStatementPdf(uri, ledgerName, periodLabel, openingBalancePaise, rows, closingBalancePaise)
-                    } else {
-                        service.exportLedgerStatementExcel(uri, ledgerName, periodLabel, openingBalancePaise, rows, closingBalancePaise)
+                    when (format) {
+                        "pdf" -> service.exportLedgerStatementPdf(uri, ledgerName, periodLabel, openingBalancePaise, rows, closingBalancePaise)
+                        "csv" -> service.exportLedgerStatementCsv(uri, ledgerName, periodLabel, openingBalancePaise, rows, closingBalancePaise)
+                        else -> service.exportLedgerStatementExcel(uri, ledgerName, periodLabel, openingBalancePaise, rows, closingBalancePaise)
                     }
                 }
-                message = if (pdf) "Ledger PDF saved." else "Ledger Excel file saved."
+                message = when (format) {
+                    "pdf" -> "Ledger PDF saved."
+                    "csv" -> "Ledger CSV saved."
+                    else -> "Ledger Excel file saved."
+                }
             } catch (exception: Exception) {
                 error = exception.message ?: "Unable to export this ledger report."
             } finally {
@@ -69,15 +73,21 @@ fun LedgerStatementExportActions(
         export(it, true)
     }
     val excelLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) {
-        export(it, false)
+        export(it, "excel")
+    }
+    val csvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) {
+        export(it, "csv")
     }
 
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = { pdfLauncher.launch(safeName("pdf")) }, enabled = !exporting, modifier = Modifier.weight(1f)) {
-            Text("Export PDF")
+            Text("PDF")
         }
         OutlinedButton(onClick = { excelLauncher.launch(safeName("xlsx")) }, enabled = !exporting, modifier = Modifier.weight(1f)) {
-            Text("Export Excel")
+            Text("Excel")
+        }
+        OutlinedButton(onClick = { csvLauncher.launch(safeName("csv")) }, enabled = !exporting, modifier = Modifier.weight(1f)) {
+            Text("CSV")
         }
     }
     if (exporting) Text("Preparing ledger export...")
