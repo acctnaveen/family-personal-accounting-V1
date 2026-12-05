@@ -42,6 +42,8 @@ import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.domain.accounting.IndianDateTime
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.data.repository.GeneralLedgerRepository
+import com.acctnaveen.familyaccounting.feature.reports.StandardLedgerHistoryRow
+import com.acctnaveen.familyaccounting.feature.reports.StandardLedgerHistoryTable
 import com.acctnaveen.familyaccounting.domain.reporting.LedgerStatementCalculator
 import com.acctnaveen.familyaccounting.feature.reports.ReportDrillDownDialog
 import com.acctnaveen.familyaccounting.feature.reports.ReportDrillDownRequest
@@ -288,48 +290,33 @@ fun LedgerStatementScreen(onOpenOpeningBalance: (String) -> Unit = {}) {
             if (data.rows.isEmpty()) {
                 Text("No posted transactions found for this ledger and date range.")
             } else {
-                Column(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                    Column(modifier = Modifier.width(760.dp)) {
-                        Row(modifier = Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            LedgerHeaderCell("Date", 92.dp)
-                            LedgerHeaderCell("Voucher No.", 150.dp)
-                            LedgerHeaderCell("Particulars", 220.dp)
-                            LedgerHeaderCell("Dr", 112.dp, true)
-                            LedgerHeaderCell("Cr", 112.dp, true)
-                            LedgerHeaderCell("Running Balance", 160.dp, true)
-                        }
-                        LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp)) {
-                            item {
-                                LedgerSummaryRow("Opening Balance", data.openingBalance)
-                            }
-                            items(data.rows, key = { it.lineId }) { row ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().clickable {
-                                        drillDownRequest = ReportDrillDownRequest(
-                                            "${row.voucherNumber} transaction details",
-                                            emptySet(),
-                                            entryIds = setOf(row.entryId)
-                                        )
-                                    }.padding(vertical = 9.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Text(formatDate(row.date), modifier = Modifier.width(92.dp), style = MaterialTheme.typography.bodySmall)
-                                    Text(row.voucherNumber, modifier = Modifier.width(150.dp), style = MaterialTheme.typography.bodySmall)
-                                    Column(modifier = Modifier.width(220.dp)) {
-                                        Text(listOf(row.ledgerName, row.narration).filter { it.isNotBlank() }.joinToString(" • "), style = MaterialTheme.typography.bodySmall, maxLines = 3)
-                                    }
-                                    LedgerAmountCell(if (row.debit == 0L) "—" else formatMoney(row.debit), 112.dp)
-                                    LedgerAmountCell(if (row.credit == 0L) "—" else formatMoney(row.credit), 112.dp)
-                                    LedgerAmountCell(formatSignedBalance(row.runningBalance), 160.dp, true)
-                                }
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            }
-                            item {
-                                LedgerSummaryRow("Closing Balance", data.closingBalance)
-                            }
+                Text("Opening Balance  ${formatSignedBalance(data.openingBalance)}", style = MaterialTheme.typography.labelLarge)
+                StandardLedgerHistoryTable(
+                    rows = data.rows.map { row ->
+                        StandardLedgerHistoryRow(
+                            id = row.lineId,
+                            date = row.date,
+                            voucherNo = row.voucherNumber,
+                            particulars = listOf(row.ledgerName, row.narration)
+                                .filter { it.isNotBlank() }.joinToString(" • "),
+                            debitPaise = row.debit,
+                            creditPaise = row.credit,
+                            runningBalancePaise = row.runningBalance
+                        )
+                    },
+                    maxHeight = 520.dp,
+                    onRowClick = { row ->
+                        val selected = data.rows.firstOrNull { it.lineId == row.id }
+                        if (selected != null) {
+                            drillDownRequest = ReportDrillDownRequest(
+                                "${selected.voucherNumber} transaction details",
+                                emptySet(),
+                                entryIds = setOf(selected.entryId)
+                            )
                         }
                     }
-                }
+                )
+                Text("Closing Balance  ${formatSignedBalance(data.closingBalance)}", style = MaterialTheme.typography.labelLarge)
                 Text("Select a transaction row to open its original voucher.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
