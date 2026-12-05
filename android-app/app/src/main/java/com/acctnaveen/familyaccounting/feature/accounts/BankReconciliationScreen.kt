@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+import com.acctnaveen.familyaccounting.data.repository.GeneralLedgerRepository
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.domain.accounting.BankLedgerSelector
 import com.acctnaveen.familyaccounting.domain.accounting.BankReconciliationCalculator
@@ -107,6 +108,10 @@ fun BankReconciliationScreen() {
 
     var result by remember {
         mutableStateOf<BankReconciliationResult?>(null)
+    }
+
+    var integrityIssueCount by remember {
+        mutableIntStateOf(0)
     }
 
     var refreshKey by remember {
@@ -332,32 +337,42 @@ fun BankReconciliationScreen() {
 
                         scope.launch {
                             try {
-                                val reconciliation = withContext(Dispatchers.IO) {
+                                val calculation = withContext(Dispatchers.IO) {
                                     val ledger = database.ledgerDao()
                                         .getById(selectedLedgerId)
                                         ?: throw IllegalArgumentException(
                                             "Selected ledger was not found."
                                         )
 
+                                    // Use the same integrity boundary as financial reports.
+                                    // Invalid/incomplete entry groups are quarantined rather
+                                    // than silently included in the reconciliation total.
+                                    val integrity = GeneralLedgerRepository(context.applicationContext)
+                                        .getValidatedPostedLines(toDateInclusive = statementDate)
+                                    val bankEntryIds = integrity.validLines.asSequence()
+                                        .filter { it.ledgerId == selectedLedgerId }
+                                        .map { it.entryId }
+                                        .toSet()
                                     val entries = database.journalEntryDao()
-                                        .getForBankReconciliation(
-                                            bankLedgerId = selectedLedgerId,
-                                            statementDate = statementDate
+                                        .getByPostingDateRange(toDateInclusive = statementDate)
+                                        .filter { it.entryId in bankEntryIds }
+                                    val entryIds = entries.map { it.entryId }.toSet()
+                                    val validLines = integrity.validLines.filter { it.entryId in entryIds }
+                                    val lines = validLines.map { line ->
+                                        com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity(
+                                            lineId = line.lineId,
+                                            entryId = line.entryId,
+                                            ledgerId = line.ledgerId,
+                                            debitAmountPaise = line.debitAmountPaise,
+                                            creditAmountPaise = line.creditAmountPaise
                                         )
-                                    val entryIds = entries.map { it.entryId }
-                                    val voucherIds = entries.map { it.voucherId }.distinct()
-                                    val lines = if (entryIds.isEmpty()) {
-                                        emptyList()
-                                    } else {
-                                        database.journalLineDao().getByEntryIds(entryIds)
                                     }
-                                    val vouchers = if (voucherIds.isEmpty()) {
-                                        emptyList()
-                                    } else {
-                                        database.voucherDao().getByIds(voucherIds)
+                                    val voucherIds = entries.map { it.voucherId }.distinct()
+                                    val vouchers = voucherIds.chunked(500).flatMap { chunk ->
+                                        database.voucherDao().getByIds(chunk)
                                     }
 
-                                    calculator.calculate(
+                                    val reconciliation = calculator.calculate(
                                         ledger = ledger,
                                         vouchers = vouchers,
                                         entries = entries,
@@ -365,8 +380,10 @@ fun BankReconciliationScreen() {
                                         statementDate = statementDate,
                                         statementBalancePaise = amountPaise
                                     )
+                                    reconciliation to integrity.issues.size
                                 }
-                                result = reconciliation
+                                result = calculation.first
+                                integrityIssueCount = calculation.second
 
                             } catch (exception: CancellationException) {
                                 throw exception
@@ -529,6 +546,13 @@ fun BankReconciliationScreen() {
                         "Opening balance vouchers: " +
                             reconciliation.openingVoucherCount
                     )
+                    if (integrityIssueCount > 0) {
+                        Text(
+                            "$integrityIssueCount invalid or incomplete journal entry group(s) were excluded. Review Settings → Accounting Data Integrity.",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                 }
             }
 
