@@ -432,13 +432,13 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
             title = { Text("Android is blocking SMS access") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("The app cannot switch on a restricted Android permission by itself.")
-                    Text("1. Open App info using the button below.")
-                    Text("2. Open Permissions > SMS and allow access if Android offers it.")
-                    Text("Important: Android classifies READ_SMS and RECEIVE_SMS as hard-restricted permissions. The app cannot switch these on itself; the installer that installed the app must allow-list them.")
-                    Text("The Allow restricted settings menu does not remove this installer requirement. If this APK was installed by downloading it directly, its installer may not have allow-listed SMS access. Do not uninstall the app just to test this, because that may delete your local accounting data.")
-                    Text("If SMS access remains blocked, continue with manual vouchers and bank-statement imports until an approved installer build is available.")
-                    Text("SMS access is optional. You can continue using manual vouchers and bank statement imports.")
+                    Text("If Android blocks SMS access after an APK installation, follow these steps:")
+                    Text("1. Tap Open App Info below, or go to Settings > Apps > Family Personal Accounting.")
+                    Text("2. On Android 13+, tap the three-dot menu (⋮) in the top-right corner. If Allow restricted settings appears, tap it and confirm with your phone PIN, pattern or fingerprint.")
+                    Text("3. Return to App info > Permissions > SMS. Allow SMS access if Android makes the Allow option available.")
+                    Text("4. Return to this screen and tap Set Up SMS Permissions again. The app refreshes permission status when you return.")
+                    Text("Important: Android may not show Allow restricted settings on every device. READ_SMS and RECEIVE_SMS are hard-restricted permissions and also need installer allow-listing. The restricted-settings switch cannot override a missing installer allow-list. If Android still blocks SMS, an approved Play Store installation with an approved SMS declaration may be required.")
+                    Text("Do not uninstall the app or clear its storage to troubleshoot; that may delete local accounting data. SMS is optional: manual vouchers, reports and bank-statement imports remain available.")
                 }
             },
             confirmButton = {
@@ -485,6 +485,13 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
                 enabled = !isImporting
             ) {
                 Text("Set Up SMS Permissions")
+            }
+            OutlinedButton(
+                onClick = { showPermissionHelpDialog = true },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !isImporting
+            ) {
+                Text("How to enable restricted settings")
             }
             OutlinedButton(
                 onClick = { openAppPermissionSettings() },
