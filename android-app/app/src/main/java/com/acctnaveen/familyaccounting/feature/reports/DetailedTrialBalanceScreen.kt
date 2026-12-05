@@ -39,6 +39,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.acctnaveen.familyaccounting.data.repository.FinancialReportRepository
+import com.acctnaveen.familyaccounting.domain.accounting.IndianDateTime
 import com.acctnaveen.familyaccounting.domain.accounting.ReportIntegrityIssue
 import java.math.BigDecimal
 import java.text.NumberFormat
@@ -477,7 +478,7 @@ private fun TrialBalanceDatePicker(
 
     val state = rememberDatePickerState(
         initialSelectedDateMillis = initialDate
-            ?: System.currentTimeMillis()
+            ?: IndianDateTime.epochMillisToDatePickerMillis(System.currentTimeMillis())
     )
 
     DatePickerDialog(
@@ -503,17 +504,8 @@ private fun TrialBalanceDatePicker(
     }
 }
 
-private fun endOfSelectedDay(value: Long): Long {
-
-    val date = Instant.ofEpochMilli(value)
-        .atZone(ZoneOffset.UTC)
-        .toLocalDate()
-
-    return date.plusDays(1)
-        .atStartOfDay(ZoneId.systemDefault())
-        .toInstant()
-        .toEpochMilli() - 1L
-}
+private fun endOfSelectedDay(value: Long): Long =
+    IndianDateTime.datePickerMillisToEndOfDay(value)
 
 private fun formatTrialDate(value: Long): String {
 
