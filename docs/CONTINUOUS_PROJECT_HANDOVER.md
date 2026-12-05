@@ -145,3 +145,13 @@ Every report and history destination must offer Excel (.xlsx) export. Summary re
 - Run #1274 on commit `2c4b884821f1dc7cfd21269200b7b0b69e5d506f` passed all 422 unit tests, Android debug APK build, Room schema snapshot upload and debug APK artifact upload.
 - Run #1274 artifacts: `Family-Accounting-Debug-APK` (artifact `15936564988`) and `Family-Accounting-Room-Schemas` (artifact `15937645013`).
 - No physical-device installation, spreadsheet-app opening, populated real-statement reconciliation or full report-by-report screen/export parity has been claimed.
+
+
+## PR #110 follow-up — P&L export and acceptance checkpoint (2026-12-05)
+
+- Source audit across 18 changed report/account screens found the standalone Profit & Loss Detailed screen did not expose a direct Excel action, although its transaction drill-down dialog already did. Added a dedicated Excel export in commit `31d8682a402a8b956e4823919006a135b9e1e9ed`. It exports the visible report's total summary, ledger-wise rows and source-wise rows, with numeric currency cells for Income, Expense and Net.
+- Latest PR-head CI run #1276 completed successfully: unit tests, debug APK build, Room schema upload and APK upload all passed. Run: https://github.com/acctnaveen/family-personal-accounting-V1/actions/runs/47532910117
+- Artifacts: debug APK `15937939093`; Room schemas `15938183480`.
+- Credit-card automated tests already cover populated ledger activity in a deterministic in-memory Room database, including match, mismatch and post-statement-date exclusion. Actual user statement reconciliation remains unverified because no matching statement and ledger export are available in the project files.
+- No remote access to the owner's Android handset is available in this workflow. XLSX opening in a spreadsheet app and phone journeys (install/update, create/post voucher, view ledger/history, export/open XLSX, backup/restore) remain owner-device acceptance items and must not be represented as completed.
+- Keep PR #110 draft/open until actual statement and phone acceptance evidence are reviewed.
