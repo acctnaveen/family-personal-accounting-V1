@@ -3,19 +3,29 @@ package com.acctnaveen.familyaccounting.feature.reports
 import java.math.BigDecimal
 /** Pure CSV formatter shared by Ledger Statement and Ledger Book exports. */
 object LedgerStatementCsvFormatter {
-
     fun format(
         ledgerName: String,
         periodLabel: String,
         openingBalancePaise: Long,
         rows: List<LedgerStatementExportRow>,
         closingBalancePaise: Long
-    ): String {
-        val output = StringBuilder("\uFEFF")
+    ): String = buildString {
+        writeTo(this, ledgerName, periodLabel, openingBalancePaise, rows, closingBalancePaise)
+    }
+
+    /** Write one record at a time so large statement exports do not duplicate the full CSV in memory. */
+    fun writeTo(
+        output: Appendable,
+        ledgerName: String,
+        periodLabel: String,
+        openingBalancePaise: Long,
+        rows: List<LedgerStatementExportRow>,
+        closingBalancePaise: Long
+    ) {
+        output.append('\uFEFF')
         fun record(vararg cells: String) {
             output.append(cells.joinToString(",") { escape(it) }).append("\r\n")
         }
-
         record("Date", "Voucher No.", "Particulars", "Dr", "Cr", "Running Balance")
         rows.forEach { row ->
             record(
@@ -27,7 +37,6 @@ object LedgerStatementCsvFormatter {
                 money(row.runningBalancePaise)
             )
         }
-        return output.toString()
     }
 
     private fun money(paise: Long): String =
