@@ -77,7 +77,8 @@ This is the durable checklist for the owner-approved quality-first rebuild. A ch
 
 ## E. Bank accounts, statements and reconciliation — P1
 
-- [x] Bank reconciliation ledger selector only shows active bank-account leaf ledgers under Savings/Current Bank groups or explicitly linked bank accounts; excludes cash, fixed deposits, gold and property (PR #81).\n- [ ] Bank account setup creates/reuses a correct bank ledger and maps last-four digits safely.
+- [x] Bank reconciliation ledger selector only shows active bank-account leaf ledgers under Savings/Current Bank groups or explicitly linked bank accounts; excludes cash, fixed deposits, gold and property (PR #81).
+- [ ] Bank account setup creates/reuses a correct bank ledger and maps last-four digits safely.
 - [ ] Import CSV/statement with preview, column mapping, validation and batch audit trail.
 - [ ] Re-import identifies duplicates without silently discarding rows.
 - [x] Matching is explainable and supports manual unmatch; unmatching clears only the statement link and never changes the voucher (PR #79).
@@ -94,7 +95,8 @@ This is the durable checklist for the owner-approved quality-first rebuild. A ch
 - [ ] Multiple loans sharing one liability ledger require explicit loan/party selection.
 - [ ] Credit card purchase posts expense/asset against card liability, not bank.
 - [ ] Card bill settlement reduces card liability and bank; does not duplicate purchase expense.
-- [x] Credit-card schedule can store statement day, due date and optional minimum due as reminder metadata; it clearly states reminders do not post accounting entries and card balances remain voucher-driven (PR #80).\n- [ ] Complete card statement/payment/outstanding reconciliation and statement import workflow.
+- [x] Credit-card schedule can store statement day, due date and optional minimum due as reminder metadata; it clearly states reminders do not post accounting entries and card balances remain voucher-driven (PR #80).
+- [ ] Complete card statement/payment/outstanding reconciliation and statement import workflow.
 - [ ] Personal asset register: acquisition, funding ledger, disposal and valuation history where appropriate.
 - [ ] Budgets and recurring commitments are distinct from recurring-pattern analytics.
 - [ ] Family members, expense allocations, contributions and settlements have explicit accounting treatment.
