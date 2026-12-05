@@ -89,5 +89,10 @@ class OpeningBalanceJournalBuilderTest {
                 "entry", listOf(OpeningBalanceInput("A", 1L, true)), "OPENING_EQUITY"
             ) { "same-id" }
         }
+        assertThrows(IllegalArgumentException::class.java) {
+            OpeningBalanceJournalBuilder.build(
+                "entry", listOf(OpeningBalanceInput("A", 1L, true)), "OPENING_EQUITY"
+            ) { "" }
+        }
     }
 }
