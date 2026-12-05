@@ -78,6 +78,12 @@ class LedgerBookCalculatorTest {
                 listOf(line("bad-line", "bad", debit = 10L, credit = 10L)), emptyList()
             )
         }
+        assertThrows(IllegalArgumentException::class.java) {
+            LedgerBookCalculator.calculate(
+                "BANK", 0L, 10L, listOf(entry("zero", 1L)),
+                listOf(line("zero-line", "zero")), emptyList()
+            )
+        }
     }
 
     @Test fun rejectsBlankLedgerId() {
