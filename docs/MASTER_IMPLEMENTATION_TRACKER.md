@@ -6,6 +6,8 @@ Source of truth: this tracker + PRODUCT_DIRECTION_2026-12-05.md
 
 This is the durable checklist for the owner-approved quality-first rebuild. A checkbox is marked complete only when implementation is merged to `main`, relevant automated tests pass, and acceptance evidence is recorded. A green CI run alone does not certify device UX or accounting correctness.
 
+This tracker distinguishes **feature implementation** from **acceptance evidence**. A checked implementation item means the code is present on `main`; separate unchecked acceptance items remain open until verified against populated books and/or a physical Android device. Do not re-add implemented modules as new work.
+
 ## Product boundary — fixed
 
 - [x] Personal and family accounting only.
@@ -66,7 +68,7 @@ This is the durable checklist for the owner-approved quality-first rebuild. A ch
 ## D. SMS, UPI and transaction intelligence — P0/P1
 
 - [x] SMS permission is optional; first-run setup explains each permission and can be skipped, while manual entry and statement import remain usable without SMS access.
-- [ ] Permission education, allow/skip/retry and Android settings recovery.
+- [x] Permission education, allow/skip/retry and Android settings recovery are implemented in Permission Setup and SMS Import Settings.
 - [x] Historical inbox import supports selected start/end dates; review shows original SMS content before approval.
 - [x] SMS event classifier distinguishes completed movements from upcoming reminders, failed transactions, refunds/reversals, balance information, mandate information and non-financial events; extend sender corpus testing remains open.
 - [x] SMS remains review-first; ambiguous or informational events require review/confirmation and are not silently posted.
