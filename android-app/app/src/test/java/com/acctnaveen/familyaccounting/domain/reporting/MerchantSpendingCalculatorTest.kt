@@ -22,7 +22,9 @@ class MerchantSpendingCalculatorTest {
         ledger: String,
         type: String,
         debit: Long = 0L,
-        credit: Long = 0L
+        credit: Long = 0L,
+        reversalOfVoucherId: String? = null,
+        correctsVoucherId: String? = null
     ) = PostedGlLine(
         lineId = id,
         entryId = entry,
@@ -38,7 +40,9 @@ class MerchantSpendingCalculatorTest {
         voucherNarration = "Test",
         ledgerName = ledger,
         accountType = type,
-        ledgerIsActive = true
+        ledgerIsActive = true,
+        reversalOfVoucherId = reversalOfVoucherId,
+        correctsVoucherId = correctsVoucherId
     )
 
     private fun draft(
@@ -101,6 +105,30 @@ class MerchantSpendingCalculatorTest {
         assertEquals(1_500L, result.totalExpensePaise)
         assertEquals(2, result.transactionCount)
         assertEquals(1_500L, result.rows.single().totalExpensePaise)
+    }
+
+    @Test
+    fun linkedReversalAndCorrectedReplacementInheritOriginalMerchant() {
+        val lines = listOf(
+            line("original-expense", "e1", "original", "food", "EXPENSE", debit = 10_000L),
+            line("original-bank", "e1", "original", "bank", "ASSET", credit = 10_000L),
+            line("reversal-expense", "e2", "reversal", "food", "EXPENSE", credit = 10_000L,
+                reversalOfVoucherId = "original"),
+            line("reversal-bank", "e2", "reversal", "bank", "ASSET", debit = 10_000L,
+                reversalOfVoucherId = "original"),
+            line("replacement-expense", "e3", "replacement", "food", "EXPENSE", debit = 8_000L,
+                correctsVoucherId = "original"),
+            line("replacement-bank", "e3", "replacement", "bank", "ASSET", credit = 8_000L,
+                correctsVoucherId = "original")
+        )
+        val result = calculator.calculate(
+            validatedLines = lines,
+            postedSmsDrafts = listOf(draft("d1", "original", "Corner Cafe", 10_000L))
+        )
+
+        assertEquals(8_000L, result.totalExpensePaise)
+        assertEquals(3, result.transactionCount)
+        assertEquals("Corner Cafe", result.rows.single().merchant)
     }
 
     @Test
