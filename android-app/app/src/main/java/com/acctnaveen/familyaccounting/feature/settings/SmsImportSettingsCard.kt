@@ -4,7 +4,9 @@ package com.acctnaveen.familyaccounting.feature.settings
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -207,12 +209,27 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
             }
         }
 
+    // Activity Result launch can fail if Settings is leaving the foreground or the
+    // ActivityResultRegistry is not in a launchable lifecycle state. Keep that
+    // failure inside this optional feature instead of crashing the whole app.
+    fun launchPermissionSafely(
+        launcher: ActivityResultLauncher<String>,
+        permission: String
+    ) {
+        try {
+            launcher.launch(permission)
+        } catch (exception: RuntimeException) {
+            Log.e("SmsImportSettings", "Unable to launch SMS permission request", exception)
+            permissionMessage = "Unable to open the Android SMS permission prompt. Please reopen Settings and try again."
+        }
+    }
+
     fun requestSmsPermissionAfterDisclosure(action: String) {
         if (preferences.getBoolean(SmsImportPreferences.KEY_DISCLOSURE_ACCEPTED, false)) {
             when (action) {
                 "READ_SMS" -> {
                     if (readPermissionGranted) runInboxImport()
-                    else readPermissionLauncher.launch(Manifest.permission.READ_SMS)
+                    else launchPermissionSafely(readPermissionLauncher, Manifest.permission.READ_SMS)
                 }
                 "RECEIVE_SMS" -> {
                     if (receivePermissionGranted) {
@@ -220,7 +237,7 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
                         preferences.edit().putBoolean(SmsImportPreferences.KEY_ENABLED, true).apply()
                         permissionMessage = "Automatic SMS import enabled."
                     } else {
-                        receivePermissionLauncher.launch(Manifest.permission.RECEIVE_SMS)
+                        launchPermissionSafely(receivePermissionLauncher, Manifest.permission.RECEIVE_SMS)
                     }
                 }
             }
