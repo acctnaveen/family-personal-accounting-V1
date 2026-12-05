@@ -64,6 +64,12 @@ class AppDatabaseMigrationTest {
             migrations.values.sortedBy { it.startVersion }
                 .filter { it.endVersion <= startVersion }
                 .forEach { it.migrate(legacyDb) }
+            if (startVersion >= 13) {
+                legacyDb.execSQL(
+                    "INSERT INTO financial_schedules (scheduleId, scheduleType, title, amountPaise, direction, frequency, nextDueDate, isActive, createdAt, updatedAt) " +
+                        "VALUES ('LEGACY-CARD', 'CREDIT_CARD', 'Legacy card bill', 100000, 'PAYMENT', 'MONTHLY', 2000, 1, 1000, 1000)"
+                )
+            }
             legacyDb.execSQL("PRAGMA user_version = $startVersion")
             legacyHelper.close()
 
@@ -122,6 +128,13 @@ class AppDatabaseMigrationTest {
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM journal_lines WHERE lineId='J1'"))
                 assertTrue(columns(upgraded, "financial_years").containsAll(setOf("financialYearId", "label", "startDate", "endDate", "status", "previousFinancialYearId", "closingEntryId", "openingEntryId", "createdAt", "closedAt")))
                 assertTrue(columns(upgraded, "financial_schedules").contains("minimumDuePaise"))
+                if (startVersion >= 13) {
+                    assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM financial_schedules WHERE scheduleId='LEGACY-CARD'"))
+                    upgraded.query("SELECT minimumDuePaise FROM financial_schedules WHERE scheduleId='LEGACY-CARD'").use { cursor ->
+                        assertTrue(cursor.moveToFirst())
+                        assertTrue("Legacy schedules must default minimum due to NULL.", cursor.isNull(0))
+                    }
+                }
                 assertTrue(columns(upgraded, "journal_entries").containsAll(setOf("financialYearId", "postingSequence", "reversalOfVoucherId", "correctsVoucherId")))
                 upgraded.query("SELECT financialYearId, postingSequence FROM journal_entries WHERE entryId='E1'").use { cursor ->
                     assertTrue(cursor.moveToFirst())
