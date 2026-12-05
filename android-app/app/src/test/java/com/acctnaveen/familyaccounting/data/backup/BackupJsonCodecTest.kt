@@ -287,6 +287,15 @@ class BackupJsonCodecTest {
                     voucherId = "VOUCHER-001",
                     allocatedAmountPaise = 500000L,
                     createdAt = 1735776000000L
+                ),
+                CreditCardPaymentAllocationEntity(
+                    allocationId = "CARD-ALLOC-002",
+                    statementId = "CARD-STMT-001",
+                    voucherId = "VOUCHER-001",
+                    allocatedAmountPaise = 250000L,
+                    isActive = false,
+                    removedAt = 1735862400000L,
+                    createdAt = 1735776000000L
                 )
             )
         )
@@ -343,7 +352,7 @@ class BackupJsonCodecTest {
         val original = sampleModel()
         val invalid = original.copy(
             creditCardPaymentAllocations = listOf(
-                original.creditCardPaymentAllocations.single().copy(
+                original.creditCardPaymentAllocations.first().copy(
                     allocatedAmountPaise = original.creditCardStatements.single().totalDuePaise + 1L
                 )
             )
