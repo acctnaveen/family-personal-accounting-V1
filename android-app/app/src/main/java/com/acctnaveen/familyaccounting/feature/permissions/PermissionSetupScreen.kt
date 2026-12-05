@@ -166,6 +166,10 @@ fun PermissionSetupScreen(onContinue: () -> Unit) {
         }
 
         Spacer(Modifier.height(12.dp))
+        OutlinedButton(onClick = { showRestrictedHelp = true }, modifier = Modifier.fillMaxWidth()) {
+            Text("How to enable restricted settings")
+        }
+        Spacer(Modifier.height(8.dp))
         OutlinedButton(onClick = { openAppSettings() }, modifier = Modifier.fillMaxWidth()) {
             Text("Open Android App Permission Settings")
         }
@@ -187,10 +191,13 @@ fun PermissionSetupScreen(onContinue: () -> Unit) {
             title = { Text("Android is restricting SMS access") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Read SMS and Receive SMS are restricted Android permissions. On some installation methods Android requires the installer to explicitly allow-list them.")
-                    Text("If the permission is missing or disabled in App info, the app cannot bypass that restriction or switch it on itself. The 'Allow restricted settings' option is not a universal switch for SMS permissions.")
-                    Text("Use an approved Play Store installation only after the app's SMS permission declaration has been accepted by Google Play. Do not uninstall this app or clear its storage to troubleshoot; that can put local accounting data at risk.")
-                    Text("Until SMS access is available, manual vouchers and bank statement imports continue to work.")
+                    Text("Try these steps on Android 13 and newer if SMS permission is blocked after installing an APK:")
+                    Text("1. Open Settings > Apps > Family Personal Accounting > App info. If needed, tap See all apps first.")
+                    Text("2. Tap the three-dot menu (⋮) in the top-right corner. If you see Allow restricted settings, tap it.")
+                    Text("3. Confirm with your phone PIN, pattern or fingerprint. Then return to App info > Permissions > SMS and try Allow.")
+                    Text("4. Return to this app and tap Allow SMS Permissions again. The app refreshes permission status when you return.")
+                    Text("Important: Android may not show Allow restricted settings on every phone. READ_SMS and RECEIVE_SMS are hard-restricted permissions; Android also requires the installer to allow-list them. A Settings toggle cannot override a missing installer allow-list. In that case, install from an approved Play Store release after the SMS permission declaration is approved.")
+                    Text("Never uninstall the app or clear its storage to troubleshoot. Your accounting data stays on this phone. Manual vouchers, reports and bank-statement imports remain available without SMS access.")
                 }
             },
             confirmButton = {
