@@ -26,8 +26,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
-import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 import com.acctnaveen.familyaccounting.domain.accounting.VoucherReversalService
 import com.acctnaveen.familyaccounting.data.repository.ValidatedReportSnapshotRepository
@@ -45,7 +43,6 @@ import kotlinx.coroutines.withContext
 private data class VoucherHistoryData(
     val vouchersById: Map<String, VoucherEntity>,
     val historyRows: List<StandardLedgerHistoryRow>,
-    val reversedVoucherNumbers: Set<String>,
     val integrityIssueCount: Int
 )
 
@@ -57,7 +54,6 @@ fun VoucherHistoryScreen(externalRefreshKey: Int = 0) {
 
     var historyRows by remember { mutableStateOf<List<StandardLedgerHistoryRow>>(emptyList()) }
     var vouchersById by remember { mutableStateOf<Map<String, VoucherEntity>>(emptyMap()) }
-    var reversedVoucherNumbers by remember { mutableStateOf<Set<String>>(emptySet()) }
     var integrityIssueCount by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf("") }
@@ -111,20 +107,14 @@ fun VoucherHistoryScreen(externalRefreshKey: Int = 0) {
                         )
                     }
                     .sortedWith(compareByDescending<StandardLedgerHistoryRow> { it.date }.thenByDescending { it.id })
-                val reversedNumbers = loadedVouchers
-                    .filter { it.voucherType.equals("REVERSAL", true) }
-                    .mapNotNull { it.narration.removePrefix("Reversal of ").substringBefore(" |").takeIf(String::isNotBlank) }
-                    .toSet()
                 VoucherHistoryData(
                     vouchersById = snapshot.vouchers,
                     historyRows = historyRows,
-                    reversedVoucherNumbers = reversedNumbers,
                     integrityIssueCount = snapshot.integrityIssues.size
                 )
             }
             vouchersById = loaded.vouchersById
             historyRows = loaded.historyRows
-            reversedVoucherNumbers = loaded.reversedVoucherNumbers
             integrityIssueCount = loaded.integrityIssueCount
         } catch (exception: CancellationException) {
             throw exception
@@ -230,87 +220,3 @@ fun VoucherHistoryScreen(externalRefreshKey: Int = 0) {
     }
 }
 
-@Composable
-private fun VoucherHistoryCard(
-    voucher: VoucherEntity,
-    voucherLines: List<JournalLineEntity>,
-    ledgerNames: Map<String, String>,
-    isReversed: Boolean,
-    reversing: Boolean,
-    onReverse: () -> Unit
-) {
-    val debitTotal = safeTotal(voucherLines.map { it.debitAmountPaise })
-    val creditTotal = safeTotal(voucherLines.map { it.creditAmountPaise })
-    val canReverse = !voucher.voucherType.equals("REVERSAL", true) &&
-        !voucher.voucherType.equals("OPENING_BALANCE", true) &&
-        !voucher.voucherType.equals("YEAR_END_CLOSE", true)
-    val voucherTypeLabel = if (voucher.voucherType.equals("YEAR_END_CLOSE", true)) {
-        "Year-end Close"
-    } else {
-        voucher.voucherType
-    }
-
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Text(voucher.voucherNumber, style = MaterialTheme.typography.titleMedium)
-            Text(voucherTypeLabel, style = MaterialTheme.typography.labelMedium)
-            Text("Date: ${formatVoucherDate(voucher.voucherDate)}", style = MaterialTheme.typography.bodySmall)
-            Text(voucher.narration, style = MaterialTheme.typography.bodyMedium)
-
-            if (voucherLines.isEmpty()) {
-                Text("No journal entries found for this voucher.", color = MaterialTheme.colorScheme.error)
-            } else {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Total Debit")
-                    Text(debitTotal?.let(::formatPaise) ?: "Amount overflow")
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Total Credit")
-                    Text(creditTotal?.let(::formatPaise) ?: "Amount overflow")
-                }
-                if (debitTotal != null && creditTotal != null) {
-                    val balanced = debitTotal > 0L && debitTotal == creditTotal
-                    Text(
-                        if (balanced) "Balanced" else "Unbalanced",
-                        color = if (balanced) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
-                    )
-                }
-
-                Text("Ledger-wise debit / credit", style = MaterialTheme.typography.titleSmall)
-                voucherLines.forEach { line ->
-                    val name = ledgerNames[line.ledgerId] ?: "Unknown ledger"
-                    if (line.debitAmountPaise > 0L) {
-                        Text("Dr  $name  ${formatPaise(line.debitAmountPaise)}", style = MaterialTheme.typography.bodySmall)
-                    }
-                    if (line.creditAmountPaise > 0L) {
-                        Text("Cr  $name  ${formatPaise(line.creditAmountPaise)}", style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
-
-            when {
-                isReversed -> Text("Reversed — a reversal voucher is recorded in this history.", color = MaterialTheme.colorScheme.error)
-                canReverse -> Button(onClick = onReverse, enabled = !reversing && voucherLines.isNotEmpty()) {
-                    Text(if (reversing) "Reversing..." else "Reverse Voucher")
-                }
-            }
-        }
-    }
-}
-
-private fun safeTotal(amounts: List<Long>): Long? =
-    try {
-        amounts.fold(0L) { total, amount -> Math.addExact(total, amount) }
-    } catch (_: ArithmeticException) {
-        null
-    }
-
-private fun formatPaise(value: Long): String =
-    "₹" + BigDecimal.valueOf(value, 2).toPlainString()
-
-private fun formatVoucherDate(value: Long): String =
-    try {
-        Instant.ofEpochMilli(value).atZone(ZoneId.systemDefault()).toLocalDate().toString()
-    } catch (_: Exception) {
-        "Invalid date"
-    }
