@@ -183,7 +183,7 @@ fun CreditCardStatementManager(externalRefreshKey: Int = 0) {
                                     val statementStart = IndianDateTime.startOfDay(LocalDate.parse(statementDate.trim()))
                                     val dueStart = IndianDateTime.startOfDay(LocalDate.parse(dueDate.trim()))
                                     val totalPaise = parseRupees(totalDue)
-                                    val minimumPaise = minimumDue.trim().takeIf { it.isNotEmpty() }?.let(::parseRupees)
+                                    val minimumPaise = minimumDue.trim().takeIf { it.isNotEmpty() }?.let { parseRupees(it, allowZero = true) }
                                     repository.createStatement(
                                         cardLedgerId = selectedLedgerId,
                                         statementDate = statementStart,
@@ -396,12 +396,12 @@ private fun CardStatementRow(label: String, value: String) {
     }
 }
 
-private fun parseRupees(value: String): Long =
+private fun parseRupees(value: String, allowZero: Boolean = false): Long =
     BigDecimal(value.trim())
         .setScale(2, RoundingMode.UNNECESSARY)
         .movePointRight(2)
         .longValueExact()
-        .also { require(it > 0L) { "Enter an amount greater than zero." } }
+        .also { require(if (allowZero) it >= 0L else it > 0L) { "Enter a valid positive amount." } }
 
 private fun formatCardCurrency(amountPaise: Long): String =
     "₹" + BigDecimal.valueOf(amountPaise, 2).setScale(2).toPlainString()
