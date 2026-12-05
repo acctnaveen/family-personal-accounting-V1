@@ -296,7 +296,7 @@ fun LedgerStatementScreen() {
                     Column(modifier = Modifier.width(760.dp)) {
                         Row(modifier = Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             LedgerHeaderCell("Date", 92.dp)
-                            LedgerHeaderCell("Ledger Name / Particulars", 220.dp)
+                            LedgerHeaderCell("Ledger Name", 220.dp)
                             LedgerHeaderCell("Dr", 112.dp, true)
                             LedgerHeaderCell("Cr", 112.dp, true)
                             LedgerHeaderCell("Running Balance", 160.dp, true)
