@@ -12,6 +12,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
+import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
+import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
+import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
+import com.acctnaveen.familyaccounting.data.repository.GeneralLedgerRepository
 import com.acctnaveen.familyaccounting.domain.accounting.AccountingRules
 import com.acctnaveen.familyaccounting.domain.accounting.AccountSubType
 import com.acctnaveen.familyaccounting.domain.reporting.LedgerBookCalculator
@@ -32,7 +36,8 @@ private data class BookRow(
 )
 private data class BookReport(
     val ledger: LedgerEntity, val opening: Long, val debit: Long,
-    val credit: Long, val closing: Long, val rows: List<BookRow>
+    val credit: Long, val closing: Long, val rows: List<BookRow>,
+    val integrityWarnings: List<String> = emptyList()
 )
 
 @Composable
@@ -83,13 +88,47 @@ fun LedgerBookScreen(bookType: String, externalRefreshKey: Int = 0) {
                 val from = LocalDate.parse(appliedFrom).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
                 val to = LocalDate.parse(appliedTo).plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() - 1L
                 require(from <= to) { "Start date cannot be after end date." }
+                val integrity = GeneralLedgerRepository(context.applicationContext)
+                    .getValidatedPostedLines(toDateInclusive = to)
+                val selectedLines = integrity.validLines.filter { it.ledgerId == ledger.ledgerId }
+                val entries = selectedLines.distinctBy { it.entryId }.mapNotNull { line ->
+                    val voucherId = line.voucherId ?: return@mapNotNull null
+                    val postingDate = line.postingDate ?: return@mapNotNull null
+                    JournalEntryEntity(
+                        entryId = line.entryId,
+                        voucherId = voucherId,
+                        postingDate = postingDate,
+                        financialYearId = line.financialYearId,
+                        postingSequence = line.postingSequence
+                    )
+                }
+                val journalLines = selectedLines.map { line ->
+                    JournalLineEntity(
+                        lineId = line.lineId,
+                        entryId = line.entryId,
+                        ledgerId = line.ledgerId,
+                        debitAmountPaise = line.debitAmountPaise,
+                        creditAmountPaise = line.creditAmountPaise
+                    )
+                }
+                val vouchers = selectedLines.distinctBy { it.voucherId }.mapNotNull { line ->
+                    val voucherId = line.voucherId ?: return@mapNotNull null
+                    val voucherNumber = line.voucherNumber ?: return@mapNotNull null
+                    VoucherEntity(
+                        voucherId = voucherId,
+                        voucherNumber = voucherNumber,
+                        voucherType = line.voucherType ?: "UNKNOWN",
+                        voucherDate = line.postingDate ?: 0L,
+                        narration = line.voucherNarration.orEmpty()
+                    )
+                }
                 val calculation = LedgerBookCalculator.calculate(
                     ledgerId = ledger.ledgerId,
                     fromInclusiveMillis = from,
                     toInclusiveMillis = to,
-                    entries = db.journalEntryDao().getAll(),
-                    lines = db.journalLineDao().getAll(),
-                    vouchers = db.voucherDao().getAll()
+                    entries = entries,
+                    lines = journalLines,
+                    vouchers = vouchers
                 )
                 val rows = calculation.rows.map { row ->
                     BookRow(
@@ -108,7 +147,8 @@ fun LedgerBookScreen(bookType: String, externalRefreshKey: Int = 0) {
                     debit = calculation.periodDebitPaise,
                     credit = calculation.periodCreditPaise,
                     closing = calculation.closingBalancePaise,
-                    rows = rows
+                    rows = rows,
+                    integrityWarnings = integrity.issues.map { it.message }.distinct()
                 ) to candidates
             }
             report = loaded.first
@@ -173,7 +213,15 @@ fun LedgerBookScreen(bookType: String, externalRefreshKey: Int = 0) {
                     BookAmountRow("Period debit", data.debit)
                     BookAmountRow("Period credit", data.credit)
                     BookAmountRow("Closing balance", data.closing, true)
-                    Text("Dr is positive; Cr is negative. Balances come from posted journal lines.",
+                    if (data.integrityWarnings.isNotEmpty()) {
+                        Text(
+                            "Some entries were excluded because of accounting data issues: " +
+                                data.integrityWarnings.size + ". Review Settings → Data Integrity.",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    Text("Dr is positive; Cr is negative. Balances come from validated posted journal lines.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
