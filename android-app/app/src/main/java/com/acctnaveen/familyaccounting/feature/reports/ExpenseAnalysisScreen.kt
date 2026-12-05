@@ -29,11 +29,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+import com.acctnaveen.familyaccounting.data.repository.GeneralLedgerRepository
+import com.acctnaveen.familyaccounting.domain.reporting.ExpenseAnalysisCalculator
+import com.acctnaveen.familyaccounting.domain.reporting.ExpenseAnalysisRow
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
@@ -41,21 +41,12 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private data class ExpenseActivityRow(
-    val voucherId: String,
-    val voucherNumber: String,
-    val voucherType: String,
-    val dateMillis: Long,
-    val merchant: String,
-    val category: String,
-    val narration: String,
-    val amountPaise: Long
-)
-
 @Composable
 fun ExpenseAnalysisScreen(refreshKey: Int = 0) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val repository = remember(context) { GeneralLedgerRepository(context.applicationContext) }
+    val calculator = remember { ExpenseAnalysisCalculator() }
     val today = remember { LocalDate.now() }
     var fromDate by rememberSaveable { mutableStateOf(today.withDayOfMonth(1).toString()) }
     var toDate by rememberSaveable { mutableStateOf(today.toString()) }
@@ -63,95 +54,26 @@ fun ExpenseAnalysisScreen(refreshKey: Int = 0) {
     var appliedTo by rememberSaveable { mutableStateOf(today.toString()) }
     var merchantFilter by rememberSaveable { mutableStateOf("") }
     var selectedTab by rememberSaveable { mutableStateOf(0) }
-    var expenseRows by remember { mutableStateOf<List<ExpenseActivityRow>>(emptyList()) }
-    var paymentRows by remember { mutableStateOf<List<ExpenseActivityRow>>(emptyList()) }
+    var expenseRows by remember { mutableStateOf<List<ExpenseAnalysisRow>>(emptyList()) }
+    var paymentRows by remember { mutableStateOf<List<ExpenseAnalysisRow>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
     var exportMessage by remember { mutableStateOf("") }
+    var integrityWarningCount by remember { mutableStateOf(0) }
 
     LaunchedEffect(refreshKey, appliedFrom, appliedTo) {
         loading = true
         error = ""
         try {
-            val start = LocalDate.parse(appliedFrom).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-            val end = LocalDate.parse(appliedTo).plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() - 1L
+            val indiaZone = ZoneId.of("Asia/Kolkata")
+            val start = LocalDate.parse(appliedFrom).atStartOfDay(indiaZone).toInstant().toEpochMilli()
+            val end = LocalDate.parse(appliedTo).plusDays(1).atStartOfDay(indiaZone).toInstant().toEpochMilli() - 1L
             require(start <= end) { "Start date cannot be after end date." }
-            val result = withContext(Dispatchers.IO) {
-                val db = DatabaseProvider.getDatabase(context.applicationContext)
-                val ledgers = db.ledgerDao().getAll().associateBy { it.ledgerId }
-                val vouchers = db.voucherDao().getAll()
-                val entries = db.journalEntryDao().getAll()
-                val permanentReversalLinks = entries.mapNotNull { it.reversalOfVoucherId }.toSet()
-                val legacyReversalLinks = vouchers.asSequence()
-                    .filter { it.voucherType == "REVERSAL" }
-                    .mapNotNull { reversal ->
-                        vouchers.firstOrNull { original ->
-                            original.voucherId != reversal.voucherId &&
-                                reversal.narration.startsWith("Reversal of ${original.voucherNumber} |")
-                        }?.voucherId
-                    }
-                    .toSet()
-                val reversedIds = permanentReversalLinks + legacyReversalLinks
-                val allLines = db.journalLineDao().getAll().groupBy { it.entryId }
-                val entriesByVoucher = entries.groupBy { it.voucherId }
-                val expenses = mutableListOf<ExpenseActivityRow>()
-                val payments = mutableListOf<ExpenseActivityRow>()
-
-                vouchers.asSequence()
-                    .filter { it.voucherType != "REVERSAL" && it.voucherId !in reversedIds }
-                    .forEach { voucher ->
-                        val voucherEntries = entriesByVoucher[voucher.voucherId].orEmpty()
-                            .filter { it.postingDate in start..end }
-                        if (voucherEntries.isEmpty()) return@forEach
-                        val lines = voucherEntries.flatMap { allLines[it.entryId].orEmpty() }
-                        val expenseLines = lines.filter { line ->
-                            val type = ledgers[line.ledgerId]?.accountType?.uppercase(Locale.ROOT)
-                            type in setOf("EXPENSE", "EXPENSES", "COST") && line.debitAmountPaise > 0L
-                        }
-                        val partyLines = lines.filter { line ->
-                            val ledger = ledgers[line.ledgerId] ?: return@filter false
-                            ledger.accountType.equals("LIABILITY", true) &&
-                                !ledger.ledgerName.contains("credit card", true) &&
-                                !ledger.ledgerCode.startsWith("CC", true) &&
-                                (line.debitAmountPaise > 0L || line.creditAmountPaise > 0L)
-                        }
-                        val merchant = partyLines.firstNotNullOfOrNull { ledgers[it.ledgerId]?.ledgerName }
-                            ?: voucher.narration.takeIf { it.isNotBlank() }
-                            ?: "Not specified"
-                        val date = voucherEntries.maxOfOrNull { it.postingDate } ?: voucher.voucherDate
-                        if (expenseLines.isNotEmpty()) {
-                            expenses += ExpenseActivityRow(
-                                voucherId = voucher.voucherId,
-                                voucherNumber = voucher.voucherNumber,
-                                voucherType = voucher.voucherType,
-                                dateMillis = date,
-                                merchant = merchant,
-                                category = expenseLines.mapNotNull { ledgers[it.ledgerId]?.ledgerName }.distinct().joinToString(", "),
-                                narration = voucher.narration,
-                                amountPaise = expenseLines.sumOf { it.debitAmountPaise }
-                            )
-                        }
-                        partyLines.filter { it.debitAmountPaise > 0L }.forEach partyLoop@ { partyLine ->
-                            val party = ledgers[partyLine.ledgerId] ?: return@partyLoop
-                            payments += ExpenseActivityRow(
-                                voucherId = voucher.voucherId,
-                                voucherNumber = voucher.voucherNumber,
-                                voucherType = voucher.voucherType,
-                                dateMillis = date,
-                                merchant = party.ledgerName,
-                                category = "Vendor / party ledger",
-                                narration = voucher.narration,
-                                amountPaise = partyLine.debitAmountPaise
-                            )
-                        }
-                    }
-                Pair(
-                    expenses.sortedByDescending { it.dateMillis },
-                    payments.sortedByDescending { it.dateMillis }
-                )
-            }
-            expenseRows = result.first
-            paymentRows = result.second
+            val integrity = repository.getValidatedPostedLines(start, end)
+            val result = calculator.calculate(integrity.validLines)
+            expenseRows = result.expenseRows
+            paymentRows = result.paymentRows
+            integrityWarningCount = integrity.issues.size
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: Exception) {
@@ -165,9 +87,9 @@ fun ExpenseAnalysisScreen(refreshKey: Int = 0) {
     val visibleRows = sourceRows.filter {
         merchantFilter.isBlank() || it.merchant.contains(merchantFilter, ignoreCase = true)
     }
-    val totalPaise = visibleRows.sumOf { it.amountPaise }
+    val totalPaise = visibleRows.fold(0L) { total, row -> Math.addExact(total, row.amountPaise) }
     val merchantTotals = visibleRows.groupBy { it.merchant }
-        .mapValues { (_, rows) -> rows.sumOf { it.amountPaise } }
+        .mapValues { (_, rows) -> rows.fold(0L) { total, row -> Math.addExact(total, row.amountPaise) } }
         .toList().sortedByDescending { it.second }
 
     fun csvEscape(value: String): String = "\"" + value.replace("\"", "\"\"") + "\""
@@ -179,7 +101,7 @@ fun ExpenseAnalysisScreen(refreshKey: Int = 0) {
                 withContext(Dispatchers.IO) {
                     val header = "Date,Voucher No,Merchant,Expense Category,Description,Amount (INR),Voucher Type"
                     val body = visibleRows.joinToString("\n") { row ->
-                        val date = Instant.ofEpochMilli(row.dateMillis).atZone(ZoneId.systemDefault()).toLocalDate().toString()
+                        val date = Instant.ofEpochMilli(row.dateMillis).atZone(ZoneId.of("Asia/Kolkata")).toLocalDate().toString()
                         listOf(
                             date, row.voucherNumber, row.merchant, row.category, row.narration,
                             BigDecimal.valueOf(row.amountPaise, 2).toPlainString(), row.voucherType
@@ -283,6 +205,7 @@ fun ExpenseAnalysisScreen(refreshKey: Int = 0) {
         }
         if (loading) Text("Loading posted transactions...")
         if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+        if (integrityWarningCount > 0) Text(\"$integrityWarningCount invalid journal entry group(s) were excluded. Review Settings → Data Integrity.\", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         if (exportMessage.isNotBlank()) Text(exportMessage, color = MaterialTheme.colorScheme.primary)
         visibleRows.forEach { row ->
             Card(modifier = Modifier.fillMaxWidth()) {
@@ -304,5 +227,5 @@ private fun money(paise: Long): String = "₹" + BigDecimal.valueOf(paise, 2).to
 
 private fun formatDate(value: Long): String =
     DateTimeFormatter.ofPattern("dd MMM yyyy", Locale("en", "IN"))
-        .withZone(ZoneId.systemDefault())
+        .withZone(ZoneId.of("Asia/Kolkata"))
         .format(Instant.ofEpochMilli(value))
