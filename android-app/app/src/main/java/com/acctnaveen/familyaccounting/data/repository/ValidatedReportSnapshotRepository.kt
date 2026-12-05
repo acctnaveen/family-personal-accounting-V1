@@ -34,6 +34,11 @@ data class ValidatedReportDrillDownRow(
     val allLines: List<ValidatedReportDrillDownLine>
 )
 
+data class ValidatedReportDrillDownResult(
+    val rows: List<ValidatedReportDrillDownRow>,
+    val integrityIssueCount: Int
+)
+
 /**
  * Single-snapshot read boundary for report drill-downs. Financial values are
  * sourced only from integrity-validated posted journal lines. SMS and bank
@@ -107,7 +112,7 @@ class ValidatedReportSnapshotRepository(context: Context) {
         voucherIds: Set<String>? = null,
         ledgerIds: Set<String> = emptySet(),
         excludeYearEndClose: Boolean = false
-    ): List<ValidatedReportDrillDownRow> {
+    ): ValidatedReportDrillDownResult {
         val snapshot = load(fromDateInclusive, toDateInclusive)
         val candidates = snapshot.lines.filter { line ->
             (entryIds == null || line.entryId in entryIds) &&
@@ -124,7 +129,7 @@ class ValidatedReportSnapshotRepository(context: Context) {
         val selectedLines = candidates.filter { it.entryId in selectedEntryIds }
         val rows = selectedLines.groupBy { it.voucherId ?: return@groupBy "" }
             .filterKeys { it.isNotBlank() }
-        return rows.mapNotNull { (voucherId, voucherLines) ->
+        val resultRows = rows.mapNotNull { (voucherId, voucherLines) ->
             val voucher = snapshot.vouchers[voucherId] ?: return@mapNotNull null
             val reportLines = if (hasExplicitVoucherScope) {
                 voucherLines
@@ -150,6 +155,10 @@ class ValidatedReportSnapshotRepository(context: Context) {
                 }
             )
         }.sortedByDescending { it.voucher.voucherDate }
+        return ValidatedReportDrillDownResult(
+            rows = resultRows,
+            integrityIssueCount = snapshot.integrityIssues.size
+        )
     }
 
     private companion object {
