@@ -16,6 +16,20 @@ interface JournalEntryDao {
     @Query("SELECT * FROM journal_entries")
     suspend fun getAll(): List<JournalEntryEntity>
 
+    /** Fetch only the accounting history required by a report cutoff. */
+    @Query(
+        """
+        SELECT * FROM journal_entries
+        WHERE (:fromDateInclusive IS NULL OR postingDate >= :fromDateInclusive)
+          AND (:toDateInclusive IS NULL OR postingDate <= :toDateInclusive)
+        ORDER BY postingDate ASC, COALESCE(postingSequence, 0) ASC, entryId ASC
+        """
+    )
+    suspend fun getByPostingDateRange(
+        fromDateInclusive: Long? = null,
+        toDateInclusive: Long? = null
+    ): List<JournalEntryEntity>
+
     @Query("SELECT MAX(postingSequence) FROM journal_entries")
     suspend fun getMaxPostingSequence(): Long?
 

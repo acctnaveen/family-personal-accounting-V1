@@ -38,6 +38,34 @@ class JournalEntryDaoTest {
     }
 
     @Test
+    fun getByPostingDateRange_excludesEntriesOutsideRequestedCutoffAndOrdersDeterministically() = runBlocking {
+        val start = 1_735_689_600_000L
+        val before = start - 1L
+        val after = start + 100L
+        listOf(
+            VoucherEntity("V-LATE", "JV-003", "JOURNAL", start, "Same date later sequence"),
+            VoucherEntity("V-EARLY", "JV-002", "JOURNAL", start, "Same date earlier sequence"),
+            VoucherEntity("V-BEFORE", "JV-001", "JOURNAL", before, "Before range"),
+            VoucherEntity("V-AFTER", "JV-004", "JOURNAL", after, "After cutoff")
+        ).forEach { database.voucherDao().insert(it) }
+        entryDao.insert(JournalEntryEntity("ENTRY-LATE", "V-LATE", start, postingSequence = 20L))
+        entryDao.insert(JournalEntryEntity("ENTRY-EARLY", "V-EARLY", start, postingSequence = 10L))
+        entryDao.insert(JournalEntryEntity("ENTRY-BEFORE", "V-BEFORE", before))
+        entryDao.insert(JournalEntryEntity("ENTRY-AFTER", "V-AFTER", after))
+
+        val result = entryDao.getByPostingDateRange(
+            fromDateInclusive = start,
+            toDateInclusive = start
+        )
+
+        assertEquals(listOf("ENTRY-EARLY", "ENTRY-LATE"), result.map { it.entryId })
+        assertEquals(
+            listOf("ENTRY-BEFORE", "ENTRY-EARLY", "ENTRY-LATE"),
+            entryDao.getByPostingDateRange(toDateInclusive = start).map { it.entryId }
+        )
+    }
+
+    @Test
     fun getByBankLedgerAndDateRange_excludesEntriesAlreadyMatchedToStatementRows() = runBlocking {
         val date = 1_735_689_600_000L
         database.voucherDao().insert(
