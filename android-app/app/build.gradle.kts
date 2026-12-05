@@ -77,6 +77,12 @@ dependencies {
     // Android and Compose
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.biometric:biometric:1.1.0")
+
+    // Biometric 1.1.0 can bring in an old FragmentActivity implementation.
+    // Compose Activity Result launchers use request codes above 16 bits; pin a
+    // modern Fragment version so the document picker can launch correctly.
+    implementation("androidx.fragment:fragment:1.8.5")
+
     implementation("androidx.activity:activity-compose:1.10.0")
     implementation(platform("androidx.compose:compose-bom:2025.01.00"))
     implementation("androidx.compose.ui:ui")
