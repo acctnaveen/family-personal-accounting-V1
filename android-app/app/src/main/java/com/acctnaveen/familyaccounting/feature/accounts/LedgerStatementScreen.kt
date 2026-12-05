@@ -159,7 +159,7 @@ fun LedgerStatementScreen() {
                     closingBalance = calculation.closingBalancePaise,
                     rows = rows,
                     integrityWarnings = integrity.issues.map { it.message }.distinct()
-                )               )
+                )
             }
         } catch (exception: CancellationException) {
             throw exception
