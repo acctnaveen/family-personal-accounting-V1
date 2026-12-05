@@ -57,7 +57,7 @@ private data class OpeningBalanceRow(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun OpeningBalanceScreen() {
+fun OpeningBalanceScreen(initialLedgerId: String? = null) {
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -81,8 +81,8 @@ fun OpeningBalanceScreen() {
         mutableStateListOf<OpeningBalanceRow>()
     }
 
-    var selectedLedgerId by remember {
-        mutableStateOf("")
+    var selectedLedgerId by remember(initialLedgerId) {
+        mutableStateOf(initialLedgerId.orEmpty())
     }
 
     var selectedEquityId by remember {
