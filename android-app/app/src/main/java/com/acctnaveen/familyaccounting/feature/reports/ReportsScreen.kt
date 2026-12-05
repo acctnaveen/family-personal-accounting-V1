@@ -634,10 +634,9 @@ fun ReportsScreen(externalRefreshKey: Int = 0, initialReport: String? = null) {
                         )
                         Text("Select any row to open its original voucher.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    }
                 }
 
-                                ReportSection(title = "Cash Flow Statement", visible = selectedReport == "All Reports" || selectedReport == "Cash Flow Statement") {
+                ReportSection(title = "Cash Flow Statement", visible = selectedReport == "All Reports" || selectedReport == "Cash Flow Statement") {
                     Text(
                         text = "Cash and bank movements for the selected period.",
                         style = MaterialTheme.typography.bodySmall
