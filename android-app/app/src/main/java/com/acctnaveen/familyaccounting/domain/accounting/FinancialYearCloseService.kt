@@ -253,7 +253,7 @@ class FinancialYearCloseService(
                         "The generated P&L closing entry is not balanced."
                     }
                     val voucher = createVoucher(
-                        voucherType = "JOURNAL",
+                        voucherType = VoucherType.YEAR_END_CLOSE.name,
                         voucherDate = year.endDate,
                         narration = "Year-end P&L closing for ${year.label}"
                     )
