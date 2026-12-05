@@ -3,6 +3,7 @@ package com.acctnaveen.familyaccounting.feature.reports
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -177,22 +178,44 @@ fun LedgerBookScreen(bookType: String, externalRefreshKey: Int = 0) {
                 }
             }
             Text("Transactions: " + data.rows.size, style = MaterialTheme.typography.titleLarge)
-            if (data.rows.isEmpty()) Text("No posted transactions in this period.")
-            data.rows.forEach { row ->
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(row.voucher, style = MaterialTheme.typography.titleMedium)
-                            Text(formatBookDate(row.date), style = MaterialTheme.typography.bodySmall)
-                        }
-                        Text(row.type, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                        if (row.narration.isNotBlank()) Text(row.narration)
-                        BookAmountRow("Debit", row.debit)
-                        BookAmountRow("Credit", row.credit)
-                        BookAmountRow("Running balance", row.balance, true)
-                    }
-                }
+            if (data.rows.isEmpty()) {
+                Text("No posted transactions in this period.")
+            } else {
+                LedgerBookTable(data.rows)
             }
+        }
+    }
+}
+
+
+@Composable
+private fun LedgerBookTable(rows: List<BookRow>) {
+    val tableWidth = 900.dp
+    Column(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+        Row(Modifier.width(tableWidth).padding(vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Date", Modifier.width(105.dp), style = MaterialTheme.typography.labelLarge)
+            Text("Particulars", Modifier.width(260.dp), style = MaterialTheme.typography.labelLarge)
+            Text("Dr", Modifier.width(125.dp), style = MaterialTheme.typography.labelLarge)
+            Text("Cr", Modifier.width(125.dp), style = MaterialTheme.typography.labelLarge)
+            Text("Running Balance", Modifier.width(190.dp), style = MaterialTheme.typography.labelLarge)
+        }
+        HorizontalDivider()
+        rows.forEachIndexed { index, row ->
+            Row(Modifier.width(tableWidth).padding(vertical = 9.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(formatBookDate(row.date), Modifier.width(105.dp), style = MaterialTheme.typography.bodySmall)
+                Column(Modifier.width(260.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(row.voucher, style = MaterialTheme.typography.bodyMedium)
+                    Text(row.type, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    if (row.narration.isNotBlank()) Text(row.narration, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Text(if (row.debit == 0L) "—" else formatBookMoney(row.debit), Modifier.width(125.dp), style = MaterialTheme.typography.bodySmall)
+                Text(if (row.credit == 0L) "—" else formatBookMoney(row.credit), Modifier.width(125.dp), style = MaterialTheme.typography.bodySmall)
+                val balanceSide = if (row.balance < 0L) " Cr" else " Dr"
+                Text(formatBookMoney(kotlin.math.abs(row.balance)) + balanceSide, Modifier.width(190.dp), style = MaterialTheme.typography.bodySmall)
+            }
+            if (index < rows.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
     }
 }
