@@ -75,9 +75,12 @@ class FamilySpendingReportCalculatorTest {
             members = members,
             allocations = listOf(
                 allocation("negative", "v1", "m1", -1L),
-                allocation("unknown", "v1", "missing-member", 1_000L)
+                allocation("unknown", "v2", "missing-member", 1_000L)
             ),
-            validatedPeriodLines = listOf(line("expense", "v1", debit = 5_000L))
+            validatedPeriodLines = listOf(
+                line("expense", "v1", debit = 5_000L),
+                line("expense2", "v2", debit = 5_000L)
+            )
         )
 
         assertEquals(1, result.invalidAllocationVoucherCount)
