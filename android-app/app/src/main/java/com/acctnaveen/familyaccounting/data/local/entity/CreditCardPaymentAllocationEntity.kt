@@ -1,5 +1,6 @@
 package com.acctnaveen.familyaccounting.data.local.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -20,7 +21,7 @@ data class CreditCardPaymentAllocationEntity(
     val statementId: String,
     val voucherId: String,
     val allocatedAmountPaise: Long,
-    val isActive: Boolean = true,
+    @ColumnInfo(defaultValue = "1") val isActive: Boolean = true,
     val removedAt: Long? = null,
     val createdAt: Long = System.currentTimeMillis()
 )
