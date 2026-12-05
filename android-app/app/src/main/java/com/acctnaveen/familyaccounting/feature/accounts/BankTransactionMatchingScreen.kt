@@ -62,6 +62,8 @@ fun BankTransactionMatchingScreen(
     LaunchedEffect(bankLedgerId, refreshKey, localRefresh) {
         if (bankLedgerId.isBlank()) {
             suggestions = emptyList()
+            possibleDuplicates = emptyList()
+            matchedRows = emptyList()
             return@LaunchedEffect
         }
         isLoading = true
