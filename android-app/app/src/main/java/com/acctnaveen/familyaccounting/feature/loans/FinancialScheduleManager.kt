@@ -24,13 +24,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+import com.acctnaveen.familyaccounting.domain.accounting.IndianDateTime
 import com.acctnaveen.familyaccounting.data.local.entity.FinancialScheduleEntity
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
@@ -48,7 +48,7 @@ fun FinancialScheduleManager() {
     var frequency by remember { mutableStateOf("MONTHLY") }
     var title by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf("") }
-    var nextDate by remember { mutableStateOf(LocalDate.now().plusMonths(1).format(DateTimeFormatter.ofPattern("dd-MM-yyyy"))) }
+    var nextDate by remember { mutableStateOf(LocalDate.now(IndianDateTime.zone).plusMonths(1).format(DateTimeFormatter.ofPattern("dd-MM-yyyy"))) }
     var outstanding by remember { mutableStateOf("") }
     var rate by remember { mutableStateOf("") }
     var statementDay by remember { mutableStateOf("") }
@@ -203,7 +203,7 @@ fun FinancialScheduleManager() {
                             amountPaise = amountPaise,
                             direction = if (type == "RECURRING") direction else "PAYMENT",
                             frequency = if (type == "RECURRING") frequency else "MONTHLY",
-                            nextDueDate = dueDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli(),
+                            nextDueDate = IndianDateTime.startOfDay(dueDate),
                             principalOutstandingPaise = outstandingPaise,
                             annualInterestRateBps = rateBps,
                             dueDay = if (type == "CREDIT_CARD") dueDate.dayOfMonth else null,
@@ -267,14 +267,14 @@ fun FinancialScheduleManager() {
                                         if (item.frequency == "ONE_TIME") {
                                             dao.deactivate(item.scheduleId)
                                         } else {
-                                            val date = Instant.ofEpochMilli(item.nextDueDate).atZone(ZoneId.systemDefault()).toLocalDate()
+                                            val date = Instant.ofEpochMilli(item.nextDueDate).atZone(IndianDateTime.zone).toLocalDate()
                                             val next = when (item.frequency) {
                                                 "WEEKLY" -> date.plusWeeks(1)
                                                 "QUARTERLY" -> date.plusMonths(3)
                                                 "YEARLY" -> date.plusYears(1)
                                                 else -> date.plusMonths(1)
                                             }
-                                            dao.updateNextDueDate(item.scheduleId, next.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())
+                                            dao.updateNextDueDate(item.scheduleId, IndianDateTime.startOfDay(next))
                                         }
                                         message = "Schedule advanced. Remember to record the actual voucher separately."
                                     } catch (error: Exception) {
@@ -292,5 +292,5 @@ fun FinancialScheduleManager() {
 }
 
 private fun formatScheduleDate(timestamp: Long): String =
-    Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault())
+    Instant.ofEpochMilli(timestamp).atZone(IndianDateTime.zone)
         .format(DateTimeFormatter.ofPattern("dd MMM yyyy", Locale("en", "IN")))
