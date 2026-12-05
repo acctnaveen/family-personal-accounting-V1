@@ -38,7 +38,6 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.repository.FinancialReportRepository
 import com.acctnaveen.familyaccounting.domain.accounting.ReportIntegrityIssue
 import java.math.BigDecimal
@@ -121,16 +120,9 @@ fun DetailedTrialBalanceScreen(externalRefreshKey: Int = 0) {
 
             val endTime = selectedDate?.let(::endOfSelectedDay)
             val calculated = withContext(Dispatchers.IO) {
-                val database = DatabaseProvider.getDatabase(
-                    context.applicationContext
-                )
-                val ledgerById = database.ledgerDao()
-                    .getAll()
-                    .associateBy { it.ledgerId }
-
-                // Use the same calculator as the main Financial Reports
-                // screen so Trial Balance cannot drift into a second set
-                // of accounting formulas.
+                // All report data, including ledger codes, comes through
+                // the repository snapshot. Compose must not issue direct
+                // Room reads or rebuild a second data-access path.
                 val report = FinancialReportRepository(
                     context.applicationContext
                 ).getReports(toDateInclusive = endTime)
@@ -139,7 +131,7 @@ fun DetailedTrialBalanceScreen(externalRefreshKey: Int = 0) {
                     TrialBalanceRow(
                         ledgerId = row.ledgerId,
                         ledgerName = row.ledgerName,
-                        ledgerCode = ledgerById[row.ledgerId]?.ledgerCode ?: "Unlinked",
+                        ledgerCode = row.ledgerCode.ifBlank { "Unlinked" },
                         accountType = row.accountType,
                         debitBalance = row.closingDebitPaise,
                         creditBalance = row.closingCreditPaise
