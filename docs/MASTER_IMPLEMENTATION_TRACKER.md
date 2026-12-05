@@ -1,6 +1,6 @@
 # Master Implementation Tracker — Family & Personal Accounting
 
-Last reviewed: 5 December 2026 (reconciled against main after PRs #98–#100)  
+Last reviewed: 5 December 2026 (reconciled against main after PRs #98–#102)  
 Repository: acctnaveen/family-personal-accounting-V1  
 Source of truth: this tracker + PRODUCT_DIRECTION_2026-12-05.md
 
@@ -29,7 +29,7 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 - [x] Build a balanced opening-balance journal and calculate the equity balancing difference through the tested OpeningBalanceJournalBuilder (PR #61).
 - [x] Implement targeted duplicate-opening-balance lookup inside the posting transaction; avoid full voucher/entry/line scans (PR #97).
 - [ ] Complete end-to-end acceptance of opening-balance correction/reversal history and prove no duplicate opening entries under concurrent attempts.
-- [ ] Verify voucher numbering is unique under concurrent posting.
+- [x] Verify voucher numbering is unique under concurrent posting; concurrent different-draft and same-draft tests prove distinct sequential numbers and exactly one voucher for duplicate concurrent attempts (PR #102, CI run #1193).
 - [x] Resolve voucher-number year using the same Asia/Kolkata timezone as Indian financial-year logic (PR #88).
 - [x] Add a deterministic golden family-accounting fixture covering opening balance, Payment, Receipt, Contra, refund, loan principal/interest, card purchase/settlement and asset acquisition.
 - [x] Independently validate every included golden journal and assert that the fixture Trial Balance and Balance Sheet reconcile.
@@ -160,13 +160,13 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 
 ## J. Delivery and release quality — P0
 
-- [ ] Verify post-PR #99 main CI run #1191 and record unit-test/build/signing results; add Robolectric/UI coverage where the current suite does not provide it.
+- [x] Post-PR #99 main CI run #1191 passed unit tests, debug APK, signed release APK/AAB build and artifact verification; run artifacts #15931401420 (debug), #15931381464 (Room schemas), #15931237351 (Play Store release). Add Robolectric/UI coverage where the current suite does not provide it.
 - [x] Debug APK builds and is downloadable from GitHub Actions (main run #1105 artifact verified).
 - [x] Signed release APK and Play Store AAB build and artifact verification pass (main run #1040 release artifact verified).
 - [x] Main after PR #96 passed run #1170; debug APK, Room schema, signed release APK and Play Store AAB artifacts were verified.
 - [x] Main after PR #98 documentation update passed run #1186 (debug APK and unit tests); PR workflow skips permanent release signing.
 - [x] PR #100 India-date consistency CI run #1188 passed unit tests and debug APK build; main run #1190 was superseded/cancelled by the subsequent main push.
-- [ ] Verify post-PR #99 main run #1191 for the current signed release baseline.
+- [x] Main after PR #99 passed run #1191; signed Play Store AAB and release APK artifacts were uploaded and verified.
 - [ ] Verify versionCode/versionName, signing identity and package ID.
 - [ ] Install over the current app and fresh-install on a real Android phone.
 - [ ] Run critical manual journeys: opening balance, expense, income, transfer, loan EMI, card purchase/payment, SMS review, bank reconciliation and all key reports.
@@ -207,6 +207,7 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 - [x] PR #98 — reconcile the master tracker with features already implemented on main; documentation CI run #1185 passed and merged.
 - [x] PR #99 — show date-bounded unmatched bank-statement deposits and withdrawals with counts; PR CI run #1189 passed and merged. Main CI run #1191 is pending.
 - [x] PR #100 — standardize Asia/Kolkata date handling across Quick Entry, Quick Loan, Asset Register, schedules, Ledger Statement and Cash/Bank Book; CI run #1188 passed and merged.
+- [x] PR #102 — add concurrent voucher-number uniqueness and same-draft idempotency Robolectric tests; CI run #1193 passed and merged.
 - [x] PR #87 — closed as superseded by PR #89 after its earlier implementation failed CI.
 
 ## Working rules
