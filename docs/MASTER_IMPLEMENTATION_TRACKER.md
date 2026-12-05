@@ -17,7 +17,7 @@ This is the durable checklist for the owner-approved quality-first rebuild. A ch
 ## A. Accounting foundation — P0
 
 - [x] One canonical, transactional posting boundary for posted vouchers in manual, SMS/draft, card, EMI, Contra, opening-balance, correction, reversal and financial-year-close workflows.
-- [ ] Verify all creation paths (manual, SMS, loan, card, opening balance, correction, reversal, financial-year close) use that boundary or an equally strict atomic domain workflow.
+- [x] Source-audit all creation paths: Quick Entry and manual loan use `VoucherPostingService`; SMS, Contra, EMI and card flows use `postVoucherInTransaction`; opening balances use `postVoucher`; correction/reversal and financial-year close use the same canonical boundary inside their enclosing Room transactions.
 - [x] Canonical posting boundary validates voucher, entry and line identifiers; dates; voucher number; balanced lines; active postable leaf ledgers.
 - [x] Enforce at least two lines per posted entry; exactly one positive Dr/Cr side per line; equal non-zero totals; checked arithmetic.
 - [x] Enforce atomic rollback on failed voucher inserts and linked SMS/loan/draft side-effects; closed-FY rollback regression test added.
