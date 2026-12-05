@@ -758,9 +758,6 @@ class FinancialReportExportService(
 
         val dayBookRows = mutableListOf<List<ExcelCell>>()
         dayBookRows.add(
-            listOf(textCell("Report Period"), textCell(periodLabel))
-        )
-        dayBookRows.add(
             listOf(
                 textCell("Date"),
                 textCell("Voucher No."),
