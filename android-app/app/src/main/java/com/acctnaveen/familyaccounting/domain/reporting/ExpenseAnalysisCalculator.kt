@@ -54,8 +54,8 @@ class ExpenseAnalysisCalculator {
                 if (header.voucherType == "REVERSAL" || voucherId in reversedIds) return@forEach
 
                 val expenseLines = voucherLines.filter { line ->
-                    line.accountType?.uppercase(Locale.ROOT) in EXPENSE_ACCOUNT_TYPES &&
-                        line.debitAmountPaise > 0L
+                    line.accountType?.uppercase(Locale.ROOT)?.let { it in EXPENSE_ACCOUNT_TYPES } == true &&
+                        (line.debitAmountPaise > 0L || line.creditAmountPaise > 0L)
                 }
                 val netExpensePaise = expenseLines.fold(0L) { total, line ->
                     Math.addExact(total, Math.subtractExact(line.debitAmountPaise, line.creditAmountPaise))
@@ -76,7 +76,7 @@ class ExpenseAnalysisCalculator {
                     .distinct()
                     .joinToString(", ")
 
-                if (netExpensePaise > 0L) {
+                if (netExpensePaise != 0L) {
                     expenseRows += ExpenseAnalysisRow(
                         voucherId = voucherId,
                         voucherNumber = header.voucherNumber,
