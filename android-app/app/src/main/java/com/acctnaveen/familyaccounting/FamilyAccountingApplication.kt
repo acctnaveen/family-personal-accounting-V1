@@ -2,6 +2,7 @@
 package com.acctnaveen.familyaccounting
 
 import android.app.Application
+import com.acctnaveen.familyaccounting.core.diagnostics.AppCrashDiagnostics
 import com.acctnaveen.familyaccounting.data.local.database.AppDatabase
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.domain.accounting.ChartOfAccountsSeeder
@@ -21,6 +22,7 @@ class FamilyAccountingApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        AppCrashDiagnostics.install(this)
         startupScope.launch {
             runCatching {
                 ChartOfAccountsSeeder.ensureSeeded(database.ledgerDao())
