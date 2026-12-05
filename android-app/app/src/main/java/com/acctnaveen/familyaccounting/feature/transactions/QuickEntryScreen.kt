@@ -34,6 +34,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.feature.accounts.LedgerPickerWithCreate
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+import com.acctnaveen.familyaccounting.domain.accounting.IndianDateTime
 import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
@@ -48,7 +49,6 @@ import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
-import java.time.ZoneId
 import java.util.UUID
 
 private enum class QuickEntryKind { EXPENSE, INCOME, TRANSFER, CARD_PAYMENT }
@@ -68,7 +68,7 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
     var transferToAccountId by rememberSaveable { mutableStateOf("") }
     var creditCardAccountId by rememberSaveable { mutableStateOf("") }
     var amount by rememberSaveable { mutableStateOf("") }
-    var transactionDate by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
+    var transactionDate by rememberSaveable { mutableStateOf(LocalDate.now(IndianDateTime.zone).toString()) }
     var narration by rememberSaveable { mutableStateOf("") }
     var isSaving by remember { mutableStateOf(false) }
     var resultMessage by rememberSaveable { mutableStateOf("") }
