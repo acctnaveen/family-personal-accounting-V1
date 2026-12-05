@@ -41,7 +41,7 @@ private data class EditableOpeningLine(
 )
 
 @Composable
-fun PostedOpeningBalanceCorrectionScreen() {
+fun PostedOpeningBalanceCorrectionScreen(initialLedgerId: String? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val database = remember(context) { DatabaseProvider.getDatabase(context.applicationContext) }
@@ -93,9 +93,17 @@ fun PostedOpeningBalanceCorrectionScreen() {
         scope.launch {
             loading = true
             try {
-                val batches = database.voucherDao().getAll()
+                val allBatches = database.voucherDao().getAll()
                     .filter { it.voucherType.equals("OPENING_BALANCE", true) }
                     .sortedByDescending { it.voucherDate }
+                val ledgerBatchIds = initialLedgerId
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { database.journalEntryDao().getOpeningBalanceVoucherIdsForLedger(it).toSet() }
+                val batches = if (ledgerBatchIds == null) {
+                    allBatches
+                } else {
+                    allBatches.filter { it.voucherId in ledgerBatchIds }
+                }
                 openingVouchers.clear()
                 openingVouchers.addAll(batches)
                 if (batches.isNotEmpty()) {
@@ -151,7 +159,7 @@ fun PostedOpeningBalanceCorrectionScreen() {
         if (loading) {
             Text("Loading posted opening balances…")
         } else if (voucher == null) {
-            Text("No opening-balance voucher has been posted yet. Enter the starting balances above.")
+            Text(if (initialLedgerId.isNullOrBlank()) "No opening-balance voucher has been posted yet. Enter the starting balances above." else "No opening-balance voucher contains this ledger yet. You can enter its starting balance above.")
         } else {
             Text(
                 "Opening-balance batches (${openingVouchers.size})",
