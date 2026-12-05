@@ -262,6 +262,17 @@ class DraftTransactionPostingService(
                     )
                 }
 
+                if (!allowManualLedgerMapping) {
+                    val accountingRuleError = AccountingRules.validateDraftPurpose(
+                        direction = direction,
+                        purpose = purpose,
+                        category = categoryLedger
+                    )
+                    if (accountingRuleError != null) {
+                        return@withTransaction rejected(accountingRuleError)
+                    }
+                }
+
                 val now = System.currentTimeMillis()
                 val voucherId = UUID.randomUUID().toString()
                 val entryId = UUID.randomUUID().toString()

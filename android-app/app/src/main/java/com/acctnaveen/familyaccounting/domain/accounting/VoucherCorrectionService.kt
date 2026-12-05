@@ -55,7 +55,8 @@ class VoucherCorrectionService(
                     return@withTransaction failure("Use the dedicated opening-balance correction workflow.")
                 }
                 val reversalMarker = "Reversal of ${original.voucherNumber} |"
-                if (voucherDao.getReversalForOriginalVoucher(reversalMarker) != null) {
+                if (voucherDao.getReversalForOriginalVoucherId(originalVoucherId) != null ||
+                    voucherDao.getReversalForOriginalVoucher(reversalMarker) != null) {
                     return@withTransaction failure("This voucher has already been corrected or reversed.")
                 }
 
@@ -110,10 +111,20 @@ class VoucherCorrectionService(
                     voucherDate = correctionDate,
                     narration = "Reversal of ${original.voucherNumber} | ${original.narration}"
                 )
+                // Allocate two consecutive posting positions in one transaction:
+                // reversal first, corrected replacement second.
+                val postingMetadata = PostingMetadataAllocator.allocate(
+                    database = database,
+                    postingDate = correctionDate,
+                    entryCount = 2
+                )
                 val reversalEntry = JournalEntryEntity(
                     entryId = reversalEntryId,
                     voucherId = reversalVoucherId,
-                    postingDate = correctionDate
+                    postingDate = correctionDate,
+                    financialYearId = postingMetadata[0].financialYearId,
+                    postingSequence = postingMetadata[0].postingSequence,
+                    reversalOfVoucherId = originalVoucherId
                 )
                 val reversalLines = originalLines.map { line ->
                     JournalLineEntity(
@@ -145,7 +156,10 @@ class VoucherCorrectionService(
                 val replacementEntry = JournalEntryEntity(
                     entryId = replacementEntryId,
                     voucherId = replacementVoucherId,
-                    postingDate = correctionDate
+                    postingDate = correctionDate,
+                    financialYearId = postingMetadata[1].financialYearId,
+                    postingSequence = postingMetadata[1].postingSequence,
+                    correctsVoucherId = originalVoucherId
                 )
 
                 // Both records and all lines are saved atomically.

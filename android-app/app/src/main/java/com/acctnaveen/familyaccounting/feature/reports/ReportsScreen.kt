@@ -382,6 +382,8 @@ fun ReportsScreen(externalRefreshKey: Int = 0, initialReport: String? = null) {
             )
         }
 
+        FinancialYearManagementSection(onChanged = { refreshKey++ })
+
         ReportSection(title = "Choose Report") {
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),

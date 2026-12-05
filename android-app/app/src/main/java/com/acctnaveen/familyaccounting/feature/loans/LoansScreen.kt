@@ -235,6 +235,8 @@ fun LoansScreen(externalRefreshKey: Int = 0) {
             }
         }
 
+        FinancialScheduleManager()
+
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("How to record a real loan in your accounts", style = MaterialTheme.typography.titleSmall)

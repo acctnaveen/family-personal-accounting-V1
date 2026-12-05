@@ -27,6 +27,14 @@ interface VoucherDao {
     suspend fun getByVoucherNumber(voucherNumber: String): VoucherEntity?
 
     @Query("""
+        SELECT v.* FROM vouchers AS v
+        INNER JOIN journal_entries AS je ON je.voucherId = v.voucherId
+        WHERE v.voucherType = 'REVERSAL' AND je.reversalOfVoucherId = :originalVoucherId
+        LIMIT 1
+    """)
+    suspend fun getReversalForOriginalVoucherId(originalVoucherId: String): VoucherEntity?
+
+    @Query("""
         SELECT * FROM vouchers
         WHERE voucherType = 'REVERSAL'
           AND narration LIKE :reversalNarrationPrefix || '%'

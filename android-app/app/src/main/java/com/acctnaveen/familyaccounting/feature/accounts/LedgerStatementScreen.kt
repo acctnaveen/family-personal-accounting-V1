@@ -152,6 +152,7 @@ fun LedgerStatementScreen() {
                     (from == null || entry.postingDate >= from) && (to == null || entry.postingDate <= to)
                 }.sortedWith(
                     compareBy<Triple<JournalLineEntity, JournalEntryEntity, VoucherEntity>> { it.second.postingDate }
+                        .thenBy { it.second.postingSequence ?: Long.MAX_VALUE }
                         .thenBy { it.second.entryId }
                         .thenBy { it.first.lineId }
                 )

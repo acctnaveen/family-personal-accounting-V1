@@ -80,6 +80,25 @@ class VoucherPostingService {
         return try {
             database.withTransaction {
 
+                // Allocate FY and posting order atomically with this voucher.
+                // Legacy journal rows remain untouched and keep NULL metadata.
+                val postingMetadata = PostingMetadataAllocator.allocate(
+                    database = database,
+                    postingDate = entry.postingDate
+                ).single()
+                if (
+                    entry.financialYearId != null &&
+                    entry.financialYearId != postingMetadata.financialYearId
+                ) {
+                    throw IllegalArgumentException(
+                        "Journal entry financial year does not match its posting date."
+                    )
+                }
+                val entryToPersist = entry.copy(
+                    financialYearId = postingMetadata.financialYearId,
+                    postingSequence = postingMetadata.postingSequence
+                )
+
                 // Allocate a sequential number inside this DB transaction.
                 // This prevents simultaneous posts from receiving the same number.
                 val voucherDao = database.voucherDao()
@@ -135,7 +154,7 @@ class VoucherPostingService {
                 // Save all accounting records atomically.
                 postedVoucherNumber = finalVoucher.voucherNumber
                 database.voucherDao().insert(finalVoucher)
-                database.journalEntryDao().insert(entry)
+                database.journalEntryDao().insert(entryToPersist)
                 database.journalLineDao().insertAll(lines)
                 afterPost?.invoke(database)
             }
