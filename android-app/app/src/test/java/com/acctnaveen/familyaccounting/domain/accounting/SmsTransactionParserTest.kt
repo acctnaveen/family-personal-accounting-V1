@@ -426,6 +426,22 @@ class SmsTransactionParserTest {
     }
 
     @Test
+    fun completedAutomaticEmiDebitIsRetainedForReviewAndPrincipalInterestSplit() {
+        val message =
+            "Your account has been automatically debited with Rs. 8,223 for your EMI payment on 05-12-2026."
+
+        val result = SmsTransactionParser.parse(message, senderAddress = "KBNBFC")
+
+        assertNotNull(result)
+        assertEquals("DEBIT", result!!.direction)
+        val classification = SmsFinancialEventClassifier.classify(message)
+        assertEquals(SmsEventKind.ACTUAL_DEBIT, classification.eventKind)
+        assertEquals(SmsFinancialPurpose.EMI_PAYMENT, classification.suggestedPurpose)
+        assertTrue(classification.requiresPurposeConfirmation)
+        assertFalse(classification.mayCreateVoucher)
+    }
+
+    @Test
     fun rejectsAirtelPromotionalAlert() {
         val message =
             "ALERT: Incoming service including OTPs will stop from " +
