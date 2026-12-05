@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.acctnaveen.familyaccounting.core.diagnostics.AppCrashDiagnostics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -43,7 +44,10 @@ fun LedgerStatementExportActions(
     }
 
     fun export(uri: Uri?, format: String) {
-        if (uri == null) return
+        if (uri == null) {
+            message = "Export cancelled. No file was created."
+            return
+        }
         message = null
         error = null
         exporting = true
@@ -70,23 +74,51 @@ fun LedgerStatementExportActions(
     }
 
     val pdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) {
+        AppCrashDiagnostics.recordEvent(context, "Ledger Statement PDF picker returned: ${if (it == null) "cancelled" else "URI received"}")
         export(it, "pdf")
     }
     val excelLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) {
+        AppCrashDiagnostics.recordEvent(context, "Ledger Statement Excel picker returned: ${if (it == null) "cancelled" else "URI received"}")
         export(it, "excel")
     }
     val csvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) {
+        AppCrashDiagnostics.recordEvent(context, "Ledger Statement CSV picker returned: ${if (it == null) "cancelled" else "URI received"}")
         export(it, "csv")
     }
 
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = { pdfLauncher.launch(safeName("pdf")) }, enabled = !exporting, modifier = Modifier.weight(1f)) {
+        Button(onClick = {
+            runCatching { pdfLauncher.launch(safeName("pdf")) }
+                .onFailure { exception ->
+                    AppCrashDiagnostics.record(context, "Ledger Statement PDF save-picker launch", exception)
+                    error = exception.message ?: "Android could not open the PDF save screen."
+                }
+        }, enabled = !exporting, modifier = Modifier.weight(1f)) {
             Text("PDF")
         }
-        OutlinedButton(onClick = { excelLauncher.launch(safeName("xlsx")) }, enabled = !exporting, modifier = Modifier.weight(1f)) {
+        OutlinedButton(
+            onClick = {
+                AppCrashDiagnostics.recordEvent(context, "Ledger Statement Excel picker launch requested")
+                runCatching { excelLauncher.launch(safeName("xlsx")) }
+                    .onFailure { exception ->
+                        AppCrashDiagnostics.record(context, "Ledger Statement Excel save-picker launch", exception)
+                        error = exception.message
+                            ?: "Android could not open the Save file screen. Check that a Files app is enabled."
+                    }
+            },
+            enabled = !exporting,
+            modifier = Modifier.weight(1f)
+        ) {
             Text("Excel")
         }
-        OutlinedButton(onClick = { csvLauncher.launch(safeName("csv")) }, enabled = !exporting, modifier = Modifier.weight(1f)) {
+        OutlinedButton(onClick = {
+            AppCrashDiagnostics.recordEvent(context, "Ledger Statement CSV picker launch requested")
+            runCatching { csvLauncher.launch(safeName("csv")) }
+                .onFailure { exception ->
+                    AppCrashDiagnostics.record(context, "Ledger Statement CSV save-picker launch", exception)
+                    error = exception.message ?: "Android could not open the CSV save screen."
+                }
+        }, enabled = !exporting, modifier = Modifier.weight(1f)) {
             Text("CSV")
         }
     }
@@ -114,7 +146,10 @@ fun StandardHistoryExcelExportActions(
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         )
     ) { uri ->
-        if (uri != null) {
+        AppCrashDiagnostics.recordEvent(context, "Transaction History Excel picker returned: ${if (uri == null) "cancelled" else "URI received"}")
+        if (uri == null) {
+            message = "Export cancelled. No file was created."
+        } else {
             exporting = true
             message = null
             error = null
@@ -141,7 +176,13 @@ fun StandardHistoryExcelExportActions(
             onClick = {
                 val safeName = reportTitle.replace(Regex("[^A-Za-z0-9-]+"), "-")
                     .trim('-').ifBlank { "History" }
-                launcher.launch("$safeName.xlsx")
+                AppCrashDiagnostics.recordEvent(context, "Transaction History Excel picker launch requested")
+                runCatching { launcher.launch("$safeName.xlsx") }
+                    .onFailure { exception ->
+                        AppCrashDiagnostics.record(context, "Transaction History Excel save-picker launch", exception)
+                        error = exception.message
+                            ?: "Android could not open the Save file screen. Check that a Files app is enabled."
+                    }
             },
             enabled = !exporting,
             modifier = Modifier.weight(1f)
@@ -175,7 +216,10 @@ fun ReportTableExcelExportActions(
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         )
     ) { uri ->
-        if (uri != null) {
+        AppCrashDiagnostics.recordEvent(context, "Report Table Excel picker returned: ${if (uri == null) "cancelled" else "URI received"}")
+        if (uri == null) {
+            message = "Export cancelled. No file was created."
+        } else {
             exporting = true
             message = null
             error = null
@@ -205,7 +249,13 @@ fun ReportTableExcelExportActions(
         onClick = {
             val safeName = reportTitle.replace(Regex("[^A-Za-z0-9-]+"), "-")
                 .trim('-').ifBlank { "Report" }
-            launcher.launch("$safeName.xlsx")
+            AppCrashDiagnostics.recordEvent(context, "Report Table Excel picker launch requested")
+            runCatching { launcher.launch("$safeName.xlsx") }
+                .onFailure { exception ->
+                    AppCrashDiagnostics.record(context, "Report Table Excel save-picker launch", exception)
+                    error = exception.message
+                        ?: "Android could not open the Save file screen. Check that a Files app is enabled."
+                }
         },
         enabled = !exporting
     ) {
