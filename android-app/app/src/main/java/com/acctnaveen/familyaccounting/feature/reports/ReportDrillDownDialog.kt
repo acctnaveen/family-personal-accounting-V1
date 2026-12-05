@@ -88,9 +88,19 @@ fun ReportDrillDownDialog(
     var resultMessage by remember { mutableStateOf<String?>(null) }
     var reloadKey by remember { mutableStateOf(0) }
 
-    val historyRows = remember(rows) {
+    val historyRows = remember(rows, request) {
         rows.flatMap { voucherRow ->
-            voucherRow.allLines.map { line ->
+            // Ledger-scoped reports display only the ledger(s) that produced
+            // the summary value. Explicit voucher/entry drill-downs continue
+            // to show every journal line so the complete double entry is visible.
+            val visibleLines = if (request.ledgerIds.isNotEmpty() &&
+                request.entryIds == null && request.voucherIds == null
+            ) {
+                voucherRow.allLines.filter { it.ledgerId in request.ledgerIds }
+            } else {
+                voucherRow.allLines
+            }
+            visibleLines.map { line ->
                 StandardLedgerHistoryRow(
                     id = line.lineId,
                     voucherId = line.voucherId,
