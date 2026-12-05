@@ -6,6 +6,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
+import com.acctnaveen.familyaccounting.data.local.dao.CreditCardStatementDao
 import com.acctnaveen.familyaccounting.data.local.dao.AssetDao
 import com.acctnaveen.familyaccounting.data.local.dao.BudgetDao
 import com.acctnaveen.familyaccounting.data.local.dao.ExpenseAllocationDao
@@ -24,6 +25,8 @@ import com.acctnaveen.familyaccounting.data.local.dao.MerchantCategoryRuleDao
 import com.acctnaveen.familyaccounting.data.local.dao.PersonalLoanAccountDao
 import com.acctnaveen.familyaccounting.data.local.dao.VoucherDao
 
+import com.acctnaveen.familyaccounting.data.local.entity.CreditCardPaymentAllocationEntity
+import com.acctnaveen.familyaccounting.data.local.entity.CreditCardStatementEntity
 import com.acctnaveen.familyaccounting.data.local.entity.AssetEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BudgetEntity
 import com.acctnaveen.familyaccounting.data.local.entity.ExpenseAllocationEntity
@@ -56,9 +59,11 @@ import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
         MerchantCategoryRuleEntity::class,
         PersonalLoanAccountEntity::class,
         FinancialYearEntity::class,
-        FinancialScheduleEntity::class
+        FinancialScheduleEntity::class,
+        CreditCardStatementEntity::class,
+        CreditCardPaymentAllocationEntity::class
     ],
-    version = 16,
+    version = 17,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -90,6 +95,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun financialYearDao(): FinancialYearDao
 
     abstract fun financialScheduleDao(): FinancialScheduleDao
+
+    abstract fun creditCardStatementDao(): CreditCardStatementDao
 
     abstract fun generalLedgerDao(): GeneralLedgerDao
 
@@ -328,6 +335,49 @@ abstract class AppDatabase : RoomDatabase() {
         val MIGRATION_15_16 = object : Migration(15, 16) {
             override fun migrate(database: SupportSQLiteDatabase) {
                 database.execSQL("ALTER TABLE financial_schedules ADD COLUMN minimumDuePaise INTEGER")
+            }
+        }
+
+        val MIGRATION_16_17 = object : Migration(16, 17) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS credit_card_statements (
+                        statementId TEXT NOT NULL PRIMARY KEY,
+                        cardLedgerId TEXT NOT NULL,
+                        statementDate INTEGER NOT NULL,
+                        dueDate INTEGER NOT NULL,
+                        totalDuePaise INTEGER NOT NULL,
+                        minimumDuePaise INTEGER,
+                        notes TEXT,
+                        createdAt INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                database.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS index_credit_card_statements_cardLedgerId_statementDate ON credit_card_statements(cardLedgerId, statementDate)"
+                )
+                database.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_credit_card_statements_dueDate ON credit_card_statements(dueDate)"
+                )
+                database.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS credit_card_payment_allocations (
+                        allocationId TEXT NOT NULL PRIMARY KEY,
+                        statementId TEXT NOT NULL,
+                        voucherId TEXT NOT NULL,
+                        allocatedAmountPaise INTEGER NOT NULL,
+                        createdAt INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                database.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS index_credit_card_payment_allocations_statementId_voucherId ON credit_card_payment_allocations(statementId, voucherId)"
+                )
+                database.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_credit_card_payment_allocations_voucherId ON credit_card_payment_allocations(voucherId)"
+                )
             }
         }
 
