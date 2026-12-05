@@ -36,7 +36,19 @@ class MerchantSpendingReportRepository(context: Context) {
                 toDateInclusive = toDateInclusive
             )
             val integrity = validator.validate(lines, entriesWithoutLines)
-            val drafts = database.draftTransactionDao().getPostedForCategoryLearning()
+            val relatedVoucherIds = integrity.validLines.flatMap { line ->
+                listOfNotNull(
+                    line.voucherId,
+                    line.reversalOfVoucherId,
+                    line.correctsVoucherId
+                )
+            }.distinct()
+            val drafts = if (relatedVoucherIds.isEmpty()) {
+                emptyList()
+            } else {
+                database.draftTransactionDao()
+                    .getPostedForCategoryLearningByVoucherIds(relatedVoucherIds)
+            }
             calculator.calculate(
                 validatedLines = integrity.validLines,
                 postedSmsDrafts = drafts,
