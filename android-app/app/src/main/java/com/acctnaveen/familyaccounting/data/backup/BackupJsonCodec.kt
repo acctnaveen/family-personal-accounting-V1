@@ -24,7 +24,7 @@ import org.json.JSONObject
 object BackupJsonCodec {
 
     private const val CURRENT_BACKUP_FORMAT_VERSION = 1
-    private const val CURRENT_DATABASE_VERSION = 14
+    private const val CURRENT_DATABASE_VERSION = 15
 
     fun toJson(model: BackupFileModel): String {
         validateModel(model)
@@ -70,6 +70,8 @@ object BackupJsonCodec {
                     put("postingDate", entry.postingDate)
                     putNullable("financialYearId", entry.financialYearId)
                     put("postingSequence", entry.postingSequence ?: JSONObject.NULL)
+                    putNullable("reversalOfVoucherId", entry.reversalOfVoucherId)
+                    putNullable("correctsVoucherId", entry.correctsVoucherId)
                 })
             }
         })
@@ -643,7 +645,9 @@ object BackupJsonCodec {
                     voucherId = item.requiredString("voucherId"),
                     postingDate = item.getLong("postingDate"),
                     financialYearId = item.nullableString("financialYearId"),
-                    postingSequence = item.nullableLong("postingSequence")
+                    postingSequence = item.nullableLong("postingSequence"),
+                    reversalOfVoucherId = item.nullableString("reversalOfVoucherId"),
+                    correctsVoucherId = item.nullableString("correctsVoucherId")
                 )
             },
 
