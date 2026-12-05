@@ -2,15 +2,15 @@
 
 Repository: acctnaveen/family-personal-accounting-V1  
 Audited branch: main  
-Audited commit: 3059a694b1c4386b2316d51e7167405969494085  
+Audited commit: c025bc0dc42dbe77b9001358d6ef90999be4d243  
 Audit type: source inventory and focused architecture review; not a full line-by-line certification.
 
 ## Repository/build baseline
 
 - Kotlin Android application, Compose UI, Room persistence, Gradle 8.11.1, Java 17, compile/target SDK 36, min SDK 26.
-- Main has a successful GitHub Actions build at run #1005.
-- Room database is version 15, not version 10. Some committed documentation still describes version 10 and the 3 December baseline; update those documents before using them as current instructions.
-- Migration objects 1→2 through 14→15 are present. The migration test exercises starting versions 1–14 to version 15 and checks core ledger/voucher/journal rows plus expected tables.
+- Main had successful GitHub Actions builds through run #1095 after the accounting, SMS and reconciliation fixes; the current post-PR #80/#81 main build must also pass before device validation.
+- Room database is now version 16 (PR #80 adds optional credit-card minimum-due metadata), not version 10 or 15. Some older committed documentation may still describe version 10/15 and the 3 December baseline; update those documents before using them as current instructions.
+- Migration objects 1→2 through 15→16 are present. The migration test exercises starting versions 1–15 to version 16 and checks core ledger/voucher/journal rows plus the new financial-schedule minimum-due column.
 - CI run #1007 for PR #55 was still running unit tests at audit time; it must not be described as passed.
 - PR #55 is 8 commits ahead of main, 0 behind, and changes five files: Expense Analysis, Ledger Book, inline ledger picker, Reports Hub and Quick Entry.
 
