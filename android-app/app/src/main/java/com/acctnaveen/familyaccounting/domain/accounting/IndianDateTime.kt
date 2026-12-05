@@ -20,6 +20,9 @@ object IndianDateTime {
     fun datePickerMillisToEndOfDay(datePickerMillis: Long): Long =
         endOfDay(datePickerMillisToDate(datePickerMillis))
 
+    fun startOfDay(date: LocalDate): Long =
+        date.atStartOfDay(zone).toInstant().toEpochMilli()
+
     fun endOfDay(date: LocalDate): Long =
         date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1L
 
