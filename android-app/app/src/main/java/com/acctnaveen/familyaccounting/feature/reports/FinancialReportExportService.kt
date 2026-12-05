@@ -62,15 +62,15 @@ class FinancialReportExportService(
             "Ledger Report: $ledgerName",
             "Period: $periodLabel",
             "Opening Balance: ${formatSignedRupees(openingBalancePaise)}",
-            "Date | Ledger Name | Debit | Credit | Running Balance"
+            "Date | Voucher Number | Type | Particulars | Ledger | Debit | Credit | Running Balance"
         )
         rows.forEach { row ->
             lines.add(
-                "${formatDate(row.date)} | ${row.ledgerName} | " +
+                "${formatDate(row.date)} | ${row.voucherNumber} (${row.voucherType}) | " +
+                    "${row.narration} | ${row.ledgerName} | " +
                     "${formatRupees(row.debitPaise)} | ${formatRupees(row.creditPaise)} | " +
                     formatSignedRupees(row.runningBalancePaise)
             )
-            if (row.narration.isNotBlank()) lines.add("  Narration: ${row.narration}")
         }
         lines.add("Closing Balance: ${formatSignedRupees(closingBalancePaise)}")
 
@@ -115,23 +115,51 @@ class FinancialReportExportService(
         sheetRows.add(listOf(textCell("Opening Balance"), textCell(formatSignedRupees(openingBalancePaise))))
         sheetRows.add(listOf(
             textCell("Date"), textCell("Voucher Number"), textCell("Voucher Type"),
-            textCell("Narration"), textCell("Debit (INR)"), textCell("Credit (INR)"),
-            textCell("Running Balance")
+            textCell("Particulars"), textCell("Ledger Name"), textCell("Debit (INR)"),
+            textCell("Credit (INR)"), textCell("Running Balance (INR)")
         ))
+        var debitTotal = 0L
+        var creditTotal = 0L
         rows.forEach { row ->
+            debitTotal = Math.addExact(debitTotal, row.debitPaise)
+            creditTotal = Math.addExact(creditTotal, row.creditPaise)
             sheetRows.add(listOf(
                 textCell(formatDate(row.date)),
+                textCell(row.voucherNumber),
+                textCell(row.voucherType),
+                textCell(row.narration),
                 textCell(row.ledgerName),
                 moneyCell(row.debitPaise),
                 moneyCell(row.creditPaise),
-                textCell(formatSignedRupees(row.runningBalancePaise)),
-                textCell("${row.voucherNumber} (${row.voucherType}) ${row.narration}".trim())
+                moneyCell(row.runningBalancePaise)
             ))
         }
-        sheetRows.add(listOf(textCell("Closing Balance"), textCell(formatSignedRupees(closingBalancePaise))))
+        sheetRows.add(listOf(textCell("Period Debit Total"), moneyCell(debitTotal)))
+        sheetRows.add(listOf(textCell("Period Credit Total"), moneyCell(creditTotal)))
+        sheetRows.add(listOf(textCell("Closing Balance"), moneyCell(closingBalancePaise)))
         val output = context.contentResolver.openOutputStream(uri)
             ?: throw IllegalStateException("Unable to open the selected Excel file.")
         output.use { writeWorkbook(it, listOf(ReportSheet(name = "Ledger Statement", rows = sheetRows))) }
+    }
+
+    fun exportLedgerStatementCsv(
+        uri: Uri,
+        ledgerName: String,
+        periodLabel: String,
+        openingBalancePaise: Long,
+        rows: List<LedgerStatementExportRow>,
+        closingBalancePaise: Long
+    ) {
+        val csv = LedgerStatementCsvFormatter.format(
+            ledgerName = ledgerName,
+            periodLabel = periodLabel,
+            openingBalancePaise = openingBalancePaise,
+            rows = rows,
+            closingBalancePaise = closingBalancePaise
+        )
+        val output = context.contentResolver.openOutputStream(uri)
+            ?: throw IllegalStateException("Unable to open the selected CSV file.")
+        output.use { it.write(csv.toByteArray(Charsets.UTF_8)) }
     }
 
     fun exportPdf(
