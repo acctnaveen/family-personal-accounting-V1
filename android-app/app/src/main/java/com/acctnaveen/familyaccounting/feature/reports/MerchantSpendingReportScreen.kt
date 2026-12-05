@@ -61,6 +61,7 @@ fun MerchantSpendingReportScreen(refreshKey: Int = 0) {
             rows = emptyList()
             total = 0L
             transactionCount = 0
+            quarantinedEntryCount = 0
             error = exception.message ?: "Unable to load merchant spending."
         } finally {
             loading = false
