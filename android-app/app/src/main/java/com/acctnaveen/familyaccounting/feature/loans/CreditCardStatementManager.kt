@@ -32,6 +32,7 @@ import com.acctnaveen.familyaccounting.data.repository.AvailableCreditCardPaymen
 import com.acctnaveen.familyaccounting.data.repository.CreditCardStatementRepository
 import com.acctnaveen.familyaccounting.data.repository.CreditCardStatementSummary
 import com.acctnaveen.familyaccounting.domain.accounting.IndianDateTime
+import com.acctnaveen.familyaccounting.feature.reports.ReportTableExcelExportActions
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -224,6 +225,42 @@ fun CreditCardStatementManager(externalRefreshKey: Int = 0) {
 
         if (statements.isNotEmpty()) {
             Text("Saved statements", style = MaterialTheme.typography.titleSmall)
+            ReportTableExcelExportActions(
+                reportTitle = "Credit Card Statement Register",
+                headers = listOf("Card Ledger", "Statement Date", "Due Date", "Total Due", "Minimum Due", "Allocated", "Remaining", "Status", "Payment Count"),
+                rows = statements.map { summary ->
+                    listOf(
+                        cardLedgers.firstOrNull { it.ledgerId == summary.statement.cardLedgerId }?.ledgerName.orEmpty(),
+                        formatCardDate(summary.statement.statementDate),
+                        formatCardDate(summary.statement.dueDate),
+                        BigDecimal.valueOf(summary.statement.totalDuePaise, 2).toPlainString(),
+                        summary.statement.minimumDuePaise?.let { BigDecimal.valueOf(it, 2).toPlainString() }.orEmpty(),
+                        BigDecimal.valueOf(summary.allocatedPaise, 2).toPlainString(),
+                        BigDecimal.valueOf(summary.remainingPaise, 2).toPlainString(),
+                        summary.status,
+                        summary.allocations.size.toString()
+                    )
+                },
+                numericColumns = setOf(8),
+                currencyColumns = setOf(3, 4, 5, 6)
+            )
+            ReportTableExcelExportActions(
+                reportTitle = "Credit Card Payment Allocations",
+                headers = listOf("Statement Date", "Due Date", "Voucher No.", "Voucher Date", "Allocated Amount", "Allocation Status"),
+                rows = statements.flatMap { summary ->
+                    summary.allocations.map { allocation ->
+                        listOf(
+                            formatCardDate(summary.statement.statementDate),
+                            formatCardDate(summary.statement.dueDate),
+                            allocation.voucherNumber,
+                            formatCardDate(allocation.voucherDate),
+                            BigDecimal.valueOf(allocation.allocatedAmountPaise, 2).toPlainString(),
+                            summary.status
+                        )
+                    }
+                },
+                currencyColumns = setOf(4)
+            )
             statements.forEach { summary ->
                 val statement = summary.statement
                 Card(modifier = Modifier.fillMaxWidth()) {
