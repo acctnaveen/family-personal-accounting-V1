@@ -543,30 +543,43 @@ fun ReportsScreen(externalRefreshKey: Int = 0, initialReport: String? = null) {
                     if (data.ledgerRows.isEmpty()) {
                         Text("No ledger records found.")
                     } else {
-                        data.ledgerRows.forEach { ledger ->
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 6.dp)
-                            ) {
-                                Text(
-                                    text = ledger.ledgerName,
-                                    style = MaterialTheme.typography.titleSmall
-                                )
-                                Text(
-                                    text = ledger.accountType,
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                                ReportValue(
-                                    "Debit Balance",
-                                    formatAmount(ledger.closingDebitPaise),
-                                    onClick = { drillDownRequest = ReportDrillDownRequest(ledger.ledgerName + " debit transactions", setOf(ledger.ledgerId), toDateInclusive = appliedToDate?.let(::endOfSelectedDay)) }
-                                )
-                                ReportValue(
-                                    "Credit Balance",
-                                    formatAmount(ledger.closingCreditPaise),
-                                    onClick = { drillDownRequest = ReportDrillDownRequest(ledger.ledgerName + " credit transactions", setOf(ledger.ledgerId), toDateInclusive = appliedToDate?.let(::endOfSelectedDay)) }
-                                )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                        ) {
+                            Column(modifier = Modifier.width(690.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text("Ledger / Particulars", modifier = Modifier.width(260.dp), style = MaterialTheme.typography.titleSmall)
+                                    Text("Group", modifier = Modifier.width(130.dp), style = MaterialTheme.typography.titleSmall)
+                                    Text("Debit (Dr)", modifier = Modifier.width(140.dp), style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.End)
+                                    Text("Credit (Cr)", modifier = Modifier.width(140.dp), style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.End)
+                                }
+                                androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                                data.ledgerRows.forEach { ledger ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                drillDownRequest = ReportDrillDownRequest(
+                                                    ledger.ledgerName + " transactions",
+                                                    setOf(ledger.ledgerId),
+                                                    toDateInclusive = appliedToDate?.let(::endOfSelectedDay)
+                                                )
+                                            }
+                                            .padding(vertical = 9.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(ledger.ledgerName, modifier = Modifier.width(260.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                                        Text(ledger.accountType, modifier = Modifier.width(130.dp), style = MaterialTheme.typography.bodySmall)
+                                        Text(formatAmount(ledger.closingDebitPaise), modifier = Modifier.width(140.dp), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End)
+                                        Text(formatAmount(ledger.closingCreditPaise), modifier = Modifier.width(140.dp), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End)
+                                    }
+                                    androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                }
                             }
                         }
                     }
