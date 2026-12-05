@@ -39,6 +39,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.text.NumberFormat
 
 @Composable
 fun CreditCardStatementManager(externalRefreshKey: Int = 0) {
@@ -76,8 +77,8 @@ fun CreditCardStatementManager(externalRefreshKey: Int = 0) {
     LaunchedEffect(externalRefreshKey) {
         try {
             cardLedgers = repository.getCardLedgers()
-            if (selectedLedgerId.isBlank() && cardLedgers.isNotEmpty()) {
-                selectedLedgerId = cardLedgers.first().ledgerId
+            if (cardLedgers.none { it.ledgerId == selectedLedgerId }) {
+                selectedLedgerId = cardLedgers.firstOrNull()?.ledgerId.orEmpty()
             }
             error = ""
         } catch (exception: Exception) {
@@ -404,7 +405,7 @@ private fun parseRupees(value: String, allowZero: Boolean = false): Long =
         .also { require(if (allowZero) it >= 0L else it > 0L) { "Enter a valid positive amount." } }
 
 private fun formatCardCurrency(amountPaise: Long): String =
-    "₹" + BigDecimal.valueOf(amountPaise, 2).setScale(2).toPlainString()
+    NumberFormat.getCurrencyInstance(Locale("en", "IN")).format(BigDecimal.valueOf(amountPaise, 2))
 
 private fun formatCardDate(timestamp: Long): String =
     Instant.ofEpochMilli(timestamp).atZone(IndianDateTime.zone)
