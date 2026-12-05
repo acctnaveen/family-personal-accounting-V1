@@ -212,6 +212,7 @@ class CreditCardStatementRepository(
         val lines = database.generalLedgerDao().getPostedLines()
         val entriesWithoutLines = database.generalLedgerDao().getEntriesWithoutLines()
         val integrity = integrityValidator.validate(lines, entriesWithoutLines)
+        val reversedVoucherIds = integrity.validLines.mapNotNull { it.reversalOfVoucherId }.toSet()
         return integrity.validLines.asSequence()
             .filter { line ->
                 line.ledgerId == cardLedgerId &&
@@ -219,7 +220,7 @@ class CreditCardStatementRepository(
                     line.voucherId != null &&
                     line.voucherType.equals("PAYMENT", ignoreCase = true) &&
                     line.reversalOfVoucherId == null &&
-                    line.correctsVoucherId == null
+                    line.voucherId !in reversedVoucherIds
             }
             .groupBy { it.voucherId!! }
             .mapValues { (_, group) ->
