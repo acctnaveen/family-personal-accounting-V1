@@ -26,15 +26,15 @@ This is the durable checklist for the owner-approved quality-first rebuild. A ch
 - [x] Verify corrections and reversals preserve the original voucher and cannot be repeated; system year-end close vouchers cannot be manually corrected/reversed.
 - [ ] Verify opening balance journal generation, equity balancing, correction history and no duplicate opening entries.
 - [ ] Verify voucher numbering is unique under concurrent posting.
-- [ ] Build a deterministic golden fixture covering Payment, Receipt, Contra, Journal, opening balance, correction, reversal, refund, loan principal/interest, card purchase/settlement and asset acquisition/disposal.
-- [ ] Independently assert every golden journal entry balances and the full Trial Balance balances.
+- [x] Build a deterministic golden fixture for opening capital, salary, household expense/refund, Contra, loan principal/interest, card purchase/settlement and asset acquisition (PR #71).\n- [ ] Extend the golden fixture with manual Journal, correction, reversal and asset disposal scenarios.
+- [x] Golden fixture independently validates each journal and asserts a balanced full Trial Balance and Balance Sheet (PR #71).
 
 ## B. Chart of Accounts, ledgers and opening balances — P0/P1
 
 - [ ] Review account groups, account types, parent/child hierarchy and normal Dr/Cr balance rules.
 - [ ] Prevent posting to inactive/group ledgers and unsafe deletion of used ledgers.
 - [ ] Make Create Ledger and search usable inline without losing voucher progress.
-- [ ] Make Opening Balances obvious from Accounts and ledger detail.
+- [x] Make Opening Balances and Posted Opening Balance Correction visible entry points from Accounts (PR #70); ledger-detail shortcut remains to verify.
 - [ ] Support initial opening balance entry by ledger, date and Dr/Cr side.
 - [ ] Support correction through explicit adjustment/reversal, never silent overwrite of posted history.
 - [ ] Show opening, period Dr, period Cr and closing balance consistently.
@@ -64,7 +64,7 @@ This is the durable checklist for the owner-approved quality-first rebuild. A ch
 - [ ] Classify financial transaction vs reminder, failed transaction, balance alert, mandate, marketing and non-financial message.
 - [ ] Never silently post an ambiguous or informational SMS.
 - [x] Completed automatic-debit SMS is retained for review; future due/scheduled reminders remain non-postable (PR #67).
-- [ ] Detect duplicate SMS/UPI/bank-statement representations without losing original evidence.
+- [ ] Detect duplicate SMS/UPI/bank-statement representations without losing original evidence.\n- [x] Cross-channel UPI-app and bank SMS duplicate suggestions are review-first; confirmation retains original SMS evidence and the duplicate bin supports undo (PR #69).
 - [ ] Merchant/category rules are explicit, editable, directional and future-facing.
 - [ ] Confidence suggestions show why a ledger/purpose was suggested; user confirms before posting.
 - [ ] Bulk actions require confirmation and only combine compatible transaction types.
@@ -152,6 +152,9 @@ This is the durable checklist for the owner-approved quality-first rebuild. A ch
 - [x] PR #64 — canonical transactional posting boundary for SMS, card, EMI, Contra, correction, reversal and year-end close; CI passed and merged.
 - [x] PR #65 — correct year-end P&L reporting and period-based drill-downs; CI passed and merged.
 - [x] PR #67 — retain completed automatic-debit SMS for review while keeping future reminders non-postable; CI passed and merged.
+- [x] PR #69 — review-first bank/UPI cross-channel duplicate matching with user confirmation and undo; CI passed and merged.
+- [x] PR #70 — opening balance and posted opening balance correction entry points surfaced in Accounts; CI passed and merged.
+- [x] PR #71 — golden family-accounting fixture with balanced journals, Trial Balance and Balance Sheet; CI passed and merged.
 - [x] PR #62 — bounded financial-report reads; merged after CI passed.
 
 ## Working rules
