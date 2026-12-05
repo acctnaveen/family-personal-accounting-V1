@@ -36,6 +36,27 @@ class DraftTransactionDaoTest {
     }
 
     @Test
+    fun getPotentialCrossChannelDuplicatesReturnsOnlySameAmountDirectionAndDateSms() = runBlocking {
+        val date = 1_700_000_000_000L
+        dao.insert(draft("match", "PENDING_REVIEW", "fp-match"))
+        dao.insert(draft("wrong-amount", "PENDING_REVIEW", "fp-amount").copy(amountPaise = 99L))
+        dao.insert(draft("wrong-direction", "PENDING_REVIEW", "fp-direction").copy(direction = "CREDIT"))
+        dao.insert(draft("wrong-date", "PENDING_REVIEW", "fp-date").copy(transactionDate = date + 10_000L))
+        dao.insert(draft("ignored", "IGNORED", "fp-ignored"))
+        dao.insert(draft("manual", "PENDING_REVIEW", "fp-manual").copy(sourceType = "MANUAL"))
+
+        val result = dao.getPotentialCrossChannelDuplicates(
+            amountPaise = 12_500L,
+            direction = "DEBIT",
+            fromDateInclusive = date - 1_000L,
+            toDateInclusive = date + 1_000L
+        )
+
+        assertTrue(result.map { it.draftId }.contains("match"))
+        assertFalse(result.any { it.draftId in setOf("wrong-amount", "wrong-direction", "wrong-date", "ignored", "manual") })
+    }
+
+    @Test
     fun hasOtherPostedFingerprint_detectsPostedDraft() = runBlocking {
         dao.insert(draft("posted", status = "POSTED", fingerprint = "same-fingerprint"))
 

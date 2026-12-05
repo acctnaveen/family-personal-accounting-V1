@@ -42,6 +42,8 @@ import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.domain.accounting.DraftTransactionPostingService
 import com.acctnaveen.familyaccounting.domain.accounting.SmsBankAccountSetupService
+import com.acctnaveen.familyaccounting.domain.accounting.SmsCrossChannelDuplicateMatcher
+import com.acctnaveen.familyaccounting.domain.accounting.SmsDuplicateResolutionService
 import com.acctnaveen.familyaccounting.domain.accounting.MerchantCategoryRuleService
 import com.acctnaveen.familyaccounting.domain.accounting.TransactionSuggestionRequest
 import com.acctnaveen.familyaccounting.domain.accounting.TransactionSuggestionService
@@ -85,6 +87,18 @@ fun SmsReviewScreen() {
         initial = emptyList()
     )
     val allDrafts by draftDao.getAll().collectAsState(initial = emptyList())
+    val crossChannelDuplicateCandidates = remember(allDrafts) {
+        SmsCrossChannelDuplicateMatcher().suggest(allDrafts)
+    }
+    val duplicateDrafts = remember(allDrafts) {
+        allDrafts.filter { it.status == "DUPLICATE" }.sortedByDescending { it.updatedAt }
+    }
+    val duplicateResolutionService = remember { SmsDuplicateResolutionService() }
+    var duplicateResolutionMessage by remember { mutableStateOf("") }
+    var resolvingDuplicateId by remember { mutableStateOf<String?>(null) }
+    var duplicateUndoMessage by remember { mutableStateOf("") }
+    var undoingDuplicateId by remember { mutableStateOf<String?>(null) }
+
     val lenderPaymentConfirmations = remember(allDrafts) {
         com.acctnaveen.familyaccounting.domain.accounting.SmsPaymentConfirmationMatcher()
             .suggest(allDrafts)
@@ -529,6 +543,72 @@ fun SmsReviewScreen() {
         }
 
 
+        if (crossChannelDuplicateCandidates.isNotEmpty()) {
+            item {
+                Text("Possible duplicate UPI and bank SMS", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "The same payment may have arrived from both your UPI app and bank. Review both original messages. Confirming keeps the bank SMS as the single transaction record and retains the UPI message as duplicate evidence.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                crossChannelDuplicateCandidates.forEach { candidate ->
+                    val bankDraft = allDrafts.firstOrNull { it.draftId == candidate.bankDraftId }
+                    val upiDraft = allDrafts.firstOrNull { it.draftId == candidate.upiDraftId }
+                    if (bankDraft != null && upiDraft != null) {
+                        Card(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    "₹" + BigDecimal.valueOf(candidate.amountPaise, 2).toPlainString(),
+                                    style = MaterialTheme.typography.titleLarge
+                                )
+                                Text("Bank: ${bankDraft.bankName} • XXXX${bankDraft.accountLast4}")
+                                Text("UPI app: ${upiDraft.senderAddress ?: "UPI"}")
+                                Text("Bank SMS: ${bankDraft.originalMessage ?: bankDraft.narration}", style = MaterialTheme.typography.bodySmall)
+                                Text("UPI SMS: ${upiDraft.originalMessage ?: upiDraft.narration}", style = MaterialTheme.typography.bodySmall)
+                                Text(candidate.reason, style = MaterialTheme.typography.bodySmall)
+                                Button(
+                                    enabled = resolvingDuplicateId != upiDraft.draftId,
+                                    onClick = {
+                                        duplicateResolutionMessage = ""
+                                        resolvingDuplicateId = upiDraft.draftId
+                                        scope.launch {
+                                            try {
+                                                val result = duplicateResolutionService.confirmBankAndUpiDuplicate(
+                                                    context = context,
+                                                    bankDraftId = candidate.bankDraftId,
+                                                    upiDraftId = candidate.upiDraftId
+                                                )
+                                                duplicateResolutionMessage = result.message
+                                            } catch (exception: CancellationException) {
+                                                throw exception
+                                            } catch (exception: Exception) {
+                                                duplicateResolutionMessage = exception.message
+                                                    ?: "Unable to confirm this duplicate."
+                                            } finally {
+                                                resolvingDuplicateId = null
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        if (resolvingDuplicateId == upiDraft.draftId) "Linking..." else
+                                            "Confirm same transaction — keep one posting"
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (duplicateResolutionMessage.isNotBlank()) {
+            item { Text(duplicateResolutionMessage, style = MaterialTheme.typography.bodySmall) }
+        }
+
         if (lenderPaymentConfirmations.isNotEmpty()) {
             item {
                 Text("Possible lender payment confirmations", style = MaterialTheme.typography.titleMedium)
@@ -586,6 +666,58 @@ fun SmsReviewScreen() {
                 }
                 if (contraMessage.isNotBlank()) Text(contraMessage, style = MaterialTheme.typography.bodySmall)
             }
+        }
+
+        if (duplicateDrafts.isNotEmpty()) {
+            item {
+                Text("Duplicate / suppressed SMS evidence", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "These original messages were linked to another transaction after confirmation. You can restore one to Pending Review if the match was incorrect.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                duplicateDrafts.forEach { duplicate ->
+                    Card(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text("₹" + BigDecimal.valueOf(duplicate.amountPaise, 2).toPlainString())
+                            Text("Linked to draft: ${duplicate.duplicateOfDraftId ?: "Not available"}")
+                            Text(duplicate.originalMessage ?: duplicate.narration, style = MaterialTheme.typography.bodySmall)
+                            OutlinedButton(
+                                enabled = undoingDuplicateId != duplicate.draftId,
+                                onClick = {
+                                    duplicateUndoMessage = ""
+                                    undoingDuplicateId = duplicate.draftId
+                                    scope.launch {
+                                        try {
+                                            val result = duplicateResolutionService.undoDuplicateResolution(
+                                                context,
+                                                duplicate.draftId
+                                            )
+                                            duplicateUndoMessage = result.message
+                                        } catch (exception: CancellationException) {
+                                            throw exception
+                                        } catch (exception: Exception) {
+                                            duplicateUndoMessage = exception.message
+                                                ?: "Unable to restore this SMS."
+                                        } finally {
+                                            undoingDuplicateId = null
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(if (undoingDuplicateId == duplicate.draftId) "Restoring..." else "Restore to Pending Review")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (duplicateUndoMessage.isNotBlank()) {
+            item { Text(duplicateUndoMessage, style = MaterialTheme.typography.bodySmall) }
         }
 
         if (loadingLedgers) {
