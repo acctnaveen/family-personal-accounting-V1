@@ -741,6 +741,14 @@ object BackupJsonCodec {
                 "A journal entry refers to a missing financial year."
             }
         }
+        model.journalEntries.forEach { entry ->
+            require(entry.reversalOfVoucherId == null || entry.reversalOfVoucherId in voucherIds) {
+                "A reversal journal entry refers to a missing original voucher."
+            }
+            require(entry.correctsVoucherId == null || entry.correctsVoucherId in voucherIds) {
+                "A corrected journal entry refers to a missing original voucher."
+            }
+        }
 
         model.personalLoanAccounts.forEach { loan ->
             require(loan.partyName.isNotBlank()) { "A personal loan has an empty party name." }
