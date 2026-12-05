@@ -56,6 +56,16 @@ The app should make accurate personal accounting understandable and low-friction
 - Permission onboarding explains why each permission is needed and allows later grant/skip/retry through Android system settings where applicable. SMS access remains optional; manual entry and statement import remain usable without it.
 - Simple and Professional modes may change presentation density, not accounting capability or data access.
 
+## Owner-required report and history contract
+
+Every posted transaction history and every transaction-level report drill-down must use exactly this column order:
+
+`Date | Voucher No. | Particulars | Dr | Cr | Running Balance`
+
+This applies consistently to Voucher History, Opening Balance History, Day Book, Ledger Book, Ledger Statement, Cash Book, Bank Book, Expense Analysis transaction details, and transaction drill-downs opened from financial statements and other reports. The same six columns must be used in Excel exports for these histories. Running balances must be calculated from integrity-validated posted journal lines in chronological posting order, per ledger, then displayed in the selected screen order.
+
+Every report and history destination must provide an Excel (.xlsx) export. Summary reports such as Profit & Loss, Balance Sheet, Trial Balance, Cash Flow, budgets, family allocations, merchant summaries, assets, loans and reconciliation keep meaningful summary-specific columns and totals; their transaction drill-downs use the six-column ledger contract. Exported numbers must be numeric Excel cells where applicable and must match the visible filtered report calculation. Do not fabricate voucher numbers or running balances for summary-only rows.
+
 ## Delivery method
 
 Use small coherent commits and reviewable PRs on top of main. Integrate completed work only after CI passes. Existing feature branches are reference material, not automatic merge candidates. Prefer a unified vertical slice with tests over parallel overlapping feature branches. The final release requires explicit acceptance evidence; CI alone does not prove device UX, permission flows, data correctness or Play policy approval.
