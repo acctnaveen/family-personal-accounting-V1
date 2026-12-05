@@ -4,7 +4,7 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "journal_entries", indices = [Index(value = ["financialYearId"]), Index(value = ["postingSequence"], unique = true)])
+@Entity(tableName = "journal_entries", indices = [Index(value = ["financialYearId"]), Index(value = ["postingSequence"], unique = true), Index(value = ["reversalOfVoucherId"]), Index(value = ["correctsVoucherId"])])
 data class JournalEntryEntity(
 
     @PrimaryKey
@@ -18,5 +18,11 @@ data class JournalEntryEntity(
     val financialYearId: String? = null,
 
     /** Monotonic book-wide posting order; NULL is retained for historical rows. */
-    val postingSequence: Long? = null
+    val postingSequence: Long? = null,
+
+    /** Stable link from a reversal journal entry to its original voucher. */
+    val reversalOfVoucherId: String? = null,
+
+    /** Stable link from a corrected replacement entry to its original voucher. */
+    val correctsVoucherId: String? = null
 )
