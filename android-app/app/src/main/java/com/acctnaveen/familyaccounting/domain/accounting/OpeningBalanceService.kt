@@ -135,20 +135,19 @@ class OpeningBalanceService {
                 entry = entry,
                 lines = lines,
                 beforePost = { transactionDb ->
-                    // Only reject ledgers that already have a posted opening-balance
-                    // line. A new bank/account ledger can be added in a later batch.
-                    // This check runs inside VoucherPostingService.withTransaction.
-                    val openingVouchers = transactionDb.voucherDao().getAll()
-                        .filter { it.voucherType.equals("OPENING_BALANCE", ignoreCase = true) }
-                    val openingVoucherIds = openingVouchers.map { it.voucherId }
-                    val openingEntries = openingVoucherIds.flatMap { voucherId ->
-                        transactionDb.journalEntryDao().getByVoucherId(voucherId)
-                    }
-                    val openingEntryIds = openingEntries.map { it.entryId }
-                    val existingLedgerIds = if (openingEntryIds.isEmpty()) emptySet()
-                        else transactionDb.journalLineDao().getByEntryIds(openingEntryIds)
-                            .map { it.ledgerId }.toSet()
-                    val duplicateIds = balances.map { it.ledgerId }.filter { it in existingLedgerIds }
+                    // Check only the ledgers in this batch. The query joins posted
+                    // opening-balance vouchers to their journal lines, avoiding a full
+                    // scan of every voucher, entry and line on each opening-balance post.
+                    // It remains inside VoucherPostingService.withTransaction so two
+                    // concurrent attempts cannot both pass the duplicate guard.
+                    val requestedIds = balances.map { it.ledgerId }.distinct()
+                    val existingLedgerIds = requestedIds.chunked(500)
+                        .flatMap { chunk ->
+                            transactionDb.journalLineDao()
+                                .getLedgerIdsWithPostedOpeningBalance(chunk)
+                        }
+                        .toSet()
+                    val duplicateIds = requestedIds.filter { it in existingLedgerIds }
                     if (duplicateIds.isNotEmpty()) {
                         val names = transactionDb.ledgerDao().getAll()
                             .filter { it.ledgerId in duplicateIds }
