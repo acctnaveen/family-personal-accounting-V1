@@ -187,7 +187,7 @@ class ValidatedReportSnapshotRepository(context: Context) {
                         voucherNumber = line.voucherNumber ?: voucher.voucherNumber,
                         postingDate = line.postingDate ?: voucher.voucherDate,
                         postingSequence = line.postingSequence,
-                        particulars = listOf(line.ledgerName, counterpart, line.voucherNarration.orEmpty())
+                        particulars = listOf(line.ledgerName.orEmpty(), counterpart, line.voucherNarration.orEmpty())
                             .filter { it.isNotBlank() }.joinToString(" • ")
                             .ifBlank { line.voucherType ?: "Journal entry" },
                         debitPaise = line.debitAmountPaise,
