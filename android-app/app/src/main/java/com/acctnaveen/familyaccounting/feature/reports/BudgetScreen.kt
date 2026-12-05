@@ -316,6 +316,8 @@ fun BudgetScreen(externalRefreshKey: Int = 0) {
                                         message = if (budget.isActive) "Budget archived." else "Budget restored."
                                         isError = false
                                         refreshKey++
+                                    } catch (exception: CancellationException) {
+                                        throw exception
                                     } catch (exception: Exception) {
                                         message = exception.message ?: "Unable to update budget."
                                         isError = true
