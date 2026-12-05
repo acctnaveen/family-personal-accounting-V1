@@ -118,7 +118,8 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 - [x] Credit-card purchase flow posts expense/asset against card liability, not bank.
 - [x] Card bill settlement flow reduces card liability against bank without duplicating the purchase expense; statement-level partial allocation remains open.
 - [x] Credit-card reminder schedules capture statement cycle day, next due date, total statement amount and optional minimum due; schedules never post payments automatically (PR #80).
-- [ ] Add statement-by-statement card history, link posted payment vouchers, allocate partial payments and reconcile remaining statement due. Implementation is now integrated into PR #110 via PR #109; await combined PR CI and main merge before marking complete.
+- [x] Add statement-by-statement card history, link posted payment vouchers, allocate partial payments and calculate remaining statement due. PR #110 now also validates bank/cash counterpart, card subtype, reversal state, orphan and cross-card links with regression tests.
+- [ ] Add statement-total versus validated card-ledger balance variance as of each statement date; payment allocation totals alone do not prove the statement agrees with the posted ledger.
 - [ ] Personal asset register: acquisition, funding ledger, disposal and valuation history where appropriate.
 - [x] Category budgets and recurring reminder schedules exist; schedules are reminders only and do not auto-post.
 - [ ] Complete editable recurring commitment templates and confirmed payment matching.
@@ -148,7 +149,7 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 - [x] Persisted money uses integer paise; posting/report calculators use checked arithmetic and accounting tests cover rounding/overflow paths.
 - [ ] Add bounded queries and indexes based on measured query plans and history size.
 - [ ] Avoid N+1 reads and full-table loads for filtered reports.
-- [x] Current pre-release test database is explicitly disposable; clean reset and schema redesign are allowed before public launch.
+- [x] Current pre-release test database is explicitly disposable; clean reset and schema redesign are allowed before public launch. After first public release, real user data must be preserved through tested migrations and backup/restore.
 - [x] Golden accounting scenarios use isolated deterministic fixtures. Before public release, freeze the final schema baseline; after release, test migrations must preserve real user records.
 
 ## I. Backup, security and privacy — P1
@@ -175,7 +176,7 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 - [x] PR #107 — bounded Dashboard recent-activity journal query; PR CI run #1206 passed and the change is merged to main.
 - [x] PR #108 — ledger hierarchy depth and active-descendant validation; main CI run #1211 passed and the change is merged to main.
 - [x] PR #109 — credit-card statement register and partial payment allocation; PR CI run #1212 passed and the code is squash-merged into the PR #110 integration branch (not yet merged to main).
-- [ ] PR #110 — single integration PR for unified six-column histories, Excel exports, card statement register/partial allocation, additive Room 16→17 migration and backup compatibility; draft, combined CI validation in progress.
+- [ ] PR #110 — single integration PR for unified six-column histories, Excel exports, card statement register/partial allocation, additive Room 16→17 migration and backup compatibility; remains draft. Run #1270 passed tests, debug APK and schema artifact upload on code head `ddcae8563f307a949ed4be976d8f24bd8296ed64`; confirm latest head after any subsequent docs/code commit.
 - [ ] Verify versionCode/versionName, signing identity and package ID.
 - [ ] Install over the current app and fresh-install on a real Android phone.
 - [ ] Run critical manual journeys: opening balance, expense, income, transfer, loan EMI, card purchase/payment, SMS review, bank reconciliation and all key reports.

@@ -47,7 +47,7 @@ Every report and history destination must offer Excel (.xlsx) export. Summary re
 
 - Main HEAD: `60babcb550358665a4e3196a488b65c1118b5ce4`
 - Main CI run #1211 (run ID `47520178766`) passed all jobs, including unit tests, debug APK, Room schema, signed release APK/AAB and artifact verification.
-- PR #105: merged — data-preservation and quality-first rebuild policy.
+- PR #105: merged historical data-preservation safeguards; the owner's final pre-release decision now supersedes preservation of disposable test-device/database data. Production data protection remains mandatory after first public release.
 - PR #107: merged — bounded Dashboard recent-activity query; PR CI passed.
 - PR #108: merged — full ledger subtree depth and active-descendant validation; main CI #1211 passed.
 - PR #94: closed as superseded; this updated handover is now on the PR #110 integration branch.
@@ -57,9 +57,11 @@ Every report and history destination must offer Excel (.xlsx) export. Summary re
 - PR #109: CI run #1212 passed; its credit-card statement register and partial payment allocation are squash-merged into the PR #110 integration branch. PR #109 is closed as merged into the integration branch, not main.
 - PR #110 includes additive Room migration 16→17, card statement/payment allocation entities, repository/UI, backup/restore compatibility and migration/repository tests.
 - PR #110 also includes Excel export for the card statement register and allocation history.
-- Latest audited PR #110 head before this policy/CI correction: `e837df4da80c0f3b7fdfe988179f545e58dccd03`.
-- Run #1255 (ID `47526309707`) failed 83/413 tests with a common Robolectric `MavenArtifactFetcher` / `HttpURLConnection` IO exception. The common stack trace indicates an external runtime artifact fetch failure, not 83 independent assertion failures.
-- Runs #1256–#1258 were cancelled by newer commits while work was being pushed. Run #1259 (ID `47527150819`) passed unit tests and built the debug APK; artifact upload/post-job completion was still in progress at the time of this audit. Verify the final run conclusion before treating it as green.
+- Card allocation safeguards now reject non-bank/cash counterpart vouchers, reversed payments, orphan/missing voucher links and cross-card statement links; explicit `CREDIT_CARD` subtype is supported. Invalid links remain visible for unlinking, and replacement payments can be allocated after reversal.
+- Same-day history rows are ordered by actual journal posting sequence. Export dates use Asia/Kolkata and history export date presentation matches the screen. Paise-to-rupee PDF/Excel conversion uses exact `BigDecimal` rather than floating-point arithmetic.
+- Run #1255 (ID `47526309707`) failed 83/413 tests with a common Robolectric `MavenArtifactFetcher` / `HttpURLConnection` IO exception. The common stack trace indicates an external runtime artifact fetch failure, not 83 independent accounting assertions. A conditional retry was added for this specific transient failure.
+- Run #1259 (ID `47527150819`) passed on an older head. Run #1263 exposed a test setup error (reversal inserted before allocation); the test sequence was corrected. Run #1267 and #1268 passed unit tests, debug APK and Room schema uploads on their respective heads.
+- Run #1269 failed compilation because the exact-money export helper was missing its `BigDecimal` import; the import was added. Run #1270 (ID `47529027027`) passed unit tests, debug APK build and artifact uploads on code head `ddcae8563f307a949ed4be976d8f24bd8296ed64`.
 
 ## What PR #110 already implements
 
@@ -99,7 +101,7 @@ Every report and history destination must offer Excel (.xlsx) export. Summary re
 2. Refund/reversal SMS matching to the original transaction or a dedicated review path.
 3. Idempotency/duplicate prevention proof across every import and posting source.
 4. Extend golden accounting fixtures for Journal, correction, reversal and asset disposal; complete independent hand-calculated report reconciliation.
-5. Card statement-by-statement history, posted payment linking, partial allocations and remaining-due reconciliation are implemented in PR #110; verify combined CI and populated-device acceptance.
+5. Card statement register, posted-payment linking, partial allocation, reversal handling and remaining-due calculation are implemented in PR #110. Still add statement-total versus validated card-ledger balance variance at statement date, then verify combined CI and device acceptance.
 6. Asset acquisition/funding/disposal history with appropriate journal treatment.
 7. Recurring commitment templates and confirmed payment matching.
 8. Family contributions, member balances and settlement accounting.
@@ -111,7 +113,7 @@ Every report and history destination must offer Excel (.xlsx) export. Summary re
 
 ## Engineering guardrails
 
-- Keep the implementation on the single PR #110 branch unless the owner explicitly changes this instruction.
+- Keep the implementation on the single PR #110 branch unless the owner explicitly changes this instruction. Current PR #110 remains draft; do not merge until latest-head CI and remaining acceptance checks pass.
 - Pre-release test database resets and schema redesign are allowed; current test data has no preservation guarantee. Keep migration/schema tests for the final schema and supported upgrade path. Before first public release, establish the baseline; every later production upgrade must preserve real user data.
 - Every report uses integrity-validated posted GL lines and explicit date semantics.
 - On-screen totals and exports must share the same calculation result.
