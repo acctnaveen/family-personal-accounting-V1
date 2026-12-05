@@ -222,7 +222,7 @@ fun ProfitLossDrilldownScreen(refreshKey: Int = 0) {
             if (current.ledgers.isEmpty()) Text("No income or expense postings in this financial year.")
             current.ledgers.forEach { row ->
                 Card(modifier = Modifier.fillMaxWidth().clickable {
-                    val zone = ZoneId.systemDefault()
+                    val zone = ZoneId.of("Asia/Kolkata")
                     sharedDrillDownRequest = ReportDrillDownRequest(
                         title = "${row.ledgerName} — income and expense transactions",
                         ledgerIds = setOf(row.ledgerId),
@@ -242,7 +242,7 @@ fun ProfitLossDrilldownScreen(refreshKey: Int = 0) {
             Text("Source wise", style = MaterialTheme.typography.titleMedium)
             current.sources.forEach { row ->
                 Card(modifier = Modifier.fillMaxWidth().clickable {
-                    val zone = ZoneId.systemDefault()
+                    val zone = ZoneId.of("Asia/Kolkata")
                     val sourceVoucherIds = current.vouchers.filter { it.source == row.source }
                         .map { it.voucher.voucherId }.toSet()
                     sharedDrillDownRequest = ReportDrillDownRequest(
