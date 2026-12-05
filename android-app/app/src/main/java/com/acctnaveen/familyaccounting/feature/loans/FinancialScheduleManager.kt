@@ -51,6 +51,8 @@ fun FinancialScheduleManager() {
     var nextDate by remember { mutableStateOf(LocalDate.now().plusMonths(1).format(DateTimeFormatter.ofPattern("dd-MM-yyyy"))) }
     var outstanding by remember { mutableStateOf("") }
     var rate by remember { mutableStateOf("") }
+    var statementDay by remember { mutableStateOf("") }
+    var minimumDue by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
 
@@ -98,7 +100,7 @@ fun FinancialScheduleManager() {
             value = amount,
             onValueChange = { amount = it },
             modifier = Modifier.fillMaxWidth(),
-            label = { Text("Expected amount (₹)") },
+            label = { Text(if (type == "CREDIT_CARD") "Total statement due (₹)" else "Expected amount (₹)") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             singleLine = true
         )
@@ -120,6 +122,30 @@ fun FinancialScheduleManager() {
             }
         } else {
             Text("Frequency: Monthly", style = MaterialTheme.typography.bodySmall)
+        }
+
+        if (type == "CREDIT_CARD") {
+            OutlinedTextField(
+                value = statementDay,
+                onValueChange = { statementDay = it.filter(Char::isDigit) },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Statement cycle day (1–31)") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true
+            )
+            OutlinedTextField(
+                value = minimumDue,
+                onValueChange = { minimumDue = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Minimum amount due (₹), optional") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                singleLine = true
+            )
+            Text(
+                "The total statement amount and minimum due are reminders only. Record the actual card payment through Quick Entry; the card liability balance comes from posted vouchers.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
 
         if (type == "EMI") {
@@ -159,8 +185,16 @@ fun FinancialScheduleManager() {
                         val rateBps = rate.trim().takeIf { it.isNotEmpty() }?.let {
                             BigDecimal(it).multiply(BigDecimal("100")).setScale(0, RoundingMode.HALF_UP).intValueExact()
                         }
+                        val statementDayValue = statementDay.trim().takeIf { it.isNotEmpty() }?.toInt()
+                        val minimumDuePaise = minimumDue.trim().takeIf { it.isNotEmpty() }?.let {
+                            BigDecimal(it).setScale(2, RoundingMode.UNNECESSARY).movePointRight(2).longValueExact()
+                        }
                         require(outstandingPaise == null || outstandingPaise >= 0L) { "Outstanding principal cannot be negative." }
                         require(rateBps == null || rateBps in 0..10000) { "Interest rate must be between 0% and 100%." }
+                        if (type == "CREDIT_CARD") {
+                            require(statementDayValue != null && statementDayValue in 1..31) { "Enter the card statement cycle day between 1 and 31." }
+                            require(minimumDuePaise == null || minimumDuePaise in 0L..amountPaise) { "Minimum due cannot exceed the total statement amount." }
+                        }
                         val now = System.currentTimeMillis()
                         val item = FinancialScheduleEntity(
                             scheduleId = UUID.randomUUID().toString(),
@@ -182,6 +216,8 @@ fun FinancialScheduleManager() {
                         amount = ""
                         outstanding = ""
                         rate = ""
+                        statementDay = ""
+                        minimumDue = ""
                         message = "Schedule saved. Existing accounting vouchers were not changed."
                     } catch (error: Exception) {
                         message = error.message ?: "Unable to save schedule. Check the entered values."
@@ -215,6 +251,13 @@ fun FinancialScheduleManager() {
                         )
                         if (item.principalOutstandingPaise != null) {
                             Text("Outstanding principal: ₹${BigDecimal.valueOf(item.principalOutstandingPaise, 2).toPlainString()}", style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (item.statementDay != null) {
+                            Text(
+                                "Statement day: ${item.statementDay}" +
+                                    (item.minimumDuePaise?.let { " • Minimum due: ₹${BigDecimal.valueOf(it, 2).toPlainString()}" } ?: ""),
+                                style = MaterialTheme.typography.bodySmall
+                            )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = {
