@@ -38,6 +38,8 @@ data class FinancialScheduleEntity(
     /** Credit-card cycle day fields, 1..31. */
     val statementDay: Int? = null,
     val dueDay: Int? = null,
+    /** Minimum amount payable on a credit-card statement, stored in paise. */
+    val minimumDuePaise: Long? = null,
     val notes: String? = null,
     val isActive: Boolean = true,
     val createdAt: Long = System.currentTimeMillis(),

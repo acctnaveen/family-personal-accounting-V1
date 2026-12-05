@@ -24,7 +24,7 @@ import org.json.JSONObject
 object BackupJsonCodec {
 
     private const val CURRENT_BACKUP_FORMAT_VERSION = 1
-    private const val CURRENT_DATABASE_VERSION = 15
+    private const val CURRENT_DATABASE_VERSION = 16
 
     fun toJson(model: BackupFileModel): String {
         validateModel(model)
@@ -295,6 +295,7 @@ object BackupJsonCodec {
                     put("annualInterestRateBps", item.annualInterestRateBps ?: JSONObject.NULL)
                     put("statementDay", item.statementDay ?: JSONObject.NULL)
                     put("dueDay", item.dueDay ?: JSONObject.NULL)
+                    put("minimumDuePaise", item.minimumDuePaise ?: JSONObject.NULL)
                     putNullable("notes", item.notes)
                     put("isActive", item.isActive)
                     put("createdAt", item.createdAt)
@@ -598,6 +599,7 @@ object BackupJsonCodec {
                     annualInterestRateBps = item.nullableInt("annualInterestRateBps"),
                     statementDay = item.nullableInt("statementDay"),
                     dueDay = item.nullableInt("dueDay"),
+                    minimumDuePaise = item.nullableLong("minimumDuePaise"),
                     notes = item.nullableString("notes"),
                     isActive = item.getBoolean("isActive"),
                     createdAt = item.getLong("createdAt"),
@@ -798,6 +800,13 @@ object BackupJsonCodec {
             }
             require(schedule.dueDay == null || schedule.dueDay in 1..31) {
                 "A financial schedule has an invalid due day."
+            }
+            require(
+                schedule.minimumDuePaise == null ||
+                    (schedule.scheduleType == "CREDIT_CARD" &&
+                        schedule.minimumDuePaise in 0L..schedule.amountPaise)
+            ) {
+                "A credit-card minimum due must be between zero and the statement total."
             }
             require(schedule.scheduleType != "CREDIT_CARD" || schedule.dueDay != null) {
                 "A credit-card schedule must include its due day."
