@@ -1,10 +1,10 @@
 # Master Implementation Tracker — Family & Personal Accounting
 
-Last reviewed: 5 December 2026 (reconciled against main after PRs #89–#97)  
+Last reviewed: 5 December 2026 (reconciled against main after PRs #98–#102)  
 Repository: acctnaveen/family-personal-accounting-V1  
 Source of truth: this tracker + PRODUCT_DIRECTION_2026-12-05.md
 
-This is the durable checklist for the owner-approved quality-first rebuild. A checkbox is marked complete only when implementation is merged to `main`, relevant automated tests pass, and acceptance evidence is recorded. A green CI run alone does not certify device UX or accounting correctness.
+This is the durable checklist for the owner-approved quality-first rebuild. An implementation checkbox is marked complete only when the code is merged to `main` and relevant automated tests pass. Separate acceptance checkboxes remain open until accounting evidence or physical-device validation is recorded; a green CI run alone does not certify device UX or accounting correctness.
 
 This tracker distinguishes **feature implementation** from **acceptance evidence**. A checked implementation item means the code is present on `main`; separate unchecked acceptance items remain open until verified against populated books and/or a physical Android device. Do not re-add implemented modules as new work.
 
@@ -27,8 +27,9 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 - [x] Prevent posting into closed financial years; verify Indian FY resolution and posting order for canonical posting flows.
 - [x] Verify corrections and reversals preserve the original voucher and cannot be repeated; system year-end close vouchers cannot be manually corrected/reversed.
 - [x] Build a balanced opening-balance journal and calculate the equity balancing difference through the tested OpeningBalanceJournalBuilder (PR #61).
-- [x] Implement targeted duplicate-opening-balance lookup inside the posting transaction; avoid full voucher/entry/line scans (PR #97).\n- [ ] Complete end-to-end acceptance of opening-balance correction/reversal history and prove no duplicate opening entries under concurrent attempts.
-- [ ] Verify voucher numbering is unique under concurrent posting.
+- [x] Implement targeted duplicate-opening-balance lookup inside the posting transaction; avoid full voucher/entry/line scans (PR #97).
+- [ ] Complete end-to-end acceptance of opening-balance correction/reversal history and prove no duplicate opening entries under concurrent attempts.
+- [x] Verify voucher numbering is unique under concurrent posting; concurrent different-draft and same-draft tests prove distinct sequential numbers and exactly one voucher for duplicate concurrent attempts (PR #102, CI run #1193).
 - [x] Resolve voucher-number year using the same Asia/Kolkata timezone as Indian financial-year logic (PR #88).
 - [x] Add a deterministic golden family-accounting fixture covering opening balance, Payment, Receipt, Contra, refund, loan principal/interest, card purchase/settlement and asset acquisition.
 - [x] Independently validate every included golden journal and assert that the fixture Trial Balance and Balance Sheet reconcile.
@@ -37,12 +38,14 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 ## B. Chart of Accounts, ledgers and opening balances — P0/P1
 
 - [ ] Review account groups, account types, parent/child hierarchy and normal Dr/Cr balance rules.
-- [x] Canonical posting prevents posting to inactive or non-postable/group ledgers.\n- [ ] Verify used-ledger deletion/archive safeguards and dependency messaging.
+- [x] Canonical posting prevents posting to inactive or non-postable/group ledgers.
+- [ ] Verify used-ledger deletion/archive safeguards and dependency messaging.
 - [ ] Make Create Ledger and search usable inline without losing voucher progress.
 - [x] Make Opening Balances and posted-balance corrections directly discoverable from Accounts → Opening Balances (PR #70).
 - [ ] Add an opening-balance visibility/correction shortcut from individual ledger detail.
 - [x] Initial opening balance entry by ledger, opening date and Dr/Cr side is implemented through Accounts → Opening Balances.
-- [x] Posted opening-balance correction uses preview + explicit confirmation, then linked reversal and replacement; original voucher remains in history.\n- [ ] Complete populated-device correction-history acceptance.
+- [x] Posted opening-balance correction uses preview + explicit confirmation, then linked reversal and replacement; original voucher remains in history.
+- [ ] Complete populated-device correction-history acceptance.
 - [x] Ledger Book / Ledger Statement provide opening, period debit, period credit and running/closing balance calculations; verify normal-side display across all account types remains open.
 - [ ] Verify normal-side presentation for assets, liabilities, equity, income and expenses.
 
@@ -50,16 +53,23 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 
 - [x] Ledger Book calculator and Date / Particulars / Dr / Cr / Running Balance layout merged in PR #59.
 - [x] Ledger Statement calculator and running-balance layout merged in PR #60.
-- [x] Day Book is available in Financial Reports; Cash Book and Bank Book use Ledger Book with date filters and opening/running/closing balances.\n- [ ] Complete hand-calculated totals, large-history and row-level drill-down acceptance for all three.
-- [x] Detailed Trial Balance uses the shared financial-report repository, cumulative as-of date, debit/credit totals and balance status.\n- [ ] Complete independent hand-calculated and populated-device acceptance.
+- [x] Day Book is available in Financial Reports; Cash Book and Bank Book use Ledger Book with date filters and opening/running/closing balances.
+- [ ] Complete hand-calculated totals, large-history and row-level drill-down acceptance for all three.
+- [x] Detailed Trial Balance uses the shared financial-report repository, cumulative as-of date, debit/credit totals and balance status.
+- [ ] Complete independent hand-calculated and populated-device acceptance.
 - [x] Profit & Loss: selected period only; refunds/credits reduce the correct expense; transfers/principal are not income/expense; year-end closing transfers are excluded from P&L but retained in Day Book, Trial Balance and Balance Sheet.
-- [x] Balance Sheet is implemented in the shared Financial Reports calculation.\n- [ ] Complete independent accumulated-profit and as-of-date reconciliation.
-- [x] Cash Flow Statement and operating/investing/financing classification are implemented; compound-voucher gross inflow/outflow handling has regression coverage.\n- [ ] Complete account-specific classification and real-book reconciliation.
+- [x] Balance Sheet is implemented in the shared Financial Reports calculation.
+- [ ] Complete independent accumulated-profit and as-of-date reconciliation.
+- [x] Cash Flow Statement and operating/investing/financing classification are implemented; compound-voucher gross inflow/outflow handling has regression coverage.
+- [ ] Complete account-specific classification and real-book reconciliation.
 - [x] Expense Analysis uses validated posted GL lines, bounded date queries, reversal-aware movements and integrity warnings (PR #89).
 - [x] Financial statement reports, budget actuals and family spending use integrity-validated posted GL entries (PRs #62, #65, #85 and #86).
 - [x] Expense Analysis now uses integrity-validated posted GL lines, bounded date queries, reversal-aware net expense/payment movements and quarantine warnings (PR #89).
-- [x] Merchant Spending now calculates amounts from integrity-validated posted GL; SMS is used only to identify confirmed payees (PR #92).\n- [x] P&L drill-down uses validated period GL snapshots and excludes technical year-end closing entries (PR #95).\n- [ ] Audit remaining report drill-downs individually; do not infer all drill-downs are complete from P&L.
-- [x] P&L drill-down is implemented from validated period ledger rows (PR #95).\n- [ ] Verify voucher/journal-line drill-down parity for every other report.
+- [x] Merchant Spending now calculates amounts from integrity-validated posted GL; SMS is used only to identify confirmed payees (PR #92).
+- [x] P&L drill-down uses validated period GL snapshots and excludes technical year-end closing entries (PR #95).
+- [ ] Audit remaining report drill-downs individually; do not infer all drill-downs are complete from P&L.
+- [x] P&L drill-down is implemented from validated period ledger rows (PR #95).
+- [ ] Verify voucher/journal-line drill-down parity for every other report.
 - [x] Ledger Book supports CSV, PDF and Excel export from its report calculation (PR #84).
 - [ ] Verify export parity for every other report; exports must reuse the exact screen calculation output and totals.
 - [x] Financial reports use date-bounded journal-entry queries and load only vouchers referenced by validated entries; further pagination/aggregation remains to be assessed.
@@ -75,9 +85,9 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 - [x] Completed automatic-debit SMS is retained for review; future due/scheduled reminders remain non-postable (PR #67).
 - [x] Suggest cross-channel bank/UPI SMS duplicates; retain original messages and require explicit confirmation, with undo back to Pending Review (PR #69).
 - [ ] Detect and resolve duplicates spanning bank SMS and imported bank-statement rows with linked evidence.
-- [ ] Merchant/category rules are explicit, editable, directional and future-facing.
-- [ ] Confidence suggestions show why a ledger/purpose was suggested; user confirms before posting.
-- [ ] Bulk actions require confirmation and only combine compatible transaction types.
+- [x] Merchant/category rules are editable per merchant and direction, validate active expense/income ledgers, and preselect only for future review; posting still requires user approval.
+- [x] Confidence suggestions display confidence percentage and reason text; suggested ledger is verified and user confirms before posting.
+- [x] Similar-transaction bulk posting groups same merchant, direction, bank account and category; each row must be valid and selected, and posting requires explicit confirmation.
 - [x] Contra matcher suggests opposite-direction, same-amount, different-account pairs; user confirmation posts one Contra voucher and excludes reminders, failed, refund and reversal events.
 - [ ] Refund/reversal SMS must match the original transaction or enter a dedicated review workflow.
 - [ ] Test sender variations, amount formats, dates, references, partial account numbers, false positives and duplicate clusters.
@@ -88,26 +98,29 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 - [x] Bank statement CSV import supports preview, column mapping, row validation and import batch/source tracking.
 - [x] Bank statement re-import detects duplicate fingerprints and retains reviewable duplicate rows/status rather than silently posting them.
 - [x] Matching is explainable and supports manual unmatch; unmatching removes only the statement link and never changes or reverses the voucher (PR #79).
-- [x] Bank Reconciliation compares statement closing balance with validated posted-GL book balance and reports the difference; unmatched rows are available in statement matching.\n- [ ] Verify totals against multiple populated real statements.
+- [x] Bank Reconciliation compares statement closing balance with validated posted-GL book balance and reports the difference; PR #99 adds date-bounded unmatched deposit/withdrawal totals and counts from imported statement rows only.
+- [ ] Verify totals against multiple populated real statements.
 - [x] Reconciled items cannot be suggested for matching again; already-matched journal entries are excluded from all unmatched statement-row suggestions (PR #75).
 - [x] Bank reconciliation selector shows active bank leaf ledgers under Savings/Current Bank groups or explicitly linked bank accounts; excludes cash and other assets (PR #81).
 - [x] Users can unmatch a statement row without changing or reversing its posted voucher (PR #79).
 - [x] Dashboard bank balances, recent activity and comparison book balance now use integrity-validated posted GL lines (PR #96).
 - [x] Credit-card outstanding summary now uses a transactionally consistent, integrity-validated posted-GL snapshot and surfaces quarantined-entry count (PR #76).
-- [ ] Balance gap assistant explains likely causes without auto-adjusting books.
+- [x] Dashboard balance-gap assistant explains exact pending SMS combinations, ambiguous/no-match cases and common causes without auto-adjusting books; user reviews original SMS before posting.
 
 ## F. Loans, credit cards, assets and commitments — P1
 
 - [x] Personal loan register and loan ledger workflows are implemented; verify multi-loan/shared-ledger edge cases remain open.
 - [x] EMI calculator and confirmed SMS EMI split workflow allocate principal to loan liability and interest/charges to expense; total must reconcile to the bank movement.
-- [ ] Multiple loans sharing one liability ledger require explicit loan/party selection.
+- [x] EMI posting requires an unambiguous loan/party when multiple loans share one liability ledger; regression test rejects ambiguous selection without posting.
 - [x] Credit-card purchase flow posts expense/asset against card liability, not bank.
 - [x] Card bill settlement flow reduces card liability against bank without duplicating the purchase expense; statement-level partial allocation remains open.
 - [x] Credit-card reminder schedules capture statement cycle day, next due date, total statement amount and optional minimum due; schedules never post payments automatically (PR #80).
 - [ ] Add statement-by-statement card history, link posted payment vouchers, allocate partial payments and reconcile remaining statement due. Existing cycle/due-date/minimum-due reminder schedules are not a statement reconciliation ledger.
 - [ ] Personal asset register: acquisition, funding ledger, disposal and valuation history where appropriate.
-- [x] Category budgets and recurring reminder schedules exist; schedules are reminders only and do not auto-post.\n- [ ] Complete editable recurring commitment templates and confirmed payment matching.
-- [x] Family member management and posted-expense allocations exist without duplicating accounting entries.\n- [ ] Design and implement family contributions, member balances and settlement accounting.
+- [x] Category budgets and recurring reminder schedules exist; schedules are reminders only and do not auto-post.
+- [ ] Complete editable recurring commitment templates and confirmed payment matching.
+- [x] Family member management and posted-expense allocations exist without duplicating accounting entries.
+- [ ] Design and implement family contributions, member balances and settlement accounting.
 
 ## G. App navigation, screens and usability — P1
 
@@ -147,10 +160,13 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 
 ## J. Delivery and release quality — P0
 
-- [ ] Verify latest post-PR #97 main CI run #1184 and record unit-test/build results; add Robolectric/UI coverage where the current suite does not provide it.
+- [x] Post-PR #99 main CI run #1191 passed unit tests, debug APK, signed release APK/AAB build and artifact verification; run artifacts #15931401420 (debug), #15931381464 (Room schemas), #15931237351 (Play Store release). Add Robolectric/UI coverage where the current suite does not provide it.
 - [x] Debug APK builds and is downloadable from GitHub Actions (main run #1105 artifact verified).
 - [x] Signed release APK and Play Store AAB build and artifact verification pass (main run #1040 release artifact verified).
-- [x] Main after PR #96 passed run #1170; debug APK, Room schema, signed release APK and Play Store AAB artifacts were verified.\n- [ ] Verify post-PR #97 main run #1184 before recording the newest release baseline.
+- [x] Main after PR #96 passed run #1170; debug APK, Room schema, signed release APK and Play Store AAB artifacts were verified.
+- [x] Main after PR #98 documentation update passed run #1186 (debug APK and unit tests); PR workflow skips permanent release signing.
+- [x] PR #100 India-date consistency CI run #1188 passed unit tests and debug APK build; main run #1190 was superseded/cancelled by the subsequent main push.
+- [x] Main after PR #99 passed run #1191; signed Play Store AAB and release APK artifacts were uploaded and verified.
 - [ ] Verify versionCode/versionName, signing identity and package ID.
 - [ ] Install over the current app and fresh-install on a real Android phone.
 - [ ] Run critical manual journeys: opening balance, expense, income, transfer, loan EMI, card purchase/payment, SMS review, bank reconciliation and all key reports.
@@ -181,7 +197,17 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 - [x] PR #85 — calculate budget actuals from validated posted ledger data; merged.
 - [x] PR #86 — use validated posted entries for Family Spending reports; merged.
 - [x] PR #88 — use Asia/Kolkata consistently for voucher-number year extraction; CI run #1134 passed and merged.
-- [x] PR #89 — move Expense Analysis to validated posted GL data, add reversal-aware calculation and regression tests; CI run #1138 attempt 2 passed and merged.\n- [x] PR #90 — update the master tracker through PR #88; this tracker is now reconciled again after PR #97.\n- [x] PR #91 — move Detailed Trial Balance reads behind the report repository; merged.\n- [x] PR #92 — calculate Merchant Spending amounts from integrity-validated posted ledger data; merged.\n- [x] PR #95 — use validated GL snapshots for P&L and report drill-downs; merged after CI passed.\n- [x] PR #96 — use validated posted GL for Dashboard and transactionally consistent Bank Reconciliation reads; merged after CI passed.\n- [x] PR #97 — validate bank matching, allow distinct bank sides of one Contra entry to reconcile, streamline Opening Balance duplicate lookup, and standardize India-local date boundaries; CI run #1183 passed and merged.
+- [x] PR #89 — move Expense Analysis to validated posted GL data, add reversal-aware calculation and regression tests; CI run #1138 attempt 2 passed and merged.
+- [x] PR #90 — update the master tracker through PR #88; this tracker is now reconciled again after PR #97.
+- [x] PR #91 — move Detailed Trial Balance reads behind the report repository; merged.
+- [x] PR #92 — calculate Merchant Spending amounts from integrity-validated posted ledger data; merged.
+- [x] PR #95 — use validated GL snapshots for P&L and report drill-downs; merged after CI passed.
+- [x] PR #96 — use validated posted GL for Dashboard and transactionally consistent Bank Reconciliation reads; merged after CI passed.
+- [x] PR #97 — validate bank matching, allow distinct bank sides of one Contra entry to reconcile, streamline Opening Balance duplicate lookup, and standardize India-local date boundaries; CI run #1183 passed and merged.
+- [x] PR #98 — reconcile the master tracker with features already implemented on main; documentation CI run #1185 passed and merged.
+- [x] PR #99 — show date-bounded unmatched bank-statement deposits and withdrawals with counts; PR CI run #1189 passed and merged. Main CI run #1191 is pending.
+- [x] PR #100 — standardize Asia/Kolkata date handling across Quick Entry, Quick Loan, Asset Register, schedules, Ledger Statement and Cash/Bank Book; CI run #1188 passed and merged.
+- [x] PR #102 — add concurrent voucher-number uniqueness and same-draft idempotency Robolectric tests; CI run #1193 passed and merged.
 - [x] PR #87 — closed as superseded by PR #89 after its earlier implementation failed CI.
 
 ## Working rules
