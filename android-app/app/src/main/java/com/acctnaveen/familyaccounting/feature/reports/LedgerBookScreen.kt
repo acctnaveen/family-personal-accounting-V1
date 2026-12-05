@@ -278,7 +278,7 @@ fun LedgerBookScreen(bookType: String, externalRefreshKey: Int = 0) {
 
 @Composable
 private fun LedgerBookTable(rows: List<BookRow>) {
-    val tableWidth = 1010.dp
+    val tableWidth = 1040.dp
     Column(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
         Row(Modifier.width(tableWidth).padding(vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
