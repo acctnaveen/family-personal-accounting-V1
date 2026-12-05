@@ -4,7 +4,6 @@ package com.acctnaveen.familyaccounting.domain.accounting
 import android.content.Context
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
-import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 import java.util.UUID
 
@@ -106,82 +105,13 @@ class OpeningBalanceService {
                 }
             }
 
-            var totalDebit = 0L
-            var totalCredit = 0L
-
-            balances.forEach { balance ->
-
-                if (balance.isDebitBalance) {
-                    totalDebit = Math.addExact(
-                        totalDebit,
-                        balance.amountPaise
-                    )
-                } else {
-                    totalCredit = Math.addExact(
-                        totalCredit,
-                        balance.amountPaise
-                    )
-                }
-            }
-
             val voucherId = UUID.randomUUID().toString()
             val entryId = UUID.randomUUID().toString()
-
-            val lines = mutableListOf<JournalLineEntity>()
-
-            balances.forEach { balance ->
-
-                lines.add(
-                    JournalLineEntity(
-                        lineId = UUID.randomUUID().toString(),
-                        entryId = entryId,
-                        ledgerId = balance.ledgerId,
-                        debitAmountPaise = if (
-                            balance.isDebitBalance
-                        ) {
-                            balance.amountPaise
-                        } else {
-                            0L
-                        },
-                        creditAmountPaise = if (
-                            balance.isDebitBalance
-                        ) {
-                            0L
-                        } else {
-                            balance.amountPaise
-                        }
-                    )
-                )
-            }
-
-            if (totalDebit > totalCredit) {
-
-                val difference = totalDebit - totalCredit
-
-                lines.add(
-                    JournalLineEntity(
-                        lineId = UUID.randomUUID().toString(),
-                        entryId = entryId,
-                        ledgerId = openingBalanceEquityLedgerId,
-                        debitAmountPaise = 0L,
-                        creditAmountPaise = difference
-                    )
-                )
-
-            } else if (totalCredit > totalDebit) {
-
-                val difference = totalCredit - totalDebit
-
-                lines.add(
-                    JournalLineEntity(
-                        lineId = UUID.randomUUID().toString(),
-                        entryId = entryId,
-                        ledgerId = openingBalanceEquityLedgerId,
-                        debitAmountPaise = difference,
-                        creditAmountPaise = 0L
-                    )
-                )
-            }
+            val lines = OpeningBalanceJournalBuilder.build(
+                entryId = entryId,
+                balances = balances,
+                openingBalanceEquityLedgerId = openingBalanceEquityLedgerId
+            )
 
             val voucher = VoucherEntity(
                 voucherId = voucherId,
