@@ -80,7 +80,7 @@ This is the durable checklist for the owner-approved quality-first rebuild. A ch
 - [ ] Bank account setup creates/reuses a correct bank ledger and maps last-four digits safely.
 - [ ] Import CSV/statement with preview, column mapping, validation and batch audit trail.
 - [ ] Re-import identifies duplicates without silently discarding rows.
-- [ ] Matching is explainable and allows manual correction/unmatch.
+- [x] Matching is explainable and supports manual unmatch; unmatching removes only the statement link and never changes or reverses the voucher (PR #79).
 - [ ] Reconciliation shows statement balance, book balance, unmatched deposits/withdrawals and difference.
 - [x] Reconciled items cannot be suggested for matching again; already-matched journal entries are excluded from all unmatched statement-row suggestions (PR #75).
 - [x] Bank reconciliation selector shows active bank leaf ledgers under Savings/Current Bank groups or explicitly linked bank accounts; excludes cash and other assets (PR #81).
@@ -141,7 +141,7 @@ This is the durable checklist for the owner-approved quality-first rebuild. A ch
 ## J. Delivery and release quality — P0
 
 - [ ] Unit tests and Room/Robolectric tests pass on latest main.
-- [x] Debug APK builds and is downloadable from GitHub Actions (main run #1040 artifact verified).
+- [x] Debug APK builds and is downloadable from GitHub Actions (main run #1105 artifact verified).
 - [x] Signed release APK and Play Store AAB build and artifact verification pass (main run #1040 release artifact verified).
 - [ ] Verify versionCode/versionName, signing identity and package ID.
 - [ ] Install over the current app and fresh-install on a real Android phone.
@@ -169,6 +169,7 @@ This is the durable checklist for the owner-approved quality-first rebuild. A ch
 - [x] PR #79 — add safe unmatch workflow for bank statement rows; posted vouchers remain unchanged; CI passed and merged.
 - [x] PR #80 — add credit-card statement cycle day and minimum due, Room migration 15→16 and backwards-compatible backup/restore; CI passed and merged.
 - [x] PR #81 — restrict bank reconciliation account selection to active bank ledgers; CI passed and merged.
+- [x] PR #82 — refresh baseline/tracker documentation for Room v16 and merged reconciliation improvements; CI passed and merged.
 
 ## Working rules
 
