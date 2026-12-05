@@ -44,7 +44,8 @@ class BackupRepository(context: Context) {
         val expenseAllocationCount: Int = 0,
         val merchantCategoryRuleCount: Int = 0,
         val personalLoanAccountCount: Int = 0,
-        val financialYearCount: Int = 0
+        val financialYearCount: Int = 0,
+        val financialScheduleCount: Int = 0
     )
 
     data class BackupRestoreResult(
@@ -75,7 +76,7 @@ class BackupRepository(context: Context) {
 
                 BackupFileModel(
                     backupFormatVersion = 1,
-                    databaseVersion = 12,
+                    databaseVersion = 14,
                     exportedAt = System.currentTimeMillis(),
 
                     ledgers = backupDao.getLedgers(),
@@ -98,7 +99,8 @@ class BackupRepository(context: Context) {
                     familyMembers = backupDao.getFamilyMembers(),
                     expenseAllocations = backupDao.getExpenseAllocations(),
                     merchantCategoryRules = backupDao.getMerchantCategoryRules(),
-                    personalLoanAccounts = backupDao.getPersonalLoanAccounts()
+                    personalLoanAccounts = backupDao.getPersonalLoanAccounts(),
+                    financialSchedules = backupDao.getFinancialSchedules()
                 )
             }
 
@@ -140,7 +142,8 @@ class BackupRepository(context: Context) {
                 expenseAllocationCount = model.expenseAllocations.size,
                 merchantCategoryRuleCount = model.merchantCategoryRules.size,
                 personalLoanAccountCount = model.personalLoanAccounts.size,
-                financialYearCount = model.financialYears.size
+                financialYearCount = model.financialYears.size,
+                financialScheduleCount = model.financialSchedules.size
             )
         }
 
@@ -194,6 +197,7 @@ class BackupRepository(context: Context) {
                 backupDao.clearExpenseAllocations()
                 backupDao.clearMerchantCategoryRules()
                 backupDao.clearPersonalLoanAccounts()
+                backupDao.clearFinancialSchedules()
                 backupDao.clearFamilyMembers()
                 backupDao.clearFinancialYears()
                 backupDao.clearJournalLines()
@@ -233,6 +237,10 @@ class BackupRepository(context: Context) {
 
                 if (model.personalLoanAccounts.isNotEmpty()) {
                     backupDao.insertPersonalLoanAccounts(model.personalLoanAccounts)
+                }
+
+                if (model.financialSchedules.isNotEmpty()) {
+                    backupDao.insertFinancialSchedules(model.financialSchedules)
                 }
 
                 if (model.vouchers.isNotEmpty()) {
