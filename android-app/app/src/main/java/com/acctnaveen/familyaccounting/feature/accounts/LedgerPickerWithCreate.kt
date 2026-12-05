@@ -42,6 +42,7 @@ fun LedgerPickerWithCreate(
     enabled: Boolean,
     modifier: Modifier = Modifier,
     requiredAccountType: String? = null,
+    allowedAccountTypes: Set<String>? = null,
     initialAccountType: String = requiredAccountType ?: "EXPENSE",
     placeholder: String = "Search and select account",
     onSelected: (String) -> Unit,
@@ -76,7 +77,7 @@ fun LedgerPickerWithCreate(
             it.accountType.equals(accountType, true)
     }
     val allowedTypes = if (requiredAccountType != null) listOf(requiredAccountType.uppercase())
-        else listOf("ASSET", "LIABILITY", "EQUITY", "INCOME", "EXPENSE")
+        else allowedAccountTypes?.map { it.uppercase() } ?: listOf("ASSET", "LIABILITY", "EQUITY", "INCOME", "EXPENSE")
     val allowedSubtypes = subtypeOptions(accountType)
 
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
