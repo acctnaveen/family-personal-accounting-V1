@@ -231,6 +231,24 @@ fun LedgerBookScreen(bookType: String, externalRefreshKey: Int = 0) {
             } else {
                 LedgerBookTable(data.rows)
             }
+            LedgerStatementExportActions(
+                ledgerName = data.ledger.ledgerName,
+                periodLabel = "$appliedFrom to $appliedTo",
+                openingBalancePaise = data.opening,
+                rows = data.rows.map { row ->
+                    LedgerStatementExportRow(
+                        date = row.date,
+                        voucherNumber = row.voucher,
+                        voucherType = row.type,
+                        narration = row.narration,
+                        ledgerName = data.ledger.ledgerName,
+                        debitPaise = row.debit,
+                        creditPaise = row.credit,
+                        runningBalancePaise = row.balance
+                    )
+                },
+                closingBalancePaise = data.closing
+            )
         }
     }
 }
