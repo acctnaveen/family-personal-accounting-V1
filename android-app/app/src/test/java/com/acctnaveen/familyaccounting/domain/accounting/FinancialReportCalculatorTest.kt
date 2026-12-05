@@ -148,6 +148,14 @@ class FinancialReportCalculatorTest {
         assertEquals(10_000L, result.profitLoss.totalIncomePaise)
         assertEquals(3_000L, result.profitLoss.totalExpensePaise)
         assertEquals(7_000L, result.profitLoss.netProfitPaise)
+        assertEquals(
+            10_000L,
+            result.profitLossLedgerRows.single { it.ledgerId == "sales" }.totalCreditPaise
+        )
+        assertEquals(
+            3_000L,
+            result.profitLossLedgerRows.single { it.ledgerId == "expense" }.totalDebitPaise
+        )
         assertTrue(result.trialBalance.isBalanced)
         assertEquals(7_000L, result.balanceSheet.totalAssetsPaise)
         assertEquals(7_000L, result.balanceSheet.totalEquityPaise)
