@@ -28,14 +28,15 @@ class AppDatabaseMigrationTest {
         AppDatabase.MIGRATION_12_13,
         AppDatabase.MIGRATION_13_14,
         AppDatabase.MIGRATION_14_15,
-        AppDatabase.MIGRATION_15_16
+        AppDatabase.MIGRATION_15_16,
+        AppDatabase.MIGRATION_16_17
     ).associateBy { it.startVersion }
 
     @Test
-    fun everySupportedStartingVersionOneThroughFifteenUpgradesToSixteenWithoutLosingCoreRows() {
-        for (startVersion in 1..15) {
+    fun everySupportedStartingVersionOneThroughSixteenUpgradesToSeventeenWithoutLosingCoreRows() {
+        for (startVersion in 1..16) {
             val context = ApplicationProvider.getApplicationContext<Context>()
-            val name = "migration-${startVersion}-to-16.db"
+            val name = "migration-${startVersion}-to-17.db"
             context.deleteDatabase(name)
 
             val legacyHelper = helper(
@@ -76,7 +77,7 @@ class AppDatabaseMigrationTest {
             val upgradedHelper = helper(
                 context,
                 name,
-                object : SupportSQLiteOpenHelper.Callback(16) {
+                object : SupportSQLiteOpenHelper.Callback(17) {
                     override fun onCreate(db: SupportSQLiteDatabase) {
                         createVersionOneSchema(db)
                     }
@@ -99,7 +100,7 @@ class AppDatabaseMigrationTest {
 
             try {
                 val upgraded = upgradedHelper.writableDatabase
-                assertEquals(16, upgraded.version)
+                assertEquals(17, upgraded.version)
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM ledgers WHERE ledgerId='L1'"))
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM vouchers WHERE voucherId='V1'"))
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM journal_entries WHERE entryId='E1'"))
@@ -116,7 +117,9 @@ class AppDatabaseMigrationTest {
                     "merchant_category_rules",
                     "personal_loan_accounts",
                     "financial_years",
-                    "financial_schedules"
+                    "financial_schedules",
+                    "credit_card_statements",
+                    "credit_card_payment_allocations"
                 ).forEach { table ->
                     assertTrue(
                         "Version $startVersion did not create $table",
