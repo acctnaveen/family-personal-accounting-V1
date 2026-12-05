@@ -89,4 +89,52 @@ class SmsDuplicateResolutionService {
             )
         }
     }
+    suspend fun undoDuplicateResolution(
+        context: Context,
+        duplicateDraftId: String
+    ): SmsDuplicateResolutionResult {
+        val database = DatabaseProvider.getDatabase(context.applicationContext)
+        return try {
+            database.withTransaction {
+                val dao = database.draftTransactionDao()
+                val draft = dao.getById(duplicateDraftId)
+                    ?: return@withTransaction SmsDuplicateResolutionResult(
+                        false,
+                        "The duplicate SMS draft no longer exists."
+                    )
+                if (draft.status != "DUPLICATE" || draft.duplicateOfDraftId.isNullOrBlank()) {
+                    return@withTransaction SmsDuplicateResolutionResult(
+                        false,
+                        "This SMS is not currently linked as a duplicate."
+                    )
+                }
+                if (!draft.postedVoucherId.isNullOrBlank()) {
+                    return@withTransaction SmsDuplicateResolutionResult(
+                        false,
+                        "A posted voucher cannot be restored by removing a duplicate link."
+                    )
+                }
+                dao.update(
+                    draft.copy(
+                        status = "PENDING_REVIEW",
+                        duplicateOfDraftId = null,
+                        classificationReason = "User removed the duplicate link. Review this original SMS manually before posting.",
+                        updatedAt = System.currentTimeMillis()
+                    )
+                )
+                SmsDuplicateResolutionResult(
+                    success = true,
+                    message = "SMS restored to Pending Review. Check it before posting."
+                )
+            }
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: Exception) {
+            SmsDuplicateResolutionResult(
+                success = false,
+                message = exception.message ?: "Unable to restore duplicate SMS."
+            )
+        }
+    }
+
 }
