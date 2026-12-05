@@ -32,10 +32,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
-import com.acctnaveen.familyaccounting.data.repository.GeneralLedgerRepository
+import com.acctnaveen.familyaccounting.data.repository.BankReconciliationRepository
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.domain.accounting.BankLedgerSelector
-import com.acctnaveen.familyaccounting.domain.accounting.BankReconciliationCalculator
 import com.acctnaveen.familyaccounting.domain.accounting.BankReconciliationResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -58,10 +57,6 @@ fun BankReconciliationScreen() {
 
     val database = remember(context) {
         DatabaseProvider.getDatabase(context.applicationContext)
-    }
-
-    val calculator = remember {
-        BankReconciliationCalculator()
     }
 
     var ledgers by remember {
@@ -337,53 +332,14 @@ fun BankReconciliationScreen() {
 
                         scope.launch {
                             try {
-                                val calculation = withContext(Dispatchers.IO) {
-                                    val ledger = database.ledgerDao()
-                                        .getById(selectedLedgerId)
-                                        ?: throw IllegalArgumentException(
-                                            "Selected ledger was not found."
-                                        )
-
-                                    // Use the same integrity boundary as financial reports.
-                                    // Invalid/incomplete entry groups are quarantined rather
-                                    // than silently included in the reconciliation total.
-                                    val integrity = GeneralLedgerRepository(context.applicationContext)
-                                        .getValidatedPostedLines(toDateInclusive = statementDate)
-                                    val bankEntryIds = integrity.validLines.asSequence()
-                                        .filter { it.ledgerId == selectedLedgerId }
-                                        .map { it.entryId }
-                                        .toSet()
-                                    val entries = database.journalEntryDao()
-                                        .getByPostingDateRange(toDateInclusive = statementDate)
-                                        .filter { it.entryId in bankEntryIds }
-                                    val entryIds = entries.map { it.entryId }.toSet()
-                                    val validLines = integrity.validLines.filter { it.entryId in entryIds }
-                                    val lines = validLines.map { line ->
-                                        com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity(
-                                            lineId = line.lineId,
-                                            entryId = line.entryId,
-                                            ledgerId = line.ledgerId,
-                                            debitAmountPaise = line.debitAmountPaise,
-                                            creditAmountPaise = line.creditAmountPaise
-                                        )
-                                    }
-                                    val voucherIds = entries.map { it.voucherId }.distinct()
-                                    val vouchers = voucherIds.chunked(500).flatMap { chunk ->
-                                        database.voucherDao().getByIds(chunk)
-                                    }
-
-                                    val reconciliation = calculator.calculate(
-                                        ledger = ledger,
-                                        vouchers = vouchers,
-                                        entries = entries,
-                                        lines = lines,
+                                val calculation = BankReconciliationRepository(context.applicationContext)
+                                    .reconcile(
+                                        ledgerId = selectedLedgerId,
                                         statementDate = statementDate,
                                         statementBalancePaise = amountPaise
                                     )
-                                    reconciliation to integrity.issues.size
-                                }
-                                result = calculation.first
-                                integrityIssueCount = calculation.second
+                                result = calculation.result
+                                integrityIssueCount = calculation.integrityIssueCount
 
                             } catch (exception: CancellationException) {
                                 throw exception
