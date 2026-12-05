@@ -107,6 +107,25 @@ class VoucherCorrectionServiceTest {
     }
 
     @Test
+    fun systemYearEndCloseCannotUseGeneralVoucherCorrection() = runBlocking {
+        insertOriginalVoucher(type = "YEAR_END_CLOSE")
+        val result = service.correctVoucher(
+            context = context,
+            originalVoucherId = "original",
+            correctedNarration = "Manual year-end close correction",
+            correctedLines = listOf(
+                JournalLineEntity("new-bank", "preview", "bank", 0L, 15_000L),
+                JournalLineEntity("new-expense", "preview", "expense", 15_000L, 0L)
+            ),
+            correctionDate = 1_800_000_000_000L
+        )
+
+        assertFalse(result.success)
+        assertTrue(result.message.contains("system-generated"))
+        assertEquals(1, database.voucherDao().getAll().size)
+    }
+
+    @Test
     fun openingBalanceCannotUseGeneralVoucherCorrection() = runBlocking {
         insertOriginalVoucher(type = "OPENING_BALANCE")
         val result = service.correctVoucher(
