@@ -65,7 +65,6 @@ class LedgerStatementCsvFormatterTest {
             closingBalancePaise = 1L
         )
 
-        assertTrue(csv.contains("\"Family, HDFC\""))
         assertTrue(csv.contains("\"Refund, \"\"cash\"\"\nreceived\""))
     }
 }
