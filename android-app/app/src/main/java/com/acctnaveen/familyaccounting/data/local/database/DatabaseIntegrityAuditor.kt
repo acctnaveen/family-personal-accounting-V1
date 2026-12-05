@@ -33,6 +33,10 @@ data class DatabaseIntegrityReport(
 
 object DatabaseIntegrityAuditor {
 
+    /** Runs the read-only audit against the app's current Room database. */
+    fun inspect(database: AppDatabase): DatabaseIntegrityReport =
+        inspect(database.openHelper.readableDatabase)
+
     /**
      * Executes read-only SQL checks against the supplied database.
      * No rows are changed and no migration is attempted.
