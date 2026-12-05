@@ -120,7 +120,31 @@ fun RecurringPatternReportScreen(refreshKey: Int = 0) {
             Text(error, color = MaterialTheme.colorScheme.error)
         } else if (rows.isEmpty()) {
             Text("No repeated monthly pattern found yet. More confirmed posted transactions may be needed.")
+            ReportTableExcelExportActions(
+                reportTitle = "Recurring Patterns",
+                headers = listOf("Counterparty", "Purpose", "Direction", "Months Seen", "Transactions", "Average Amount", "Latest Date"),
+                rows = emptyList(),
+                numericColumns = setOf(3, 4),
+                currencyColumns = setOf(5)
+            )
         } else {
+            ReportTableExcelExportActions(
+                reportTitle = "Recurring Patterns",
+                headers = listOf("Counterparty", "Purpose", "Direction", "Months Seen", "Transactions", "Average Amount", "Latest Date"),
+                rows = rows.map { row ->
+                    listOf(
+                        row.counterparty,
+                        row.purpose,
+                        row.direction,
+                        row.monthsSeen.toString(),
+                        row.transactionCount.toString(),
+                        BigDecimal.valueOf(row.averageAmountPaise, 2).toPlainString(),
+                        Instant.ofEpochMilli(row.latestDate).atZone(ZoneId.systemDefault()).toLocalDate().toString()
+                    )
+                },
+                numericColumns = setOf(3, 4),
+                currencyColumns = setOf(5)
+            )
             rows.forEach { row ->
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
