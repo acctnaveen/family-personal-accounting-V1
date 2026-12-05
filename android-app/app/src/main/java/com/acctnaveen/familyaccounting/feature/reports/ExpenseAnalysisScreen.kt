@@ -58,6 +58,7 @@ fun ExpenseAnalysisScreen(refreshKey: Int = 0) {
     var selectedTab by rememberSaveable { mutableStateOf(0) }
     var expenseRows by remember { mutableStateOf<List<ExpenseAnalysisRow>>(emptyList()) }
     var paymentRows by remember { mutableStateOf<List<ExpenseAnalysisRow>>(emptyList()) }
+    var validatedLines by remember { mutableStateOf<List<com.acctnaveen.familyaccounting.data.local.projection.PostedGlLine>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
     var exportMessage by remember { mutableStateOf("") }
@@ -71,8 +72,15 @@ fun ExpenseAnalysisScreen(refreshKey: Int = 0) {
             val start = LocalDate.parse(appliedFrom).atStartOfDay(indiaZone).toInstant().toEpochMilli()
             val end = LocalDate.parse(appliedTo).plusDays(1).atStartOfDay(indiaZone).toInstant().toEpochMilli() - 1L
             require(start <= end) { "Start date cannot be after end date." }
-            val integrity = repository.getValidatedPostedLines(start, end)
-            val result = calculator.calculate(integrity.validLines)
+            // Keep the validated snapshot through the report end date so each
+            // displayed ledger row can show its true cumulative running balance.
+            val integrity = repository.getValidatedPostedLines(toDateInclusive = end)
+            validatedLines = integrity.validLines
+            val periodLines = integrity.validLines.filter {
+                val date = it.postingDate ?: return@filter false
+                date in start..end
+            }
+            val result = calculator.calculate(periodLines)
             expenseRows = result.expenseRows
             paymentRows = result.paymentRows
             integrityWarningCount = integrity.issues.size
@@ -94,39 +102,9 @@ fun ExpenseAnalysisScreen(refreshKey: Int = 0) {
         .mapValues { (_, rows) -> rows.fold(0L) { total, row -> Math.addExact(total, row.amountPaise) } }
         .toList().sortedByDescending { it.second }
 
-    fun csvEscape(value: String): String = "\"" + value.replace("\"", "\"\"") + "\""
-    fun exportFile(uri: Uri?) {
-        if (uri == null) return
-        exportMessage = ""
-        scope.launch {
-            try {
-                withContext(Dispatchers.IO) {
-                    val header = "Date,Voucher No,Merchant,Expense Category,Description,Amount (INR),Voucher Type"
-                    val body = visibleRows.joinToString("\n") { row ->
-                        val date = Instant.ofEpochMilli(row.dateMillis).atZone(ZoneId.of("Asia/Kolkata")).toLocalDate().toString()
-                        listOf(
-                            date, row.voucherNumber, row.merchant, row.category, row.narration,
-                            BigDecimal.valueOf(row.amountPaise, 2).toPlainString(), row.voucherType
-                        ).joinToString(",") { csvEscape(it) }
-                    }
-                    context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
-                        it.write("\uFEFF")
-                        it.write(header)
-                        it.newLine()
-                        it.write(body)
-                    } ?: throw IllegalStateException("Unable to open the selected file.")
-                }
-                exportMessage = "CSV export saved with ${visibleRows.size} transaction(s)."
-            } catch (exception: CancellationException) {
-                throw exception
-            } catch (exception: Exception) {
-                exportMessage = exception.message ?: "Unable to export transactions."
-            }
-        }
+    val historyRows = remember(validatedLines, visibleRows, selectedTab) {
+        buildExpenseHistoryRows(validatedLines, visibleRows, selectedTab == 0)
     }
-    val exportLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("text/csv")
-    ) { uri -> exportFile(uri) }
 
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -199,14 +177,11 @@ fun ExpenseAnalysisScreen(refreshKey: Int = 0) {
         }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Transaction details", style = MaterialTheme.typography.titleMedium)
-            Button(
-                onClick = {
-                    val name = if (selectedTab == 0) "Expenses" else "Merchant-Payments"
-                    exportLauncher.launch("$name-${appliedFrom}-to-${appliedTo}.csv")
-                },
-                enabled = !loading && visibleRows.isNotEmpty()
-            ) { Text("Export CSV") }
         }
+        StandardHistoryExcelExportActions(
+            reportTitle = if (selectedTab == 0) "Expense History" else "Merchant Payments",
+            rows = historyRows
+        )
         if (loading) Text("Loading posted transactions...")
         if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
         if (integrityWarningCount > 0) {
@@ -216,19 +191,10 @@ fun ExpenseAnalysisScreen(refreshKey: Int = 0) {
                 style = MaterialTheme.typography.bodySmall
             )
         }
-        if (exportMessage.isNotBlank()) Text(exportMessage, color = MaterialTheme.colorScheme.primary)
-        visibleRows.forEach { row ->
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(row.merchant, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                        Text(money(row.amountPaise), style = MaterialTheme.typography.titleSmall)
-                    }
-                    Text("${row.voucherNumber} • ${formatDate(row.dateMillis)} • ${row.voucherType}", style = MaterialTheme.typography.bodySmall)
-                    if (row.category.isNotBlank()) Text(row.category, style = MaterialTheme.typography.bodySmall)
-                    if (row.narration.isNotBlank()) Text(row.narration, style = MaterialTheme.typography.bodyMedium)
-                }
-            }
+        if (historyRows.isEmpty() && !loading) {
+            Text("No transaction rows are available for this selection.")
+        } else {
+            StandardLedgerHistoryTable(rows = historyRows)
         }
     }
 }
@@ -239,3 +205,67 @@ private fun formatDate(value: Long): String =
     DateTimeFormatter.ofPattern("dd MMM yyyy", Locale("en", "IN"))
         .withZone(ZoneId.of("Asia/Kolkata"))
         .format(Instant.ofEpochMilli(value))
+
+
+private fun buildExpenseHistoryRows(
+    allValidatedLines: List<com.acctnaveen.familyaccounting.data.local.projection.PostedGlLine>,
+    reportRows: List<ExpenseAnalysisRow>,
+    isExpense: Boolean
+): List<StandardLedgerHistoryRow> {
+    if (reportRows.isEmpty() || allValidatedLines.isEmpty()) return emptyList()
+    val reportKeys = reportRows.map { it.voucherId to if (isExpense) it.category else it.merchant }.toSet()
+    val linesByEntry = allValidatedLines.groupBy { it.entryId }
+    val ordered = allValidatedLines.sortedWith(
+        compareBy<com.acctnaveen.familyaccounting.data.local.projection.PostedGlLine> { it.postingDate ?: Long.MIN_VALUE }
+            .thenBy { it.postingSequence ?: Long.MAX_VALUE }
+            .thenBy { it.entryId }
+            .thenBy { it.lineId }
+    )
+    val runningByLedger = mutableMapOf<String, Long>()
+    val balanceByLine = mutableMapOf<String, Long>()
+    ordered.forEach { line ->
+        val movement = Math.subtractExact(line.debitAmountPaise, line.creditAmountPaise)
+        val balance = Math.addExact(runningByLedger[line.ledgerId] ?: 0L, movement)
+        runningByLedger[line.ledgerId] = balance
+        balanceByLine[line.lineId] = balance
+    }
+    return ordered.filter { line ->
+        val voucherId = line.voucherId ?: return@filter false
+        val ledgerName = line.ledgerName.orEmpty()
+        val isTargetLedger = if (isExpense) {
+            line.accountType.equals("EXPENSE", true) ||
+                line.accountType.equals("EXPENSES", true) ||
+                line.accountType.equals("COST", true)
+        } else {
+            line.accountType.equals("LIABILITY", true) &&
+                !ledgerName.contains("credit card", true) &&
+                !ledgerName.contains("loan", true) &&
+                !ledgerName.contains("borrow", true) &&
+                !ledgerName.contains("emi", true) &&
+                !ledgerName.contains("bank overdraft", true)
+        }
+        isTargetLedger && reportKeys.any { (id, targetName) ->
+            id == voucherId && targetName.equals(ledgerName, true)
+        }
+    }.mapNotNull { line ->
+        val voucherId = line.voucherId ?: return@mapNotNull null
+        val date = line.postingDate ?: return@mapNotNull null
+        val counterpart = linesByEntry[line.entryId].orEmpty()
+            .filter { it.ledgerId != line.ledgerId }
+            .mapNotNull { it.ledgerName }
+            .distinct()
+            .joinToString(", ")
+        StandardLedgerHistoryRow(
+            id = line.lineId,
+            voucherId = voucherId,
+            date = date,
+            voucherNo = line.voucherNumber.orEmpty(),
+            particulars = listOf(counterpart, line.voucherNarration.orEmpty())
+                .filter { it.isNotBlank() }.joinToString(" • ")
+                .ifBlank { line.voucherType ?: "Journal entry" },
+            debitPaise = line.debitAmountPaise,
+            creditPaise = line.creditAmountPaise,
+            runningBalancePaise = balanceByLine[line.lineId] ?: 0L
+        )
+    }.sortedWith(compareByDescending<StandardLedgerHistoryRow> { it.date }.thenByDescending { it.id })
+}
