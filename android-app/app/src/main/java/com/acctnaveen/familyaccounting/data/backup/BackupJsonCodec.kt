@@ -6,6 +6,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.BudgetEntity
 import com.acctnaveen.familyaccounting.data.local.entity.ExpenseAllocationEntity
 import com.acctnaveen.familyaccounting.data.local.entity.FamilyMemberEntity
 import com.acctnaveen.familyaccounting.data.local.entity.FinancialYearEntity
+import com.acctnaveen.familyaccounting.data.local.entity.FinancialScheduleEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
@@ -23,7 +24,7 @@ import org.json.JSONObject
 object BackupJsonCodec {
 
     private const val CURRENT_BACKUP_FORMAT_VERSION = 1
-    private const val CURRENT_DATABASE_VERSION = 12
+    private const val CURRENT_DATABASE_VERSION = 14
 
     fun toJson(model: BackupFileModel): String {
         validateModel(model)
@@ -43,6 +44,8 @@ object BackupJsonCodec {
                     put("accountType", ledger.accountType)
                     putNullable("parentLedgerId", ledger.parentLedgerId)
                     put("isActive", ledger.isActive)
+                    put("accountSubType", ledger.accountSubType)
+                    put("normalBalance", ledger.normalBalance)
                 })
             }
         })
@@ -268,6 +271,32 @@ object BackupJsonCodec {
                     put("status", loan.status)
                     put("createdAt", loan.createdAt)
                     put("updatedAt", loan.updatedAt)
+                })
+            }
+        })
+
+        root.put("financialSchedules", JSONArray().apply {
+            model.financialSchedules.forEach { item ->
+                put(JSONObject().apply {
+                    put("scheduleId", item.scheduleId)
+                    put("scheduleType", item.scheduleType)
+                    put("title", item.title)
+                    put("amountPaise", item.amountPaise)
+                    put("direction", item.direction)
+                    put("frequency", item.frequency)
+                    put("nextDueDate", item.nextDueDate)
+                    put("endDate", item.endDate ?: JSONObject.NULL)
+                    putNullable("linkedLedgerId", item.linkedLedgerId)
+                    putNullable("categoryLedgerId", item.categoryLedgerId)
+                    putNullable("bankLedgerId", item.bankLedgerId)
+                    put("principalOutstandingPaise", item.principalOutstandingPaise ?: JSONObject.NULL)
+                    put("annualInterestRateBps", item.annualInterestRateBps ?: JSONObject.NULL)
+                    put("statementDay", item.statementDay ?: JSONObject.NULL)
+                    put("dueDay", item.dueDay ?: JSONObject.NULL)
+                    putNullable("notes", item.notes)
+                    put("isActive", item.isActive)
+                    put("createdAt", item.createdAt)
+                    put("updatedAt", item.updatedAt)
                 })
             }
         })
@@ -549,6 +578,37 @@ object BackupJsonCodec {
             emptyList()
         }
 
+        val financialSchedules = if (root.has("financialSchedules")) {
+            root.requiredArray("financialSchedules").toList { item ->
+                FinancialScheduleEntity(
+                    scheduleId = item.requiredString("scheduleId"),
+                    scheduleType = item.requiredString("scheduleType"),
+                    title = item.requiredString("title"),
+                    amountPaise = item.getLong("amountPaise"),
+                    direction = item.requiredString("direction"),
+                    frequency = item.requiredString("frequency"),
+                    nextDueDate = item.getLong("nextDueDate"),
+                    endDate = item.nullableLong("endDate"),
+                    linkedLedgerId = item.nullableString("linkedLedgerId"),
+                    categoryLedgerId = item.nullableString("categoryLedgerId"),
+                    bankLedgerId = item.nullableString("bankLedgerId"),
+                    principalOutstandingPaise = item.nullableLong("principalOutstandingPaise"),
+                    annualInterestRateBps = item.nullableInt("annualInterestRateBps"),
+                    statementDay = item.nullableInt("statementDay"),
+                    dueDay = item.nullableInt("dueDay"),
+                    notes = item.nullableString("notes"),
+                    isActive = item.getBoolean("isActive"),
+                    createdAt = item.getLong("createdAt"),
+                    updatedAt = item.getLong("updatedAt")
+                )
+            }
+        } else {
+            require(databaseVersion < 13) {
+                "The version 13 backup is missing its financial schedules section."
+            }
+            emptyList()
+        }
+
         val model = BackupFileModel(
             backupFormatVersion = formatVersion,
             databaseVersion = databaseVersion,
@@ -561,7 +621,9 @@ object BackupJsonCodec {
                     ledgerName = item.requiredString("ledgerName"),
                     accountType = item.requiredString("accountType"),
                     parentLedgerId = item.nullableString("parentLedgerId"),
-                    isActive = item.getBoolean("isActive")
+                    isActive = item.getBoolean("isActive"),
+                    accountSubType = item.optString("accountSubType", "GENERAL"),
+                    normalBalance = item.optString("normalBalance", "")
                 )
             },
 
@@ -604,7 +666,8 @@ object BackupJsonCodec {
             expenseAllocations = expenseAllocations,
             merchantCategoryRules = merchantCategoryRules,
             personalLoanAccounts = personalLoanAccounts,
-            financialYears = financialYears
+            financialYears = financialYears,
+            financialSchedules = financialSchedules
         )
 
         validateModel(model)
@@ -641,6 +704,7 @@ object BackupJsonCodec {
         requireUniqueIds(model.expenseAllocations.map { it.allocationId }, "expense allocation")
         requireUniqueIds(model.merchantCategoryRules.map { it.ruleId }, "merchant category rule")
         requireUniqueIds(model.personalLoanAccounts.map { it.loanId }, "personal loan account")
+        requireUniqueIds(model.financialSchedules.map { it.scheduleId }, "financial schedule")
 
         val ledgerIds = model.ledgers.map { it.ledgerId }.toSet()
         val voucherIds = model.vouchers.map { it.voucherId }.toSet()
@@ -683,6 +747,48 @@ object BackupJsonCodec {
             require(loan.startDate > 0L) { "A personal loan has an invalid start date." }
             require(loan.linkedLedgerId == null || loan.linkedLedgerId in ledgerIds) {
                 "A personal loan refers to a missing ledger."
+            }
+        }
+
+        model.financialSchedules.forEach { schedule ->
+            require(schedule.scheduleType in setOf("RECURRING", "EMI", "CREDIT_CARD")) {
+                "A financial schedule has an invalid type."
+            }
+            require(schedule.title.isNotBlank() && schedule.amountPaise > 0L) {
+                "A financial schedule must have a title and a positive amount."
+            }
+            require(schedule.direction in setOf("INCOME", "EXPENSE", "PAYMENT")) {
+                "A financial schedule has an invalid direction."
+            }
+            require(schedule.frequency in setOf("WEEKLY", "MONTHLY", "QUARTERLY", "YEARLY", "ONE_TIME")) {
+                "A financial schedule has an invalid frequency."
+            }
+            require(schedule.nextDueDate > 0L && (schedule.endDate == null || schedule.endDate >= schedule.nextDueDate)) {
+                "A financial schedule has an invalid date range."
+            }
+            require(schedule.linkedLedgerId == null || schedule.linkedLedgerId in ledgerIds) {
+                "A financial schedule refers to a missing linked ledger."
+            }
+            require(schedule.categoryLedgerId == null || schedule.categoryLedgerId in ledgerIds) {
+                "A financial schedule refers to a missing category ledger."
+            }
+            require(schedule.bankLedgerId == null || schedule.bankLedgerId in ledgerIds) {
+                "A financial schedule refers to a missing bank ledger."
+            }
+            require(schedule.principalOutstandingPaise == null || schedule.principalOutstandingPaise >= 0L) {
+                "A financial schedule has a negative outstanding principal."
+            }
+            require(schedule.annualInterestRateBps == null || schedule.annualInterestRateBps in 0..10000) {
+                "A financial schedule has an invalid interest rate."
+            }
+            require(schedule.statementDay == null || schedule.statementDay in 1..31) {
+                "A financial schedule has an invalid statement day."
+            }
+            require(schedule.dueDay == null || schedule.dueDay in 1..31) {
+                "A financial schedule has an invalid due day."
+            }
+            require(schedule.scheduleType != "CREDIT_CARD" || schedule.dueDay != null) {
+                "A credit-card schedule must include its due day."
             }
         }
 
@@ -993,6 +1099,11 @@ object BackupJsonCodec {
         }
 
         return getString(key)
+    }
+
+    private fun JSONObject.nullableInt(key: String): Int? {
+        if (!has(key) || isNull(key)) return null
+        return getInt(key)
     }
 
     private fun JSONObject.nullableLong(key: String): Long? {
