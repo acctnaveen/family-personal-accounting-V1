@@ -78,7 +78,8 @@ Status snapshot: 5 December 2026. The Android project to build is `android-app/`
 **Status: Partially implemented**
 - Automatic Android cloud backup disabled for financial data.
 - SMS import remains opt-in and requires disclosure consent; receiver now schedules durable WorkManager processing.
-- PIN/biometric app lock is implemented; it is access control, not live Room database encryption. Encrypted backup is not equivalent to encrypted live database encryption.\n- Pending: expanded audit history, refund/reversal linking and data privacy review.
+- PIN/biometric app lock is implemented; it is access control, not live Room database encryption. Encrypted backup is not equivalent to encrypted live database encryption.
+- Pending: expanded audit history, refund/reversal linking and data privacy review.
 
 ## Phase 9 — Release and quality
 **Status: Partially complete**
