@@ -355,6 +355,20 @@ fun DetailedTrialBalanceScreen(externalRefreshKey: Int = 0) {
                     )
 
                     Text("Total Ledgers: ${rows.size}")
+                    ReportTableExcelExportActions(
+                        reportTitle = "Trial Balance",
+                        headers = listOf("Ledger", "Ledger Code", "Account Type", "Closing Dr", "Closing Cr"),
+                        rows = rows.map { row ->
+                            listOf(
+                                row.ledgerName,
+                                row.ledgerCode,
+                                row.accountType,
+                                BigDecimal.valueOf(row.debitBalance, 2).toPlainString(),
+                                BigDecimal.valueOf(row.creditBalance, 2).toPlainString()
+                            )
+                        },
+                        currencyColumns = setOf(3, 4)
+                    )
                 }
             }
 

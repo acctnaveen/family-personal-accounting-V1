@@ -263,6 +263,28 @@ fun BudgetScreen(externalRefreshKey: Int = 0) {
         }
 
         Text("Your budgets (${budgets.size})", style = MaterialTheme.typography.titleLarge)
+        ReportTableExcelExportActions(
+            reportTitle = "Budgets",
+            headers = listOf("Budget", "Category", "Start Date", "End Date", "Limit", "Spent", "Remaining", "Status"),
+            rows = budgets.map { row ->
+                val budget = row.budget
+                listOf(
+                    budget.budgetName,
+                    row.categoryName,
+                    formatBudgetDate(budget.periodStart),
+                    formatBudgetDate(budget.periodEnd),
+                    BigDecimal.valueOf(budget.limitPaise, 2).toPlainString(),
+                    BigDecimal.valueOf(row.spentPaise, 2).toPlainString(),
+                    BigDecimal.valueOf(Math.subtractExact(budget.limitPaise, row.spentPaise), 2).toPlainString(),
+                    when {
+                        !budget.isActive -> "Archived"
+                        row.spentPaise > budget.limitPaise -> "Over budget"
+                        else -> "Within budget"
+                    }
+                )
+            },
+            currencyColumns = setOf(4, 5, 6)
+        )
         if (budgets.isEmpty()) {
             Text("No budgets yet. Create one above to start monitoring your spending.")
         } else {

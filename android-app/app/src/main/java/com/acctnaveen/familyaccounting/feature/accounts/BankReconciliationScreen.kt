@@ -38,6 +38,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.domain.accounting.IndianDateTime
 import com.acctnaveen.familyaccounting.domain.accounting.BankLedgerSelector
 import com.acctnaveen.familyaccounting.domain.accounting.BankReconciliationResult
+import com.acctnaveen.familyaccounting.feature.reports.ReportTableExcelExportActions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -396,7 +397,25 @@ fun BankReconciliationScreen() {
         }
 
         result?.let { reconciliation ->
-
+            ReportTableExcelExportActions(
+                reportTitle = "Bank Reconciliation",
+                headers = listOf("Particulars", "Amount", "Count / Status"),
+                rows = listOf(
+                    listOf("Bank", reconciliation.ledgerName, ""),
+                    listOf("Statement Date", formatStatementDate(reconciliation.statementDate), ""),
+                    listOf("Opening Book Balance", BigDecimal.valueOf(reconciliation.openingBalancePaise, 2).toPlainString(), ""),
+                    listOf("Transaction Movement", BigDecimal.valueOf(reconciliation.transactionMovementPaise, 2).toPlainString(), reconciliation.transactionCount.toString()),
+                    listOf("Unmatched Deposits", BigDecimal.valueOf(unmatchedStatementTotals.unmatchedDepositPaise, 2).toPlainString(), unmatchedStatementTotals.unmatchedDepositCount.toString()),
+                    listOf("Unmatched Withdrawals", BigDecimal.valueOf(unmatchedStatementTotals.unmatchedWithdrawalPaise, 2).toPlainString(), unmatchedStatementTotals.unmatchedWithdrawalCount.toString()),
+                    listOf("Book Closing Balance", BigDecimal.valueOf(reconciliation.bookBalancePaise, 2).toPlainString(), ""),
+                    listOf("Bank Statement Balance", BigDecimal.valueOf(reconciliation.statementBalancePaise, 2).toPlainString(), ""),
+                    listOf("Difference", BigDecimal.valueOf(reconciliation.differencePaise, 2).toPlainString(), ""),
+                    listOf("Reconciliation Status", if (reconciliation.isMatched) "Matched" else "Difference", ""),
+                    listOf("Opening Balance Vouchers", "", reconciliation.openingVoucherCount.toString())
+                ),
+                currencyColumns = setOf(1),
+                numericColumns = setOf(2)
+            )
             Card(
                 modifier = Modifier.fillMaxWidth()
             ) {

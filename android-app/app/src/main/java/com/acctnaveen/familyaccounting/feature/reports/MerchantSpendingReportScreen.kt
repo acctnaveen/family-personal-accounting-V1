@@ -97,6 +97,19 @@ fun MerchantSpendingReportScreen(refreshKey: Int = 0) {
                     style = MaterialTheme.typography.bodySmall
                 )
             }
+            ReportTableExcelExportActions(
+                reportTitle = "Merchant Spending",
+                headers = listOf("Merchant / Payee", "Net Spending", "Transaction Count"),
+                rows = rows.map { row ->
+                    listOf(
+                        row.merchant,
+                        BigDecimal.valueOf(row.totalExpensePaise, 2).toPlainString(),
+                        row.transactionCount.toString()
+                    )
+                },
+                numericColumns = setOf(2),
+                currencyColumns = setOf(1)
+            )
             if (rows.isEmpty()) {
                 Text("No posted SMS transactions with a confirmed merchant/payee were found in this financial year.")
             } else {

@@ -38,6 +38,9 @@ import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.domain.accounting.VoucherCorrectionService
 import com.acctnaveen.familyaccounting.data.repository.ValidatedReportSnapshotRepository
+import com.acctnaveen.familyaccounting.feature.reports.StandardLedgerHistoryRow
+import com.acctnaveen.familyaccounting.feature.reports.StandardLedgerHistoryTable
+import com.acctnaveen.familyaccounting.feature.reports.StandardHistoryExcelExportActions
 import com.acctnaveen.familyaccounting.data.repository.ValidatedReportDrillDownRow as DrillDownVoucher
 import com.acctnaveen.familyaccounting.data.repository.ValidatedReportDrillDownLine as DrillDownLine
 import java.math.BigDecimal
@@ -84,6 +87,34 @@ fun ReportDrillDownDialog(
     var isCorrecting by remember { mutableStateOf(false) }
     var resultMessage by remember { mutableStateOf<String?>(null) }
     var reloadKey by remember { mutableStateOf(0) }
+
+    val historyRows = remember(rows, request) {
+        rows.flatMap { voucherRow ->
+            // Ledger-scoped reports display only the ledger(s) that produced
+            // the summary value. Explicit voucher/entry drill-downs continue
+            // to show every journal line so the complete double entry is visible.
+            val visibleLines = if (request.ledgerIds.isNotEmpty() &&
+                request.entryIds == null && request.voucherIds == null
+            ) {
+                voucherRow.allLines.filter { it.ledgerId in request.ledgerIds }
+            } else {
+                voucherRow.allLines
+            }
+            visibleLines.map { line ->
+                StandardLedgerHistoryRow(
+                    id = line.lineId,
+                    voucherId = line.voucherId,
+                    date = line.postingDate,
+                    voucherNo = line.voucherNumber,
+                    particulars = line.particulars,
+                    debitPaise = line.debitPaise,
+                    creditPaise = line.creditPaise,
+                    runningBalancePaise = line.runningBalancePaise,
+                    postingSequence = line.postingSequence ?: Long.MIN_VALUE
+                )
+            }
+        }.sortedWith(compareByDescending<StandardLedgerHistoryRow> { it.date }.thenByDescending { it.postingSequence }.thenByDescending { it.id })
+    }
 
     LaunchedEffect(pendingEdit?.voucher?.voucherId) {
         availableLedgers = if (pendingEdit == null) emptyList() else withContext(Dispatchers.IO) {
@@ -141,65 +172,30 @@ fun ReportDrillDownDialog(
                 } else if (rows.isEmpty()) {
                     Text("No posted transactions found for this value and reporting period.")
                 } else {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 440.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(rows, key = { it.voucher.voucherId }) { row ->
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    Text(row.voucher.voucherNumber, style = MaterialTheme.typography.titleSmall)
-                                    Text(
-                                        "${row.voucher.voucherType} • ${formatDrillDate(row.voucher.voucherDate)}",
-                                        style = MaterialTheme.typography.bodySmall
+                    Text("Transaction details use the standard ledger columns. Select a row to open the voucher correction workflow where correction is allowed.", style = MaterialTheme.typography.bodySmall)
+                    StandardHistoryExcelExportActions(request.title, historyRows)
+                    StandardLedgerHistoryTable(
+                        rows = historyRows,
+                        maxHeight = 390.dp,
+                        onRowClick = { historyRow ->
+                            val selected = rows.firstOrNull { it.voucher.voucherId == historyRow.voucherId }
+                            if (selected != null &&
+                                !selected.voucher.voucherType.equals("REVERSAL", true) &&
+                                !selected.voucher.voucherType.equals("OPENING_BALANCE", true) &&
+                                !selected.voucher.voucherType.equals("YEAR_END_CLOSE", true)
+                            ) {
+                                pendingEdit = selected
+                                editNarration = selected.voucher.narration
+                                editLines = selected.allLines.map { line ->
+                                    CorrectionLineDraft(
+                                        ledgerId = line.ledgerId,
+                                        debitText = drillDecimal(line.debitPaise),
+                                        creditText = drillDecimal(line.creditPaise)
                                     )
-                                    if (row.voucher.narration.isNotBlank()) Text(row.voucher.narration)
-                                    Text(
-                                        "Selected report accounts — Dr ${formatDrillMoney(row.reportDebitPaise)} | Cr ${formatDrillMoney(row.reportCreditPaise)}",
-                                        style = MaterialTheme.typography.bodyMedium
-                                    )
-                                    Text("Complete voucher entries:", style = MaterialTheme.typography.labelLarge)
-                                    row.allLines.forEach { line ->
-                                        Text(
-                                            "${line.ledgerName}: Dr ${formatDrillMoney(line.debitPaise)}  Cr ${formatDrillMoney(line.creditPaise)}",
-                                            style = MaterialTheme.typography.bodySmall
-                                        )
-                                    }
-                                    val canCorrect = !row.voucher.voucherType.equals("REVERSAL", true) &&
-                                        !row.voucher.voucherType.equals("OPENING_BALANCE", true)
-                                    if (canCorrect) {
-                                        TextButton(
-                                            enabled = workingVoucherId == null,
-                                            onClick = {
-                                                pendingEdit = row
-                                                editNarration = row.voucher.narration
-                                                editLines = row.allLines.map { line ->
-                                                    CorrectionLineDraft(
-                                                        ledgerId = line.ledgerId,
-                                                        debitText = drillDecimal(line.debitPaise),
-                                                        creditText = drillDecimal(line.creditPaise)
-                                                    )
-                                                }
-                                            }
-                                        ) {
-                                            Text("Edit voucher")
-                                        }
-                                    } else if (row.voucher.voucherType.equals("OPENING_BALANCE", true)) {
-                                        Text(
-                                            "Opening balances must be corrected through the opening-balance workflow.",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    } else {
-                                        Text("This is a reversal record.", style = MaterialTheme.typography.bodySmall)
-                                    }
                                 }
                             }
                         }
-                    }
+                    )
                 }
             }
         },

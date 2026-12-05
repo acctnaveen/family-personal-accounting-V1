@@ -31,6 +31,7 @@ data class LedgerStatementExportRow(
     val narration: String,
     val ledgerName: String,
     val debitPaise: Long,
+    val particulars: String = narration,
     val creditPaise: Long,
     val runningBalancePaise: Long
 )
@@ -50,6 +51,84 @@ class FinancialReportExportService(
         val rows: List<List<ExcelCell>>
     )
 
+    /**
+     * Exports any posted transaction history using the application's single
+     * six-column ledger layout. Numeric cells remain numeric in Excel.
+     */
+    /**
+     * Exports a report's currently displayed summary table. Numeric columns
+     * are written as real Excel numbers; the caller supplies the exact screen
+     * rows so the export cannot silently recalculate different totals.
+     */
+    fun exportReportTableExcel(
+        uri: Uri,
+        reportTitle: String,
+        headers: List<String>,
+        rows: List<List<String>>,
+        numericColumns: Set<Int> = emptySet(),
+        currencyColumns: Set<Int> = emptySet()
+    ) {
+        require(headers.isNotEmpty()) { "At least one report column is required." }
+        require(rows.all { it.size == headers.size }) { "Report rows do not match the column layout." }
+        val sheetRows = mutableListOf<List<ExcelCell>>()
+        sheetRows.add(headers.map(::textCell))
+        rows.forEach { row ->
+            sheetRows.add(row.mapIndexed { index, value ->
+                if (index in numericColumns || index in currencyColumns) {
+                    val normalized = value.replace(",", "").replace("₹", "").trim()
+                    val numeric = normalized.toBigDecimalOrNull()
+                    if (numeric == null) textCell(value) else ExcelCell(
+                        value = numeric.toPlainString(),
+                        numeric = true,
+                        currency = index in currencyColumns
+                    )
+                } else {
+                    textCell(value)
+                }
+            })
+        }
+        val output = context.contentResolver.openOutputStream(uri)
+            ?: throw IllegalStateException("Unable to open the selected Excel file.")
+        val sheetName = reportTitle.replace(Regex("[\\\\/?*\\[\\]:]"), " ")
+            .trim().take(31).ifBlank { "Report" }
+        output.use { writeWorkbook(it, listOf(ReportSheet(name = sheetName, rows = sheetRows))) }
+    }
+
+    fun exportStandardHistoryExcel(
+        uri: Uri,
+        reportTitle: String,
+        rows: List<StandardLedgerHistoryRow>
+    ) {
+        val sheetRows = mutableListOf<List<ExcelCell>>()
+        sheetRows.add(
+            listOf(
+                textCell("Date"),
+                textCell("Voucher No."),
+                textCell("Particulars"),
+                textCell("Dr"),
+                textCell("Cr"),
+                textCell("Running Balance")
+            )
+        )
+        rows.forEach { row ->
+            sheetRows.add(
+                listOf(
+                    textCell(formatDate(row.date)),
+                    textCell(row.voucherNo),
+                    textCell(row.particulars),
+                    moneyCell(row.debitPaise),
+                    moneyCell(row.creditPaise),
+                    moneyCell(row.runningBalancePaise)
+                )
+            )
+        }
+        val output = context.contentResolver.openOutputStream(uri)
+            ?: throw IllegalStateException("Unable to open the selected Excel file.")
+        val sheetName = reportTitle.replace(Regex("[\\\\/?*\\[\\]:]"), " ")
+            .trim().take(31).ifBlank { "History" }
+        output.use { writeWorkbook(it, listOf(ReportSheet(name = sheetName, rows = sheetRows))) }
+    }
+
     fun exportLedgerStatementPdf(
         uri: Uri,
         ledgerName: String,
@@ -61,24 +140,16 @@ class FinancialReportExportService(
         val lines = mutableListOf(
             "Ledger Report: $ledgerName",
             "Period: $periodLabel",
-            "Opening Balance: ${formatSignedRupees(openingBalancePaise)}",
-            "Date | Voucher Number | Type | Particulars | Ledger | Debit | Credit | Running Balance"
+            "Date | Voucher No. | Particulars | Dr | Cr | Running Balance"
         )
-        var periodDebit = 0L
-        var periodCredit = 0L
         rows.forEach { row ->
-            periodDebit = Math.addExact(periodDebit, row.debitPaise)
-            periodCredit = Math.addExact(periodCredit, row.creditPaise)
             lines.add(
-                "${formatDate(row.date)} | ${row.voucherNumber} (${row.voucherType}) | " +
-                    "${row.narration} | ${row.ledgerName} | " +
+                "${formatDate(row.date)} | ${row.voucherNumber} | " +
+                    "${row.particulars} | " +
                     "${formatRupees(row.debitPaise)} | ${formatRupees(row.creditPaise)} | " +
                     formatSignedRupees(row.runningBalancePaise)
             )
         }
-        lines.add("Period Debit Total: ${formatRupees(periodDebit)}")
-        lines.add("Period Credit Total: ${formatRupees(periodCredit)}")
-        lines.add("Closing Balance: ${formatSignedRupees(closingBalancePaise)}")
 
         val document = PdfDocument()
         val pageWidth = 595
@@ -116,33 +187,20 @@ class FinancialReportExportService(
         closingBalancePaise: Long
     ) {
         val sheetRows = mutableListOf<List<ExcelCell>>()
-        sheetRows.add(listOf(textCell("Ledger"), textCell(ledgerName)))
-        sheetRows.add(listOf(textCell("Period"), textCell(periodLabel)))
-        sheetRows.add(listOf(textCell("Opening Balance"), textCell(formatSignedRupees(openingBalancePaise))))
         sheetRows.add(listOf(
-            textCell("Date"), textCell("Voucher Number"), textCell("Voucher Type"),
-            textCell("Particulars"), textCell("Ledger Name"), textCell("Debit (INR)"),
-            textCell("Credit (INR)"), textCell("Running Balance (INR)")
+            textCell("Date"), textCell("Voucher No."), textCell("Particulars"),
+            textCell("Dr"), textCell("Cr"), textCell("Running Balance")
         ))
-        var debitTotal = 0L
-        var creditTotal = 0L
         rows.forEach { row ->
-            debitTotal = Math.addExact(debitTotal, row.debitPaise)
-            creditTotal = Math.addExact(creditTotal, row.creditPaise)
             sheetRows.add(listOf(
                 textCell(formatDate(row.date)),
                 textCell(row.voucherNumber),
-                textCell(row.voucherType),
-                textCell(row.narration),
-                textCell(row.ledgerName),
+                textCell(row.particulars),
                 moneyCell(row.debitPaise),
                 moneyCell(row.creditPaise),
                 moneyCell(row.runningBalancePaise)
             ))
         }
-        sheetRows.add(listOf(textCell("Period Debit Total"), moneyCell(debitTotal)))
-        sheetRows.add(listOf(textCell("Period Credit Total"), moneyCell(creditTotal)))
-        sheetRows.add(listOf(textCell("Closing Balance"), moneyCell(closingBalancePaise)))
         val output = context.contentResolver.openOutputStream(uri)
             ?: throw IllegalStateException("Unable to open the selected Excel file.")
         output.use { writeWorkbook(it, listOf(ReportSheet(name = "Ledger Statement", rows = sheetRows))) }
@@ -409,21 +467,17 @@ class FinancialReportExportService(
 
         addSection("Day Book")
         result.add(
-            "Date | Voucher Number | Type | Ledger | Particulars | Opening Balance | Debit | Credit | Running Balance | Narration"
+            "Date | Voucher No. | Particulars | Dr | Cr | Running Balance"
         )
 
         reports.dayBook.forEach { entry ->
             result.add(
                 "${formatDate(entry.postingDate)} | " +
                     "${entry.voucherNumber} | " +
-                    "${entry.voucherType} | " +
-                    "${entry.ledgerName} | " +
-                    "${entry.particulars} | " +
-                    "${formatSignedRupees(entry.openingBalancePaise)} | " +
+                    listOf(entry.particulars, entry.narration).filter { it.isNotBlank() }.joinToString(" • ") + " | " +
                     "${formatRupees(entry.debitAmountPaise)} | " +
                     "${formatRupees(entry.creditAmountPaise)} | " +
-                    "${formatSignedRupees(entry.runningBalancePaise)} | " +
-                    entry.narration
+                    formatSignedRupees(entry.runningBalancePaise)
             )
         }
 
@@ -704,20 +758,13 @@ class FinancialReportExportService(
 
         val dayBookRows = mutableListOf<List<ExcelCell>>()
         dayBookRows.add(
-            listOf(textCell("Report Period"), textCell(periodLabel))
-        )
-        dayBookRows.add(
             listOf(
                 textCell("Date"),
-                textCell("Voucher Number"),
-                textCell("Voucher Type"),
-                textCell("Ledger Name"),
+                textCell("Voucher No."),
                 textCell("Particulars"),
-                textCell("Narration"),
-                textCell("Opening Balance (Dr/Cr)"),
-                textCell("Debit (INR)"),
-                textCell("Credit (INR)"),
-                textCell("Running Balance (Dr/Cr)")
+                textCell("Dr"),
+                textCell("Cr"),
+                textCell("Running Balance")
             )
         )
 
@@ -726,14 +773,10 @@ class FinancialReportExportService(
                 listOf(
                     textCell(formatDate(entry.postingDate)),
                     textCell(entry.voucherNumber),
-                    textCell(entry.voucherType),
-                    textCell(entry.ledgerName),
-                    textCell(entry.particulars),
-                    textCell(entry.narration),
-                    textCell(formatSignedRupees(entry.openingBalancePaise)),
+                    textCell(listOf(entry.particulars, entry.narration).filter { it.isNotBlank() }.joinToString(" • ")),
                     moneyCell(entry.debitAmountPaise),
                     moneyCell(entry.creditAmountPaise),
-                    textCell(formatSignedRupees(entry.runningBalancePaise))
+                    moneyCell(entry.runningBalancePaise)
                 )
             )
         }

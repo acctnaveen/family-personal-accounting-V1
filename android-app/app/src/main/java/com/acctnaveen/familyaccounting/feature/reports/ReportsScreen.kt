@@ -587,51 +587,56 @@ fun ReportsScreen(externalRefreshKey: Int = 0, initialReport: String? = null) {
 
                 ReportSection(title = "Day Book", visible = selectedReport == "All Reports" || selectedReport == "Day Book") {
                     Text("Posted journal entries • one row per ledger posting • running balance is calculated separately for each ledger.", style = MaterialTheme.typography.bodySmall)
+                    StandardHistoryExcelExportActions(
+                        reportTitle = "Day Book",
+                        rows = data.dayBook.map { line ->
+                            StandardLedgerHistoryRow(
+                                id = line.lineId,
+                                date = line.postingDate,
+                                voucherNo = line.voucherNumber,
+                                particulars = listOf(line.particulars, line.narration)
+                                    .filter { it.isNotBlank() }.joinToString(" • ").ifBlank { line.ledgerName },
+                                debitPaise = line.debitAmountPaise,
+                                creditPaise = line.creditAmountPaise,
+                                runningBalancePaise = line.runningBalancePaise
+                            )
+                        }
+                    )
                     if (data.dayBook.isEmpty()) {
                         Text("No posted transactions found.")
                     } else {
-                        val firstRowByLedger = data.dayBook.groupBy { it.ledgerId }.mapValues { (_, rows) -> rows.first().lineId }
-                        Column(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                            Column(modifier = Modifier.width(760.dp)) {
-                                Row(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    DayBookHeaderCell("Date", 92.dp)
-                                    DayBookHeaderCell("Ledger / Particulars", 220.dp)
-                                    DayBookHeaderCell("Dr", 112.dp, true)
-                                    DayBookHeaderCell("Cr", 112.dp, true)
-                                    DayBookHeaderCell("Running Balance", 160.dp, true)
-                                }
-                                LazyColumn(
-                                    modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp)
-                                ) {
-                                    items(data.dayBook, key = { it.lineId }) { line ->
-                                        Row(modifier = Modifier.fillMaxWidth().clickable {
-                                            drillDownRequest = ReportDrillDownRequest(line.voucherNumber + " transaction details", emptySet(), appliedFromDate?.let(::startOfSelectedDay), appliedToDate?.let(::endOfSelectedDay), setOf(line.entryId))
-                                        }.padding(vertical = 9.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            Text(formatTimestamp(line.postingDate), modifier = Modifier.width(92.dp), style = MaterialTheme.typography.bodySmall)
-                                            Column(modifier = Modifier.width(220.dp)) {
-                                                Text(line.ledgerName, style = MaterialTheme.typography.bodySmall)
-                                                Text("${line.voucherNumber} • ${line.voucherType}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                                                if (line.particulars.isNotBlank() || line.narration.isNotBlank()) {
-                                                    Text(listOf(line.particulars, line.narration).filter { it.isNotBlank() }.joinToString(" • "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
-                                                }
-                                                if (firstRowByLedger[line.ledgerId] == line.lineId) {
-                                                    Text("Opening: ${formatSignedBalance(line.openingBalancePaise)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                }
-                                            }
-                                            DayBookAmountCell(if (line.debitAmountPaise == 0L) "—" else formatAmount(line.debitAmountPaise), 112.dp)
-                                            DayBookAmountCell(if (line.creditAmountPaise == 0L) "—" else formatAmount(line.creditAmountPaise), 112.dp)
-                                            DayBookAmountCell(formatSignedBalance(line.runningBalancePaise), 160.dp, emphasized = true)
-                                        }
-                                        androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                    }
+                        StandardLedgerHistoryTable(
+                            rows = data.dayBook.map { line ->
+                                StandardLedgerHistoryRow(
+                                    id = line.lineId,
+                                    date = line.postingDate,
+                                    voucherNo = line.voucherNumber,
+                                    particulars = listOf(line.particulars, line.narration)
+                                        .filter { it.isNotBlank() }.joinToString(" • ").ifBlank { line.ledgerName },
+                                    debitPaise = line.debitAmountPaise,
+                                    creditPaise = line.creditAmountPaise,
+                                    runningBalancePaise = line.runningBalancePaise
+                                )
+                            },
+                            maxHeight = 560.dp,
+                            onRowClick = { row ->
+                                val line = data.dayBook.firstOrNull { it.lineId == row.id }
+                                if (line != null) {
+                                    drillDownRequest = ReportDrillDownRequest(
+                                        line.voucherNumber + " transaction details",
+                                        emptySet(),
+                                        appliedFromDate?.let(::startOfSelectedDay),
+                                        appliedToDate?.let(::endOfSelectedDay),
+                                        setOf(line.entryId)
+                                    )
                                 }
                             }
-                        }
+                        )
                         Text("Select any row to open its original voucher.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
 
-                                ReportSection(title = "Cash Flow Statement", visible = selectedReport == "All Reports" || selectedReport == "Cash Flow Statement") {
+                ReportSection(title = "Cash Flow Statement", visible = selectedReport == "All Reports" || selectedReport == "Cash Flow Statement") {
                     Text(
                         text = "Cash and bank movements for the selected period.",
                         style = MaterialTheme.typography.bodySmall

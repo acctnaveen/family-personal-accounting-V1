@@ -39,6 +39,7 @@ import java.math.RoundingMode
 import java.text.NumberFormat
 import java.util.Locale
 import java.util.UUID
+import com.acctnaveen.familyaccounting.feature.reports.ReportTableExcelExportActions
 
 @Composable
 fun PersonalLoanRegisterSection() {
@@ -250,6 +251,25 @@ fun PersonalLoanRegisterSection() {
 
     if (loans.isNotEmpty()) {
         Text("Loan accounts", style = MaterialTheme.typography.titleMedium)
+        ReportTableExcelExportActions(
+            reportTitle = "Personal Loan Register",
+            headers = listOf("Person", "Direction", "Original Principal", "Outstanding", "Interest Rate", "Instalment", "Next Due", "Status", "Linked Ledger", "Notes"),
+            rows = loans.map { loan ->
+                listOf(
+                    loan.partyName,
+                    if (loan.loanDirection == "GIVEN") "Money lent / Receivable" else "Money borrowed / Payable",
+                    BigDecimal.valueOf(loan.principalPaise, 2).toPlainString(),
+                    BigDecimal.valueOf(loan.outstandingPaise, 2).toPlainString(),
+                    loan.annualInterestRatePercent.orEmpty(),
+                    loan.emiAmountPaise?.let { BigDecimal.valueOf(it, 2).toPlainString() }.orEmpty(),
+                    loan.nextDueDate?.let { java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString() }.orEmpty(),
+                    loan.status,
+                    availableLedgers.firstOrNull { it.ledgerId == loan.linkedLedgerId }?.ledgerName.orEmpty(),
+                    loan.notes.orEmpty()
+                )
+            },
+            currencyColumns = setOf(2, 3, 5)
+        )
         loans.forEach { loan ->
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

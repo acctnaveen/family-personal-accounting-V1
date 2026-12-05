@@ -1,6 +1,8 @@
 
 package com.acctnaveen.familyaccounting.data.backup
 
+import com.acctnaveen.familyaccounting.data.local.entity.CreditCardPaymentAllocationEntity
+import com.acctnaveen.familyaccounting.data.local.entity.CreditCardStatementEntity
 import com.acctnaveen.familyaccounting.data.local.entity.AssetEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BudgetEntity
 import com.acctnaveen.familyaccounting.data.local.entity.ExpenseAllocationEntity
@@ -20,6 +22,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BackupJsonCodecTest {
@@ -66,7 +69,7 @@ class BackupJsonCodecTest {
     private fun sampleModel(): BackupFileModel {
         return BackupFileModel(
             backupFormatVersion = 1,
-            databaseVersion = 16,
+            databaseVersion = 17,
             exportedAt = 1735776000000L,
             ledgers = listOf(
                 LedgerEntity(
@@ -80,6 +83,12 @@ class BackupJsonCodecTest {
                     ledgerCode = "EXP001",
                     ledgerName = "Groceries",
                     accountType = "EXPENSE"
+                ),
+                LedgerEntity(
+                    ledgerId = "CARD-001",
+                    ledgerCode = "CC001",
+                    ledgerName = "HDFC Credit Card",
+                    accountType = "LIABILITY"
                 )
             ),
             vouchers = listOf(
@@ -89,6 +98,13 @@ class BackupJsonCodecTest {
                     voucherType = "PAYMENT",
                     voucherDate = 1735776000000L,
                     narration = "Family grocery expense"
+                ),
+                VoucherEntity(
+                    voucherId = "VOUCHER-CARD-PAY",
+                    voucherNumber = "PV-2025-00001",
+                    voucherType = "PAYMENT",
+                    voucherDate = 1735776000000L,
+                    narration = "Credit card bill payment"
                 )
             ),
             journalEntries = listOf(
@@ -98,6 +114,13 @@ class BackupJsonCodecTest {
                     postingDate = 1735776000000L,
                     financialYearId = "FY-2024",
                     postingSequence = 1L
+                ),
+                JournalEntryEntity(
+                    entryId = "ENTRY-CARD-PAY",
+                    voucherId = "VOUCHER-CARD-PAY",
+                    postingDate = 1735776000000L,
+                    financialYearId = "FY-2024",
+                    postingSequence = 2L
                 )
             ),
             draftTransactions = listOf(
@@ -142,6 +165,20 @@ class BackupJsonCodecTest {
                     ledgerId = "LEDGER-001",
                     debitAmountPaise = 0L,
                     creditAmountPaise = 50000L
+                ),
+                JournalLineEntity(
+                    lineId = "LINE-CARD-001",
+                    entryId = "ENTRY-CARD-PAY",
+                    ledgerId = "CARD-001",
+                    debitAmountPaise = 500000L,
+                    creditAmountPaise = 0L
+                ),
+                JournalLineEntity(
+                    lineId = "LINE-CARD-002",
+                    entryId = "ENTRY-CARD-PAY",
+                    ledgerId = "LEDGER-001",
+                    debitAmountPaise = 0L,
+                    creditAmountPaise = 500000L
                 )
             ),
             familyMembers = listOf(
@@ -257,6 +294,37 @@ class BackupJsonCodecTest {
                     createdAt = 1735776000000L,
                     updatedAt = 1735776000000L
                 )
+            ),
+            creditCardStatements = listOf(
+                CreditCardStatementEntity(
+                    statementId = "CARD-STMT-001",
+                    cardLedgerId = "CARD-001",
+                    statementDate = 1735689600000L,
+                    dueDate = 1737504000000L,
+                    totalDuePaise = 2500000L,
+                    minimumDuePaise = 250000L,
+                    notes = "December statement",
+                    createdAt = 1735689600000L,
+                    updatedAt = 1735689600000L
+                )
+            ),
+            creditCardPaymentAllocations = listOf(
+                CreditCardPaymentAllocationEntity(
+                    allocationId = "CARD-ALLOC-001",
+                    statementId = "CARD-STMT-001",
+                    voucherId = "VOUCHER-CARD-PAY",
+                    allocatedAmountPaise = 500000L,
+                    createdAt = 1735776000000L
+                ),
+                CreditCardPaymentAllocationEntity(
+                    allocationId = "CARD-ALLOC-002",
+                    statementId = "CARD-STMT-001",
+                    voucherId = "VOUCHER-CARD-PAY",
+                    allocatedAmountPaise = 250000L,
+                    isActive = false,
+                    removedAt = 1735862400000L,
+                    createdAt = 1735776000000L
+                )
             )
         )
     }
@@ -271,6 +339,8 @@ class BackupJsonCodecTest {
         assertEquals(original.ledgers, restored.ledgers)
         assertEquals(original.financialYears, restored.financialYears)
         assertEquals(original.financialSchedules, restored.financialSchedules)
+        assertEquals(original.creditCardStatements, restored.creditCardStatements)
+        assertEquals(original.creditCardPaymentAllocations, restored.creditCardPaymentAllocations)
         assertEquals(original.journalEntries, restored.journalEntries)
         assertEquals(original.draftTransactions, restored.draftTransactions)
         assertEquals(original.personalLoanAccounts, restored.personalLoanAccounts)
@@ -289,6 +359,36 @@ class BackupJsonCodecTest {
             7500000L,
             restored.bankStatementTransactions[1].balancePaise
         )
+    }
+
+    @Test
+    fun legacyVersionSixteenBackupWithoutCardStatementSectionsRemainsReadable() {
+        val legacyJson = JSONObject(BackupJsonCodec.toJson(sampleModel())).apply {
+            put("databaseVersion", 16)
+            remove("creditCardStatements")
+            remove("creditCardPaymentAllocations")
+        }
+
+        val restored = BackupJsonCodec.fromJson(legacyJson.toString())
+
+        assertTrue(restored.creditCardStatements.isEmpty())
+        assertTrue(restored.creditCardPaymentAllocations.isEmpty())
+    }
+
+    @Test
+    fun rejectsCardPaymentAllocationsGreaterThanStatementTotal() {
+        val original = sampleModel()
+        val invalid = original.copy(
+            creditCardPaymentAllocations = listOf(
+                original.creditCardPaymentAllocations.first().copy(
+                    allocatedAmountPaise = original.creditCardStatements.single().totalDuePaise + 1L
+                )
+            )
+        )
+
+        assertThrows(IllegalArgumentException::class.java) {
+            BackupJsonCodec.toJson(invalid)
+        }
     }
 
     @Test

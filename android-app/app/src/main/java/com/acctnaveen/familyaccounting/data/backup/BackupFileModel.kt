@@ -1,6 +1,8 @@
 
 package com.acctnaveen.familyaccounting.data.backup
 
+import com.acctnaveen.familyaccounting.data.local.entity.CreditCardPaymentAllocationEntity
+import com.acctnaveen.familyaccounting.data.local.entity.CreditCardStatementEntity
 import com.acctnaveen.familyaccounting.data.local.entity.AssetEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BudgetEntity
 import com.acctnaveen.familyaccounting.data.local.entity.ExpenseAllocationEntity
@@ -30,7 +32,7 @@ data class BackupFileModel(
     val backupFormatVersion: Int = 1,
 
     // Room database version at the time of export.
-    val databaseVersion: Int = 16,
+    val databaseVersion: Int = 17,
 
     // Backup creation time in Unix milliseconds.
     val exportedAt: Long = System.currentTimeMillis(),
@@ -68,5 +70,7 @@ data class BackupFileModel(
     val expenseAllocations: List<ExpenseAllocationEntity> = emptyList(),
     val merchantCategoryRules: List<MerchantCategoryRuleEntity> = emptyList(),
     val personalLoanAccounts: List<PersonalLoanAccountEntity> = emptyList(),
-    val financialSchedules: List<FinancialScheduleEntity> = emptyList()
+    val financialSchedules: List<FinancialScheduleEntity> = emptyList(),
+    val creditCardStatements: List<CreditCardStatementEntity> = emptyList(),
+    val creditCardPaymentAllocations: List<CreditCardPaymentAllocationEntity> = emptyList()
 )
