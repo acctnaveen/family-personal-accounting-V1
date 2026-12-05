@@ -70,7 +70,7 @@ fun LedgerStatementExportActions(
     }
 
     val pdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) {
-        export(it, true)
+        export(it, "pdf")
     }
     val excelLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) {
         export(it, "excel")
