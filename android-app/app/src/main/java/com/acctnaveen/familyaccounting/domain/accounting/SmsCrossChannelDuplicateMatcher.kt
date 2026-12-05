@@ -28,9 +28,31 @@ class SmsCrossChannelDuplicateMatcher {
         val bankDrafts = drafts.filter { isEligibleBankDraft(it) }
         val upiDrafts = drafts.filter { isEligibleUpiDraft(it) }
         val candidates = mutableListOf<SmsCrossChannelDuplicateCandidate>()
+        val dayRadius = toleranceMillis / MILLIS_PER_DAY + 1L
+        val upiIndex = upiDrafts.groupBy { draft ->
+            MatchKey(
+                amountPaise = draft.amountPaise,
+                direction = draft.direction.uppercase(Locale.ROOT),
+                dateBucket = Math.floorDiv(draft.transactionDate, MILLIS_PER_DAY)
+            )
+        }
 
+        // Index by amount, direction and calendar-day bucket so a large SMS
+        // history does not require comparing every bank draft to every UPI draft.
         for (bank in bankDrafts) {
-            for (upi in upiDrafts) {
+            val bankDayBucket = Math.floorDiv(bank.transactionDate, MILLIS_PER_DAY)
+            val nearbyUpiDrafts = buildList {
+                for (offset in -dayRadius..dayRadius) {
+                    addAll(
+                        upiIndex[MatchKey(
+                            amountPaise = bank.amountPaise,
+                            direction = bank.direction.uppercase(Locale.ROOT),
+                            dateBucket = bankDayBucket + offset
+                        )].orEmpty()
+                    )
+                }
+            }
+            for (upi in nearbyUpiDrafts) {
                 if (bank.draftId == upi.draftId) continue
                 if (!bank.direction.equals(upi.direction, ignoreCase = true)) continue
                 if (bank.amountPaise != upi.amountPaise) continue
@@ -97,6 +119,12 @@ class SmsCrossChannelDuplicateMatcher {
             )
     }
 
+    private data class MatchKey(
+        val amountPaise: Long,
+        val direction: String,
+        val dateBucket: Long
+    )
+
     private fun isEligibleBankDraft(draft: DraftTransactionEntity): Boolean =
         draft.sourceType.equals("SMS", ignoreCase = true) &&
             draft.bankName?.isNotBlank() == true &&
@@ -160,6 +188,7 @@ class SmsCrossChannelDuplicateMatcher {
 
     companion object {
         const val DEFAULT_TOLERANCE_MILLIS = 24L * 60L * 60L * 1000L
+        private const val MILLIS_PER_DAY = 24L * 60L * 60L * 1000L
         private const val MIN_MERCHANT_TOKEN_LENGTH = 4
         private val POSTABLE_EVENT_KINDS = setOf("ACTUAL_DEBIT", "ACTUAL_CREDIT")
         private val GENERIC_MERCHANT_TOKENS = setOf(
