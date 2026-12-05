@@ -48,7 +48,8 @@ class VoucherReversalService(
                 }
 
                 val marker = "Reversal of ${original.voucherNumber} |"
-                if (voucherDao.getReversalForOriginalVoucher(marker) != null) {
+                if (database.journalEntryDao().getReversalForOriginalVoucherId(originalVoucherId) != null ||
+                    voucherDao.getReversalForOriginalVoucher(marker) != null) {
                     return@withTransaction failure("This voucher has already been reversed.")
                 }
 
@@ -105,7 +106,8 @@ class VoucherReversalService(
                     voucherId = reversalVoucherId,
                     postingDate = reversalDate,
                     financialYearId = postingMetadata.financialYearId,
-                    postingSequence = postingMetadata.postingSequence
+                    postingSequence = postingMetadata.postingSequence,
+                    reversalOfVoucherId = originalVoucherId
                 )
                 val reversalLines = originalLines.map { line ->
                     JournalLineEntity(
