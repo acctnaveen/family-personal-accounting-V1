@@ -1,6 +1,6 @@
 # Master Implementation Tracker — Family & Personal Accounting
 
-Last reviewed: 5 December 2026 (updated after PRs #84–#88)  
+Last reviewed: 5 December 2026 (updated after PRs #84–#92)  
 Repository: acctnaveen/family-personal-accounting-V1  
 Source of truth: this tracker + PRODUCT_DIRECTION_2026-12-05.md
 
@@ -56,7 +56,8 @@ This is the durable checklist for the owner-approved quality-first rebuild. A ch
 - [ ] Expense analysis: merchant attribution, category filtering, refunds and payment-vs-expense distinction.
 - [x] Financial statement reports, budget actuals and family spending use integrity-validated posted GL entries (PRs #62, #65, #85 and #86).
 - [x] Expense Analysis now uses integrity-validated posted GL lines, bounded date queries, reversal-aware net expense/payment movements and quarantine warnings (PR #89).
-- [ ] Migrate Merchant Spending and all report drill-downs to validated GL reads; do not use raw voucher/SMS collections. Detailed Trial Balance was moved behind the shared report snapshot in PR #91; Merchant Spending is in PR #92 and still requires passing CI.
+- [x] Merchant Spending now uses validated posted GL, confirmed SMS payee attribution, refund netting and original-payee inheritance for linked reversals/corrections; draft lookup is date-bounded (PR #92).
+- [ ] Migrate Profit & Loss drill-down, ReportDrillDownDialog and remaining report drill-downs to validated GL reads; do not use raw voucher/SMS collections. Detailed Trial Balance uses the shared report snapshot (PR #91).
 - [ ] Every report row drills down to voucher and journal lines; P&L drill-down uses period ledger rows and excludes technical year-end closing entries.
 - [x] Ledger Book supports CSV, PDF and Excel export from its report calculation (PR #84).
 - [ ] Verify export parity for every other report; exports must reuse the exact screen calculation output and totals.
@@ -181,7 +182,7 @@ This is the durable checklist for the owner-approved quality-first rebuild. A ch
 - [x] PR #88 — use Asia/Kolkata consistently for voucher-number year extraction; CI run #1134 passed and merged.
 - [x] PR #89 — move Expense Analysis to validated posted GL data, add reversal-aware calculation and regression tests; CI run #1138 attempt 2 passed and merged.
 - [x] PR #91 — Detailed Trial Balance uses ledger-code data from the shared financial report snapshot rather than querying Room directly from the screen; CI passed and merged.
-- [ ] PR #92 — Merchant Spending validated-GL repository/calculator refactor; CI rerun #1155 is in progress at this handover; merge only after tests/build pass.
+- [x] PR #92 — Merchant Spending validated-GL repository/calculator refactor, date-bounded SMS payee lookup, refund netting and linked reversal/correction attribution; CI run #1159 passed and merged.
 - [x] PR #87 — closed as superseded by PR #89 after its earlier implementation failed CI.
 
 ## Working rules
