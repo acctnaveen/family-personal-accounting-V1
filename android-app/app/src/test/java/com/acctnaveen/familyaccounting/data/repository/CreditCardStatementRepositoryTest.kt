@@ -135,6 +135,18 @@ class CreditCardStatementRepositoryTest {
 
     @Test
     fun reversedCardPaymentIsNotAvailableForStatementAllocation() = runBlocking {
+        val statement = repository.createStatement(
+            cardLedgerId = "CARD-HDFC",
+            statementDate = statementDate,
+            dueDate = dueDate,
+            totalDuePaise = 10_000L,
+            minimumDuePaise = null,
+            notes = null
+        )
+        // Link the valid posted payment first. The reversal is introduced after
+        // allocation to model a real correction made later in the accounting history.
+        repository.allocatePayment(statement.statementId, "V-PAY-1", 10_000L)
+
         database.voucherDao().insert(
             VoucherEntity(
                 voucherId = "V-REV-1",
@@ -160,16 +172,6 @@ class CreditCardStatementRepositoryTest {
                 JournalLineEntity("E-REV-1-BANK", "E-REV-1", "BANK-HDFC", 10_000L, 0L)
             )
         )
-
-        val statement = repository.createStatement(
-            cardLedgerId = "CARD-HDFC",
-            statementDate = statementDate,
-            dueDate = dueDate,
-            totalDuePaise = 10_000L,
-            minimumDuePaise = null,
-            notes = null
-        )
-        repository.allocatePayment(statement.statementId, "V-PAY-1", 10_000L)
 
         val available = repository.getAvailablePayments("CARD-HDFC")
         val summary = repository.getStatements("CARD-HDFC").single()
