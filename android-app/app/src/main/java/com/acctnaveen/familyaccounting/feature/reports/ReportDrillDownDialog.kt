@@ -72,6 +72,7 @@ fun ReportDrillDownDialog(
     val scope = rememberCoroutineScope()
     val correctionService = remember { VoucherCorrectionService() }
     var rows by remember(request) { mutableStateOf<List<DrillDownVoucher>>(emptyList()) }
+    var integrityIssueCount by remember(request) { mutableStateOf(0) }
     var loading by remember(request) { mutableStateOf(true) }
     var error by remember(request) { mutableStateOf<String?>(null) }
     var pendingEdit by remember { mutableStateOf<DrillDownVoucher?>(null) }
@@ -94,7 +95,7 @@ fun ReportDrillDownDialog(
         loading = true
         error = null
         try {
-            rows = ValidatedReportSnapshotRepository(context).getDrillDownRows(
+            val result = ValidatedReportSnapshotRepository(context).getDrillDownRows(
                 fromDateInclusive = request.fromDateInclusive,
                 toDateInclusive = request.toDateInclusive,
                 entryIds = request.entryIds,
@@ -102,6 +103,8 @@ fun ReportDrillDownDialog(
                 ledgerIds = request.ledgerIds,
                 excludeYearEndClose = request.excludeYearEndClose
             )
+            rows = result.rows
+            integrityIssueCount = result.integrityIssueCount
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: Exception) {
@@ -122,6 +125,13 @@ fun ReportDrillDownDialog(
                 )
                 resultMessage?.let {
                     Text(it, color = MaterialTheme.colorScheme.primary)
+                }
+                if (integrityIssueCount > 0) {
+                    Text(
+                        "$integrityIssueCount invalid or incomplete journal record(s) were excluded from these details. Review Accounting Data Integrity in Settings.",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
                 if (loading) {
                     CircularProgressIndicator()
