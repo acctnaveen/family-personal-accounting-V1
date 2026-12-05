@@ -22,6 +22,7 @@ class VoucherReversalService(
     }
 ) {
     private val validator = AccountingValidator()
+    private val postingService = VoucherPostingService()
 
     suspend fun reverseVoucher(
         context: Context,
@@ -95,18 +96,10 @@ class VoucherReversalService(
                     voucherDate = reversalDate,
                     narration = "Reversal of ${original.voucherNumber} | ${original.narration}"
                 )
-                // Reversals are posted journal entries too: they must receive
-                // the same FY and deterministic sequence as ordinary vouchers.
-                val postingMetadata = PostingMetadataAllocator.allocate(
-                    database = database,
-                    postingDate = reversalDate
-                ).single()
                 val reversalEntry = JournalEntryEntity(
                     entryId = reversalEntryId,
                     voucherId = reversalVoucherId,
                     postingDate = reversalDate,
-                    financialYearId = postingMetadata.financialYearId,
-                    postingSequence = postingMetadata.postingSequence,
                     reversalOfVoucherId = originalVoucherId
                 )
                 val reversalLines = originalLines.map { line ->
@@ -122,9 +115,9 @@ class VoucherReversalService(
                     return@withTransaction failure("Reversal entry failed accounting validation.")
                 }
 
-                voucherDao.insert(reversalVoucher)
-                database.journalEntryDao().insert(reversalEntry)
-                database.journalLineDao().insertAll(reversalLines)
+                postingService.postVoucherInTransaction(
+                    database, reversalVoucher, reversalEntry, reversalLines
+                )
 
                 VoucherReversalResult(
                     success = true,

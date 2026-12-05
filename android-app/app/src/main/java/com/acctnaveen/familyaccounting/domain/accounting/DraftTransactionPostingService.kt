@@ -23,6 +23,7 @@ class DraftTransactionPostingService(
 ) {
 
     private val validator = AccountingValidator()
+    private val postingService = VoucherPostingService()
 
     suspend fun postDraft(
         context: Context,
@@ -452,12 +453,14 @@ class DraftTransactionPostingService(
                     }
                 }
 
-                // Save all records atomically.
-                database.voucherDao().insert(voucher)
-
-                database.journalEntryDao().insert(entry)
-
-                database.journalLineDao().insertAll(journalLines)
+                // The canonical posting boundary assigns FY/sequence metadata,
+                // validates active postable ledgers and persists all GL rows atomically.
+                postingService.postVoucherInTransaction(
+                    database = database,
+                    voucher = voucher,
+                    entry = entry,
+                    lines = journalLines
+                )
 
                 draftDao.update(
                     draft.copy(
@@ -570,16 +573,16 @@ class DraftTransactionPostingService(
                 if (!validator.validate(lines)) {
                     return@withTransaction rejected("Card purchase journal is not balanced.")
                 }
-                voucherDao.insert(VoucherEntity(
+                val voucher = VoucherEntity(
                     voucherId = voucherId, voucherNumber = number,
                     voucherType = voucherType, voucherDate = draft.transactionDate,
                     narration = "Credit-card purchase - " +
                         (draft.merchantOrParty ?: draft.narration) + " [SMS reviewed]"
-                ))
-                database.journalEntryDao().insert(JournalEntryEntity(
+                )
+                val entry = JournalEntryEntity(
                     entryId = entryId, voucherId = voucherId, postingDate = draft.transactionDate
-                ))
-                database.journalLineDao().insertAll(lines)
+                )
+                postingService.postVoucherInTransaction(database, voucher, entry, lines)
                 drafts.update(draft.copy(
                     status = "POSTED", postedVoucherId = voucherId,
                     confirmedPurpose = "CARD_PURCHASE", updatedAt = System.currentTimeMillis()
@@ -766,15 +769,15 @@ class DraftTransactionPostingService(
                     return@withTransaction rejected("EMI journal is not balanced. No voucher was posted.")
                 }
 
-                voucherDao.insert(VoucherEntity(
+                val voucher = VoucherEntity(
                     voucherId = voucherId, voucherNumber = number,
                     voucherType = voucherType, voucherDate = draft.transactionDate,
                     narration = "EMI repayment - " + (draft.merchantOrParty ?: loan.partyName) + " [SMS reviewed]"
-                ))
-                database.journalEntryDao().insert(JournalEntryEntity(
+                )
+                val entry = JournalEntryEntity(
                     entryId = entryId, voucherId = voucherId, postingDate = draft.transactionDate
-                ))
-                database.journalLineDao().insertAll(lines)
+                )
+                postingService.postVoucherInTransaction(database, voucher, entry, lines)
                 val remainingPrincipal = Math.subtractExact(loan.outstandingPaise, principalPaise)
                 database.personalLoanAccountDao().update(loan.copy(
                     outstandingPaise = remainingPrincipal,
@@ -943,9 +946,7 @@ class DraftTransactionPostingService(
                     return@withTransaction rejected("Contra entry is not balanced. No voucher was posted.")
                 }
 
-                voucherDao.insert(voucher)
-                database.journalEntryDao().insert(entry)
-                database.journalLineDao().insertAll(lines)
+                postingService.postVoucherInTransaction(database, voucher, entry, lines)
                 draftDao.update(outgoing.copy(status = "POSTED", postedVoucherId = voucherId, updatedAt = now))
                 draftDao.update(incoming.copy(status = "POSTED", postedVoucherId = voucherId, updatedAt = now))
 
