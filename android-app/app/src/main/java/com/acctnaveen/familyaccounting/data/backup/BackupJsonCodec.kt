@@ -922,6 +922,15 @@ object BackupJsonCodec {
             require(allocation.allocatedAmountPaise > 0L) {
                 "A credit-card payment allocation must be positive."
             }
+            require(
+                if (allocation.isActive) allocation.removedAt == null
+                else allocation.removedAt != null && allocation.removedAt >= allocation.createdAt
+            ) {
+                "A credit-card allocation has inconsistent active/removal audit metadata."
+            }
+            require(allocation.createdAt > 0L) {
+                "A credit-card allocation has an invalid creation date."
+            }
         }
         val allocatedByStatement = model.creditCardPaymentAllocations.filter { it.isActive }.groupBy { it.statementId }
         model.creditCardStatements.forEach { statement ->
