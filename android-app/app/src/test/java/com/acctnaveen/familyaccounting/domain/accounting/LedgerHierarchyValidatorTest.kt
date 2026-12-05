@@ -25,6 +25,40 @@ class LedgerHierarchyValidatorTest {
         assertFalse(LedgerHierarchyValidator.validate(ledger("root", parent = "child"), existing).valid)
     }
 
+    @Test fun movingGroupCannotPushExistingDescendantsBeyondFourLevels() {
+        val existing = listOf(
+            ledger("root-a"),
+            ledger("root-b"),
+            ledger("parent-1", parent = "root-b"),
+            ledger("parent-2", parent = "parent-1"),
+            ledger("moving-group", parent = "root-a"),
+            ledger("subgroup", parent = "moving-group"),
+            ledger("category", parent = "subgroup")
+        )
+
+        val result = LedgerHierarchyValidator.validate(
+            ledger("moving-group", parent = "parent-2"),
+            existing
+        )
+
+        assertFalse(result.valid)
+    }
+
+    @Test fun groupCannotBeDeactivatedWhenAnActiveGrandchildRemains() {
+        val existing = listOf(
+            ledger("group"),
+            ledger("inactive-child", parent = "group").copy(isActive = false),
+            ledger("active-posting-ledger", parent = "inactive-child")
+        )
+
+        val result = LedgerHierarchyValidator.validate(
+            ledger("group").copy(isActive = false),
+            existing
+        )
+
+        assertFalse(result.valid)
+    }
+
     @Test fun rejectsHierarchyDeeperThanFourLevels() {
         val existing = listOf(
             ledger("1"), ledger("2", parent = "1"),
