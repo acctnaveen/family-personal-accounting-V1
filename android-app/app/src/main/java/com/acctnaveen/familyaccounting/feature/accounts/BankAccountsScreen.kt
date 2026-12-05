@@ -47,6 +47,7 @@ fun BankAccountsScreen() {
     val database = remember(context) {
         DatabaseProvider.getDatabase(context.applicationContext)
     }
+    val scope = rememberCoroutineScope()
     var assetLedgers by remember { mutableStateOf<List<LedgerEntity>>(emptyList()) }
     var ledgerLoadError by remember { mutableStateOf("") }
     var newBankName by remember { mutableStateOf("") }
@@ -89,7 +90,7 @@ fun BankAccountsScreen() {
                 style = MaterialTheme.typography.titleLarge
             )
             Text(
-                text = "Accounts are identified from imported bank SMS. " +
+                text = "Add accounts manually or discover them from imported bank SMS. " +
                     "Only the last four account digits are stored.",
                 style = MaterialTheme.typography.bodySmall
             )
