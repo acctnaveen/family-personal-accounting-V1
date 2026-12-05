@@ -28,7 +28,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactionEntity
 import com.acctnaveen.familyaccounting.domain.accounting.BankTransactionMatchSuggestion
-import com.acctnaveen.familyaccounting.domain.accounting.BankTransactionMatcher
+import com.acctnaveen.familyaccounting.data.repository.BankTransactionMatchingRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -48,8 +48,6 @@ fun BankTransactionMatchingScreen(
     val database = remember(context) {
         DatabaseProvider.getDatabase(context.applicationContext)
     }
-    val matcher = remember { BankTransactionMatcher() }
-
     var suggestions by remember { mutableStateOf<List<BankTransactionMatchSuggestion>>(emptyList()) }
     var possibleDuplicates by remember { mutableStateOf<List<BankStatementTransactionEntity>>(emptyList()) }
     var matchedRows by remember { mutableStateOf<List<BankStatementTransactionEntity>>(emptyList()) }
@@ -58,6 +56,7 @@ fun BankTransactionMatchingScreen(
     var message by remember { mutableStateOf("") }
     var error by remember { mutableStateOf(false) }
     var localRefresh by remember { mutableStateOf(0) }
+    var integrityIssueCount by remember { mutableStateOf(0) }
 
     LaunchedEffect(bankLedgerId, refreshKey, localRefresh) {
         if (bankLedgerId.isBlank()) {
@@ -70,53 +69,22 @@ fun BankTransactionMatchingScreen(
         message = ""
         try {
             val loaded = withContext(Dispatchers.IO) {
-                val dao = database.bankStatementTransactionDao()
-                // Include already-matched rows so their journal entries are
-                // excluded from suggestions for every other imported row.
-                val allStatementRows = dao.getByBankLedgerSnapshot(bankLedgerId)
-                val unmatchedRows = allStatementRows.filter { it.status == "IMPORTED" }
-                val duplicates = allStatementRows.filter { it.status == "POSSIBLE_DUPLICATE" }
-                val matchSuggestions = if (unmatchedRows.isEmpty()) {
-                    emptyList()
-                } else {
-                    val dateToleranceMillis = 3L * 86_400_000L
-                    val earliestDate = unmatchedRows.minOf { it.transactionDate }
-                    val latestDate = unmatchedRows.maxOf { it.transactionDate }
-                    val startDate = if (earliestDate < Long.MIN_VALUE + dateToleranceMillis) {
-                        Long.MIN_VALUE
-                    } else {
-                        earliestDate - dateToleranceMillis
-                    }
-                    val endDate = if (latestDate > Long.MAX_VALUE - dateToleranceMillis) {
-                        Long.MAX_VALUE
-                    } else {
-                        latestDate + dateToleranceMillis
-                    }
-
-                    val entries = database.journalEntryDao()
-                        .getByBankLedgerAndDateRange(bankLedgerId, startDate, endDate)
-                    val entryIds = entries.map { it.entryId }
-                    val vouchers = if (entries.isEmpty()) {
-                        emptyList()
-                    } else {
-                        database.voucherDao().getByIds(entries.map { it.voucherId }.distinct())
-                    }
-                    val lines = if (entryIds.isEmpty()) {
-                        emptyList()
-                    } else {
-                        database.journalLineDao().getByEntryIds(entryIds)
-                    }
-
-                    matcher.suggestMatches(
-                        statementRows = allStatementRows,
-                        vouchers = vouchers,
-                        entries = entries,
-                        lines = lines
+                val allStatementRows = database.bankStatementTransactionDao()
+                    .getByBankLedgerSnapshot(bankLedgerId)
+                val matching = BankTransactionMatchingRepository(context.applicationContext)
+                    .getSuggestions(
+                        bankLedgerId = bankLedgerId,
+                        statementRows = allStatementRows
                     )
-                }
-                Triple(matchSuggestions, duplicates, allStatementRows.filter { it.status == "MATCHED" })
+                val duplicates = allStatementRows.filter { it.status == "POSSIBLE_DUPLICATE" }
+                Triple(
+                    matching,
+                    duplicates,
+                    allStatementRows.filter { it.status == "MATCHED" }
+                )
             }
-            suggestions = loaded.first
+            suggestions = loaded.first.suggestions
+            integrityIssueCount = loaded.first.integrityIssueCount
             possibleDuplicates = loaded.second
             matchedRows = loaded.third
         } catch (exception: CancellationException) {
@@ -183,6 +151,13 @@ fun BankTransactionMatchingScreen(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        if (integrityIssueCount > 0) {
+            Text(
+                "$integrityIssueCount invalid or incomplete journal entry group(s) were excluded from match suggestions. Review Settings → Accounting Data Integrity.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error
+            )
+        }
         if (bankLedgerId.isBlank()) {
             Text("Select a bank ledger above to see imported transactions.")
         } else if (isLoading) {
