@@ -1,0 +1,159 @@
+# Master Implementation Tracker — Family & Personal Accounting
+
+Last reviewed: 5 December 2026  
+Repository: acctnaveen/family-personal-accounting-V1  
+Source of truth: this tracker + PRODUCT_DIRECTION_2026-12-05.md
+
+This is the durable checklist for the owner-approved quality-first rebuild. A checkbox is marked complete only when implementation is merged to `main`, relevant automated tests pass, and acceptance evidence is recorded. A green CI run alone does not certify device UX or accounting correctness.
+
+## Product boundary — fixed
+
+- [x] Personal and family accounting only.
+- [x] No business sales, purchases, inventory, GST, payroll, supplier/customer management or business invoicing.
+- [x] User has authorized broad redesign, replacement of weak logic, Room schema changes and reset of test data when genuinely necessary.
+- [x] Existing test data is not a preservation constraint; destructive changes still require an explicit engineering reason and reproducible fixtures.
+- [ ] Final owner acceptance on a physical Android phone.
+
+## A. Accounting foundation — P0
+
+- [ ] One canonical, transactional posting boundary for every posted voucher.
+- [ ] Verify all creation paths (manual, SMS, loan, card, opening balance, correction, reversal, financial-year close) use that boundary or an equally strict atomic domain workflow.
+- [ ] Validate voucher, entry and line identifiers; dates; currency; voucher number; active postable leaf ledgers.
+- [ ] Enforce at least two lines per posted entry; exactly one positive Dr/Cr side per line; equal non-zero totals; checked arithmetic.
+- [ ] Enforce atomic rollback on any failed insert or linked side-effect.
+- [ ] Enforce idempotency and duplicate prevention across every import/source path.
+- [ ] Prevent posting into closed financial years; verify Indian FY resolution and posting order.
+- [ ] Verify corrections and reversals preserve the original voucher and cannot be repeated.
+- [ ] Verify opening balance journal generation, equity balancing, correction history and no duplicate opening entries.
+- [ ] Verify voucher numbering is unique under concurrent posting.
+- [ ] Build a deterministic golden fixture covering Payment, Receipt, Contra, Journal, opening balance, correction, reversal, refund, loan principal/interest, card purchase/settlement and asset acquisition/disposal.
+- [ ] Independently assert every golden journal entry balances and the full Trial Balance balances.
+
+## B. Chart of Accounts, ledgers and opening balances — P0/P1
+
+- [ ] Review account groups, account types, parent/child hierarchy and normal Dr/Cr balance rules.
+- [ ] Prevent posting to inactive/group ledgers and unsafe deletion of used ledgers.
+- [ ] Make Create Ledger and search usable inline without losing voucher progress.
+- [ ] Make Opening Balances obvious from Accounts and ledger detail.
+- [ ] Support initial opening balance entry by ledger, date and Dr/Cr side.
+- [ ] Support correction through explicit adjustment/reversal, never silent overwrite of posted history.
+- [ ] Show opening, period Dr, period Cr and closing balance consistently.
+- [ ] Verify normal-side presentation for assets, liabilities, equity, income and expenses.
+
+## C. Financial reports — P0/P1
+
+- [x] Ledger Book calculator and Date / Particulars / Dr / Cr / Running Balance layout merged in PR #59.
+- [x] Ledger Statement calculator and running-balance layout merged in PR #60.
+- [ ] Day Book, Cash Book and Bank Book: date range, deterministic order, opening/period/closing totals and ledger drill-down.
+- [ ] Trial Balance: cumulative as-of date, debit/credit totals and visible imbalance warning.
+- [ ] Profit & Loss: selected period only; refunds/credits reduce the correct expense; no transfers/principal treated as income or expense.
+- [ ] Balance Sheet: cumulative as-of date; assets = liabilities + equity including accumulated profit.
+- [ ] Cash Flow: classify operating/investing/financing movements; exclude non-cash and own-account transfers appropriately.
+- [ ] Expense analysis: merchant attribution, category filtering, refunds and payment-vs-expense distinction.
+- [ ] Reports must use validated posted journal lines, not SMS text or unposted drafts.
+- [ ] Every report row drills down to voucher and journal lines.
+- [ ] Screen and CSV/PDF export use the same calculation output and totals.
+- [ ] Add date-bound queries, pagination/aggregation where needed; avoid loading future or irrelevant full history.
+- [ ] Verify empty state, no-data state, large history and date-boundary behavior.
+
+## D. SMS, UPI and transaction intelligence — P0/P1
+
+- [ ] SMS permission is optional; manual entry and statement import remain fully usable without it.
+- [ ] Permission education, allow/skip/retry and Android settings recovery.
+- [ ] Import historical inbox by selected date range and show original full SMS before review.
+- [ ] Classify financial transaction vs reminder, failed transaction, balance alert, mandate, marketing and non-financial message.
+- [ ] Never silently post an ambiguous or informational SMS.
+- [ ] Detect duplicate SMS/UPI/bank-statement representations without losing original evidence.
+- [ ] Merchant/category rules are explicit, editable, directional and future-facing.
+- [ ] Confidence suggestions show why a ledger/purpose was suggested; user confirms before posting.
+- [ ] Bulk actions require confirmation and only combine compatible transaction types.
+- [ ] Contra matcher conservatively matches both own accounts and posts exactly one transfer.
+- [ ] Refund/reversal SMS must match the original transaction or enter a dedicated review workflow.
+- [ ] Test sender variations, amount formats, dates, references, partial account numbers, false positives and duplicate clusters.
+
+## E. Bank accounts, statements and reconciliation — P1
+
+- [ ] Bank account setup creates/reuses a correct bank ledger and maps last-four digits safely.
+- [ ] Import CSV/statement with preview, column mapping, validation and batch audit trail.
+- [ ] Re-import identifies duplicates without silently discarding rows.
+- [ ] Matching is explainable and allows manual correction/unmatch.
+- [ ] Reconciliation shows statement balance, book balance, unmatched deposits/withdrawals and difference.
+- [ ] Reconciled items cannot be accidentally matched twice.
+- [ ] Bank balance dashboard uses posted ledger balances and labels imported/statement balances distinctly.
+- [ ] Balance gap assistant explains likely causes without auto-adjusting books.
+
+## F. Loans, credit cards, assets and commitments — P1
+
+- [ ] Loan register: lender/person, liability/receivable ledger, principal outstanding, disbursement and recovery.
+- [ ] EMI split: principal reduces liability; interest/charges go to expense; total equals bank movement.
+- [ ] Multiple loans sharing one liability ledger require explicit loan/party selection.
+- [ ] Credit card purchase posts expense/asset against card liability, not bank.
+- [ ] Card bill settlement reduces card liability and bank; does not duplicate purchase expense.
+- [ ] Card statement cycle, due date, minimum due, payment and outstanding reconciliation.
+- [ ] Personal asset register: acquisition, funding ledger, disposal and valuation history where appropriate.
+- [ ] Budgets and recurring commitments are distinct from recurring-pattern analytics.
+- [ ] Family members, expense allocations, contributions and settlements have explicit accounting treatment.
+
+## G. App navigation, screens and usability — P1
+
+- [ ] Audit every Home, Activity, Accounts, Reports and Settings destination against actual functionality.
+- [ ] No dead, duplicate, misleading or generic report links.
+- [ ] Clear quick actions for Expense, Income, Transfer, Loan, Card and Journal.
+- [ ] Voucher history supports search, filters, detail, correction and reversal.
+- [ ] SMS review, duplicates, pending items and errors are easy to find.
+- [ ] Consistent design system, labels, number formatting, currency, spacing and hierarchy.
+- [ ] Simple/Professional mode changes density only, never capability or access.
+- [ ] Loading, empty, validation, success and failure states on every critical flow.
+- [ ] Small-screen, landscape, large text, TalkBack and light/dark mode checks.
+- [ ] No direct broad Room reads or accounting calculations inside Compose screens.
+
+## H. Data architecture, migration and performance — P0/P1
+
+- [ ] Repository/use-case/ViewModel boundaries for every feature.
+- [ ] Room schema and migrations match current entities; remove stale documentation.
+- [ ] Migration tests use representative fixtures from every supported starting version.
+- [ ] Schema snapshots and foreign-key/index/unique constraints are verified.
+- [ ] All money remains integer paise; overflow and rounding are tested.
+- [ ] Add bounded queries and indexes based on measured query plans and history size.
+- [ ] Avoid N+1 reads and full-table loads for filtered reports.
+- [ ] Decide and document whether a clean test-database reset or schema redesign is actually needed.
+- [ ] Keep golden fixture seed/reset tooling separate from production user data.
+
+## I. Backup, security and privacy — P1
+
+- [ ] Backup contains all required accounting and configuration data with schema/version metadata.
+- [ ] Encrypted backup: correct password, wrong password, corruption, tampering and interrupted restore tests.
+- [ ] Restore is transactional or recoverable; failed restore must not leave partial data.
+- [ ] Verify backup/restore across app upgrades and schema changes.
+- [ ] Explain PIN/biometric lock accurately; do not represent app lock as live database encryption.
+- [ ] Protect sensitive data in logs, notifications and exported files.
+- [ ] Review permissions, privacy policy and Play Data Safety declarations.
+- [ ] Provide a visible integrity/audit screen with actionable findings.
+
+## J. Delivery and release quality — P0
+
+- [ ] Unit tests and Room/Robolectric tests pass on latest main.
+- [ ] Debug APK builds and is downloadable from GitHub Actions.
+- [ ] Signed release APK and Play Store AAB build and artifact verification pass.
+- [ ] Verify versionCode/versionName, signing identity and package ID.
+- [ ] Install over the current app and fresh-install on a real Android phone.
+- [ ] Run critical manual journeys: opening balance, expense, income, transfer, loan EMI, card purchase/payment, SMS review, bank reconciliation and all key reports.
+- [ ] Verify backup then restore on device.
+- [ ] Record known limitations and release notes; no unverified claims.
+- [ ] Owner acceptance before treating the rebuild as complete.
+
+## Completed integration evidence
+
+- [x] PR #56 — product direction and baseline audit documentation merged.
+- [x] PR #59 — Ledger Book calculator/UI and validated posted-line read path merged; PR CI passed.
+- [x] PR #60 — Ledger Statement calculator/UI and validated posted-line read path merged; PR CI passed.
+- [x] PR #61 — Opening Balance journal builder/service and tests merged; PR CI passed.
+- [ ] PR #62 — bounded financial-report reads; awaiting CI and review at tracker creation.
+
+## Working rules
+
+1. Do not mark a section complete merely because a screen or class exists.
+2. Each PR must state scope, accounting impact, tests and user-visible outcome.
+3. Never merge a failing or unverified accounting change.
+4. If a requirement is blocked, record the blocker and a concrete next action here.
+5. Update this tracker when a PR merges or acceptance evidence changes.
