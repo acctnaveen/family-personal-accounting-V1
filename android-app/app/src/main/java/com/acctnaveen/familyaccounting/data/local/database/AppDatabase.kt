@@ -368,12 +368,14 @@ abstract class AppDatabase : RoomDatabase() {
                         statementId TEXT NOT NULL,
                         voucherId TEXT NOT NULL,
                         allocatedAmountPaise INTEGER NOT NULL,
+                        isActive INTEGER NOT NULL DEFAULT 1,
+                        removedAt INTEGER,
                         createdAt INTEGER NOT NULL
                     )
                     """.trimIndent()
                 )
                 database.execSQL(
-                    "CREATE UNIQUE INDEX IF NOT EXISTS index_credit_card_payment_allocations_statementId_voucherId ON credit_card_payment_allocations(statementId, voucherId)"
+                    "CREATE INDEX IF NOT EXISTS index_credit_card_payment_allocations_statementId_voucherId ON credit_card_payment_allocations(statementId, voucherId)"
                 )
                 database.execSQL(
                     "CREATE INDEX IF NOT EXISTS index_credit_card_payment_allocations_voucherId ON credit_card_payment_allocations(voucherId)"
