@@ -33,6 +33,14 @@ interface JournalEntryDao {
     @Query("SELECT MAX(postingSequence) FROM journal_entries")
     suspend fun getMaxPostingSequence(): Long?
 
+    /** New posted entries since the last UI observation checkpoint. */
+    @Query("""
+        SELECT * FROM journal_entries
+        WHERE postingSequence > :lastSeenSequence
+        ORDER BY postingSequence ASC, entryId ASC
+    """)
+    suspend fun getAfterPostingSequence(lastSeenSequence: Long): List<JournalEntryEntity>
+
     @Query("SELECT * FROM journal_entries WHERE voucherId = :voucherId")
     suspend fun getByVoucherId(voucherId: String): List<JournalEntryEntity>
 
