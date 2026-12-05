@@ -66,8 +66,13 @@ class BankTransactionMatcher {
                 val candidates = entries.asSequence()
                     .filter { it.entryId !in matchedEntryIds }
                     .mapNotNull { entry ->
-                        val dayDifference = abs(entry.postingDate - row.transactionDate) / DAY_MILLIS
-                        if (dayDifference > dateToleranceDays) return@mapNotNull null
+                        val absoluteDateDifference = abs(entry.postingDate - row.transactionDate)
+                        // Compare the full millisecond difference. Dividing first
+                        // rounded almost-four-day gaps down to three days.
+                        if (absoluteDateDifference > dateToleranceDays * DAY_MILLIS) {
+                            return@mapNotNull null
+                        }
+                        val dayDifference = absoluteDateDifference / DAY_MILLIS
 
                         val entryLines = linesByEntry[entry.entryId].orEmpty()
                         if (!isBalancedEntry(entryLines)) return@mapNotNull null
@@ -108,7 +113,10 @@ class BankTransactionMatcher {
                             narration = voucher?.narration.orEmpty(),
                             postingDate = entry.postingDate,
                             amountPaise = abs(bankMovement),
-                            confidenceScore = (70 + dateScore + textScore).coerceIn(0, 100),
+                            // Exact amount/direction/date is strong evidence, but
+                            // without narration/reference agreement it must not be
+                            // presented as a 100% match.
+                            confidenceScore = (55 + dateScore + textScore).coerceIn(0, 95),
                             dateDifferenceDays = dayDifference
                         )
                     }
