@@ -30,8 +30,8 @@ class VoucherPostingService {
         voucher: VoucherEntity,
         entry: JournalEntryEntity,
         lines: List<JournalLineEntity>,
-        beforePost: (suspend (AppDatabase) -> Unit)? = null,
-        afterPost: (suspend (AppDatabase) -> Unit)? = null
+        afterPost: (suspend (AppDatabase) -> Unit)? = null,
+        beforePost: (suspend (AppDatabase) -> Unit)? = null
     ): VoucherPostingResult {
 
         if (voucher.voucherId.isBlank()) {
