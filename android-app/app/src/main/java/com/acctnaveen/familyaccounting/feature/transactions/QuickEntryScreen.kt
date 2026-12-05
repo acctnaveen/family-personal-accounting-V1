@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.acctnaveen.familyaccounting.feature.accounts.LedgerPickerWithCreate
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
@@ -106,7 +107,7 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
     val paymentAccounts = postableLedgers.filter { it.accountType == "ASSET" }
     val creditCardAccounts = postableLedgers.filter {
         it.accountType == "LIABILITY" &&
-            (it.ledgerName.contains("credit card", ignoreCase = true) || it.ledgerCode.startsWith("CC", ignoreCase = true))
+            (it.accountSubType.equals("CREDIT_CARD", ignoreCase = true) || it.ledgerName.contains("credit card", ignoreCase = true) || it.ledgerCode.startsWith("CC", ignoreCase = true))
     }
     val expenseFundingAccounts = postableLedgers.filter {
         it.accountType == "ASSET" || it in creditCardAccounts
@@ -238,12 +239,15 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
                 if (kind == QuickEntryKind.EXPENSE) "Expense category" else "Income source",
                 style = MaterialTheme.typography.titleSmall
             )
-            LedgerDropdown(
-                label = if (kind == QuickEntryKind.EXPENSE) "Select expense category" else "Select income source",
-                items = categories,
-                selectedId = categoryId,
+            LedgerPickerWithCreate(
+                ledgers = categories,
+                selectedLedgerId = categoryId,
                 enabled = !isLoading,
-                onSelected = { categoryId = it; resultMessage = "" }
+                requiredAccountType = if (kind == QuickEntryKind.EXPENSE) "EXPENSE" else "INCOME",
+                initialAccountType = if (kind == QuickEntryKind.EXPENSE) "EXPENSE" else "INCOME",
+                placeholder = if (kind == QuickEntryKind.EXPENSE) "Select expense category" else "Select income source",
+                onSelected = { categoryId = it; resultMessage = "" },
+                onLedgerCreated = { created -> allLedgers = (allLedgers + created).distinctBy { it.ledgerId } }
             )
         }
 
@@ -256,36 +260,46 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
             },
             style = MaterialTheme.typography.titleSmall
         )
-        LedgerDropdown(
-            label = when (kind) {
+        LedgerPickerWithCreate(
+            ledgers = fundingAccounts,
+            selectedLedgerId = paymentAccountId,
+            enabled = !isLoading,
+            requiredAccountType = if (kind == QuickEntryKind.EXPENSE) null else "ASSET",
+            allowedAccountTypes = if (kind == QuickEntryKind.EXPENSE) setOf("ASSET", "LIABILITY") else setOf("ASSET"),
+            initialAccountType = "ASSET",
+            placeholder = when (kind) {
                 QuickEntryKind.EXPENSE -> "Select payment mode / paid from account"
                 QuickEntryKind.INCOME -> "Select receiving cash or bank account"
                 QuickEntryKind.TRANSFER -> "Select source account"
                 QuickEntryKind.CARD_PAYMENT -> "Select bank account"
             },
-            items = fundingAccounts,
-            selectedId = paymentAccountId,
-            enabled = !isLoading,
-            onSelected = { paymentAccountId = it; resultMessage = "" }
+            onSelected = { paymentAccountId = it; resultMessage = "" },
+            onLedgerCreated = { created -> allLedgers = (allLedgers + created).distinctBy { it.ledgerId } }
         )
 
         if (kind == QuickEntryKind.TRANSFER) {
             Text("Transfer to", style = MaterialTheme.typography.titleSmall)
-            LedgerDropdown(
-                label = "Select destination account",
-                items = destinationAccounts,
-                selectedId = transferToAccountId,
-                enabled = !isLoading && destinationAccounts.isNotEmpty(),
-                onSelected = { transferToAccountId = it; resultMessage = "" }
+            LedgerPickerWithCreate(
+                ledgers = destinationAccounts,
+                selectedLedgerId = transferToAccountId,
+                enabled = !isLoading,
+                requiredAccountType = "ASSET",
+                initialAccountType = "ASSET",
+                placeholder = "Select destination account",
+                onSelected = { transferToAccountId = it; resultMessage = "" },
+                onLedgerCreated = { created -> allLedgers = (allLedgers + created).distinctBy { it.ledgerId } }
             )
         } else if (kind == QuickEntryKind.CARD_PAYMENT) {
             Text("Credit card account", style = MaterialTheme.typography.titleSmall)
-            LedgerDropdown(
-                label = "Select credit card liability ledger",
-                items = creditCardAccounts,
-                selectedId = creditCardAccountId,
-                enabled = !isLoading && creditCardAccounts.isNotEmpty(),
-                onSelected = { creditCardAccountId = it; resultMessage = "" }
+            LedgerPickerWithCreate(
+                ledgers = creditCardAccounts,
+                selectedLedgerId = creditCardAccountId,
+                enabled = !isLoading,
+                requiredAccountType = "LIABILITY",
+                initialAccountType = "LIABILITY",
+                placeholder = "Select credit card liability ledger",
+                onSelected = { creditCardAccountId = it; resultMessage = "" },
+                onLedgerCreated = { created -> allLedgers = (allLedgers + created).distinctBy { it.ledgerId } }
             )
         }
 
