@@ -202,6 +202,7 @@ interface BankStatementTransactionDao {
           AND NOT EXISTS (
               SELECT 1 FROM bank_statement_transactions
               WHERE matchedJournalEntryId = :journalEntryId
+                AND bankLedgerId = :bankLedgerId
                 AND status = 'MATCHED'
           )
     """)
