@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+import com.acctnaveen.familyaccounting.domain.accounting.IndianDateTime
 import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
@@ -42,7 +43,6 @@ import kotlinx.coroutines.withContext
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
-import java.time.ZoneId
 import java.util.UUID
 
 private enum class PersonalLoanAction(val label: String) {
@@ -283,8 +283,8 @@ fun QuickLoanTransactionSection() {
                         message = ""
                         scope.launch {
                             try {
-                                val date = LocalDate.now()
-                                val dateMillis = date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                                val date = LocalDate.now(IndianDateTime.zone)
+                                val dateMillis = IndianDateTime.startOfDay(date)
                                 val entryId = UUID.randomUUID().toString()
                                 val voucherId = UUID.randomUUID().toString()
                                 val loanLedger = selectedLoan?.linkedLedgerId?.let { id -> ledgers.firstOrNull { it.ledgerId == id } }

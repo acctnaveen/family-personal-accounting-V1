@@ -35,11 +35,11 @@ import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.AssetEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.domain.accounting.ChartOfAccountsSeeder
+import com.acctnaveen.familyaccounting.domain.accounting.IndianDateTime
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
-import java.time.ZoneId
 import java.util.UUID
 
 private val assetCategories = listOf(
@@ -67,7 +67,7 @@ fun AssetRegisterScreen() {
     var assetLedgers by remember { mutableStateOf<List<LedgerEntity>>(emptyList()) }
     var name by remember { mutableStateOf("") }
     var category by remember { mutableStateOf(assetCategories.first()) }
-    var purchaseDate by remember { mutableStateOf(LocalDate.now().toString()) }
+    var purchaseDate by remember { mutableStateOf(LocalDate.now(IndianDateTime.zone).toString()) }
     var purchaseCost by remember { mutableStateOf("") }
     var currentValue by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
@@ -288,7 +288,7 @@ fun AssetRegisterScreen() {
                             assetName = cleanName,
                             assetCategory = category,
                             linkedLedgerId = linkedLedgerId.takeIf { it.isNotBlank() },
-                            purchaseDate = date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli(),
+                            purchaseDate = IndianDateTime.startOfDay(date),
                             purchaseCostPaise = costPaise,
                             currentValuePaise = valuePaise,
                             notes = notes.trim().ifBlank { null },
@@ -352,7 +352,7 @@ fun AssetRegisterScreen() {
                                     category = asset.assetCategory
                                     purchaseDate = LocalDate.ofInstant(
                                         java.time.Instant.ofEpochMilli(asset.purchaseDate),
-                                        ZoneId.systemDefault()
+                                        IndianDateTime.zone
                                     ).toString()
                                     purchaseCost = BigDecimal.valueOf(asset.purchaseCostPaise, 2).toPlainString()
                                     currentValue = BigDecimal.valueOf(asset.currentValuePaise, 2).toPlainString()
