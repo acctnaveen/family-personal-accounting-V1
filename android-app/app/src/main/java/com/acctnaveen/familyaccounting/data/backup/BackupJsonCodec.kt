@@ -944,6 +944,7 @@ object BackupJsonCodec {
         val statementById = model.creditCardStatements.associateBy { it.statementId }
         val voucherById = model.vouchers.associateBy { it.voucherId }
         val entriesByVoucher = model.journalEntries.groupBy { it.voucherId }
+        val reversedVoucherIds = model.journalEntries.mapNotNull { it.reversalOfVoucherId }.toSet()
         val activeAllocationsByVoucherAndLedger = model.creditCardPaymentAllocations
             .filter { it.isActive }
             .groupBy { allocation ->
@@ -954,7 +955,7 @@ object BackupJsonCodec {
             val cardLedgerId = key.substring(0, separator)
             val voucherId = key.substring(separator + 1)
             val voucher = voucherById[voucherId]
-            require(voucher != null && voucher.voucherType.equals("PAYMENT", ignoreCase = true)) {
+            require(voucher != null && voucher.voucherType.equals("PAYMENT", ignoreCase = true) && voucherId !in reversedVoucherIds) {
                 "A card payment allocation must refer to a payment voucher."
             }
             val entryIdsForVoucher = entriesByVoucher[voucherId].orEmpty().map { it.entryId }.toSet()
