@@ -277,7 +277,7 @@ fun LedgerStatementScreen(onOpenOpeningBalance: (String) -> Unit = {}) {
                         voucherType = row.voucherType,
                         narration = row.narration,
                         ledgerName = selectedLedger.ledgerName,
-                        particulars = row.ledgerName.ifBlank { row.narration },
+                        particulars = listOf(row.ledgerName, row.narration).filter { it.isNotBlank() }.joinToString(" • "),
                         debitPaise = row.debit,
                         creditPaise = row.credit,
                         runningBalancePaise = row.runningBalance
@@ -316,7 +316,7 @@ fun LedgerStatementScreen(onOpenOpeningBalance: (String) -> Unit = {}) {
                                     Text(formatDate(row.date), modifier = Modifier.width(92.dp), style = MaterialTheme.typography.bodySmall)
                                     Text(row.voucherNumber, modifier = Modifier.width(150.dp), style = MaterialTheme.typography.bodySmall)
                                     Column(modifier = Modifier.width(220.dp)) {
-                                        Text(row.ledgerName.ifBlank { row.narration }, style = MaterialTheme.typography.bodySmall, maxLines = 2)
+                                        Text(listOf(row.ledgerName, row.narration).filter { it.isNotBlank() }.joinToString(" • "), style = MaterialTheme.typography.bodySmall, maxLines = 3)
                                     }
                                     LedgerAmountCell(if (row.debit == 0L) "—" else formatMoney(row.debit), 112.dp)
                                     LedgerAmountCell(if (row.credit == 0L) "—" else formatMoney(row.credit), 112.dp)
