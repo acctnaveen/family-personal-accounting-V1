@@ -1,6 +1,15 @@
 
 package com.acctnaveen.familyaccounting.core.navigation
 
+import androidx.room.InvalidationTracker
+import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+import com.acctnaveen.familyaccounting.feature.reports.PostedVoucherDetailDialog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.DisposableEffect
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -54,6 +63,42 @@ fun NavigationGraph(
     onThemeChanged: (Boolean) -> Unit
 ) {
     val context = LocalContext.current
+    val database = remember(context) {
+        DatabaseProvider.getDatabase(context.applicationContext)
+    }
+    var pendingPostedVoucherIds by remember { mutableStateOf<List<String>>(emptyList()) }
+
+    // Observe only committed journal-entry inserts. This is deliberately at
+    // the app shell so every posting path gets the same post-success detail.
+    LaunchedEffect(database) {
+        var lastSeenSequence = withContext(Dispatchers.IO) {
+            database.journalEntryDao().getMaxPostingSequence() ?: 0L
+        }
+        callbackFlow {
+            val observer = object : InvalidationTracker.Observer("journal_entries") {
+                override fun onInvalidated(tables: Set<String>) {
+                    trySend(Unit)
+                }
+            }
+            database.invalidationTracker.addObserver(observer)
+            trySend(Unit)
+            awaitClose { database.invalidationTracker.removeObserver(observer) }
+        }.debounce(120).collectLatest {
+            val newEntries = withContext(Dispatchers.IO) {
+                database.journalEntryDao().getAfterPostingSequence(lastSeenSequence)
+            }
+            if (newEntries.isNotEmpty()) {
+                newEntries.mapNotNull { it.postingSequence }.maxOrNull()?.let {
+                    lastSeenSequence = it
+                }
+                val newVoucherIds = newEntries
+                    .sortedBy { it.postingSequence ?: Long.MAX_VALUE }
+                    .map { it.voucherId }
+                    .distinct()
+                pendingPostedVoucherIds = (pendingPostedVoucherIds + newVoucherIds).distinct()
+            }
+        }
+    }
     val preferences = remember(context) {
         context.getSharedPreferences("family_accounting_preferences", Context.MODE_PRIVATE)
     }
@@ -239,6 +284,14 @@ fun NavigationGraph(
             }
             composable(NavRoute.ContactUs.route) { ContactUsScreen() }
         }
+    }
+    pendingPostedVoucherIds.firstOrNull()?.let { postedVoucherId ->
+        PostedVoucherDetailDialog(
+            voucherId = postedVoucherId,
+            onDismiss = {
+                pendingPostedVoucherIds = pendingPostedVoucherIds.drop(1)
+            }
+        )
     }
     }
 }
