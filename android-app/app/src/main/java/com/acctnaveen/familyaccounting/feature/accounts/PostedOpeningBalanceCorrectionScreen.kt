@@ -5,8 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -152,11 +150,11 @@ fun PostedOpeningBalanceCorrectionScreen() {
             }
 
             if (!alreadyCorrected) {
-                LazyColumn(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    itemsIndexed(rows, key = { _, row -> row.original.lineId }) { index, row ->
+                // This screen is hosted inside the Accounts screen's parent
+                // LazyColumn. Render rows as ordinary Column children so Compose
+                // never measures a second vertical scroller with infinite height.
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rows.forEachIndexed { index, row ->
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                 Text(row.ledgerName, style = MaterialTheme.typography.titleMedium)

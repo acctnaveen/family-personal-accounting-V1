@@ -73,6 +73,9 @@ fun OpeningBalanceScreen() {
     var ledgers by remember {
         mutableStateOf<List<LedgerEntity>>(emptyList())
     }
+    var postedOpeningLedgerIds by remember {
+        mutableStateOf<Set<String>>(emptySet())
+    }
 
     val rows = remember {
         mutableStateListOf<OpeningBalanceRow>()
@@ -135,11 +138,16 @@ fun OpeningBalanceScreen() {
     val activeLedgers = ledgers.filter {
         it.isActive &&
             it.ledgerId !in parentLedgerIds &&
+            it.ledgerId !in postedOpeningLedgerIds &&
             it.accountType.trim().uppercase() in setOf("ASSET", "LIABILITY", "EQUITY")
     }
 
-    val equityLedgers = activeLedgers.filter {
-        it.accountType.equals("EQUITY", ignoreCase = true)
+    // The balancing ledger remains selectable even if it already appears on a
+    // prior opening voucher; it must only be excluded from normal balance rows.
+    val equityLedgers = ledgers.filter {
+        it.isActive &&
+            it.ledgerId !in parentLedgerIds &&
+            it.accountType.equals("EQUITY", ignoreCase = true)
     }
 
     LaunchedEffect(refreshKey, database) {
@@ -150,6 +158,28 @@ fun OpeningBalanceScreen() {
                     .sortedBy { it.ledgerName.lowercase() }
             }
             ledgers = loadedLedgers
+
+            // Hide ledgers that already received an opening balance from the
+            // next batch. The service repeats this check transactionally, so UI
+            // state is only guidance and never the integrity boundary.
+            val openingVoucherIds = withContext(Dispatchers.IO) {
+                database.voucherDao().getAll()
+                    .filter { it.voucherType.equals("OPENING_BALANCE", ignoreCase = true) }
+                    .map { it.voucherId }
+                    .toSet()
+            }
+            val openingEntryIds = withContext(Dispatchers.IO) {
+                database.journalEntryDao().getAll()
+                    .filter { it.voucherId in openingVoucherIds }
+                    .map { it.entryId }
+                    .toSet()
+            }
+            postedOpeningLedgerIds = withContext(Dispatchers.IO) {
+                database.journalLineDao().getAll()
+                    .filter { it.entryId in openingEntryIds }
+                    .map { it.ledgerId }
+                    .toSet()
+            }
 
             val activeIds = loadedLedgers
                 .filter { it.isActive }
@@ -403,7 +433,7 @@ fun OpeningBalanceScreen() {
         )
 
         if (rows.isEmpty()) {
-            Text("No opening balances added yet.")
+            Text("No opening balances added yet. Ledgers with previously posted opening balances are excluded from this list.")
         } else {
             LazyColumn(
                 modifier = Modifier
@@ -568,6 +598,7 @@ fun OpeningBalanceScreen() {
                             selectedLedgerId = ""
                             selectedEquityId = ""
                             amountText = ""
+                            refreshKey++
                         }
 
                     } catch (exception: Exception) {

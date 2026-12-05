@@ -26,7 +26,7 @@ class BankStatementImportService {
         require(preview.invalidRows == 0) { "Correct all invalid rows before importing." }
 
         val rows = preview.rows
-        val fingerprints = rows.map(::fingerprint)
+        val fingerprints = rows.map { row -> fingerprint(row, bankLedgerId) }
         val batchId = UUID.randomUUID().toString()
         val now = System.currentTimeMillis()
 
@@ -65,8 +65,10 @@ class BankStatementImportService {
         }
     }
 
-    private fun fingerprint(row: BankStatementPreviewRow): String {
+    private fun fingerprint(row: BankStatementPreviewRow, bankLedgerId: String): String {
+        // Identical transactions in two different bank accounts are not duplicates.
         val normalized = listOf(
+            bankLedgerId.trim(),
             row.transactionDate.toString(),
             row.narration.trim().lowercase(),
             row.direction?.name.orEmpty(),
