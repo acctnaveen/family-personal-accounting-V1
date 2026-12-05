@@ -50,12 +50,15 @@ Every report and history destination must offer Excel (.xlsx) export. Summary re
 - PR #105: merged — data-preservation and quality-first rebuild policy.
 - PR #107: merged — bounded Dashboard recent-activity query; PR CI passed.
 - PR #108: merged — full ledger subtree depth and active-descendant validation; main CI #1211 passed.
-- PR #94: old continuity-documentation PR is superseded by this updated handover and should be closed after confirming this file is present on the integration branch.
+- PR #94: closed as superseded; this updated handover is now on the PR #110 integration branch.
 - PR #110: current single integration PR, draft and open:
   https://github.com/acctnaveen/family-personal-accounting-V1/pull/110
 - PR #110 branch: `feat/unified-history-layout-excel-all-reports`
-- Latest PR #110 head at this handover: `27480e0ee9e3682dc5236ec1f246f103e48f07f8`
-- Latest PR #110 CI run #1253 (run ID `47525664788`) was in progress at handover. Earlier code-equivalent CI run #1252 (run ID `47525165775`) passed unit tests and debug APK build; the latest head must still be checked.
+- PR #109: CI run #1212 passed; its credit-card statement register and partial payment allocation are squash-merged into the PR #110 integration branch. PR #109 is closed as merged into the integration branch, not main.
+- PR #110 includes additive Room migration 16→17, card statement/payment allocation entities, repository/UI, backup/restore compatibility and migration/repository tests.
+- PR #110 also includes Excel export for the card statement register and allocation history.
+- Latest PR #110 head at this handover: `a63d6163f4dfdfde32983d7d27732a174fe4e9d6`
+- Combined PR run #1255 (run ID `47526309707`) failed because existing tests could not download a Maven artifact (`MavenArtifactFetcher` / HTTP IO failures); it did not show Kotlin compile errors or card-statement assertion failures. Latest rerun #1257 (run ID `47526651983`) was pending at handover. Check its final status/logs.
 
 ## What PR #110 already implements
 
@@ -95,7 +98,7 @@ Every report and history destination must offer Excel (.xlsx) export. Summary re
 2. Refund/reversal SMS matching to the original transaction or a dedicated review path.
 3. Idempotency/duplicate prevention proof across every import and posting source.
 4. Extend golden accounting fixtures for Journal, correction, reversal and asset disposal; complete independent hand-calculated report reconciliation.
-5. Card statement-by-statement history, posted payment linking, partial allocations and remaining-due reconciliation.
+5. Card statement-by-statement history, posted payment linking, partial allocations and remaining-due reconciliation are implemented in PR #110; verify combined CI and populated-device acceptance.
 6. Asset acquisition/funding/disposal history with appropriate journal treatment.
 7. Recurring commitment templates and confirmed payment matching.
 8. Family contributions, member balances and settlement accounting.
