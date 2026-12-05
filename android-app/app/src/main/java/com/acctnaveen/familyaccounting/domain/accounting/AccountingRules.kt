@@ -68,10 +68,11 @@ object AccountingRules {
         val subtype = subTypeOf(category)
         val valid = when (use) {
             "PERSONAL_EXPENSE", "PURCHASE", "SHARED_EXPENSE", "GIFT_OR_SUPPORT",
-            "FAMILY_TRANSFER", "BILL_PAYMENT", "BANK_CHARGES", "EXPENSE" ->
+            "BILL_PAYMENT", "BANK_CHARGES", "EXPENSE" ->
                 dir == "DEBIT" && group == AccountGroup.EXPENSE
             "SALARY_OR_INCOME", "INTEREST_INCOME", "REFUND", "REIMBURSEMENT", "INCOME" ->
                 dir == "CREDIT" && group == AccountGroup.INCOME
+            "FAMILY_TRANSFER" -> if (dir == "DEBIT") group == AccountGroup.EXPENSE else dir == "CREDIT" && group == AccountGroup.INCOME
             "LOAN_GIVEN", "LOAN_RECOVERY", "CASH_WITHDRAWAL", "CASH_DEPOSIT" ->
                 group == AccountGroup.ASSET
             "LOAN_RECEIVED" ->
