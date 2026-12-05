@@ -27,14 +27,15 @@ class AppDatabaseMigrationTest {
         AppDatabase.MIGRATION_11_12,
         AppDatabase.MIGRATION_12_13,
         AppDatabase.MIGRATION_13_14,
-        AppDatabase.MIGRATION_14_15
+        AppDatabase.MIGRATION_14_15,
+        AppDatabase.MIGRATION_15_16
     ).associateBy { it.startVersion }
 
     @Test
-    fun everySupportedStartingVersionOneThroughFourteenUpgradesToFifteenWithoutLosingCoreRows() {
-        for (startVersion in 1..14) {
+    fun everySupportedStartingVersionOneThroughFifteenUpgradesToSixteenWithoutLosingCoreRows() {
+        for (startVersion in 1..15) {
             val context = ApplicationProvider.getApplicationContext<Context>()
-            val name = "migration-${startVersion}-to-15.db"
+            val name = "migration-${startVersion}-to-16.db"
             context.deleteDatabase(name)
 
             val legacyHelper = helper(
@@ -69,7 +70,7 @@ class AppDatabaseMigrationTest {
             val upgradedHelper = helper(
                 context,
                 name,
-                object : SupportSQLiteOpenHelper.Callback(15) {
+                object : SupportSQLiteOpenHelper.Callback(16) {
                     override fun onCreate(db: SupportSQLiteDatabase) {
                         createVersionOneSchema(db)
                     }
@@ -92,7 +93,7 @@ class AppDatabaseMigrationTest {
 
             try {
                 val upgraded = upgradedHelper.writableDatabase
-                assertEquals(15, upgraded.version)
+                assertEquals(16, upgraded.version)
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM ledgers WHERE ledgerId='L1'"))
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM vouchers WHERE voucherId='V1'"))
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM journal_entries WHERE entryId='E1'"))
@@ -120,6 +121,7 @@ class AppDatabaseMigrationTest {
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM journal_entries WHERE entryId='E1'"))
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM journal_lines WHERE lineId='J1'"))
                 assertTrue(columns(upgraded, "financial_years").containsAll(setOf("financialYearId", "label", "startDate", "endDate", "status", "previousFinancialYearId", "closingEntryId", "openingEntryId", "createdAt", "closedAt")))
+                assertTrue(columns(upgraded, "financial_schedules").contains("minimumDuePaise"))
                 assertTrue(columns(upgraded, "journal_entries").containsAll(setOf("financialYearId", "postingSequence", "reversalOfVoucherId", "correctsVoucherId")))
                 upgraded.query("SELECT financialYearId, postingSequence FROM journal_entries WHERE entryId='E1'").use { cursor ->
                     assertTrue(cursor.moveToFirst())
