@@ -16,8 +16,7 @@ object BankLedgerSelector {
         linkedBankLedgerIds: Set<String> = emptySet()
     ): List<LedgerEntity> {
         val activeLedgers = ledgers.filter { it.isActive }
-        val activeById = activeLedgers.associateBy { it.ledgerId }
-        val parentIds = activeLedgers.mapNotNull { it.parentLedgerId }.toSet()
+        val parentIds = ledgers.mapNotNull { it.parentLedgerId }.toSet()
         val childrenByParent = activeLedgers
             .filter { !it.parentLedgerId.isNullOrBlank() }
             .groupBy { it.parentLedgerId!! }
@@ -50,8 +49,7 @@ object BankLedgerSelector {
             .filter { ledger ->
                 ledger.ledgerId in bankLeafIds &&
                     ledger.ledgerId !in parentIds &&
-                    ledger.accountType.equals("ASSET", ignoreCase = true) &&
-                    activeById.containsKey(ledger.ledgerId)
+                    ledger.accountType.equals("ASSET", ignoreCase = true)
             }
             .sortedBy { it.ledgerName.lowercase() }
     }
