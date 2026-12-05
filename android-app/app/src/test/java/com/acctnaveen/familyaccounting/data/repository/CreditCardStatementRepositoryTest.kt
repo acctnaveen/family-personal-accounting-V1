@@ -389,7 +389,8 @@ class CreditCardStatementRepositoryTest {
             "V-CARD-PURCHASE-AFTER",
             "E-CARD-PURCHASE-AFTER",
             statementDate + 86_400_000L,
-            9_000L
+            9_000L,
+            postingSequence = 21L
         )
         val statement = repository.createStatement(
             cardLedgerId = "CARD-HDFC",
@@ -432,7 +433,8 @@ class CreditCardStatementRepositoryTest {
         voucherId: String,
         entryId: String,
         postingDate: Long,
-        amountPaise: Long
+        amountPaise: Long,
+        postingSequence: Long = 20L
     ) {
         if (database.ledgerDao().getAll().none { it.ledgerId == "EXP-CARD-PURCHASE" }) {
             database.ledgerDao().insert(
@@ -463,7 +465,7 @@ class CreditCardStatementRepositoryTest {
                 voucherId = voucherId,
                 postingDate = postingDate,
                 financialYearId = "FY-2026",
-                postingSequence = 20L
+                postingSequence = postingSequence
             )
         )
         database.journalLineDao().insertAll(

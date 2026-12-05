@@ -57,7 +57,7 @@ class FinancialReportExportWorkbookTest {
         assertEquals("05/12/2026", inlineText(document, "A2"))
         assertEquals("Tea & Coffee <Store>", inlineText(document, "C2"))
         assertNumericCell(document, "D2", "123.45")
-        assertNumericCell(document, "E2", "100")
+        assertNumericCell(document, "E2", "100.00")
         assertNumericCell(document, "F2", "23.45")
     }
 
