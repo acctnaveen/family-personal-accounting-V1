@@ -248,6 +248,8 @@ fun LoansScreen(externalRefreshKey: Int = 0) {
             )
         }
 
+        CreditCardStatementManager(externalRefreshKey)
+
         FinancialScheduleManager()
 
         Card(modifier = Modifier.fillMaxWidth()) {

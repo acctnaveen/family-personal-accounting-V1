@@ -1,0 +1,274 @@
+package com.acctnaveen.familyaccounting.data.repository
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.acctnaveen.familyaccounting.data.local.database.AppDatabase
+import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
+import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
+import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
+import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
+import com.acctnaveen.familyaccounting.domain.accounting.IndianDateTime
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.time.LocalDate
+
+@RunWith(RobolectricTestRunner::class)
+class CreditCardStatementRepositoryTest {
+    private lateinit var database: AppDatabase
+    private lateinit var repository: CreditCardStatementRepository
+    private val statementDate = IndianDateTime.startOfDay(LocalDate.of(2026, 12, 5))
+    private val dueDate = IndianDateTime.startOfDay(LocalDate.of(2026, 12, 25))
+
+    @Before
+    fun setUp() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        repository = CreditCardStatementRepository(database)
+        database.ledgerDao().insert(
+            LedgerEntity(
+                ledgerId = "CARD-HDFC",
+                ledgerCode = "CC001",
+                ledgerName = "HDFC Credit Card",
+                accountType = "LIABILITY",
+                parentLedgerId = null,
+                isActive = true,
+                accountSubType = "CREDIT_CARD",
+                normalBalance = "CREDIT"
+            )
+        )
+        database.ledgerDao().insert(
+            LedgerEntity(
+                ledgerId = "BANK-HDFC",
+                ledgerCode = "BANK001",
+                ledgerName = "HDFC Bank",
+                accountType = "ASSET",
+                parentLedgerId = null,
+                isActive = true,
+                accountSubType = "BANK",
+                normalBalance = "DEBIT"
+            )
+        )
+        insertPaymentVoucher(
+            voucherId = "V-PAY-1",
+            voucherNumber = "PV-2026-00001",
+            entryId = "E-PAY-1",
+            sequence = 1L,
+            cardDebitPaise = 10_000L
+        )
+        insertPaymentVoucher(
+            voucherId = "V-PAY-2",
+            voucherNumber = "PV-2026-00002",
+            entryId = "E-PAY-2",
+            sequence = 2L,
+            cardDebitPaise = 5_000L
+        )
+    }
+
+    @After
+    fun tearDown() {
+        database.close()
+    }
+
+    @Test
+    fun partialPaymentsCannotExceedStatementOrPostedVoucherAndCanBeRemoved() = runBlocking {
+        val statement = repository.createStatement(
+            cardLedgerId = "CARD-HDFC",
+            statementDate = statementDate,
+            dueDate = dueDate,
+            totalDuePaise = 15_000L,
+            minimumDuePaise = 2_000L,
+            notes = "December statement"
+        )
+
+        val availableBefore = repository.getAvailablePayments("CARD-HDFC")
+        assertEquals(2, availableBefore.size)
+        assertEquals(10_000L, availableBefore.first { it.voucherId == "V-PAY-1" }.availablePaise)
+
+        val firstAllocation = repository.allocatePayment(statement.statementId, "V-PAY-1", 8_000L)
+        repository.allocatePayment(statement.statementId, "V-PAY-2", 5_000L)
+        assertFalse(runCatching {
+            repository.allocatePayment(statement.statementId, "V-PAY-1", 1_000L)
+        }.isSuccess)
+
+        val summary = repository.getStatements("CARD-HDFC").single()
+        assertEquals(13_000L, summary.allocatedPaise)
+        assertEquals(2_000L, summary.remainingPaise)
+        assertEquals("PARTIALLY_PAID", summary.status)
+
+        val nextStatement = repository.createStatement(
+            cardLedgerId = "CARD-HDFC",
+            statementDate = statementDate + 31L * 86_400_000L,
+            dueDate = dueDate + 31L * 86_400_000L,
+            totalDuePaise = 5_000L,
+            minimumDuePaise = null,
+            notes = null
+        )
+        assertFalse(runCatching {
+            repository.allocatePayment(nextStatement.statementId, "V-PAY-1", 3_000L)
+        }.isSuccess)
+
+        assertTrue(repository.removeAllocation(firstAllocation.allocationId))
+        assertEquals(1, database.creditCardStatementDao().getAllAllocations().count { !it.isActive })
+        val afterRemoval = repository.getStatements("CARD-HDFC")
+            .first { it.statement.statementId == statement.statementId }
+        assertEquals(5_000L, afterRemoval.allocatedPaise)
+        assertEquals(10_000L, afterRemoval.remainingPaise)
+        assertEquals(10_000L, repository.getAvailablePayments("CARD-HDFC")
+            .first { it.voucherId == "V-PAY-1" }.availablePaise)
+
+        repository.allocatePayment(statement.statementId, "V-PAY-1", 10_000L)
+        val paid = repository.getStatements("CARD-HDFC")
+            .first { it.statement.statementId == statement.statementId }
+        assertEquals(0L, paid.remainingPaise)
+        assertEquals("PAID", paid.status)
+    }
+
+    @Test
+    fun reversedCardPaymentIsNotAvailableForStatementAllocation() = runBlocking {
+        database.voucherDao().insert(
+            VoucherEntity(
+                voucherId = "V-REV-1",
+                voucherNumber = "RV-2026-00001",
+                voucherType = "REVERSAL",
+                voucherDate = statementDate,
+                narration = "Reverse card bill payment"
+            )
+        )
+        database.journalEntryDao().insert(
+            JournalEntryEntity(
+                entryId = "E-REV-1",
+                voucherId = "V-REV-1",
+                postingDate = statementDate,
+                financialYearId = "FY-2026",
+                postingSequence = 3L,
+                reversalOfVoucherId = "V-PAY-1"
+            )
+        )
+        database.journalLineDao().insertAll(
+            listOf(
+                JournalLineEntity("E-REV-1-CARD", "E-REV-1", "CARD-HDFC", 0L, 10_000L),
+                JournalLineEntity("E-REV-1-BANK", "E-REV-1", "BANK-HDFC", 10_000L, 0L)
+            )
+        )
+
+        val available = repository.getAvailablePayments("CARD-HDFC")
+
+        assertEquals(listOf("V-PAY-2"), available.map { it.voucherId })
+    }
+
+    @Test
+    fun statementCycleIsUniqueAndOnlyCardLiabilityLedgersAreAccepted() = runBlocking {
+        repository.createStatement(
+            cardLedgerId = "CARD-HDFC",
+            statementDate = statementDate,
+            dueDate = dueDate,
+            totalDuePaise = 10_000L,
+            minimumDuePaise = null,
+            notes = null
+        )
+        assertFalse(runCatching {
+            repository.createStatement(
+                cardLedgerId = "CARD-HDFC",
+                statementDate = statementDate,
+                dueDate = dueDate,
+                totalDuePaise = 10_000L,
+                minimumDuePaise = null,
+                notes = null
+            )
+        }.isSuccess)
+        assertFalse(runCatching {
+            repository.createStatement(
+                cardLedgerId = "BANK-HDFC",
+                statementDate = statementDate,
+                dueDate = dueDate,
+                totalDuePaise = 10_000L,
+                minimumDuePaise = null,
+                notes = null
+            )
+        }.isSuccess)
+    }
+
+    @Test
+    fun allocationCannotUsePaymentVoucherForAnotherCardLedger() = runBlocking {
+        database.ledgerDao().insert(
+            LedgerEntity(
+                ledgerId = "CARD-ICICI",
+                ledgerCode = "CC002",
+                ledgerName = "ICICI Credit Card",
+                accountType = "LIABILITY",
+                parentLedgerId = null,
+                isActive = true,
+                accountSubType = "CREDIT_CARD",
+                normalBalance = "CREDIT"
+            )
+        )
+        val statement = repository.createStatement(
+            cardLedgerId = "CARD-ICICI",
+            statementDate = statementDate,
+            dueDate = dueDate,
+            totalDuePaise = 10_000L,
+            minimumDuePaise = null,
+            notes = null
+        )
+
+        assertFalse(runCatching {
+            repository.allocatePayment(statement.statementId, "V-PAY-1", 1_000L)
+        }.isSuccess)
+        assertTrue(repository.getAvailablePayments("CARD-ICICI").isEmpty())
+    }
+
+    private suspend fun insertPaymentVoucher(
+        voucherId: String,
+        voucherNumber: String,
+        entryId: String,
+        sequence: Long,
+        cardDebitPaise: Long
+    ) {
+        database.voucherDao().insert(
+            VoucherEntity(
+                voucherId = voucherId,
+                voucherNumber = voucherNumber,
+                voucherType = "PAYMENT",
+                voucherDate = statementDate,
+                narration = "Credit card bill payment"
+            )
+        )
+        database.journalEntryDao().insert(
+            JournalEntryEntity(
+                entryId = entryId,
+                voucherId = voucherId,
+                postingDate = statementDate,
+                financialYearId = "FY-2026",
+                postingSequence = sequence
+            )
+        )
+        database.journalLineDao().insertAll(
+            listOf(
+                JournalLineEntity(
+                    lineId = "$entryId-CARD",
+                    entryId = entryId,
+                    ledgerId = "CARD-HDFC",
+                    debitAmountPaise = cardDebitPaise,
+                    creditAmountPaise = 0L
+                ),
+                JournalLineEntity(
+                    lineId = "$entryId-BANK",
+                    entryId = entryId,
+                    ledgerId = "BANK-HDFC",
+                    debitAmountPaise = 0L,
+                    creditAmountPaise = cardDebitPaise
+                )
+            )
+        )
+    }
+}
