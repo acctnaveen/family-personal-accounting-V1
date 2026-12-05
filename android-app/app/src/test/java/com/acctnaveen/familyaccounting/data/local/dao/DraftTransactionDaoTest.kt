@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.acctnaveen.familyaccounting.data.local.database.AppDatabase
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
+import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertFalse
@@ -57,22 +58,41 @@ class DraftTransactionDaoTest {
     }
 
     @Test
-    fun getPostedForCategoryLearningByVoucherIdsReturnsOnlyLinkedPostedSmsWithMerchant() = runBlocking {
-        dao.insert(draft("sms-posted", "POSTED", "fp-1", "voucher-1").copy(merchantOrParty = "Corner Cafe"))
-        dao.insert(draft("sms-pending", "PENDING_REVIEW", "fp-2", "voucher-2").copy(merchantOrParty = "Pending Shop"))
-        dao.insert(draft("manual-posted", "POSTED", "fp-3", "voucher-3").copy(
-            sourceType = "MANUAL",
-            merchantOrParty = "Manual Shop"
-        ))
-        dao.insert(draft("sms-no-merchant", "POSTED", "fp-4", "voucher-4"))
-        dao.insert(draft("sms-other", "POSTED", "fp-5", "voucher-5").copy(merchantOrParty = "Other Shop"))
+    fun getPostedForCategoryLearningForPostingDateRangeIncludesOriginalVouchersOfReversalsAndCorrections() = runBlocking {
+        val date = 1_700_000_000_000L
+        database.journalEntryDao().insert(
+            JournalEntryEntity("current-entry", "voucher-current", date)
+        )
+        database.journalEntryDao().insert(
+            JournalEntryEntity(
+                "reversal-entry",
+                "voucher-reversal",
+                date + 1L,
+                reversalOfVoucherId = "voucher-original"
+            )
+        )
+        database.journalEntryDao().insert(
+            JournalEntryEntity(
+                "correction-entry",
+                "voucher-correction",
+                date + 2L,
+                correctsVoucherId = "voucher-corrected"
+            )
+        )
+        database.journalEntryDao().insert(
+            JournalEntryEntity("outside-entry", "voucher-outside", date + 50_000L)
+        )
+        dao.insert(draft("current", "POSTED", "fp-current", "voucher-current").copy(merchantOrParty = "Cafe"))
+        dao.insert(draft("original", "POSTED", "fp-original", "voucher-original").copy(merchantOrParty = "Cafe"))
+        dao.insert(draft("corrected", "POSTED", "fp-corrected", "voucher-corrected").copy(merchantOrParty = "Cafe"))
+        dao.insert(draft("outside", "POSTED", "fp-outside", "voucher-outside").copy(merchantOrParty = "Cafe"))
 
-        val result = dao.getPostedForCategoryLearningByVoucherIds(
-            listOf("voucher-1", "voucher-2", "voucher-3", "voucher-4")
+        val result = dao.getPostedForCategoryLearningForPostingDateRange(
+            fromDateInclusive = date,
+            toDateInclusive = date + 10L
         )
 
-        assertTrue(result.map { it.draftId }.contains("sms-posted"))
-        assertFalse(result.any { it.draftId in setOf("sms-pending", "manual-posted", "sms-no-merchant", "sms-other") })
+        assertEquals(setOf("current", "original", "corrected"), result.map { it.draftId }.toSet())
     }
 
     @Test
