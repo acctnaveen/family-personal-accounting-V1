@@ -395,5 +395,5 @@ private fun formatMatchAmount(paise: Long): String =
     BigDecimal.valueOf(paise, 2).toPlainString()
 
 private fun formatMatchDate(timestamp: Long): String =
-    Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault())
+    Instant.ofEpochMilli(timestamp).atZone(ZoneId.of("Asia/Kolkata"))
         .toLocalDate().format(DateTimeFormatter.ofPattern("dd MMM yyyy"))
