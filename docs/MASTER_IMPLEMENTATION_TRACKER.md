@@ -140,7 +140,7 @@ This is the durable checklist for the owner-approved quality-first rebuild. A ch
 ## J. Delivery and release quality — P0
 
 - [ ] Unit tests and Room/Robolectric tests pass on latest main.
-- [x] Debug APK builds and is downloadable from GitHub Actions (main run #1040 artifact verified).
+- [x] Debug APK builds and is downloadable from GitHub Actions (main run #1105 artifact verified).
 - [x] Signed release APK and Play Store AAB build and artifact verification pass (main run #1040 release artifact verified).
 - [ ] Verify versionCode/versionName, signing identity and package ID.
 - [ ] Install over the current app and fresh-install on a real Android phone.
