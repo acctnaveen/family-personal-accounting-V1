@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
+import com.acctnaveen.familyaccounting.domain.accounting.AccountingVoucherClassification
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -103,7 +104,13 @@ fun ProfitLossDrilldownScreen(refreshKey: Int = 0) {
 
                 val ledgers = db.ledgerDao().getAll().associateBy { it.ledgerId }
                 val vouchers = db.voucherDao().getAll().associateBy { it.voucherId }
-                val entries = db.journalEntryDao().getAll().filter { it.postingDate in startMillis..endMillis }
+                val entries = db.journalEntryDao().getAll().filter { entry ->
+                    entry.postingDate in startMillis..endMillis &&
+                        !AccountingVoucherClassification.isYearEndClosingVoucher(
+                            vouchers[entry.voucherId]?.voucherType,
+                            vouchers[entry.voucherId]?.narration
+                        )
+                }
                 val entryIds = entries.map { it.entryId }.toSet()
                 val lines = db.journalLineDao().getAll().filter { it.entryId in entryIds }
                 val entriesByVoucher = entries.groupBy { it.voucherId }

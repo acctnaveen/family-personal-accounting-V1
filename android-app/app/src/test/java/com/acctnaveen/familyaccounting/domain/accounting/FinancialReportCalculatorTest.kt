@@ -108,6 +108,101 @@ class FinancialReportCalculatorTest {
     }
 
     @Test
+    fun profitLoss_excludesYearEndCloseVoucherButBalanceSheetKeepsClosingTransfer() {
+        val retained = LedgerEntity(
+            ledgerId = "retained",
+            ledgerCode = "3002",
+            ledgerName = "Retained Earnings",
+            accountType = "EQUITY"
+        )
+        val entries = listOf(
+            entry("sale", "v-sale", 100L),
+            entry("expense-entry", "v-expense", 200L),
+            entry("year-close", "v-close", 300L)
+        )
+        val vouchers = listOf(
+            voucher("v-sale", "RV-001", 100L, "Income"),
+            voucher("v-expense", "PV-001", 200L, "Expense"),
+            voucher("v-close", "YC-2026-00001", 300L, "Year-end P&L closing for FY 2026-2027")
+                .copy(voucherType = VoucherType.YEAR_END_CLOSE.name)
+        )
+        val lines = listOf(
+            line("sale-cash", "sale", "cash", debit = 10_000L),
+            line("sale-income", "sale", "sales", credit = 10_000L),
+            line("expense-dr", "expense-entry", "expense", debit = 3_000L),
+            line("expense-cash", "expense-entry", "cash", credit = 3_000L),
+            line("close-income", "year-close", "sales", debit = 10_000L),
+            line("close-expense", "year-close", "expense", credit = 3_000L),
+            line("close-retained", "year-close", "retained", credit = 7_000L)
+        )
+
+        val result = calculator.calculate(
+            ledgers = listOf(cash, sales, expense, retained),
+            vouchers = vouchers,
+            entries = entries,
+            lines = lines,
+            fromDateInclusive = 100L,
+            toDateInclusive = 300L
+        )
+
+        assertEquals(10_000L, result.profitLoss.totalIncomePaise)
+        assertEquals(3_000L, result.profitLoss.totalExpensePaise)
+        assertEquals(7_000L, result.profitLoss.netProfitPaise)
+        assertEquals(
+            10_000L,
+            result.profitLossLedgerRows.single { it.ledgerId == "sales" }.totalCreditPaise
+        )
+        assertEquals(
+            3_000L,
+            result.profitLossLedgerRows.single { it.ledgerId == "expense" }.totalDebitPaise
+        )
+        assertTrue(result.trialBalance.isBalanced)
+        assertEquals(7_000L, result.balanceSheet.totalAssetsPaise)
+        assertEquals(7_000L, result.balanceSheet.totalEquityPaise)
+        assertEquals(0L, result.balanceSheet.accumulatedProfitPaise)
+        assertTrue(result.balanceSheet.isBalanced)
+        assertTrue(result.dayBook.any { it.voucherNumber == "YC-2026-00001" })
+    }
+
+    @Test
+    fun profitLoss_excludesLegacyJournalVoucherWithYearEndCloseNarration() {
+        val retained = LedgerEntity(
+            ledgerId = "retained",
+            ledgerCode = "3002",
+            ledgerName = "Retained Earnings",
+            accountType = "EQUITY"
+        )
+        val entries = listOf(
+            entry("sale", "v-sale", 100L),
+            entry("legacy-close", "v-close", 200L)
+        )
+        val vouchers = listOf(
+            voucher("v-sale", "RV-001", 100L, "Income"),
+            voucher("v-close", "JV-LEGACY-CLOSE", 200L, "Year-end P&L closing for FY 2026-2027")
+        )
+        val lines = listOf(
+            line("sale-cash", "sale", "cash", debit = 10_000L),
+            line("sale-income", "sale", "sales", credit = 10_000L),
+            line("close-income", "legacy-close", "sales", debit = 10_000L),
+            line("close-retained", "legacy-close", "retained", credit = 10_000L)
+        )
+
+        val result = calculator.calculate(
+            ledgers = listOf(cash, sales, retained),
+            vouchers = vouchers,
+            entries = entries,
+            lines = lines,
+            fromDateInclusive = 100L,
+            toDateInclusive = 200L
+        )
+
+        assertEquals(10_000L, result.profitLoss.totalIncomePaise)
+        assertEquals(10_000L, result.profitLoss.netProfitPaise)
+        assertTrue(result.trialBalance.isBalanced)
+        assertTrue(result.balanceSheet.isBalanced)
+    }
+
+    @Test
     fun trialBalance_balancedEntriesProduceBalancedReport() {
         val entries = listOf(entry("e1", "v1", 100L))
 

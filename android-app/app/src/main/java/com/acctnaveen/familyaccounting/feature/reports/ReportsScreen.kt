@@ -432,25 +432,23 @@ fun ReportsScreen(externalRefreshKey: Int = 0, initialReport: String? = null) {
                     ReportValue(
                         "Total Income",
                         formatAmount(data.profitLoss.totalIncomePaise),
-                        onClick = { drillDownRequest = ReportDrillDownRequest("Income transactions", data.ledgerRows.filter {
-                            val type = it.accountType.trim().uppercase()
-                            (type in setOf("INCOME", "REVENUE", "SALES") && it.totalCreditPaise > it.totalDebitPaise) ||
-                                (type in setOf("EXPENSE", "EXPENSES", "COST") && it.totalCreditPaise > it.totalDebitPaise)
-                        }.map { it.ledgerId }.toSet(), appliedFromDate?.let(::startOfSelectedDay), appliedToDate?.let(::endOfSelectedDay)) }
+                        onClick = { drillDownRequest = ReportDrillDownRequest("Income transactions", data.profitLossLedgerRows.filter {
+                            it.accountType.trim().uppercase() in setOf("INCOME", "REVENUE", "SALES") &&
+                                it.totalCreditPaise != it.totalDebitPaise
+                        }.map { it.ledgerId }.toSet(), appliedFromDate?.let(::startOfSelectedDay), appliedToDate?.let(::endOfSelectedDay), excludeYearEndClose = true) }
                     )
                     ReportValue(
                         "Total Expenses",
                         formatAmount(data.profitLoss.totalExpensePaise),
-                        onClick = { drillDownRequest = ReportDrillDownRequest("Expense transactions", data.ledgerRows.filter {
-                            val type = it.accountType.trim().uppercase()
-                            (type in setOf("EXPENSE", "EXPENSES", "COST") && it.totalDebitPaise > it.totalCreditPaise) ||
-                                (type in setOf("INCOME", "REVENUE", "SALES") && it.totalDebitPaise > it.totalCreditPaise)
-                        }.map { it.ledgerId }.toSet(), appliedFromDate?.let(::startOfSelectedDay), appliedToDate?.let(::endOfSelectedDay)) }
+                        onClick = { drillDownRequest = ReportDrillDownRequest("Expense transactions", data.profitLossLedgerRows.filter {
+                            it.accountType.trim().uppercase() in setOf("EXPENSE", "EXPENSES", "COST") &&
+                                it.totalDebitPaise != it.totalCreditPaise
+                        }.map { it.ledgerId }.toSet(), appliedFromDate?.let(::startOfSelectedDay), appliedToDate?.let(::endOfSelectedDay), excludeYearEndClose = true) }
                     )
                     ReportValue(
                         "Net Profit / Loss",
                         formatAmount(data.profitLoss.netProfitPaise),
-                        onClick = { drillDownRequest = ReportDrillDownRequest("Profit and loss transactions", data.ledgerRows.filter { it.accountType.uppercase() in setOf("INCOME", "REVENUE", "SALES", "EXPENSE", "EXPENSES", "COST") }.map { it.ledgerId }.toSet(), appliedFromDate?.let(::startOfSelectedDay), appliedToDate?.let(::endOfSelectedDay)) }
+                        onClick = { drillDownRequest = ReportDrillDownRequest("Profit and loss transactions", data.profitLossLedgerRows.filter { it.accountType.uppercase() in setOf("INCOME", "REVENUE", "SALES", "EXPENSE", "EXPENSES", "COST") }.map { it.ledgerId }.toSet(), appliedFromDate?.let(::startOfSelectedDay), appliedToDate?.let(::endOfSelectedDay), excludeYearEndClose = true) }
                     )
                 }
 

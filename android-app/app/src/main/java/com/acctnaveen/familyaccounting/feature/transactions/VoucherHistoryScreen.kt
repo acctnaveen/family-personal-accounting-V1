@@ -196,12 +196,18 @@ private fun VoucherHistoryCard(
     val debitTotal = safeTotal(voucherLines.map { it.debitAmountPaise })
     val creditTotal = safeTotal(voucherLines.map { it.creditAmountPaise })
     val canReverse = !voucher.voucherType.equals("REVERSAL", true) &&
-        !voucher.voucherType.equals("OPENING_BALANCE", true)
+        !voucher.voucherType.equals("OPENING_BALANCE", true) &&
+        !voucher.voucherType.equals("YEAR_END_CLOSE", true)
+    val voucherTypeLabel = if (voucher.voucherType.equals("YEAR_END_CLOSE", true)) {
+        "Year-end Close"
+    } else {
+        voucher.voucherType
+    }
 
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Text(voucher.voucherNumber, style = MaterialTheme.typography.titleMedium)
-            Text(voucher.voucherType, style = MaterialTheme.typography.labelMedium)
+            Text(voucherTypeLabel, style = MaterialTheme.typography.labelMedium)
             Text("Date: ${formatVoucherDate(voucher.voucherDate)}", style = MaterialTheme.typography.bodySmall)
             Text(voucher.narration, style = MaterialTheme.typography.bodyMedium)
 

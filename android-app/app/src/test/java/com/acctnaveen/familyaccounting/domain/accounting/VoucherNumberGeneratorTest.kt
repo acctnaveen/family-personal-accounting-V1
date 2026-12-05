@@ -2,6 +2,7 @@ package com.acctnaveen.familyaccounting.domain.accounting
 
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 import java.time.ZoneId
@@ -12,6 +13,12 @@ class VoucherNumberGeneratorTest {
         .atStartOfDay(ZoneId.systemDefault())
         .toInstant()
         .toEpochMilli()
+
+    @Test
+    fun yearEndCloseUsesDedicatedVoucherNumberPrefix() {
+        val stem = VoucherNumberGenerator.numberStem("YEAR_END_CLOSE", 1_800_000_000_000L)
+        assertTrue(stem.startsWith("YC-"))
+    }
 
     @Test
     fun generatesFirstNumberForEachVoucherType() {

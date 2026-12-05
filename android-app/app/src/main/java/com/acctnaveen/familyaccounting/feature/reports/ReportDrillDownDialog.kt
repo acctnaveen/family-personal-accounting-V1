@@ -37,6 +37,7 @@ import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
+import com.acctnaveen.familyaccounting.domain.accounting.AccountingVoucherClassification
 import com.acctnaveen.familyaccounting.domain.accounting.VoucherCorrectionService
 import java.math.BigDecimal
 import java.time.Instant
@@ -56,7 +57,8 @@ data class ReportDrillDownRequest(
     val toDateInclusive: Long? = null,
     val entryIds: Set<String>? = null,
     val helperText: String? = null,
-    val voucherIds: Set<String>? = null
+    val voucherIds: Set<String>? = null,
+    val excludeYearEndClose: Boolean = false
 )
 
 private data class DrillDownVoucher(
@@ -119,7 +121,12 @@ fun ReportDrillDownDialog(
                         (request.entryIds == null || entry.entryId in request.entryIds) &&
                             (request.voucherIds == null || entry.voucherId in request.voucherIds) &&
                             (request.fromDateInclusive == null || entry.postingDate >= request.fromDateInclusive) &&
-                            (request.toDateInclusive == null || entry.postingDate <= request.toDateInclusive)
+                            (request.toDateInclusive == null || entry.postingDate <= request.toDateInclusive) &&
+                            (!request.excludeYearEndClose ||
+                                !AccountingVoucherClassification.isYearEndClosingVoucher(
+                                    vouchers[entry.voucherId]?.voucherType,
+                                    vouchers[entry.voucherId]?.narration
+                                ))
                     }
                     .groupBy { it.voucherId }
                 val linesByEntry = lines.groupBy { it.entryId }

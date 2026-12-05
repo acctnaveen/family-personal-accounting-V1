@@ -97,6 +97,18 @@ class VoucherReversalServiceTest {
     }
 
     @Test
+    fun systemYearEndCloseCannotBeReversedManually() = runBlocking {
+        insertOriginalVoucher(type = "YEAR_END_CLOSE")
+
+        val result = service.reverseVoucher(context, "original", 1_800_000_000_000L)
+
+        assertFalse(result.success)
+        assertTrue(result.message.contains("system-generated"))
+        assertEquals(1, database.voucherDao().getAll().size)
+        assertEquals(1, database.journalEntryDao().getAll().size)
+    }
+
+    @Test
     fun reversalIntoClosedFinancialYearIsRejectedWithoutPosting() = runBlocking {
         insertOriginalVoucher()
         val closedYear = FinancialYearResolver.entityFor(

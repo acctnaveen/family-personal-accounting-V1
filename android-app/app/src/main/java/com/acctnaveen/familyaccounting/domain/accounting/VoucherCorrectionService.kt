@@ -52,6 +52,11 @@ class VoucherCorrectionService(
                 if (original.voucherType.equals("REVERSAL", true)) {
                     return@withTransaction failure("A reversal voucher cannot be edited.")
                 }
+                if (original.voucherType.equals("YEAR_END_CLOSE", true)) {
+                    return@withTransaction failure(
+                        "Year-end close vouchers are system-generated. Reopen the financial year and run the close workflow again."
+                    )
+                }
                 if (original.voucherType.equals("OPENING_BALANCE", true) && !allowOpeningBalance) {
                     return@withTransaction failure("Use the dedicated opening-balance correction workflow.")
                 }

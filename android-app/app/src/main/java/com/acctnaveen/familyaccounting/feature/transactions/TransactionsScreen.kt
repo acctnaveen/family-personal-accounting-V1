@@ -651,7 +651,7 @@ private fun VoucherTypePicker(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            VoucherType.values().forEach { type ->
+            VoucherType.values().filter { it != VoucherType.YEAR_END_CLOSE }.forEach { type ->
                 FilterChip(
                     selected = selectedType == type.name,
                     onClick = { onSelected(type.name) },
@@ -660,6 +660,7 @@ private fun VoucherTypePicker(
                         VoucherType.PAYMENT -> "Payment"
                         VoucherType.RECEIPT -> "Receipt"
                         VoucherType.JOURNAL -> "Journal"
+                        VoucherType.YEAR_END_CLOSE -> "Year-end Close"
                     }) }
                 )
             }

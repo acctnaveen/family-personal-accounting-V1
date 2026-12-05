@@ -66,7 +66,9 @@ data class FinancialReports(
     val trialBalance: TrialBalanceReport,
     val profitLoss: ProfitLossReport,
     val balanceSheet: BalanceSheetReport,
-    val integrityIssues: List<ReportIntegrityIssue> = emptyList()
+    val integrityIssues: List<ReportIntegrityIssue> = emptyList(),
+    /** Period-only nominal ledger balances used by P&L drill-downs. */
+    val profitLossLedgerRows: List<LedgerReportRow> = emptyList()
 )
 
 class FinancialReportCalculator {
@@ -283,10 +285,26 @@ class FinancialReportCalculator {
             it.entryId in cumulativeEntryIds
         }
 
-        // Period balances for Profit and Loss.
+        // A year-end P&L closing journal is a technical transfer from
+        // nominal ledgers to retained earnings, not a new period income or
+        // expense. Keep it in Day Book, Trial Balance and Balance Sheet, but
+        // exclude it from the Profit & Loss calculation. Recognise the old
+        // JOURNAL + narration form so historical closes remain correct.
+        val profitLossEntryIds = periodEntries
+            .filterNot { entry ->
+                val voucher = voucherMap[entry.voucherId]
+                AccountingVoucherClassification.isYearEndClosingVoucher(
+                    voucher?.voucherType,
+                    voucher?.narration
+                )
+            }
+            .map { it.entryId }
+            .toSet()
+        val profitLossLines = periodLines.filter { it.entryId in profitLossEntryIds }
+
         val periodLedgerRows = buildLedgerRows(
             ledgers = ledgers,
-            lines = periodLines
+            lines = profitLossLines
         )
 
         val profitLoss = calculateProfitLoss(
@@ -385,7 +403,8 @@ class FinancialReportCalculator {
             trialBalance = trialBalance,
             profitLoss = profitLoss,
             balanceSheet = balanceSheet,
-            integrityIssues = integrityIssues.distinctBy { it.code + it.message }
+            integrityIssues = integrityIssues.distinctBy { it.code + it.message },
+            profitLossLedgerRows = periodLedgerRows
         )
     }
 
