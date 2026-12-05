@@ -97,6 +97,10 @@ class FinancialReportExportService(
         currencyColumns: Set<Int> = emptySet()
     ) {
         require(headers.isNotEmpty()) { "At least one report column is required." }
+        require(headers.size <= MAX_EXCEL_COLUMNS) { "This report has too many columns for Excel." }
+        require(rows.size.toLong() + 1L <= MAX_EXCEL_ROWS) {
+            "This report has too many rows for one Excel sheet. Apply a date filter and export a smaller period."
+        }
         require(rows.all { it.size == headers.size }) { "Report rows do not match the column layout." }
         val sheetRows = mutableListOf<List<ExcelCell>>()
         sheetRows.add(headers.map(::textCell))
@@ -1016,12 +1020,15 @@ class FinancialReportExportService(
                 stylesXml()
             )
 
+            require(sheets.isNotEmpty()) { "There are no report sheets to export." }
+            require(sheets.all { it.rows.size.toLong() <= MAX_EXCEL_ROWS }) {
+                "A report exceeds Excel's row limit. Apply a date filter and export a smaller period."
+            }
+            require(sheets.all { it.rows.all { row -> row.size <= MAX_EXCEL_COLUMNS } }) {
+                "A report exceeds Excel's column limit."
+            }
             sheets.forEachIndexed { index, sheet ->
-                addZipEntry(
-                    zip,
-                    "xl/worksheets/sheet${index + 1}.xml",
-                    worksheetXml(sheet)
-                )
+                writeWorksheetEntry(zip, "xl/worksheets/sheet${index + 1}.xml", sheet)
             }
         }
     }
@@ -1116,30 +1123,46 @@ class FinancialReportExportService(
         """.trimIndent()
     }
 
-    private fun worksheetXml(sheet: ReportSheet): String {
-        val rowsXml = sheet.rows.mapIndexed { rowIndex, row ->
-            val cellsXml = row.mapIndexed { columnIndex, cell ->
-                val reference = "${columnName(columnIndex + 1)}${rowIndex + 1}"
-
+    /**
+     * Stream worksheet XML directly into the ZIP entry. Materializing one
+     * enormous XML String for every report duplicated large ledgers in memory
+     * and could cause Android to terminate the app during export.
+     */
+    private fun writeWorksheetEntry(
+        zip: ZipOutputStream,
+        entryName: String,
+        sheet: ReportSheet
+    ) {
+        zip.putNextEntry(ZipEntry(entryName))
+        val writer = java.io.OutputStreamWriter(zip, Charsets.UTF_8)
+        writer.append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>")
+        writer.append("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>")
+        sheet.rows.forEachIndexed { rowIndex, row ->
+            writer.append("<row r=\"").append((rowIndex + 1).toString()).append("\">")
+            row.forEachIndexed { columnIndex, cell ->
+                val reference = columnName(columnIndex + 1) + (rowIndex + 1)
                 if (cell.numeric) {
-                    val style = if (cell.currency) """ s="1"""" else ""
-                    """<c r="$reference"$style><v>${xmlEscape(cell.value)}</v></c>"""
+                    writer.append("<c r=\"").append(reference).append("\"")
+                    if (cell.currency) writer.append(" s=\"1\"")
+                    writer.append("><v>").append(xmlEscape(cell.value)).append("</v></c>")
                 } else {
-                    """<c r="$reference" t="inlineStr"><is><t xml:space="preserve">${xmlEscape(cell.value)}</t></is></c>"""
+                    writer.append("<c r=\"").append(reference)
+                        .append("\" t=\"inlineStr\"><is><t xml:space=\"preserve\">")
+                        .append(xmlEscape(cell.value))
+                        .append("</t></is></c>")
                 }
-            }.joinToString("")
-
-            """<row r="${rowIndex + 1}">$cellsXml</row>"""
-        }.joinToString("")
-
-        return """
-            <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-            <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-              <sheetData>$rowsXml</sheetData>
-            </worksheet>
-        """.trimIndent()
+            }
+            writer.append("</row>")
+        }
+        writer.append("</sheetData></worksheet>")
+        writer.flush()
+        zip.closeEntry()
     }
 
+    private companion object {
+        const val MAX_EXCEL_ROWS = 1_048_576L
+        const val MAX_EXCEL_COLUMNS = 16_384
+    }
     private fun columnName(columnNumber: Int): String {
         var number = columnNumber
         val result = StringBuilder()
