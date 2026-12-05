@@ -23,6 +23,8 @@ interface GeneralLedgerDao {
             je.postingDate AS postingDate,
             je.postingSequence AS postingSequence,
             je.voucherId AS voucherId,
+            je.reversalOfVoucherId AS reversalOfVoucherId,
+            je.correctsVoucherId AS correctsVoucherId,
             je.financialYearId AS financialYearId,
             v.voucherNumber AS voucherNumber,
             v.voucherType AS voucherType,
