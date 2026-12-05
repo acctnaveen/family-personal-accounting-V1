@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 import com.acctnaveen.familyaccounting.domain.accounting.VoucherReversalService
 import com.acctnaveen.familyaccounting.data.repository.ValidatedReportSnapshotRepository
+import com.acctnaveen.familyaccounting.feature.reports.PostedVoucherDetailDialog
 import com.acctnaveen.familyaccounting.feature.reports.StandardLedgerHistoryRow
 import com.acctnaveen.familyaccounting.feature.reports.StandardLedgerHistoryTable
 import com.acctnaveen.familyaccounting.feature.reports.StandardHistoryExcelExportActions
