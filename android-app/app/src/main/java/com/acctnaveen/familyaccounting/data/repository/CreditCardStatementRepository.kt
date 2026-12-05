@@ -72,28 +72,12 @@ class CreditCardStatementRepository(
         withContext(Dispatchers.IO) {
             database.withTransaction {
                 val statements = dao.getStatementsForLedger(cardLedgerId)
-                val validPaymentAmounts = validatedCardPaymentAmounts(cardLedgerId)
                 val allActiveAllocations = dao.getAllAllocations().filter { it.isActive }
-                val allocationsByVoucher = allActiveAllocations.groupBy { it.voucherId }
+                val invalidVoucherIds = findInvalidAllocationVoucherIds(cardLedgerId, allActiveAllocations)
                 val allVoucherIds = allActiveAllocations.map { it.voucherId }.distinct()
                 val vouchersById = if (allVoucherIds.isEmpty()) emptyMap() else {
                     database.voucherDao().getByIds(allVoucherIds).associateBy { it.voucherId }
                 }
-                val invalidVoucherIds = allocationsByVoucher.mapNotNull { (voucherId, rows) ->
-                    val validPayment = validPaymentAmounts[voucherId]
-                    val allocatedForVoucher = runCatching {
-                        rows.fold(0L) { total, item ->
-                            Math.addExact(total, item.allocatedAmountPaise)
-                        }
-                    }.getOrNull()
-                    if (
-                        validPayment == null ||
-                        vouchersById[voucherId] == null ||
-                        rows.any { it.allocatedAmountPaise <= 0L } ||
-                        allocatedForVoucher == null ||
-                        allocatedForVoucher > validPayment
-                    ) voucherId else null
-                }.toSet()
 
                 statements.map { statement ->
                     val allocationRows = dao.getAllocationsForStatement(statement.statementId)
@@ -187,10 +171,15 @@ class CreditCardStatementRepository(
                 if (paymentAmounts.isEmpty()) return@withTransaction emptyList()
                 val vouchers = database.voucherDao().getByIds(paymentAmounts.keys.toList())
                     .associateBy { it.voucherId }
-                val allocations = dao.getAllAllocations().filter { it.isActive }.groupBy { it.voucherId }
-                paymentAmounts.mapNotNull { (voucherId, paymentPaise) ->
+                val activeAllocations = dao.getAllAllocations().filter { it.isActive }
+                val invalidVoucherIds = findInvalidAllocationVoucherIds(cardLedgerId, activeAllocations)
+                val validAllocations = activeAllocations
+                    .filter { it.voucherId !in invalidVoucherIds }
+                    .groupBy { it.voucherId }
+                paymentAmounts.filterKeys { it !in invalidVoucherIds }
+                    .mapNotNull { (voucherId, paymentPaise) ->
                     val voucher = vouchers[voucherId] ?: return@mapNotNull null
-                    val allocated = allocations[voucherId].orEmpty().fold(0L) { total, item ->
+                    val allocated = validAllocations[voucherId].orEmpty().fold(0L) { total, item ->
                         Math.addExact(total, item.allocatedAmountPaise)
                     }
                     val available = Math.subtractExact(paymentPaise, allocated)
@@ -216,7 +205,15 @@ class CreditCardStatementRepository(
             require(amountPaise > 0L) { "Allocation amount must be greater than zero." }
             val statement = dao.getStatementById(statementId)
                 ?: throw IllegalArgumentException("The selected statement no longer exists.")
-            val statementAllocated = dao.getAllocatedAmountForStatement(statementId)
+            val activeAllocations = dao.getAllAllocations().filter { it.isActive }
+            val invalidVoucherIds = findInvalidAllocationVoucherIds(statement.cardLedgerId, activeAllocations)
+            val validAllocations = activeAllocations.filter { it.voucherId !in invalidVoucherIds }
+            val statementAllocated = validAllocations
+                .filter { it.statementId == statementId }
+                .fold(0L) { total, item -> Math.addExact(total, item.allocatedAmountPaise) }
+            require(statementAllocated <= statement.totalDuePaise) {
+                "Existing valid allocations exceed this statement total. Unlink the invalid allocations before adding another payment."
+            }
             val statementRemaining = Math.subtractExact(statement.totalDuePaise, statementAllocated)
             require(amountPaise <= statementRemaining) {
                 "Allocation cannot exceed the remaining statement due."
@@ -226,7 +223,9 @@ class CreditCardStatementRepository(
             }
             val paymentPaise = validatedCardPaymentAmounts(statement.cardLedgerId)[voucherId]
                 ?: throw IllegalArgumentException("Select a validated posted payment for this same card ledger.")
-            val voucherAllocated = dao.getAllocatedAmountForVoucher(voucherId)
+            val voucherAllocated = validAllocations
+                .filter { it.voucherId == voucherId }
+                .fold(0L) { total, item -> Math.addExact(total, item.allocatedAmountPaise) }
             val voucherAvailable = Math.subtractExact(paymentPaise, voucherAllocated)
             require(amountPaise <= voucherAvailable) {
                 "This payment voucher has already been allocated or the amount exceeds its available balance."
@@ -242,6 +241,27 @@ class CreditCardStatementRepository(
 
     suspend fun removeAllocation(allocationId: String): Boolean = withContext(Dispatchers.IO) {
         dao.deactivateAllocation(allocationId) > 0
+    }
+
+    private suspend fun findInvalidAllocationVoucherIds(
+        cardLedgerId: String,
+        activeAllocations: List<CreditCardPaymentAllocationEntity>
+    ): Set<String> {
+        val validPaymentAmounts = validatedCardPaymentAmounts(cardLedgerId)
+        return activeAllocations.groupBy { it.voucherId }.mapNotNull { (voucherId, rows) ->
+            val validPayment = validPaymentAmounts[voucherId]
+            val allocatedForVoucher = runCatching {
+                rows.fold(0L) { total, item ->
+                    Math.addExact(total, item.allocatedAmountPaise)
+                }
+            }.getOrNull()
+            if (
+                validPayment == null ||
+                rows.any { it.allocatedAmountPaise <= 0L } ||
+                allocatedForVoucher == null ||
+                allocatedForVoucher > validPayment
+            ) voucherId else null
+        }.toSet()
     }
 
     private suspend fun validatedCardPaymentAmounts(cardLedgerId: String): Map<String, Long> {
