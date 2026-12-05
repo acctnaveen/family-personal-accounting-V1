@@ -1,6 +1,6 @@
 # Master Implementation Tracker — Family & Personal Accounting
 
-Last reviewed: 5 December 2026  
+Last reviewed: 5 December 2026 (session continuity update)  
 Repository: acctnaveen/family-personal-accounting-V1  
 Source of truth: this tracker + PRODUCT_DIRECTION_2026-12-05.md
 
@@ -51,8 +51,8 @@ This is the durable checklist for the owner-approved quality-first rebuild. A ch
 - [x] Profit & Loss: selected period only; refunds/credits reduce the correct expense; transfers/principal are not income/expense; year-end closing transfers are excluded from P&L but retained in Day Book, Trial Balance and Balance Sheet.
 - [ ] Balance Sheet: cumulative as-of date; assets = liabilities + equity including accumulated profit.
 - [ ] Cash Flow: classify operating/investing/financing movements; exclude non-cash and own-account transfers appropriately.
-- [ ] Expense analysis: merchant attribution, category filtering, refunds and payment-vs-expense distinction.
-- [ ] Reports must use validated posted journal lines, not SMS text or unposted drafts.
+- [x] Expense Analysis: validated posted-ledger basis, refund/reversal handling and exclusions merged in PR #89; merchant-specific spending remains tracked separately below.
+- [x] Reports must use validated posted journal lines, not SMS text or unposted drafts for the Expense Analysis and Detailed Trial Balance paths (PRs #89 and #91); audit remaining report screens before marking this global requirement complete.
 - [ ] Every report row drills down to voucher and journal lines; P&L drill-down uses period ledger rows and excludes technical year-end closing entries.
 - [ ] Screen and CSV/PDF export use the same calculation output and totals.
 - [x] Financial reports use date-bounded journal-entry queries and load only vouchers referenced by validated entries; further pagination/aggregation remains to be assessed.
@@ -113,7 +113,7 @@ This is the durable checklist for the owner-approved quality-first rebuild. A ch
 - [ ] Simple/Professional mode changes density only, never capability or access.
 - [ ] Loading, empty, validation, success and failure states on every critical flow.
 - [ ] Small-screen, landscape, large text, TalkBack and light/dark mode checks.
-- [ ] No direct broad Room reads or accounting calculations inside Compose screens.
+- [ ] No direct broad Room reads or accounting calculations inside Compose screens; Detailed Trial Balance (PR #91), Expense Analysis (PR #89) and Merchant Spending (pending PR #92) are being moved behind repository/calculator boundaries.
 
 ## H. Data architecture, migration and performance — P0/P1
 
@@ -169,6 +169,9 @@ This is the durable checklist for the owner-approved quality-first rebuild. A ch
 - [x] PR #79 — add safe unmatch workflow for bank statement rows; posted vouchers remain unchanged; CI passed and merged.
 - [x] PR #80 — add credit-card statement cycle day and minimum due, Room migration 15→16 and backwards-compatible backup/restore; CI passed and merged.
 - [x] PR #81 — restrict bank reconciliation account selection to active bank ledgers; CI passed and merged.
+- [x] PR #89 — Expense Analysis uses validated posted-ledger calculations with refund/reversal treatment and exclusions; CI passed and merged.
+- [x] PR #91 — Detailed Trial Balance reads ledger codes through the shared financial report snapshot instead of direct DAO access; CI passed and merged.
+- [ ] PR #92 — Merchant Spending repository/calculator refactor with refund netting and quarantine count; CI run #1153 is pending at handover and must pass before merge.
 
 ## Working rules
 
