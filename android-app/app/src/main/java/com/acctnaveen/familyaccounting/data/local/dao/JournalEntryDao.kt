@@ -36,6 +36,22 @@ interface JournalEntryDao {
     @Query("SELECT * FROM journal_entries WHERE voucherId = :voucherId")
     suspend fun getByVoucherId(voucherId: String): List<JournalEntryEntity>
 
+    /** Returns opening-balance batches that contain the selected ledger. */
+    @Query(
+        """
+        SELECT DISTINCT journal_entries.voucherId
+        FROM journal_entries
+        INNER JOIN journal_lines
+            ON journal_lines.entryId = journal_entries.entryId
+        INNER JOIN vouchers
+            ON vouchers.voucherId = journal_entries.voucherId
+        WHERE journal_lines.ledgerId = :ledgerId
+          AND UPPER(vouchers.voucherType) = 'OPENING_BALANCE'
+        ORDER BY journal_entries.postingDate DESC, journal_entries.entryId DESC
+        """
+    )
+    suspend fun getOpeningBalanceVoucherIdsForLedger(ledgerId: String): List<String>
+
     @Query("SELECT * FROM journal_entries WHERE financialYearId = :financialYearId ORDER BY postingDate, entryId")
     suspend fun getByFinancialYearId(financialYearId: String): List<JournalEntryEntity>
 

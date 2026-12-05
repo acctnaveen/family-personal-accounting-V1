@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -33,6 +34,7 @@ import com.acctnaveen.familyaccounting.feature.loans.LoansScreen
 fun AccountsScreen(externalRefreshKey: Int = 0, professionalMode: Boolean = false) {
     val accountSections = if (professionalMode) listOf("Overview", "Opening Balances", "Ledgers", "Banking", "Assets", "Family", "Loans & Cards") else listOf("Overview", "Opening Balances", "Chart of Accounts", "Banking", "Assets", "Family", "Loans & Cards")
     var selectedSection by rememberSaveable(professionalMode) { mutableIntStateOf(0) }
+    var openingBalanceFocusLedgerId by rememberSaveable { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             FinanceSectionHeader(
@@ -52,7 +54,7 @@ fun AccountsScreen(externalRefreshKey: Int = 0, professionalMode: Boolean = fals
                     Text("Opening Balances", style = MaterialTheme.typography.headlineSmall)
                     Text("Enter the balances that existed on your starting date. Select a ledger, enter its amount and debit/credit nature, then review the list before posting.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                item { OpeningBalanceScreen() }
+                item { OpeningBalanceScreen(initialLedgerId = openingBalanceFocusLedgerId) }
                 item { androidx.compose.material3.HorizontalDivider() }
                 item {
                     Text("Correct a Posted Opening Balance", style = MaterialTheme.typography.titleLarge)
@@ -62,14 +64,19 @@ fun AccountsScreen(externalRefreshKey: Int = 0, professionalMode: Boolean = fals
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                item { PostedOpeningBalanceCorrectionScreen() }
+                item { PostedOpeningBalanceCorrectionScreen(initialLedgerId = openingBalanceFocusLedgerId) }
             }
             2 -> LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 item { SectionIntro("Chart of Accounts", "Create and manage personal ledgers under Assets, Liabilities, Equity, Income and Expenses. Group headings cannot receive postings.") }
                 item { CreateLedgerScreen() }
                 item { androidx.compose.material3.HorizontalDivider() }
                 item { Text("Account Statements", style = MaterialTheme.typography.titleLarge) }
-                item { LedgerStatementScreen() }
+                item {
+                    LedgerStatementScreen(onOpenOpeningBalance = { ledgerId ->
+                        openingBalanceFocusLedgerId = ledgerId
+                        selectedSection = 1
+                    })
+                }
             }
             3 -> LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 item { SectionIntro("Banking", "Link bank accounts, import statements and reconcile bank balances with your books.") }

@@ -38,6 +38,46 @@ class JournalEntryDaoTest {
     }
 
     @Test
+    fun getOpeningBalanceVoucherIdsForLedgerReturnsOnlyBatchesContainingThatLedger() = runBlocking {
+        val date = 1_735_689_600_000L
+        database.voucherDao().insert(
+            VoucherEntity("V-OPEN-1", "OB-001", "OPENING_BALANCE", date, "Opening bank")
+        )
+        database.voucherDao().insert(
+            VoucherEntity("V-OPEN-2", "OB-002", "OPENING_BALANCE", date + 100L, "Opening cash")
+        )
+        database.voucherDao().insert(
+            VoucherEntity("V-JOURNAL", "JV-001", "JOURNAL", date + 200L, "Normal journal")
+        )
+        entryDao.insert(JournalEntryEntity("E-OPEN-1", "V-OPEN-1", date))
+        entryDao.insert(JournalEntryEntity("E-OPEN-2", "V-OPEN-2", date + 100L))
+        entryDao.insert(JournalEntryEntity("E-JOURNAL", "V-JOURNAL", date + 200L))
+        database.journalLineDao().insertAll(
+            listOf(
+                JournalLineEntity("L-OPEN-BANK", "E-OPEN-1", "BANK", 10_000L, 0L),
+                JournalLineEntity("L-OPEN-CAPITAL-1", "E-OPEN-1", "CAPITAL", 0L, 10_000L),
+                JournalLineEntity("L-OPEN-CASH", "E-OPEN-2", "CASH", 20_000L, 0L),
+                JournalLineEntity("L-OPEN-CAPITAL-2", "E-OPEN-2", "CAPITAL", 0L, 20_000L),
+                JournalLineEntity("L-JOURNAL-BANK", "E-JOURNAL", "BANK", 5_000L, 0L),
+                JournalLineEntity("L-JOURNAL-INCOME", "E-JOURNAL", "INCOME", 0L, 5_000L)
+            )
+        )
+
+        assertEquals(
+            listOf("V-OPEN-1"),
+            entryDao.getOpeningBalanceVoucherIdsForLedger("BANK")
+        )
+        assertEquals(
+            listOf("V-OPEN-2"),
+            entryDao.getOpeningBalanceVoucherIdsForLedger("CASH")
+        )
+        assertEquals(
+            emptyList<String>(),
+            entryDao.getOpeningBalanceVoucherIdsForLedger("INCOME")
+        )
+    }
+
+    @Test
     fun getByPostingDateRange_excludesEntriesOutsideRequestedCutoffAndOrdersDeterministically() = runBlocking {
         val start = 1_735_689_600_000L
         val before = start - 1L

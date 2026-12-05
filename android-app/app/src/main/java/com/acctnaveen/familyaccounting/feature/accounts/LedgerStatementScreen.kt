@@ -78,7 +78,7 @@ private data class LedgerStatementResult(
 )
 
 @Composable
-fun LedgerStatementScreen() {
+fun LedgerStatementScreen(onOpenOpeningBalance: (String) -> Unit = {}) {
     val context = LocalContext.current
     var ledgers by remember { mutableStateOf<List<LedgerEntity>>(emptyList()) }
     var selectedLedgerId by rememberSaveable { mutableStateOf("") }
@@ -250,6 +250,12 @@ fun LedgerStatementScreen() {
                     Text("Opening Balance  ${formatSignedBalance(data.openingBalance)}")
                     Text("Closing Balance  ${formatSignedBalance(data.closingBalance)}", style = MaterialTheme.typography.titleMedium)
                     Text("Transactions: ${data.rows.size}", style = MaterialTheme.typography.labelSmall)
+                    OutlinedButton(
+                        onClick = { onOpenOpeningBalance(selectedLedger.ledgerId) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("View / Correct This Ledger's Opening Balance")
+                    }
                     if (data.integrityWarnings.isNotEmpty()) {
                         Text(
                             "Some posted entries were excluded because of accounting data issues (" +
