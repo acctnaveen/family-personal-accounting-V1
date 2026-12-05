@@ -11,7 +11,7 @@ import androidx.room.PrimaryKey
 @Entity(
     tableName = "credit_card_payment_allocations",
     indices = [
-        Index(value = ["statementId", "voucherId"], unique = true),
+        Index(value = ["statementId", "voucherId"]),
         Index(value = ["voucherId"])
     ]
 )
@@ -20,5 +20,7 @@ data class CreditCardPaymentAllocationEntity(
     val statementId: String,
     val voucherId: String,
     val allocatedAmountPaise: Long,
+    val isActive: Boolean = true,
+    val removedAt: Long? = null,
     val createdAt: Long = System.currentTimeMillis()
 )
