@@ -1,0 +1,85 @@
+package com.acctnaveen.familyaccounting.domain.accounting
+
+import android.content.Context
+import androidx.room.withTransaction
+import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+import kotlinx.coroutines.CancellationException
+
+data class SmsDuplicateResolutionResult(
+    val success: Boolean,
+    val message: String
+)
+
+/**
+ * User-confirmed suppression of a second SMS channel for an already recorded
+ * bank movement. The original UPI SMS is retained and linked to the bank draft.
+ */
+class SmsDuplicateResolutionService {
+
+    private val matcher = SmsCrossChannelDuplicateMatcher()
+
+    suspend fun confirmBankAndUpiDuplicate(
+        context: Context,
+        bankDraftId: String,
+        upiDraftId: String
+    ): SmsDuplicateResolutionResult {
+        val database = DatabaseProvider.getDatabase(context.applicationContext)
+        return try {
+            database.withTransaction {
+                val dao = database.draftTransactionDao()
+                val bankDraft = dao.getById(bankDraftId)
+                    ?: return@withTransaction SmsDuplicateResolutionResult(
+                        false,
+                        "The bank SMS draft no longer exists. Refresh and review again."
+                    )
+                val upiDraft = dao.getById(upiDraftId)
+                    ?: return@withTransaction SmsDuplicateResolutionResult(
+                        false,
+                        "The UPI SMS draft no longer exists. Refresh and review again."
+                    )
+
+                if (bankDraft.status !in setOf("PENDING_REVIEW", "READY", "POSTED") ||
+                    upiDraft.status !in setOf("PENDING_REVIEW", "READY") ||
+                    !upiDraft.postedVoucherId.isNullOrBlank()
+                ) {
+                    return@withTransaction SmsDuplicateResolutionResult(
+                        false,
+                        "One of these drafts has already changed or been posted. No duplicate link was made."
+                    )
+                }
+
+                val match = matcher.suggest(listOf(bankDraft, upiDraft)).singleOrNull()
+                if (match == null ||
+                    match.bankDraftId != bankDraftId ||
+                    match.upiDraftId != upiDraftId
+                ) {
+                    return@withTransaction SmsDuplicateResolutionResult(
+                        false,
+                        "The two messages no longer meet the duplicate-matching rules. Keep both for manual review."
+                    )
+                }
+
+                dao.update(
+                    upiDraft.copy(
+                        status = "DUPLICATE",
+                        duplicateOfDraftId = bankDraftId,
+                        classificationReason = "User-confirmed bank/UPI duplicate. Keep the bank SMS as the single postable transaction; original UPI message is retained as supporting evidence.",
+                        updatedAt = System.currentTimeMillis()
+                    )
+                )
+
+                SmsDuplicateResolutionResult(
+                    success = true,
+                    message = "UPI message linked as a duplicate. Only the bank SMS remains postable."
+                )
+            }
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: Exception) {
+            SmsDuplicateResolutionResult(
+                success = false,
+                message = exception.message ?: "Unable to link these SMS messages."
+            )
+        }
+    }
+}
