@@ -20,5 +20,7 @@ data class PostedGlLine(
     val voucherNarration: String?,
     val ledgerName: String?,
     val accountType: String?,
-    val ledgerIsActive: Boolean?
+    val ledgerIsActive: Boolean?,
+    val reversalOfVoucherId: String? = null,
+    val correctsVoucherId: String? = null
 )
