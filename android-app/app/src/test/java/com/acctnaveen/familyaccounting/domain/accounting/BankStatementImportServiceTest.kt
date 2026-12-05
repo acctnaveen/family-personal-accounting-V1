@@ -101,6 +101,23 @@ class BankStatementImportServiceTest {
     }
 
     @Test
+    fun unmatchIfMatchedRestoresStatementRowWithoutChangingVoucher() = runBlocking {
+        val imported = service.importPreview(database, "statement.csv", "BANK-1", preview())
+        val row = database.bankStatementTransactionDao().getByBatch(imported.batchId).first()
+        val dao = database.bankStatementTransactionDao()
+        dao.markMatched(row.statementRowId, "ENTRY-1")
+
+        val changed = dao.unmatchIfMatched(row.statementRowId)
+        val restored = dao.getById(row.statementRowId)
+
+        assertEquals(1, changed)
+        assertEquals("IMPORTED", restored?.status)
+        assertEquals(null, restored?.matchedJournalEntryId)
+        assertEquals(0, dao.getMatchedEntryUsageCount("ENTRY-1"))
+        assertEquals(0, dao.unmatchIfMatched(row.statementRowId))
+    }
+
+    @Test
     fun importingSameStatementAgain_marksRowsAsPossibleDuplicates() = runBlocking {
         service.importPreview(database, "statement.csv", "BANK-1", preview())
 
