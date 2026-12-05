@@ -438,6 +438,32 @@ fun BankReconciliationScreen() {
                         )
                     }
 
+                    val unmatched = reconciliation.unmatchedStatementTotals
+
+                    Text(
+                        "Unmatched statement transactions",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(
+                        "Imported statement rows through this date that are not yet linked to a posted accounting entry. These amounts are not added to the book balance.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Unmatched deposits (${unmatched.unmatchedDepositCount})")
+                        Text(formatMoney(unmatched.unmatchedDepositPaise))
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Unmatched withdrawals (${unmatched.unmatchedWithdrawalCount})")
+                        Text(formatMoney(unmatched.unmatchedWithdrawalPaise))
+                    }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
