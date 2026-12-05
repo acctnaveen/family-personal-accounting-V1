@@ -40,7 +40,8 @@ data class CashFlowReport(
     val inflowEntryIds: Set<String> = emptySet(),
     val outflowEntryIds: Set<String> = emptySet(),
     val openingBalanceEntryIds: Set<String> = emptySet(),
-    val closingBalanceEntryIds: Set<String> = emptySet()
+    val closingBalanceEntryIds: Set<String> = emptySet(),
+    val integrityIssues: List<ReportIntegrityIssue> = emptyList()
 )
 
 class CashFlowCalculator {

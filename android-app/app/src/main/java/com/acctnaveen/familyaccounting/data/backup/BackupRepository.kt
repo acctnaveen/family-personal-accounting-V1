@@ -43,7 +43,8 @@ class BackupRepository(context: Context) {
         val familyMemberCount: Int = 0,
         val expenseAllocationCount: Int = 0,
         val merchantCategoryRuleCount: Int = 0,
-        val personalLoanAccountCount: Int = 0
+        val personalLoanAccountCount: Int = 0,
+        val financialYearCount: Int = 0
     )
 
     data class BackupRestoreResult(
@@ -60,7 +61,8 @@ class BackupRepository(context: Context) {
         val familyMemberCount: Int = 0,
         val expenseAllocationCount: Int = 0,
         val merchantCategoryRuleCount: Int = 0,
-        val personalLoanAccountCount: Int = 0
+        val personalLoanAccountCount: Int = 0,
+        val financialYearCount: Int = 0
     )
 
     /**
@@ -73,7 +75,7 @@ class BackupRepository(context: Context) {
 
                 BackupFileModel(
                     backupFormatVersion = 1,
-                    databaseVersion = 10,
+                    databaseVersion = 12,
                     exportedAt = System.currentTimeMillis(),
 
                     ledgers = backupDao.getLedgers(),
@@ -83,6 +85,7 @@ class BackupRepository(context: Context) {
                     journalEntries = backupDao.getJournalEntries(),
 
                     journalLines = backupDao.getJournalLines(),
+                    financialYears = backupDao.getFinancialYears(),
 
                     draftTransactions = backupDao.getDraftTransactions(),
 
@@ -136,7 +139,8 @@ class BackupRepository(context: Context) {
                 familyMemberCount = model.familyMembers.size,
                 expenseAllocationCount = model.expenseAllocations.size,
                 merchantCategoryRuleCount = model.merchantCategoryRules.size,
-                personalLoanAccountCount = model.personalLoanAccounts.size
+                personalLoanAccountCount = model.personalLoanAccounts.size,
+                financialYearCount = model.financialYears.size
             )
         }
 
@@ -167,12 +171,16 @@ class BackupRepository(context: Context) {
                 backupBytes // Backward compatibility for older plain JSON backups.
             }
             val json = plainBytes.toString(Charsets.UTF_8)
-            val model = try {
+            val decodedModel = try {
                 BackupJsonCodec.fromJson(json)
             } finally {
                 plainBytes.fill(0)
                 backupBytes.fill(0)
             }
+            // Older backup files predate the persisted FY registry. Rebuild
+            // only missing FY metadata from journal posting dates before any
+            // live records are cleared; conflicting saved links fail safely.
+            val model = FinancialYearBackupNormalizer.normalize(decodedModel)
 
             // Validate the complete backup before deleting existing records.
 
@@ -187,6 +195,7 @@ class BackupRepository(context: Context) {
                 backupDao.clearMerchantCategoryRules()
                 backupDao.clearPersonalLoanAccounts()
                 backupDao.clearFamilyMembers()
+                backupDao.clearFinancialYears()
                 backupDao.clearJournalLines()
                 backupDao.clearJournalEntries()
                 backupDao.clearVouchers()
@@ -230,6 +239,10 @@ class BackupRepository(context: Context) {
                     backupDao.insertVouchers(model.vouchers)
                 }
 
+                if (model.financialYears.isNotEmpty()) {
+                    backupDao.insertFinancialYears(model.financialYears)
+                }
+
                 // Restore journal entries before their lines.
                 if (model.journalEntries.isNotEmpty()) {
                     backupDao.insertJournalEntries(model.journalEntries)
@@ -269,7 +282,8 @@ class BackupRepository(context: Context) {
                 familyMemberCount = model.familyMembers.size,
                 expenseAllocationCount = model.expenseAllocations.size,
                 merchantCategoryRuleCount = model.merchantCategoryRules.size,
-                personalLoanAccountCount = model.personalLoanAccounts.size
+                personalLoanAccountCount = model.personalLoanAccounts.size,
+                financialYearCount = model.financialYears.size
             )
         }
 }

@@ -110,10 +110,19 @@ class VoucherCorrectionService(
                     voucherDate = correctionDate,
                     narration = "Reversal of ${original.voucherNumber} | ${original.narration}"
                 )
+                // Allocate two consecutive posting positions in one transaction:
+                // reversal first, corrected replacement second.
+                val postingMetadata = PostingMetadataAllocator.allocate(
+                    database = database,
+                    postingDate = correctionDate,
+                    entryCount = 2
+                )
                 val reversalEntry = JournalEntryEntity(
                     entryId = reversalEntryId,
                     voucherId = reversalVoucherId,
-                    postingDate = correctionDate
+                    postingDate = correctionDate,
+                    financialYearId = postingMetadata[0].financialYearId,
+                    postingSequence = postingMetadata[0].postingSequence
                 )
                 val reversalLines = originalLines.map { line ->
                     JournalLineEntity(
@@ -145,7 +154,9 @@ class VoucherCorrectionService(
                 val replacementEntry = JournalEntryEntity(
                     entryId = replacementEntryId,
                     voucherId = replacementVoucherId,
-                    postingDate = correctionDate
+                    postingDate = correctionDate,
+                    financialYearId = postingMetadata[1].financialYearId,
+                    postingSequence = postingMetadata[1].postingSequence
                 )
 
                 // Both records and all lines are saved atomically.

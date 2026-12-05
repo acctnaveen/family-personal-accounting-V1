@@ -94,10 +94,18 @@ class VoucherReversalService(
                     voucherDate = reversalDate,
                     narration = "Reversal of ${original.voucherNumber} | ${original.narration}"
                 )
+                // Reversals are posted journal entries too: they must receive
+                // the same FY and deterministic sequence as ordinary vouchers.
+                val postingMetadata = PostingMetadataAllocator.allocate(
+                    database = database,
+                    postingDate = reversalDate
+                ).single()
                 val reversalEntry = JournalEntryEntity(
                     entryId = reversalEntryId,
                     voucherId = reversalVoucherId,
-                    postingDate = reversalDate
+                    postingDate = reversalDate,
+                    financialYearId = postingMetadata.financialYearId,
+                    postingSequence = postingMetadata.postingSequence
                 )
                 val reversalLines = originalLines.map { line ->
                     JournalLineEntity(

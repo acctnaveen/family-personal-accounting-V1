@@ -5,6 +5,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.AssetEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BudgetEntity
 import com.acctnaveen.familyaccounting.data.local.entity.ExpenseAllocationEntity
 import com.acctnaveen.familyaccounting.data.local.entity.FamilyMemberEntity
+import com.acctnaveen.familyaccounting.data.local.entity.FinancialYearEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
@@ -28,7 +29,7 @@ data class BackupFileModel(
     val backupFormatVersion: Int = 1,
 
     // Room database version at the time of export.
-    val databaseVersion: Int = 10,
+    val databaseVersion: Int = 12,
 
     // Backup creation time in Unix milliseconds.
     val exportedAt: Long = System.currentTimeMillis(),
@@ -41,6 +42,9 @@ data class BackupFileModel(
     val journalEntries: List<JournalEntryEntity> = emptyList(),
 
     val journalLines: List<JournalLineEntity> = emptyList(),
+
+    // Persisted Indian financial-year registry and close/opening links.
+    val financialYears: List<FinancialYearEntity> = emptyList(),
 
     // SMS and other transaction review drafts.
     val draftTransactions: List<DraftTransactionEntity> = emptyList(),

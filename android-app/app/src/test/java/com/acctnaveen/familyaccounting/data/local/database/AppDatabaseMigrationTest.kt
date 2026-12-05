@@ -22,14 +22,16 @@ class AppDatabaseMigrationTest {
         AppDatabase.MIGRATION_6_7,
         AppDatabase.MIGRATION_7_8,
         AppDatabase.MIGRATION_8_9,
-        AppDatabase.MIGRATION_9_10
+        AppDatabase.MIGRATION_9_10,
+        AppDatabase.MIGRATION_10_11,
+        AppDatabase.MIGRATION_11_12
     ).associateBy { it.startVersion }
 
     @Test
-    fun everySupportedStartingVersionOneThroughNineUpgradesToTenWithoutLosingCoreRows() {
-        for (startVersion in 1..9) {
+    fun everySupportedStartingVersionOneThroughElevenUpgradesToTwelveWithoutLosingCoreRows() {
+        for (startVersion in 1..11) {
             val context = ApplicationProvider.getApplicationContext<Context>()
-            val name = "migration-${startVersion}-to-10.db"
+            val name = "migration-${startVersion}-to-12.db"
             context.deleteDatabase(name)
 
             val legacyHelper = helper(
@@ -64,7 +66,7 @@ class AppDatabaseMigrationTest {
             val upgradedHelper = helper(
                 context,
                 name,
-                object : SupportSQLiteOpenHelper.Callback(10) {
+                object : SupportSQLiteOpenHelper.Callback(12) {
                     override fun onCreate(db: SupportSQLiteDatabase) {
                         createVersionOneSchema(db)
                     }
@@ -87,7 +89,7 @@ class AppDatabaseMigrationTest {
 
             try {
                 val upgraded = upgradedHelper.writableDatabase
-                assertEquals(10, upgraded.version)
+                assertEquals(12, upgraded.version)
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM ledgers WHERE ledgerId='L1'"))
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM vouchers WHERE voucherId='V1'"))
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM journal_entries WHERE entryId='E1'"))
@@ -102,13 +104,31 @@ class AppDatabaseMigrationTest {
                     "family_members",
                     "expense_allocations",
                     "merchant_category_rules",
-                    "personal_loan_accounts"
+                    "personal_loan_accounts",
+                    "financial_years"
                 ).forEach { table ->
                     assertTrue(
                         "Version $startVersion did not create $table",
                         tableExists(upgraded, table)
                     )
                 }
+
+                assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM journal_entries WHERE entryId='E1'"))
+                assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM journal_lines WHERE lineId='J1'"))
+                assertTrue(columns(upgraded, "financial_years").containsAll(setOf("financialYearId", "label", "startDate", "endDate", "status", "previousFinancialYearId", "closingEntryId", "openingEntryId", "createdAt", "closedAt")))
+                assertTrue(columns(upgraded, "journal_entries").containsAll(setOf("financialYearId", "postingSequence")))
+                upgraded.query("SELECT financialYearId, postingSequence FROM journal_entries WHERE entryId='E1'").use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("FY-1969", cursor.getString(0))
+                    assertTrue("Legacy posting order must remain unassigned rather than guessed.", cursor.isNull(1))
+                }
+                assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM financial_years WHERE financialYearId='FY-1969'"))
+                upgraded.query("SELECT label, status FROM financial_years WHERE financialYearId='FY-1969'").use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("FY 1969-70", cursor.getString(0))
+                    assertEquals("OPEN", cursor.getString(1))
+                }
+                assertEquals(5000L, scalarLong(upgraded, "SELECT debitAmountPaise FROM journal_lines WHERE lineId='J1'"))
 
                 val draftColumns = columns(upgraded, "draft_transactions")
                 assertTrue(draftColumns.containsAll(setOf(
@@ -165,6 +185,9 @@ class AppDatabaseMigrationTest {
 
     private fun scalar(db: SupportSQLiteDatabase, sql: String): Int =
         db.query(sql).use { cursor -> cursor.moveToFirst(); cursor.getInt(0) }
+
+    private fun scalarLong(db: SupportSQLiteDatabase, sql: String): Long =
+        db.query(sql).use { cursor -> cursor.moveToFirst(); cursor.getLong(0) }
 
     private fun columns(db: SupportSQLiteDatabase, table: String): Set<String> =
         db.query("PRAGMA table_info('$table')").use { cursor ->
