@@ -1,6 +1,7 @@
 package com.acctnaveen.familyaccounting.domain.accounting
 
 import android.content.Context
+import com.acctnaveen.familyaccounting.data.local.database.AppDatabase
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 
@@ -23,9 +24,13 @@ data class OpeningBalanceCorrectionPreview(
  * creates a reversal and a replacement atomically through VoucherCorrectionService.
  * Call preview() first and require an explicit user confirmation in the UI.
  */
-class OpeningBalanceCorrectionService {
+class OpeningBalanceCorrectionService(
+    private val databaseProvider: (Context) -> AppDatabase = {
+        DatabaseProvider.getDatabase(it.applicationContext)
+    }
+) {
     private val validator = AccountingValidator()
-    private val correctionService = VoucherCorrectionService()
+    private val correctionService = VoucherCorrectionService(databaseProvider)
 
     suspend fun preview(
         context: Context,
@@ -36,7 +41,7 @@ class OpeningBalanceCorrectionService {
         if (correctedLines.isEmpty()) return failure("Enter the corrected opening balances.")
 
         return try {
-            val database = DatabaseProvider.getDatabase(context.applicationContext)
+            val database = databaseProvider(context.applicationContext)
             val voucher = database.voucherDao().getById(originalVoucherId)
                 ?: return failure("Opening-balance voucher was not found.")
             if (!voucher.voucherType.equals("OPENING_BALANCE", ignoreCase = true)) {
