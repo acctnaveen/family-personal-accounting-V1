@@ -40,7 +40,8 @@ class SmsDuplicateResolutionService {
 
                 if (bankDraft.status !in setOf("PENDING_REVIEW", "READY", "POSTED") ||
                     upiDraft.status !in setOf("PENDING_REVIEW", "READY") ||
-                    !upiDraft.postedVoucherId.isNullOrBlank()
+                    !upiDraft.postedVoucherId.isNullOrBlank() ||
+                    !upiDraft.duplicateOfDraftId.isNullOrBlank()
                 ) {
                     return@withTransaction SmsDuplicateResolutionResult(
                         false,
