@@ -467,21 +467,17 @@ class FinancialReportExportService(
 
         addSection("Day Book")
         result.add(
-            "Date | Voucher Number | Type | Ledger | Particulars | Opening Balance | Debit | Credit | Running Balance | Narration"
+            "Date | Voucher No. | Particulars | Dr | Cr | Running Balance"
         )
 
         reports.dayBook.forEach { entry ->
             result.add(
                 "${formatDate(entry.postingDate)} | " +
                     "${entry.voucherNumber} | " +
-                    "${entry.voucherType} | " +
-                    "${entry.ledgerName} | " +
-                    "${entry.particulars} | " +
-                    "${formatSignedRupees(entry.openingBalancePaise)} | " +
+                    listOf(entry.particulars, entry.narration).filter { it.isNotBlank() }.joinToString(" • ") + " | " +
                     "${formatRupees(entry.debitAmountPaise)} | " +
                     "${formatRupees(entry.creditAmountPaise)} | " +
-                    "${formatSignedRupees(entry.runningBalancePaise)} | " +
-                    entry.narration
+                    formatSignedRupees(entry.runningBalancePaise)
             )
         }
 
@@ -767,15 +763,11 @@ class FinancialReportExportService(
         dayBookRows.add(
             listOf(
                 textCell("Date"),
-                textCell("Voucher Number"),
-                textCell("Voucher Type"),
-                textCell("Ledger Name"),
+                textCell("Voucher No."),
                 textCell("Particulars"),
-                textCell("Narration"),
-                textCell("Opening Balance (Dr/Cr)"),
-                textCell("Debit (INR)"),
-                textCell("Credit (INR)"),
-                textCell("Running Balance (Dr/Cr)")
+                textCell("Dr"),
+                textCell("Cr"),
+                textCell("Running Balance")
             )
         )
 
@@ -784,14 +776,10 @@ class FinancialReportExportService(
                 listOf(
                     textCell(formatDate(entry.postingDate)),
                     textCell(entry.voucherNumber),
-                    textCell(entry.voucherType),
-                    textCell(entry.ledgerName),
-                    textCell(entry.particulars),
-                    textCell(entry.narration),
-                    textCell(formatSignedRupees(entry.openingBalancePaise)),
+                    textCell(listOf(entry.particulars, entry.narration).filter { it.isNotBlank() }.joinToString(" • ")),
                     moneyCell(entry.debitAmountPaise),
                     moneyCell(entry.creditAmountPaise),
-                    textCell(formatSignedRupees(entry.runningBalancePaise))
+                    moneyCell(entry.runningBalancePaise)
                 )
             )
         }
