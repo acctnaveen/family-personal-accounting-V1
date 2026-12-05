@@ -276,7 +276,8 @@ fun LedgerStatementScreen(onOpenOpeningBalance: (String) -> Unit = {}) {
                         voucherNumber = row.voucherNumber,
                         voucherType = row.voucherType,
                         narration = row.narration,
-                        ledgerName = row.ledgerName,
+                        ledgerName = selectedLedger.ledgerName,
+                        particulars = row.ledgerName.ifBlank { row.narration },
                         debitPaise = row.debit,
                         creditPaise = row.credit,
                         runningBalancePaise = row.runningBalance
@@ -291,7 +292,8 @@ fun LedgerStatementScreen(onOpenOpeningBalance: (String) -> Unit = {}) {
                     Column(modifier = Modifier.width(760.dp)) {
                         Row(modifier = Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             LedgerHeaderCell("Date", 92.dp)
-                            LedgerHeaderCell("Ledger Name", 220.dp)
+                            LedgerHeaderCell("Voucher No.", 150.dp)
+                            LedgerHeaderCell("Particulars", 220.dp)
                             LedgerHeaderCell("Dr", 112.dp, true)
                             LedgerHeaderCell("Cr", 112.dp, true)
                             LedgerHeaderCell("Running Balance", 160.dp, true)
@@ -312,10 +314,9 @@ fun LedgerStatementScreen(onOpenOpeningBalance: (String) -> Unit = {}) {
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Text(formatDate(row.date), modifier = Modifier.width(92.dp), style = MaterialTheme.typography.bodySmall)
+                                    Text(row.voucherNumber, modifier = Modifier.width(150.dp), style = MaterialTheme.typography.bodySmall)
                                     Column(modifier = Modifier.width(220.dp)) {
-                                        Text(row.ledgerName, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, maxLines = 2)
-                                        Text("${row.voucherNumber} • ${row.voucherType}", style = MaterialTheme.typography.labelSmall)
-                                        if (row.narration.isNotBlank()) Text(row.narration, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                        Text(row.ledgerName.ifBlank { row.narration }, style = MaterialTheme.typography.bodySmall, maxLines = 2)
                                     }
                                     LedgerAmountCell(if (row.debit == 0L) "—" else formatMoney(row.debit), 112.dp)
                                     LedgerAmountCell(if (row.credit == 0L) "—" else formatMoney(row.credit), 112.dp)
