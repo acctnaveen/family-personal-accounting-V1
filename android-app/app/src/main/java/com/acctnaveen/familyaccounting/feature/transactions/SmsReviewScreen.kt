@@ -542,7 +542,7 @@ fun SmsReviewScreen() {
             item {
                 Text("Possible duplicate UPI and bank SMS", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "The same payment may have arrived from both your UPI app and bank. Review both original messages. Confirming keeps the bank SMS as the only postable transaction and retains the UPI message as duplicate evidence.",
+                    "The same payment may have arrived from both your UPI app and bank. Review both original messages. Confirming keeps the bank SMS as the single transaction record and retains the UPI message as duplicate evidence.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
