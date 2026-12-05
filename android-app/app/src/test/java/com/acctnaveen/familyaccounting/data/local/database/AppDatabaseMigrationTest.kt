@@ -131,6 +131,8 @@ class AppDatabaseMigrationTest {
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM journal_lines WHERE lineId='J1'"))
                 assertTrue(columns(upgraded, "financial_years").containsAll(setOf("financialYearId", "label", "startDate", "endDate", "status", "previousFinancialYearId", "closingEntryId", "openingEntryId", "createdAt", "closedAt")))
                 assertTrue(columns(upgraded, "financial_schedules").contains("minimumDuePaise"))
+                assertTrue(columns(upgraded, "credit_card_statements").containsAll(setOf("statementId", "cardLedgerId", "statementDate", "dueDate", "totalDuePaise", "minimumDuePaise")))
+                assertTrue(columns(upgraded, "credit_card_payment_allocations").containsAll(setOf("allocationId", "statementId", "voucherId", "allocatedAmountPaise", "isActive", "removedAt")))
                 if (startVersion >= 13) {
                     assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM financial_schedules WHERE scheduleId='LEGACY-CARD'"))
                     upgraded.query("SELECT minimumDuePaise FROM financial_schedules WHERE scheduleId='LEGACY-CARD'").use { cursor ->
