@@ -43,6 +43,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
+import com.acctnaveen.familyaccounting.data.repository.GeneralLedgerRepository
 import com.acctnaveen.familyaccounting.feature.reports.ReportDrillDownDialog
 import com.acctnaveen.familyaccounting.feature.reports.ReportDrillDownRequest
 import com.acctnaveen.familyaccounting.feature.reports.LedgerStatementExportActions
@@ -74,7 +75,8 @@ private data class LedgerStatementRow(
 private data class LedgerStatementResult(
     val openingBalance: Long,
     val closingBalance: Long,
-    val rows: List<LedgerStatementRow>
+    val rows: List<LedgerStatementRow>,
+    val integrityWarnings: List<String> = emptyList()
 )
 
 @Composable
@@ -126,60 +128,60 @@ fun LedgerStatementScreen() {
         errorMessage = null
         try {
             statement = withContext(Dispatchers.IO) {
-                val db = DatabaseProvider.getDatabase(context.applicationContext)
-                val entries = db.journalEntryDao().getAll()
-                val vouchers = db.voucherDao().getAll().associateBy { it.voucherId }
-                val allLines = db.journalLineDao().getAll()
-                val allLedgersById = db.ledgerDao().getAll().associateBy { it.ledgerId }
-                val linesByEntry = allLines.groupBy { it.entryId }
-                val entryMap = entries.associateBy { it.entryId }
                 val from = appliedFromDate?.let(::startOfSelectedDay)
                 val to = appliedToDate?.let(::endOfSelectedDay)
                 require(from == null || to == null || from <= to) { "From date cannot be after To date." }
 
-                // Only journal entries with a linked voucher are posted transactions.
-                val validRows = allLines.filter { it.ledgerId == selectedLedgerId }.mapNotNull { line ->
-                    val entry = entryMap[line.entryId] ?: return@mapNotNull null
-                    val voucher = vouchers[entry.voucherId] ?: return@mapNotNull null
-                    Triple(line, entry, voucher)
+                // Read a consistent, integrity-checked view of the posted general ledger.
+                // Invalid entries are quarantined as a whole rather than partially shown.
+                val integrity = GeneralLedgerRepository(context.applicationContext)
+                    .getValidatedPostedLines(toDateInclusive = to)
+                val ledgerLines = integrity.validLines
+                    .filter { it.ledgerId == selectedLedgerId }
+                    .sortedWith(
+                        compareBy<com.acctnaveen.familyaccounting.data.local.projection.PostedGlLine> { it.postingDate ?: Long.MIN_VALUE }
+                            .thenBy { it.postingSequence ?: Long.MAX_VALUE }
+                            .thenBy { it.entryId }
+                            .thenBy { it.lineId }
+                    )
+
+                val opening = ledgerLines.asSequence()
+                    .filter { from != null && (it.postingDate ?: Long.MAX_VALUE) < from }
+                    .fold(0L) { total, line ->
+                        Math.addExact(total, Math.subtractExact(line.debitAmountPaise, line.creditAmountPaise))
+                    }
+
+                val inRange = ledgerLines.filter { line ->
+                    (from == null || (line.postingDate ?: Long.MIN_VALUE) >= from) &&
+                        (to == null || (line.postingDate ?: Long.MAX_VALUE) <= to)
                 }
-                val opening = validRows.filter { (_, entry, _) ->
-                    from != null && entry.postingDate < from
-                }.fold(0L) { total, (line, _, _) ->
-                    Math.addExact(total, Math.subtractExact(line.debitAmountPaise, line.creditAmountPaise))
-                }
-                val inRange = validRows.filter { (_, entry, _) ->
-                    (from == null || entry.postingDate >= from) && (to == null || entry.postingDate <= to)
-                }.sortedWith(
-                    compareBy<Triple<JournalLineEntity, JournalEntryEntity, VoucherEntity>> { it.second.postingDate }
-                        .thenBy { it.second.postingSequence ?: Long.MAX_VALUE }
-                        .thenBy { it.second.entryId }
-                        .thenBy { it.first.lineId }
-                )
 
                 var running = opening
-                val rows = inRange.map { (line, entry, voucher) ->
-                    running = Math.addExact(running, Math.subtractExact(line.debitAmountPaise, line.creditAmountPaise))
+                val rows = inRange.map { line ->
+                    running = Math.addExact(
+                        running,
+                        Math.subtractExact(line.debitAmountPaise, line.creditAmountPaise)
+                    )
                     LedgerStatementRow(
                         lineId = line.lineId,
-                        entryId = entry.entryId,
-                        voucherNumber = voucher.voucherNumber,
-                        voucherType = voucher.voucherType,
-                        date = entry.postingDate,
-                        narration = voucher.narration,
-                        ledgerName = linesByEntry[entry.entryId].orEmpty()
-                            .asSequence()
-                            .filter { it.ledgerId != selectedLedgerId }
-                            .mapNotNull { allLedgersById[it.ledgerId]?.ledgerName }
-                            .distinct()
-                            .joinToString(", ")
-                            .ifBlank { voucher.narration.ifBlank { voucher.voucherType } },
+                        entryId = line.entryId,
+                        voucherNumber = line.voucherNumber ?: line.voucherId.orEmpty(),
+                        voucherType = line.voucherType ?: "UNKNOWN",
+                        date = line.postingDate ?: 0L,
+                        narration = line.voucherNarration.orEmpty(),
+                        ledgerName = line.ledgerName.orEmpty()
+                            .ifBlank { line.voucherNarration.orEmpty().ifBlank { line.voucherType ?: "Journal entry" } },
                         debit = line.debitAmountPaise,
                         credit = line.creditAmountPaise,
                         runningBalance = running
                     )
                 }
-                LedgerStatementResult(opening, running, rows)
+                LedgerStatementResult(
+                    openingBalance = opening,
+                    closingBalance = running,
+                    rows = rows,
+                    integrityWarnings = integrity.issues.map { it.message }.distinct()
+                )
             }
         } catch (exception: CancellationException) {
             throw exception
