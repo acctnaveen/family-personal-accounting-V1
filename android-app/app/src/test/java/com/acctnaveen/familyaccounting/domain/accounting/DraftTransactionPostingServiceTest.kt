@@ -8,6 +8,10 @@ import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.data.local.entity.PersonalLoanAccountEntity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -361,6 +365,59 @@ class DraftTransactionPostingServiceTest {
         assertEquals(1, database.voucherDao().getAll().size)
         assertEquals(1, database.journalEntryDao().getAll().size)
         assertEquals(2, database.journalLineDao().getAll().size)
+    }
+
+    @Test
+    fun concurrentDifferentDraftsReceiveUniqueVoucherNumbersAndBothPost() = runBlocking {
+        database.draftTransactionDao().insert(draft("parallel-one", "DEBIT"))
+        database.draftTransactionDao().insert(draft("parallel-two", "DEBIT"))
+
+        val results = coroutineScope {
+            listOf(
+                async(Dispatchers.IO) {
+                    service.postDraft(context, "parallel-one", BANK_LEDGER, EXPENSE_LEDGER)
+                },
+                async(Dispatchers.IO) {
+                    service.postDraft(context, "parallel-two", BANK_LEDGER, EXPENSE_LEDGER)
+                }
+            ).awaitAll()
+        }
+
+        assertTrue(results.all { it.success })
+        val vouchers = database.voucherDao().getAll()
+        assertEquals(2, vouchers.size)
+        assertEquals(2, vouchers.map { it.voucherNumber }.distinct().size)
+        assertEquals(
+            setOf("PV-2023-00001", "PV-2023-00002"),
+            vouchers.map { it.voucherNumber }.toSet()
+        )
+        assertEquals(2, database.journalEntryDao().getAll().size)
+        assertEquals(4, database.journalLineDao().getAll().size)
+        assertEquals("POSTED", database.draftTransactionDao().getById("parallel-one")?.status)
+        assertEquals("POSTED", database.draftTransactionDao().getById("parallel-two")?.status)
+        assertAllPostedEntriesHaveFinancialYearMetadata()
+    }
+
+    @Test
+    fun concurrentAttemptsToPostSameDraftCreateOnlyOneVoucher() = runBlocking {
+        database.draftTransactionDao().insert(draft("parallel-same", "DEBIT"))
+
+        val results = coroutineScope {
+            listOf(
+                async(Dispatchers.IO) {
+                    service.postDraft(context, "parallel-same", BANK_LEDGER, EXPENSE_LEDGER)
+                },
+                async(Dispatchers.IO) {
+                    service.postDraft(context, "parallel-same", BANK_LEDGER, EXPENSE_LEDGER)
+                }
+            ).awaitAll()
+        }
+
+        assertEquals(1, results.count { it.success })
+        assertEquals(1, database.voucherDao().getAll().size)
+        assertEquals(1, database.journalEntryDao().getAll().size)
+        assertEquals(2, database.journalLineDao().getAll().size)
+        assertEquals("POSTED", database.draftTransactionDao().getById("parallel-same")?.status)
     }
 
     @Test
