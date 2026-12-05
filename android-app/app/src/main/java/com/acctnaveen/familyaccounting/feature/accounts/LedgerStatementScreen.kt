@@ -39,10 +39,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
-import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
-import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
-import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 import com.acctnaveen.familyaccounting.data.repository.GeneralLedgerRepository
 import com.acctnaveen.familyaccounting.feature.reports.ReportDrillDownDialog
 import com.acctnaveen.familyaccounting.feature.reports.ReportDrillDownRequest
@@ -272,6 +269,14 @@ fun LedgerStatementScreen() {
                     Text("Opening Balance  ${formatSignedBalance(data.openingBalance)}")
                     Text("Closing Balance  ${formatSignedBalance(data.closingBalance)}", style = MaterialTheme.typography.titleMedium)
                     Text("Transactions: ${data.rows.size}", style = MaterialTheme.typography.labelSmall)
+                    if (data.integrityWarnings.isNotEmpty()) {
+                        Text(
+                            "Some posted entries were excluded because of accounting data issues (" +
+                                data.integrityWarnings.size + "). Review Settings → Data Integrity.",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                 }
             }
             LedgerStatementExportActions(
