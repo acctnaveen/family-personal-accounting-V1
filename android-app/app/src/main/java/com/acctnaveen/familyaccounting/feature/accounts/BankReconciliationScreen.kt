@@ -258,8 +258,7 @@ fun BankReconciliationScreen() {
 
             if (bankLedgers.isEmpty()) {
                 Text(
-                    text = "No active Asset ledgers found. " +
-                        "Create your bank ledger under Asset in Accounts.",
+                    text = "No bank ledgers found. Create a Savings Bank or Current Bank ledger in Accounts, or set up your bank account from SMS review.",
                     color = MaterialTheme.colorScheme.error
                 )
             }
