@@ -159,25 +159,12 @@ fun OpeningBalanceScreen() {
             }
             ledgers = loadedLedgers
 
-            // Hide ledgers that already received an opening balance from the
-            // next batch. The service repeats this check transactionally, so UI
-            // state is only guidance and never the integrity boundary.
-            val openingVoucherIds = withContext(Dispatchers.IO) {
-                database.voucherDao().getAll()
-                    .filter { it.voucherType.equals("OPENING_BALANCE", ignoreCase = true) }
-                    .map { it.voucherId }
-                    .toSet()
-            }
-            val openingEntryIds = withContext(Dispatchers.IO) {
-                database.journalEntryDao().getAll()
-                    .filter { it.voucherId in openingVoucherIds }
-                    .map { it.entryId }
-                    .toSet()
-            }
+            // One indexed join returns only ledgers that already have an
+            // opening-balance journal line. The posting service repeats the
+            // duplicate check inside its write transaction; this is UI guidance.
             postedOpeningLedgerIds = withContext(Dispatchers.IO) {
-                database.journalLineDao().getAll()
-                    .filter { it.entryId in openingEntryIds }
-                    .map { it.ledgerId }
+                database.journalLineDao()
+                    .getAllLedgerIdsWithPostedOpeningBalance()
                     .toSet()
             }
 
@@ -578,7 +565,7 @@ fun OpeningBalanceScreen() {
                             .ofEpochMilli(openingDate)
                             .atZone(ZoneOffset.UTC)
                             .toLocalDate()
-                            .atStartOfDay(ZoneId.systemDefault())
+                            .atStartOfDay(ZoneId.of("Asia/Kolkata"))
                             .toInstant()
                             .toEpochMilli()
 

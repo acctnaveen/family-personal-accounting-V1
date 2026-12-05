@@ -275,7 +275,7 @@ fun DashboardScreen(
                             },
                             assetRegisterCount = registeredAssets.size,
                             isBalanceSheetBalanced = reports.balanceSheet.isBalanced,
-                            integrityIssueCount = integrity.issues.size,
+                            integrityIssueCount = integrity.quarantinedEntryIds.size,
                             hasTransactionsThisMonth = reports.dayBook.isNotEmpty(),
                             draftsAwaitingReview = draftsAwaitingReview,
                             possibleDuplicateDrafts = possibleDuplicateDrafts,

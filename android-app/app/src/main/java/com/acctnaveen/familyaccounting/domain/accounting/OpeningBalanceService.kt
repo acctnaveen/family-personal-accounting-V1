@@ -72,9 +72,13 @@ class OpeningBalanceService {
                 context.applicationContext
             )
 
-            val requestedLedgerIds = balances.map { it.ledgerId } + openingBalanceEquityLedgerId
-            val postableLedgerIds = database.ledgerDao()
-                .getActivePostableLedgerIds(requestedLedgerIds)
+            val requestedLedgerIds = (balances.map { it.ledgerId } + openingBalanceEquityLedgerId)
+                .distinct()
+            // Stay below SQLite's bind-parameter limit even for a large opening batch.
+            val postableLedgerIds = requestedLedgerIds.chunked(500)
+                .flatMap { chunk ->
+                    database.ledgerDao().getActivePostableLedgerIds(chunk)
+                }
                 .toSet()
 
             val equityLedger = database.ledgerDao()

@@ -51,6 +51,7 @@ interface JournalEntryDao {
               SELECT 1
               FROM bank_statement_transactions AS matched_rows
               WHERE matched_rows.matchedJournalEntryId = journal_entries.entryId
+                AND matched_rows.bankLedgerId = :bankLedgerId
                 AND matched_rows.status = 'MATCHED'
           )
         """

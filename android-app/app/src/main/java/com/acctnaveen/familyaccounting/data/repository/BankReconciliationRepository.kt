@@ -78,7 +78,7 @@ class BankReconciliationRepository(context: Context) {
                     statementDate = statementDate,
                     statementBalancePaise = statementBalancePaise
                 ),
-                integrityIssueCount = integrity.issues.size
+                integrityIssueCount = integrity.quarantinedEntryIds.size
             )
         }
     }

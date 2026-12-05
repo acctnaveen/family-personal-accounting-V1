@@ -192,15 +192,23 @@ interface BankStatementTransactionDao {
         SET status = 'MATCHED',
             matchedJournalEntryId = :journalEntryId
         WHERE statementRowId = :rowId
+          AND bankLedgerId = :bankLedgerId
           AND status = 'IMPORTED'
+          AND EXISTS (
+              SELECT 1 FROM journal_lines
+              WHERE journal_lines.entryId = :journalEntryId
+                AND journal_lines.ledgerId = :bankLedgerId
+          )
           AND NOT EXISTS (
               SELECT 1 FROM bank_statement_transactions
               WHERE matchedJournalEntryId = :journalEntryId
+                AND bankLedgerId = :bankLedgerId
                 AND status = 'MATCHED'
           )
     """)
     suspend fun confirmMatchIfAvailable(
         rowId: String,
+        bankLedgerId: String,
         journalEntryId: String
     ): Int
 

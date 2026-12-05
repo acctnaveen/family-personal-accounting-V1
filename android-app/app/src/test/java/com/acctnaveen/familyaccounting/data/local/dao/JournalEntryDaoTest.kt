@@ -147,6 +147,168 @@ class JournalEntryDaoTest {
     }
 
     @Test
+    fun confirmMatchIfAvailable_rejectsEntryFromDifferentBankLedger() = runBlocking {
+        val date = 1_735_689_600_000L
+        database.voucherDao().insert(
+            VoucherEntity("V-MATCH", "PV-MATCH", "PAYMENT", date, "Test payment")
+        )
+        entryDao.insert(JournalEntryEntity("ENTRY-MATCH", "V-MATCH", date))
+        database.journalLineDao().insertAll(
+            listOf(
+                JournalLineEntity("MATCH-BANK-2", "ENTRY-MATCH", "BANK-2", 0L, 5_000L),
+                JournalLineEntity("MATCH-EXPENSE", "ENTRY-MATCH", "EXPENSE", 5_000L, 0L)
+            )
+        )
+        database.bankStatementTransactionDao().insert(
+            BankStatementTransactionEntity(
+                statementRowId = "ROW-BANK-1",
+                importBatchId = "BATCH-1",
+                sourceFileName = "statement.csv",
+                bankLedgerId = "BANK-1",
+                transactionDate = date,
+                narration = "Test",
+                direction = "DEBIT",
+                amountPaise = 5_000L,
+                sourceRowNumber = 2,
+                sourceFingerprint = "FP-1"
+            )
+        )
+
+        val changed = database.bankStatementTransactionDao().confirmMatchIfAvailable(
+            rowId = "ROW-BANK-1",
+            bankLedgerId = "BANK-1",
+            journalEntryId = "ENTRY-MATCH"
+        )
+
+        assertEquals(0, changed)
+        assertEquals("IMPORTED", database.bankStatementTransactionDao()
+            .getById("ROW-BANK-1")?.status)
+    }
+
+    @Test
+    fun confirmMatchIfAvailable_acceptsOnlyEntryForSameBankLedger() = runBlocking {
+        val date = 1_735_689_600_000L
+        database.voucherDao().insert(
+            VoucherEntity("V-MATCH-SAME", "PV-MATCH-SAME", "PAYMENT", date, "Test payment")
+        )
+        entryDao.insert(JournalEntryEntity("ENTRY-MATCH-SAME", "V-MATCH-SAME", date))
+        database.journalLineDao().insertAll(
+            listOf(
+                JournalLineEntity("MATCH-BANK-1", "ENTRY-MATCH-SAME", "BANK-1", 0L, 5_000L),
+                JournalLineEntity("MATCH-EXPENSE-1", "ENTRY-MATCH-SAME", "EXPENSE", 5_000L, 0L)
+            )
+        )
+        database.bankStatementTransactionDao().insert(
+            BankStatementTransactionEntity(
+                statementRowId = "ROW-BANK-1-SAME",
+                importBatchId = "BATCH-1",
+                sourceFileName = "statement.csv",
+                bankLedgerId = "BANK-1",
+                transactionDate = date,
+                narration = "Test",
+                direction = "DEBIT",
+                amountPaise = 5_000L,
+                sourceRowNumber = 2,
+                sourceFingerprint = "FP-1-SAME"
+            )
+        )
+
+        val changed = database.bankStatementTransactionDao().confirmMatchIfAvailable(
+            rowId = "ROW-BANK-1-SAME",
+            bankLedgerId = "BANK-1",
+            journalEntryId = "ENTRY-MATCH-SAME"
+        )
+
+        assertEquals(1, changed)
+        assertEquals("MATCHED", database.bankStatementTransactionDao()
+            .getById("ROW-BANK-1-SAME")?.status)
+    }
+
+    @Test
+    fun contraJournalEntryCanMatchOnceForEachBankLedgerButNotTwiceForSameBank() = runBlocking {
+        val date = 1_735_689_600_000L
+        database.voucherDao().insert(
+            VoucherEntity("V-CONTRA", "CV-2026-00001", "CONTRA", date, "Own account transfer")
+        )
+        entryDao.insert(JournalEntryEntity("ENTRY-CONTRA", "V-CONTRA", date))
+        database.journalLineDao().insertAll(
+            listOf(
+                JournalLineEntity("CONTRA-BANK-1", "ENTRY-CONTRA", "BANK-1", 0L, 5_000L),
+                JournalLineEntity("CONTRA-BANK-2", "ENTRY-CONTRA", "BANK-2", 5_000L, 0L)
+            )
+        )
+        database.bankStatementTransactionDao().insertAll(
+            listOf(
+                BankStatementTransactionEntity(
+                    statementRowId = "ROW-BANK-1",
+                    importBatchId = "BATCH-1",
+                    sourceFileName = "bank-1.csv",
+                    bankLedgerId = "BANK-1",
+                    transactionDate = date,
+                    narration = "Transfer out",
+                    direction = "DEBIT",
+                    amountPaise = 5_000L,
+                    sourceRowNumber = 2,
+                    sourceFingerprint = "FP-BANK-1"
+                ),
+                BankStatementTransactionEntity(
+                    statementRowId = "ROW-BANK-2",
+                    importBatchId = "BATCH-2",
+                    sourceFileName = "bank-2.csv",
+                    bankLedgerId = "BANK-2",
+                    transactionDate = date,
+                    narration = "Transfer in",
+                    direction = "CREDIT",
+                    amountPaise = 5_000L,
+                    sourceRowNumber = 2,
+                    sourceFingerprint = "FP-BANK-2"
+                ),
+                BankStatementTransactionEntity(
+                    statementRowId = "ROW-BANK-1-SECOND",
+                    importBatchId = "BATCH-3",
+                    sourceFileName = "bank-1.csv",
+                    bankLedgerId = "BANK-1",
+                    transactionDate = date,
+                    narration = "Duplicate bank one row",
+                    direction = "DEBIT",
+                    amountPaise = 5_000L,
+                    sourceRowNumber = 3,
+                    sourceFingerprint = "FP-BANK-1-SECOND"
+                )
+            )
+        )
+
+        val bankOneMatch = database.bankStatementTransactionDao().confirmMatchIfAvailable(
+            rowId = "ROW-BANK-1",
+            bankLedgerId = "BANK-1",
+            journalEntryId = "ENTRY-CONTRA"
+        )
+        assertEquals(1, bankOneMatch)
+        assertEquals(
+            emptyList<String>(),
+            entryDao.getByBankLedgerAndDateRange("BANK-1", date, date).map { it.entryId }
+        )
+        assertEquals(
+            listOf("ENTRY-CONTRA"),
+            entryDao.getByBankLedgerAndDateRange("BANK-2", date, date).map { it.entryId }
+        )
+
+        val bankTwoMatch = database.bankStatementTransactionDao().confirmMatchIfAvailable(
+            rowId = "ROW-BANK-2",
+            bankLedgerId = "BANK-2",
+            journalEntryId = "ENTRY-CONTRA"
+        )
+        assertEquals(1, bankTwoMatch)
+
+        val duplicateBankOneMatch = database.bankStatementTransactionDao().confirmMatchIfAvailable(
+            rowId = "ROW-BANK-1-SECOND",
+            bankLedgerId = "BANK-1",
+            journalEntryId = "ENTRY-CONTRA"
+        )
+        assertEquals(0, duplicateBankOneMatch)
+    }
+
+    @Test
     fun getLedgerIdsWithPostedOpeningBalance_checksOnlyRequestedLedgersAndIgnoresNormalVouchers() = runBlocking {
         val date = 1_735_689_600_000L
         database.voucherDao().insert(
@@ -170,6 +332,10 @@ class JournalEntryDaoTest {
             .getLedgerIdsWithPostedOpeningBalance(listOf("BANK", "CASH", "CAPITAL", "NEW"))
 
         assertEquals(setOf("BANK", "CAPITAL"), result.toSet())
+
+        val allOpeningLedgerIds = database.journalLineDao()
+            .getAllLedgerIdsWithPostedOpeningBalance()
+        assertEquals(setOf("BANK", "CAPITAL"), allOpeningLedgerIds.toSet())
     }
 
 }
