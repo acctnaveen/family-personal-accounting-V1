@@ -95,7 +95,7 @@ class BankTransactionMatchingRepository(context: Context) {
                     lines = journalLines,
                     dateToleranceDays = dateToleranceDays
                 ),
-                integrityIssueCount = integrity.issues.size
+                integrityIssueCount = integrity.quarantinedEntryIds.size
             )
         }
     }
