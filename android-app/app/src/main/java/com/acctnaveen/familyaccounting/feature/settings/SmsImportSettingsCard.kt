@@ -435,8 +435,9 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
                     Text("The app cannot switch on a restricted Android permission by itself.")
                     Text("1. Open App info using the button below.")
                     Text("2. Open Permissions > SMS and allow access if Android offers it.")
-                    Text("3. If Android explicitly shows an Allow restricted settings option, use it only if you trust the app installation source, then return here and retry.")
-                    Text("If Android does not offer SMS access, install the app from its approved distribution source. Some restricted permissions can only be allow-listed by the installer.")
+                    Text("Important: Android classifies READ_SMS and RECEIVE_SMS as hard-restricted permissions. The app cannot switch these on itself; the installer that installed the app must allow-list them.")
+                    Text("The Allow restricted settings menu does not remove this installer requirement. If this APK was installed by downloading it directly, its installer may not have allow-listed SMS access. Do not uninstall the app just to test this, because that may delete your local accounting data.")
+                    Text("If SMS access remains blocked, continue with manual vouchers and bank-statement imports until an approved installer build is available.")
                     Text("SMS access is optional. You can continue using manual vouchers and bank statement imports.")
                 }
             },
