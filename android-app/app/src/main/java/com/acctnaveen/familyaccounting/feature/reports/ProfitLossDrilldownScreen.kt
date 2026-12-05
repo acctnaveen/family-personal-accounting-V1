@@ -24,12 +24,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
+import com.acctnaveen.familyaccounting.data.repository.ValidatedReportSnapshotRepository
 import com.acctnaveen.familyaccounting.domain.accounting.AccountingVoucherClassification
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withContext
 import java.math.BigDecimal
 import java.text.NumberFormat
 import java.time.LocalDate
@@ -73,7 +70,8 @@ private data class ProfitLossDrilldownData(
     val expensePaise: Long,
     val ledgers: List<ProfitLossLedgerSummary>,
     val sources: List<ProfitLossSourceSummary>,
-    val vouchers: List<ProfitLossVoucherDetail>
+    val vouchers: List<ProfitLossVoucherDetail>,
+    val integrityIssueCount: Int
 )
 
 @Composable
@@ -92,108 +90,96 @@ fun ProfitLossDrilldownScreen(refreshKey: Int = 0) {
         loading = true
         error = ""
         try {
-            report = withContext(Dispatchers.IO) {
-                val db = DatabaseProvider.getDatabase(context.applicationContext)
-                val today = LocalDate.now()
-                val from = if (today.monthValue >= 4) LocalDate.of(today.year, 4, 1)
-                    else LocalDate.of(today.year - 1, 4, 1)
-                val to = from.plusYears(1).minusDays(1)
-                val zone = ZoneId.systemDefault()
-                val startMillis = from.atStartOfDay(zone).toInstant().toEpochMilli()
-                val endMillis = to.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1L
+            val zone = ZoneId.of("Asia/Kolkata")
+            val today = LocalDate.now(zone)
+            val from = if (today.monthValue >= 4) LocalDate.of(today.year, 4, 1)
+                else LocalDate.of(today.year - 1, 4, 1)
+            val to = from.plusYears(1).minusDays(1)
+            val startMillis = from.atStartOfDay(zone).toInstant().toEpochMilli()
+            val endMillis = to.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1L
+            val snapshot = ValidatedReportSnapshotRepository(context).load(startMillis, endMillis)
+            val ledgers = snapshot.ledgers
+            val vouchers = snapshot.vouchers
+            val lines = snapshot.lines.filter { line ->
+                val voucher = line.voucherId?.let(vouchers::get)
+                voucher != null && !AccountingVoucherClassification.isYearEndClosingVoucher(
+                    voucher.voucherType, voucher.narration
+                )
+            }
 
-                val ledgers = db.ledgerDao().getAll().associateBy { it.ledgerId }
-                val vouchers = db.voucherDao().getAll().associateBy { it.voucherId }
-                val entries = db.journalEntryDao().getAll().filter { entry ->
-                    entry.postingDate in startMillis..endMillis &&
-                        !AccountingVoucherClassification.isYearEndClosingVoucher(
-                            vouchers[entry.voucherId]?.voucherType,
-                            vouchers[entry.voucherId]?.narration
-                        )
-                }
-                val entryIds = entries.map { it.entryId }.toSet()
-                val lines = db.journalLineDao().getAll().filter { it.entryId in entryIds }
-                val entriesByVoucher = entries.groupBy { it.voucherId }
-                val linesByEntry = lines.groupBy { it.entryId }
-                val drafts = db.draftTransactionDao().getAll().first()
-                val statementRows = db.bankStatementTransactionDao().getAllSnapshot()
-                val sourceByVoucher = mutableMapOf<String, String>()
-                drafts.filter { !it.postedVoucherId.isNullOrBlank() }.forEach {
-                    sourceByVoucher.putIfAbsent(it.postedVoucherId!!, it.sourceType.uppercase(Locale.ROOT))
-                }
-
-                val details = vouchers.values.mapNotNull { voucher ->
-                    val voucherEntries = entriesByVoucher[voucher.voucherId].orEmpty()
-                    if (voucherEntries.isEmpty()) return@mapNotNull null
-                    val voucherLines = voucherEntries.flatMap { linesByEntry[it.entryId].orEmpty() }
-                    var income = 0L
-                    var expense = 0L
-                    voucherLines.groupBy { it.ledgerId }.forEach { (ledgerId, accountLines) ->
-                        when (normalizeProfitLossAccountType(ledgers[ledgerId]?.accountType.orEmpty())) {
-                            "INCOME" -> income = accountLines.fold(income) { total, line ->
-                                Math.addExact(total, Math.subtractExact(line.creditAmountPaise, line.debitAmountPaise))
-                            }
-                            "EXPENSE" -> expense = accountLines.fold(expense) { total, line ->
-                                Math.addExact(total, Math.subtractExact(line.debitAmountPaise, line.creditAmountPaise))
-                            }
-                        }
-                    }
-                    if (income == 0L && expense == 0L) return@mapNotNull null
-                    val hasStatementMatch = voucherEntries.any { entry ->
-                        statementRows.any { it.status == "MATCHED" && it.matchedJournalEntryId == entry.entryId }
-                    }
-                    val source = sourceByVoucher[voucher.voucherId]
-                        ?: if (hasStatementMatch) "BANK STATEMENT" else "MANUAL / OTHER"
-                    ProfitLossVoucherDetail(
-                        voucher = voucher,
-                        source = source,
-                        incomePaise = income,
-                        expensePaise = expense,
-                        lines = voucherLines.map { line ->
-                            ProfitLossLineDetail(
-                                ledgerId = line.ledgerId,
-                                ledgerName = ledgers[line.ledgerId]?.ledgerName ?: "Unknown ledger",
-                                debitPaise = line.debitAmountPaise,
-                                creditPaise = line.creditAmountPaise
-                            )
-                        }
-                    )
-                }
-
-                val ledgerSummaries = lines.groupBy { it.ledgerId }.mapNotNull { (ledgerId, ledgerLines) ->
-                    val ledger = ledgers[ledgerId] ?: return@mapNotNull null
-                    val type = normalizeProfitLossAccountType(ledger.accountType)
-                    if (type != "INCOME" && type != "EXPENSE") return@mapNotNull null
-                    val amount = if (type == "INCOME") {
-                        ledgerLines.fold(0L) { total, line ->
+            val details = lines.groupBy { it.voucherId!! }.mapNotNull { (voucherId, voucherLines) ->
+                val voucher = vouchers[voucherId] ?: return@mapNotNull null
+                var income = 0L
+                var expense = 0L
+                voucherLines.groupBy { it.ledgerId }.forEach { (ledgerId, accountLines) ->
+                    when (normalizeProfitLossAccountType(ledgers[ledgerId]?.accountType.orEmpty())) {
+                        "INCOME" -> income = accountLines.fold(income) { total, line ->
                             Math.addExact(total, Math.subtractExact(line.creditAmountPaise, line.debitAmountPaise))
                         }
-                    } else {
-                        ledgerLines.fold(0L) { total, line ->
+                        "EXPENSE" -> expense = accountLines.fold(expense) { total, line ->
                             Math.addExact(total, Math.subtractExact(line.debitAmountPaise, line.creditAmountPaise))
                         }
                     }
-                    if (amount == 0L) null else ProfitLossLedgerSummary(ledgerId, ledger.ledgerName, type, amount)
-                }.sortedWith(compareBy<ProfitLossLedgerSummary> { it.accountType }.thenByDescending { it.amountPaise })
-
-                val sourceSummaries = details.groupBy { it.source }.map { (source, rows) ->
-                    ProfitLossSourceSummary(
-                        source = source,
-                        incomePaise = rows.fold(0L) { total, row -> Math.addExact(total, row.incomePaise) },
-                        expensePaise = rows.fold(0L) { total, row -> Math.addExact(total, row.expensePaise) }
-                    )
-                }.sortedBy { it.source }
-
-                ProfitLossDrilldownData(
-                    fromDate = from,
-                    toDate = to,
-                    incomePaise = details.fold(0L) { total, row -> Math.addExact(total, row.incomePaise) },
-                    expensePaise = details.fold(0L) { total, row -> Math.addExact(total, row.expensePaise) },
-                    ledgers = ledgerSummaries,
-                    sources = sourceSummaries,
-                    vouchers = details.sortedByDescending { it.voucher.voucherDate }
+                }
+                if (income == 0L && expense == 0L) return@mapNotNull null
+                val hasStatementMatch = voucherLines.any { it.entryId in snapshot.matchedEntryIds }
+                val linkedSource = voucherLines.firstNotNullOfOrNull { line ->
+                    line.reversalOfVoucherId?.let(snapshot.sourceByVoucher::get)
+                        ?: line.correctsVoucherId?.let(snapshot.sourceByVoucher::get)
+                }
+                val source = snapshot.sourceByVoucher[voucherId]
+                    ?: linkedSource
+                    ?: if (hasStatementMatch) "BANK STATEMENT" else "MANUAL / OTHER"
+                ProfitLossVoucherDetail(
+                    voucher = voucher,
+                    source = source,
+                    incomePaise = income,
+                    expensePaise = expense,
+                    lines = voucherLines.map { line ->
+                        ProfitLossLineDetail(
+                            ledgerId = line.ledgerId,
+                            ledgerName = line.ledgerName ?: "Unknown ledger",
+                            debitPaise = line.debitAmountPaise,
+                            creditPaise = line.creditAmountPaise
+                        )
+                    }
                 )
             }
+
+            val ledgerSummaries = lines.groupBy { it.ledgerId }.mapNotNull { (ledgerId, ledgerLines) ->
+                val ledger = ledgers[ledgerId] ?: return@mapNotNull null
+                val type = normalizeProfitLossAccountType(ledger.accountType)
+                if (type != "INCOME" && type != "EXPENSE") return@mapNotNull null
+                val amount = if (type == "INCOME") {
+                    ledgerLines.fold(0L) { total, line ->
+                        Math.addExact(total, Math.subtractExact(line.creditAmountPaise, line.debitAmountPaise))
+                    }
+                } else {
+                    ledgerLines.fold(0L) { total, line ->
+                        Math.addExact(total, Math.subtractExact(line.debitAmountPaise, line.creditAmountPaise))
+                    }
+                }
+                if (amount == 0L) null else ProfitLossLedgerSummary(ledgerId, ledger.ledgerName, type, amount)
+            }.sortedWith(compareBy<ProfitLossLedgerSummary> { it.accountType }.thenByDescending { it.amountPaise })
+
+            val sourceSummaries = details.groupBy { it.source }.map { (source, rows) ->
+                ProfitLossSourceSummary(
+                    source = source,
+                    incomePaise = rows.fold(0L) { total, row -> Math.addExact(total, row.incomePaise) },
+                    expensePaise = rows.fold(0L) { total, row -> Math.addExact(total, row.expensePaise) }
+                )
+            }.sortedBy { it.source }
+
+            report = ProfitLossDrilldownData(
+                fromDate = from,
+                toDate = to,
+                incomePaise = details.fold(0L) { total, row -> Math.addExact(total, row.incomePaise) },
+                expensePaise = details.fold(0L) { total, row -> Math.addExact(total, row.expensePaise) },
+                ledgers = ledgerSummaries,
+                sources = sourceSummaries,
+                vouchers = details.sortedByDescending { it.voucher.voucherDate },
+                integrityIssueCount = snapshot.integrityIssues.size
+            )
         } catch (exception: Exception) {
             error = exception.message ?: "Unable to load Profit & Loss details."
         } finally {
@@ -213,6 +199,13 @@ fun ProfitLossDrilldownScreen(refreshKey: Int = 0) {
             Text(error, color = MaterialTheme.colorScheme.error)
         } else if (current != null) {
             Text("Financial year: ${current.fromDate} to ${current.toDate}", style = MaterialTheme.typography.bodySmall)
+            if (current.integrityIssueCount > 0) {
+                Text(
+                    "${current.integrityIssueCount} invalid or incomplete journal record(s) were excluded from this report. Review Accounting Data Integrity in Settings.",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
             Text(
                 "Refunds and reversals reduce the original ledger category; negative balances are shown as contra balances, not silently moved to another account type.",
                 style = MaterialTheme.typography.bodySmall

@@ -97,6 +97,25 @@ class DraftTransactionDaoTest {
         assertEquals(setOf("current", "original", "corrected"), result.map { it.draftId }.toSet())
     }
 
+
+    @Test
+    fun getPostedForReportDateRangeIncludesOnlyPostedDraftsLinkedToVouchersInRange() = runBlocking {
+        val date = 1_700_000_000_000L
+        database.journalEntryDao().insert(
+            JournalEntryEntity("in-range", "voucher-in", date)
+        )
+        database.journalEntryDao().insert(
+            JournalEntryEntity("out-of-range", "voucher-out", date + 50_000L)
+        )
+        dao.insert(draft("posted-in", "POSTED", "fp-in", "voucher-in"))
+        dao.insert(draft("posted-out", "POSTED", "fp-out", "voucher-out"))
+        dao.insert(draft("pending-in", "PENDING_REVIEW", "fp-pending", "voucher-in"))
+
+        val result = dao.getPostedForReportDateRange(date - 1L, date + 10L)
+
+        assertEquals(setOf("posted-in"), result.map { it.draftId }.toSet())
+    }
+
     @Test
     fun hasOtherPostedFingerprint_detectsPostedDraft() = runBlocking {
         dao.insert(draft("posted", status = "POSTED", fingerprint = "same-fingerprint"))
