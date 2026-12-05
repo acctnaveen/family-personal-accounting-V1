@@ -64,12 +64,13 @@ class MerchantSpendingCalculator {
 
                 val purpose = draft.confirmedPurpose.orEmpty().trim().uppercase(Locale.ROOT)
                 val direction = draft.direction.trim().uppercase(Locale.ROOT)
+                val confirmedExpensePurpose = purpose in EXPENSE_PURPOSES
                 val eligibleMovement = if (linkedMovement) {
                     // A correction/reversal is attributable only to an original
-                    // confirmed expense SMS, never to a loan or transfer.
-                    direction == "DEBIT" && purpose !in NON_EXPENSE_PURPOSES
+                    // confirmed expense SMS, never to an unknown purpose, loan or transfer.
+                    direction == "DEBIT" && confirmedExpensePurpose
                 } else {
-                    (direction == "DEBIT" && purpose !in NON_EXPENSE_PURPOSES && netExpense > 0L) ||
+                    (direction == "DEBIT" && confirmedExpensePurpose && netExpense > 0L) ||
                         (direction == "CREDIT" && purpose == "REFUND" && netExpense < 0L)
                 }
                 if (!eligibleMovement) return@mapNotNull null
@@ -121,16 +122,14 @@ class MerchantSpendingCalculator {
             accountType.equals("COST", true)
 
     private companion object {
-        val NON_EXPENSE_PURPOSES = setOf(
-            "LOAN_GIVEN",
-            "LOAN_RECEIVED",
-            "LOAN_REPAYMENT",
-            "LOAN_RECOVERY",
-            "OWN_ACCOUNT_TRANSFER",
-            "CASH_WITHDRAWAL",
-            "CASH_DEPOSIT",
-            "CARD_BILL_SETTLEMENT",
-            "REFUND"
+        val EXPENSE_PURPOSES = setOf(
+            "EXPENSE",
+            "PERSONAL_EXPENSE",
+            "PURCHASE",
+            "BILL_PAYMENT",
+            "BANK_CHARGES",
+            "CARD_PURCHASE",
+            "SHARED_EXPENSE"
         )
     }
 }
