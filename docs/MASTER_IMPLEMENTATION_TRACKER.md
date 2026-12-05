@@ -1,8 +1,8 @@
 # Master Implementation Tracker — Family & Personal Accounting
 
-Last reviewed: 5 December 2026 (reconciled against main after PR #103)  
+Last reviewed: 5 December 2026 (reconciled against main after PR #104 and main CI run #1202)  
 Repository: acctnaveen/family-personal-accounting-V1  
-Source of truth: this tracker + PRODUCT_DIRECTION_2026-12-05.md
+Source of truth: this tracker + PRODUCT_DIRECTION_2026-12-05.md. The Product Direction's data-preservation policy overrides any older contradictory wording in historical notes.
 
 This is the durable checklist for the owner-approved quality-first rebuild. An implementation checkbox is marked complete only when the code is merged to `main` and relevant automated tests pass. Separate acceptance checkboxes remain open until accounting evidence or physical-device validation is recorded; a green CI run alone does not certify device UX or accounting correctness.
 
@@ -12,7 +12,7 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 
 - [x] Personal and family accounting only.
 - [x] No business sales, purchases, inventory, GST, payroll, supplier/customer management or business invoicing.
-- [x] User has authorized broad redesign, replacement of weak logic, Room schema changes and reset of test data when genuinely necessary.
+- [x] User has authorized a full quality-first rebuild: retain what is correct and redesign/fix what is weak or incomplete. Preserve all existing user data; only disposable automated test fixtures may be reset.
 - [x] Preserve existing user vouchers, ledgers, opening balances, SMS records, bank records, loan/family data and backups. Never reset or delete user data as a shortcut; any destructive test reset must be isolated to disposable test fixtures.
 - [ ] Final owner acceptance on a physical Android phone.
 
@@ -167,7 +167,7 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 - [x] Main after PR #98 documentation update passed run #1186 (debug APK and unit tests); PR workflow skips permanent release signing.
 - [x] PR #100 India-date consistency CI run #1188 passed unit tests and debug APK build; main run #1190 was superseded/cancelled by the subsequent main push.
 - [x] Main after PR #99 passed run #1191; signed Play Store AAB and release APK artifacts were uploaded and verified.
-- [ ] Verify latest post-PR #103 main run #1200 for the signed release baseline.
+- [x] Verify latest post-PR #104 main run #1202: all jobs succeeded, including unit tests, debug APK, Room schema, signed release APK, Play Store AAB and release artifact verification.
 - [ ] Verify versionCode/versionName, signing identity and package ID.
 - [ ] Install over the current app and fresh-install on a real Android phone.
 - [ ] Run critical manual journeys: opening balance, expense, income, transfer, loan EMI, card purchase/payment, SMS review, bank reconciliation and all key reports.
@@ -211,6 +211,7 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 - [x] PR #101 — reconcile the master tracker after PRs #98–#100, fix formatting and record existing SMS/loan safeguards; CI run #1196 passed and merged.
 - [x] PR #102 — add concurrent voucher-number uniqueness and same-draft idempotency Robolectric tests; CI run #1193 passed and merged.
 - [x] PR #103 — add ledger-specific opening-balance navigation and correction-history filtering from Ledger Statement; CI run #1199 passed and merged.
+- [x] PR #104 — reconcile the tracker with the ledger-specific opening-balance shortcut and current main validation; main CI run #1202 passed.
 - [x] PR #87 — closed as superseded by PR #89 after its earlier implementation failed CI.
 
 ## Working rules

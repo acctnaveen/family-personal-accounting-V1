@@ -1,15 +1,20 @@
 # Product Direction — Quality-First Rebuild Programme (5 December 2026)
 
-## Owner-approved development policy
+## Owner-approved development policy — controlling rule
 
-The owner has explicitly confirmed that the application is currently used for testing and that preservation of existing vouchers, ledgers, opening balances, SMS records, backups, or database compatibility is not a mandatory constraint during this development phase. The owner authorizes broad changes, including replacing accounting logic, redesigning the Room schema, changing navigation and UI, removing obsolete code, and resetting test data where genuinely necessary to deliver a substantially better product.
+The approved direction is to rebuild and correct the entire Family & Personal Accounting application. Existing implementation that is already correct should be retained; weak, incomplete or incorrect parts should be redesigned and replaced in controlled, tested batches.
 
-This authorization changes the product priority; it is not an instruction to destroy data indiscriminately. Engineering decisions must be evidence-led:
-- Prefer a clean, coherent architecture over preserving weak legacy implementation.
-- Do not retain incorrect accounting logic merely for backward compatibility.
-- A database reset or destructive migration may be used only when a documented redesign requires it and the test/release workflow makes the impact explicit.
-- Keep a reproducible test dataset and automated regression coverage so resets never become a substitute for proper engineering.
-- Never claim that a change, build, test, device check, or release is complete without evidence.
+**Existing user data must be preserved.** This includes vouchers, journal entries and lines, ledgers, opening balances and their correction history, SMS records, bank accounts/statements/matches, loans, family data, assets, settings and backups. Do not reset production/user data, drop populated tables, or use destructive migrations as a shortcut. Any schema change must have a tested, non-destructive migration path from every supported database version. Destructive resets are allowed only for isolated disposable test fixtures that cannot touch user data.
+
+The user has explicitly confirmed this data-preservation rule in the project conversations. Any older wording elsewhere in this repository that appears to authorize resetting real user/test-device data is superseded by this policy and must be corrected.
+
+Engineering rules:
+- Preserve sound completed functionality; do not rewrite it without evidence of a defect or a clear architectural benefit.
+- Replace incorrect accounting logic rather than carrying it forward.
+- Keep changes in reviewable feature branches and PRs; do not commit unfinished work directly to `main`.
+- Run relevant unit, migration, integration and build checks; merge only after required checks pass.
+- Never claim device acceptance, data safety, accounting correctness or release readiness without the corresponding evidence.
+- Maintain a durable tracker/handover so work can resume without asking the owner to repeat requirements.
 
 ## Product boundary
 
