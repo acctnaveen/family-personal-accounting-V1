@@ -92,6 +92,21 @@ interface BankStatementTransactionDao {
         journalEntryId: String
     ): Int
 
+    @Query("""
+        SELECT DISTINCT je.entryId
+        FROM bank_statement_transactions AS bst
+        INNER JOIN journal_entries AS je
+            ON je.entryId = bst.matchedJournalEntryId
+        WHERE bst.status = 'MATCHED'
+          AND bst.matchedJournalEntryId IS NOT NULL
+          AND (:fromDateInclusive IS NULL OR je.postingDate >= :fromDateInclusive)
+          AND (:toDateInclusive IS NULL OR je.postingDate <= :toDateInclusive)
+    """)
+    suspend fun getMatchedJournalEntryIdsForPostingDateRange(
+        fromDateInclusive: Long? = null,
+        toDateInclusive: Long? = null
+    ): List<String>
+
     @Query("SELECT sourceFingerprint FROM bank_statement_transactions WHERE sourceFingerprint IN (:fingerprints)")
     suspend fun getExistingFingerprints(
         fingerprints: List<String>
