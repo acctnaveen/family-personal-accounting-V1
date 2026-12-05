@@ -1,6 +1,6 @@
 # Master Implementation Tracker — Family & Personal Accounting
 
-Last reviewed: 5 December 2026 (updated after PRs #84–#92)  
+Last reviewed: 5 December 2026 (updated after PRs #84–#92; PR #95 audit in progress)  
 Repository: acctnaveen/family-personal-accounting-V1  
 Source of truth: this tracker + PRODUCT_DIRECTION_2026-12-05.md
 
@@ -57,7 +57,7 @@ This is the durable checklist for the owner-approved quality-first rebuild. A ch
 - [x] Financial statement reports, budget actuals and family spending use integrity-validated posted GL entries (PRs #62, #65, #85 and #86).
 - [x] Expense Analysis now uses integrity-validated posted GL lines, bounded date queries, reversal-aware net expense/payment movements and quarantine warnings (PR #89).
 - [x] Merchant Spending now uses validated posted GL, confirmed SMS payee attribution, refund netting and original-payee inheritance for linked reversals/corrections; draft lookup is date-bounded (PR #92).
-- [ ] Migrate Profit & Loss drill-down, ReportDrillDownDialog and remaining report drill-downs to validated GL reads; do not use raw voucher/SMS collections. Detailed Trial Balance uses the shared report snapshot (PR #91).
+- [ ] Migrate Profit & Loss drill-down, ReportDrillDownDialog and remaining report drill-downs to validated GL reads; do not use raw voucher/SMS collections. PR #95 implements P&L and shared drilldown validated snapshots; await CI and merge.
 - [ ] Every report row drills down to voucher and journal lines; P&L drill-down uses period ledger rows and excludes technical year-end closing entries.
 - [x] Ledger Book supports CSV, PDF and Excel export from its report calculation (PR #84).
 - [ ] Verify export parity for every other report; exports must reuse the exact screen calculation output and totals.
@@ -81,6 +81,8 @@ This is the durable checklist for the owner-approved quality-first rebuild. A ch
 - [ ] Refund/reversal SMS must match the original transaction or enter a dedicated review workflow.
 - [ ] Test sender variations, amount formats, dates, references, partial account numbers, false positives and duplicate clusters.
 
+- [ ] Replace OpeningBalanceScreen's broad voucher/entry/line reads with a targeted opening-ledger query; retain transactional service validation.
+
 ## E. Bank accounts, statements and reconciliation — P1
 
 - [ ] Bank account setup creates/reuses a correct bank ledger and maps last-four digits safely.
@@ -91,7 +93,7 @@ This is the durable checklist for the owner-approved quality-first rebuild. A ch
 - [x] Reconciled items cannot be suggested for matching again; already-matched journal entries are excluded from all unmatched statement-row suggestions (PR #75).
 - [x] Bank reconciliation selector shows active bank leaf ledgers under Savings/Current Bank groups or explicitly linked bank accounts; excludes cash and other assets (PR #81).
 - [x] Users can unmatch a statement row without changing or reversing its posted voucher (PR #79).
-- [ ] Bank balance dashboard uses posted ledger balances and labels imported/statement balances distinctly.
+- [ ] Bank balance dashboard uses posted ledger balances and labels imported/statement balances distinctly. Main-source audit found DashboardScreen currently calculates bank balances and recent activity from broad raw journal reads; next P0 is a validated, bounded Dashboard repository.
 - [x] Credit-card outstanding summary now uses a transactionally consistent, integrity-validated posted-GL snapshot and surfaces quarantined-entry count (PR #76).
 - [ ] Balance gap assistant explains likely causes without auto-adjusting books.
 
