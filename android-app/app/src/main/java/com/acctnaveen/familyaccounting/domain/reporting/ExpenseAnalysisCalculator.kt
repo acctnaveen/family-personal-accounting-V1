@@ -42,7 +42,7 @@ class ExpenseAnalysisCalculator {
                 }
                 val netExpensePaise = expenseLines.fold(0L) { total, line ->
                     Math.addExact(total, Math.subtractExact(line.debitAmountPaise, line.creditAmountPaise))
-                }.coerceAtLeast(0L)
+                }
                 val partyLines = voucherLines.filter { line ->
                     val ledger = ledgerById[line.ledgerId] ?: return@filter false
                     ledger.accountType.equals("LIABILITY", true) &&
