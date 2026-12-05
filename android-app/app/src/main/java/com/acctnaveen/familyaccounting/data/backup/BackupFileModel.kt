@@ -6,6 +6,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.BudgetEntity
 import com.acctnaveen.familyaccounting.data.local.entity.ExpenseAllocationEntity
 import com.acctnaveen.familyaccounting.data.local.entity.FamilyMemberEntity
 import com.acctnaveen.familyaccounting.data.local.entity.FinancialYearEntity
+import com.acctnaveen.familyaccounting.data.local.entity.FinancialScheduleEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
@@ -29,7 +30,7 @@ data class BackupFileModel(
     val backupFormatVersion: Int = 1,
 
     // Room database version at the time of export.
-    val databaseVersion: Int = 12,
+    val databaseVersion: Int = 14,
 
     // Backup creation time in Unix milliseconds.
     val exportedAt: Long = System.currentTimeMillis(),
@@ -66,5 +67,6 @@ data class BackupFileModel(
     val familyMembers: List<FamilyMemberEntity> = emptyList(),
     val expenseAllocations: List<ExpenseAllocationEntity> = emptyList(),
     val merchantCategoryRules: List<MerchantCategoryRuleEntity> = emptyList(),
-    val personalLoanAccounts: List<PersonalLoanAccountEntity> = emptyList()
+    val personalLoanAccounts: List<PersonalLoanAccountEntity> = emptyList(),
+    val financialSchedules: List<FinancialScheduleEntity> = emptyList()
 )
