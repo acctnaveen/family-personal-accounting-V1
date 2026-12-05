@@ -19,8 +19,9 @@ data class MerchantSpendingReport(
 
 /**
  * Attributes confirmed SMS-originated transactions to merchants only when
- * the linked voucher has validated posted expense-ledger movements.
- * Refund credits reduce merchant spending rather than disappearing.
+ * their vouchers have integrity-validated posted expense-ledger movements.
+ * Refund credits reduce spend; linked reversals and corrected replacements
+ * inherit the original voucher's merchant attribution.
  */
 class MerchantSpendingCalculator {
 
@@ -29,44 +30,65 @@ class MerchantSpendingCalculator {
         postedSmsDrafts: List<DraftTransactionEntity>,
         quarantinedEntryCount: Int = 0
     ): MerchantSpendingReport {
-        val expenseByVoucher = validatedLines
-            .filter { isExpenseAccount(it.accountType) && it.voucherId != null }
-            .groupBy { it.voucherId!! }
-            .mapValues { (_, lines) ->
-                lines.fold(0L) { total, line ->
-                    Math.addExact(
-                        total,
-                        Math.subtractExact(line.debitAmountPaise, line.creditAmountPaise)
-                    )
-                }
-            }
-
-        val attributable = postedSmsDrafts
+        val draftsByVoucher = postedSmsDrafts
             .asSequence()
             .filter { it.status.equals("POSTED", true) }
             .filter { it.sourceType.equals("SMS", true) }
             .filter { !it.postedVoucherId.isNullOrBlank() }
             .filter { !it.merchantOrParty.isNullOrBlank() }
+            .filter { it.amountPaise > 0L }
             .distinctBy { it.postedVoucherId }
-            .mapNotNull { draft ->
-                val voucherId = draft.postedVoucherId ?: return@mapNotNull null
-                val netExpense = expenseByVoucher[voucherId] ?: return@mapNotNull null
+            .associateBy { it.postedVoucherId!! }
+
+        val attributable = validatedLines
+            .filter { it.voucherId != null && it.postingDate != null }
+            .groupBy { it.voucherId!! }
+            .mapNotNull { (voucherId, voucherLines) ->
+                val ownerVoucherId = voucherLines.firstNotNullOfOrNull {
+                    it.reversalOfVoucherId ?: it.correctsVoucherId
+                } ?: voucherId
+                val linkedMovement = ownerVoucherId != voucherId
+                val draft = draftsByVoucher[ownerVoucherId]
+                    ?: draftsByVoucher[voucherId]
+                    ?: return@mapNotNull null
+
+                val expenseLines = voucherLines.filter { isExpenseAccount(it.accountType) }
+                if (expenseLines.isEmpty()) return@mapNotNull null
+                val netExpense = expenseLines.fold(0L) { total, line ->
+                    Math.addExact(
+                        total,
+                        Math.subtractExact(line.debitAmountPaise, line.creditAmountPaise)
+                    )
+                }
+                if (netExpense == 0L) return@mapNotNull null
+
                 val purpose = draft.confirmedPurpose.orEmpty().trim().uppercase(Locale.ROOT)
                 val direction = draft.direction.trim().uppercase(Locale.ROOT)
-                val attributableAmount = when {
-                    direction == "DEBIT" && purpose !in NON_EXPENSE_PURPOSES && netExpense > 0L ->
-                        minOf(netExpense, draft.amountPaise)
-                    direction == "CREDIT" && purpose == "REFUND" && netExpense < 0L ->
-                        Math.negateExact(minOf(Math.negateExact(netExpense), draft.amountPaise))
-                    else -> return@mapNotNull null
-                }
-                if (draft.amountPaise <= 0L || attributableAmount == 0L) {
-                    null
+                val eligibleMovement = if (linkedMovement) {
+                    // A correction/reversal is attributable only to an original
+                    // confirmed expense SMS, never to a loan or transfer.
+                    direction == "DEBIT" && purpose !in NON_EXPENSE_PURPOSES
                 } else {
-                    draft.merchantOrParty!!.trim() to attributableAmount
+                    (direction == "DEBIT" && purpose !in NON_EXPENSE_PURPOSES && netExpense > 0L) ||
+                        (direction == "CREDIT" && purpose == "REFUND" && netExpense < 0L)
                 }
+                if (!eligibleMovement) return@mapNotNull null
+
+                val absoluteMovement = if (netExpense < 0L) {
+                    Math.negateExact(netExpense)
+                } else {
+                    netExpense
+                }
+                val attributableAmount = minOf(absoluteMovement, draft.amountPaise)
+                if (attributableAmount == 0L) return@mapNotNull null
+
+                val signedAmount = if (netExpense < 0L) {
+                    Math.negateExact(attributableAmount)
+                } else {
+                    attributableAmount
+                }
+                draft.merchantOrParty!!.trim() to signedAmount
             }
-            .toList()
 
         val grouped = attributable
             .groupBy { it.first.lowercase(Locale.ROOT) }
@@ -79,6 +101,7 @@ class MerchantSpendingCalculator {
                     transactionCount = items.size
                 )
             }
+            .filter { it.totalExpensePaise != 0L }
             .sortedWith(compareByDescending<MerchantSpendingRow> { it.totalExpensePaise }
                 .thenBy { it.merchant.lowercase(Locale.ROOT) })
 
