@@ -1,6 +1,6 @@
 # Master Implementation Tracker — Family & Personal Accounting
 
-Last reviewed: 5 December 2026 (reconciled against main after PRs #98–#102)  
+Last reviewed: 5 December 2026 (reconciled against main after PR #103)  
 Repository: acctnaveen/family-personal-accounting-V1  
 Source of truth: this tracker + PRODUCT_DIRECTION_2026-12-05.md
 
@@ -42,7 +42,7 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 - [ ] Verify used-ledger deletion/archive safeguards and dependency messaging.
 - [ ] Make Create Ledger and search usable inline without losing voucher progress.
 - [x] Make Opening Balances and posted-balance corrections directly discoverable from Accounts → Opening Balances (PR #70).
-- [ ] Add an opening-balance visibility/correction shortcut from individual ledger detail.
+- [x] Ledger Statement provides a direct opening-balance shortcut; it preselects the ledger and filters correction history to matching opening-balance batches (PR #103).
 - [x] Initial opening balance entry by ledger, opening date and Dr/Cr side is implemented through Accounts → Opening Balances.
 - [x] Posted opening-balance correction uses preview + explicit confirmation, then linked reversal and replacement; original voucher remains in history.
 - [ ] Complete populated-device correction-history acceptance.
@@ -167,6 +167,7 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 - [x] Main after PR #98 documentation update passed run #1186 (debug APK and unit tests); PR workflow skips permanent release signing.
 - [x] PR #100 India-date consistency CI run #1188 passed unit tests and debug APK build; main run #1190 was superseded/cancelled by the subsequent main push.
 - [x] Main after PR #99 passed run #1191; signed Play Store AAB and release APK artifacts were uploaded and verified.
+- [ ] Verify latest post-PR #103 main run #1200 for the signed release baseline.
 - [ ] Verify versionCode/versionName, signing identity and package ID.
 - [ ] Install over the current app and fresh-install on a real Android phone.
 - [ ] Run critical manual journeys: opening balance, expense, income, transfer, loan EMI, card purchase/payment, SMS review, bank reconciliation and all key reports.
@@ -205,9 +206,11 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 - [x] PR #96 — use validated posted GL for Dashboard and transactionally consistent Bank Reconciliation reads; merged after CI passed.
 - [x] PR #97 — validate bank matching, allow distinct bank sides of one Contra entry to reconcile, streamline Opening Balance duplicate lookup, and standardize India-local date boundaries; CI run #1183 passed and merged.
 - [x] PR #98 — reconcile the master tracker with features already implemented on main; documentation CI run #1185 passed and merged.
-- [x] PR #99 — show date-bounded unmatched bank-statement deposits and withdrawals with counts; PR CI run #1189 passed and merged. Main CI run #1191 is pending.
+- [x] PR #99 — show date-bounded unmatched bank-statement deposits and withdrawals with counts; PR CI run #1189 passed and main CI run #1191 passed with signed release artifacts.
 - [x] PR #100 — standardize Asia/Kolkata date handling across Quick Entry, Quick Loan, Asset Register, schedules, Ledger Statement and Cash/Bank Book; CI run #1188 passed and merged.
+- [x] PR #101 — reconcile the master tracker after PRs #98–#100, fix formatting and record existing SMS/loan safeguards; CI run #1196 passed and merged.
 - [x] PR #102 — add concurrent voucher-number uniqueness and same-draft idempotency Robolectric tests; CI run #1193 passed and merged.
+- [x] PR #103 — add ledger-specific opening-balance navigation and correction-history filtering from Ledger Statement; CI run #1199 passed and merged.
 - [x] PR #87 — closed as superseded by PR #89 after its earlier implementation failed CI.
 
 ## Working rules
