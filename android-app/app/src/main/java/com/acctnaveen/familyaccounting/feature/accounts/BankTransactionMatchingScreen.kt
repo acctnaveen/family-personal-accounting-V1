@@ -221,8 +221,9 @@ fun BankTransactionMatchingScreen(
                                                                 "This statement row has already been processed."
                                                             }
                                                             val changed = dao.confirmMatchIfAvailable(
-                                                                row.statementRowId,
-                                                                candidate.journalEntryId
+                                                                rowId = row.statementRowId,
+                                                                bankLedgerId = bankLedgerId,
+                                                                journalEntryId = candidate.journalEntryId
                                                             )
                                                             require(changed == 1) {
                                                                 "This statement row or journal entry has already been matched."
