@@ -16,14 +16,14 @@ This is the durable checklist for the owner-approved quality-first rebuild. A ch
 
 ## A. Accounting foundation — P0
 
-- [ ] One canonical, transactional posting boundary for every posted voucher.
+- [x] One canonical, transactional posting boundary for posted vouchers in manual, SMS/draft, card, EMI, Contra, opening-balance, correction, reversal and financial-year-close workflows.
 - [ ] Verify all creation paths (manual, SMS, loan, card, opening balance, correction, reversal, financial-year close) use that boundary or an equally strict atomic domain workflow.
-- [ ] Validate voucher, entry and line identifiers; dates; currency; voucher number; active postable leaf ledgers.
-- [ ] Enforce at least two lines per posted entry; exactly one positive Dr/Cr side per line; equal non-zero totals; checked arithmetic.
-- [ ] Enforce atomic rollback on any failed insert or linked side-effect.
+- [x] Canonical posting boundary validates voucher, entry and line identifiers; dates; voucher number; balanced lines; active postable leaf ledgers.
+- [x] Enforce at least two lines per posted entry; exactly one positive Dr/Cr side per line; equal non-zero totals; checked arithmetic.
+- [x] Enforce atomic rollback on failed voucher inserts and linked SMS/loan/draft side-effects; closed-FY rollback regression test added.
 - [ ] Enforce idempotency and duplicate prevention across every import/source path.
-- [ ] Prevent posting into closed financial years; verify Indian FY resolution and posting order.
-- [ ] Verify corrections and reversals preserve the original voucher and cannot be repeated.
+- [x] Prevent posting into closed financial years; verify Indian FY resolution and posting order for canonical posting flows.
+- [x] Verify corrections and reversals preserve the original voucher and cannot be repeated; system year-end close vouchers cannot be manually corrected/reversed.
 - [ ] Verify opening balance journal generation, equity balancing, correction history and no duplicate opening entries.
 - [ ] Verify voucher numbering is unique under concurrent posting.
 - [ ] Build a deterministic golden fixture covering Payment, Receipt, Contra, Journal, opening balance, correction, reversal, refund, loan principal/interest, card purchase/settlement and asset acquisition/disposal.
@@ -46,14 +46,14 @@ This is the durable checklist for the owner-approved quality-first rebuild. A ch
 - [x] Ledger Statement calculator and running-balance layout merged in PR #60.
 - [ ] Day Book, Cash Book and Bank Book: date range, deterministic order, opening/period/closing totals and ledger drill-down.
 - [ ] Trial Balance: cumulative as-of date, debit/credit totals and visible imbalance warning.
-- [ ] Profit & Loss: selected period only; refunds/credits reduce the correct expense; no transfers/principal treated as income or expense.
+- [x] Profit & Loss: selected period only; refunds/credits reduce the correct expense; transfers/principal are not income/expense; year-end closing transfers are excluded from P&L but retained in Day Book, Trial Balance and Balance Sheet.
 - [ ] Balance Sheet: cumulative as-of date; assets = liabilities + equity including accumulated profit.
 - [ ] Cash Flow: classify operating/investing/financing movements; exclude non-cash and own-account transfers appropriately.
 - [ ] Expense analysis: merchant attribution, category filtering, refunds and payment-vs-expense distinction.
 - [ ] Reports must use validated posted journal lines, not SMS text or unposted drafts.
-- [ ] Every report row drills down to voucher and journal lines.
+- [ ] Every report row drills down to voucher and journal lines; P&L drill-down uses period ledger rows and excludes technical year-end closing entries.
 - [ ] Screen and CSV/PDF export use the same calculation output and totals.
-- [ ] Add date-bound queries, pagination/aggregation where needed; avoid loading future or irrelevant full history.
+- [x] Financial reports use date-bounded journal-entry queries and load only vouchers referenced by validated entries; further pagination/aggregation remains to be assessed.
 - [ ] Verify empty state, no-data state, large history and date-boundary behavior.
 
 ## D. SMS, UPI and transaction intelligence — P0/P1
@@ -133,8 +133,8 @@ This is the durable checklist for the owner-approved quality-first rebuild. A ch
 ## J. Delivery and release quality — P0
 
 - [ ] Unit tests and Room/Robolectric tests pass on latest main.
-- [ ] Debug APK builds and is downloadable from GitHub Actions.
-- [ ] Signed release APK and Play Store AAB build and artifact verification pass.
+- [x] Debug APK builds and is downloadable from GitHub Actions (main run #1040 artifact verified).
+- [x] Signed release APK and Play Store AAB build and artifact verification pass (main run #1040 release artifact verified).
 - [ ] Verify versionCode/versionName, signing identity and package ID.
 - [ ] Install over the current app and fresh-install on a real Android phone.
 - [ ] Run critical manual journeys: opening balance, expense, income, transfer, loan EMI, card purchase/payment, SMS review, bank reconciliation and all key reports.
@@ -148,7 +148,9 @@ This is the durable checklist for the owner-approved quality-first rebuild. A ch
 - [x] PR #59 — Ledger Book calculator/UI and validated posted-line read path merged; PR CI passed.
 - [x] PR #60 — Ledger Statement calculator/UI and validated posted-line read path merged; PR CI passed.
 - [x] PR #61 — Opening Balance journal builder/service and tests merged; PR CI passed.
-- [ ] PR #62 — bounded financial-report reads; awaiting CI and review at tracker creation.
+- [x] PR #64 — canonical transactional posting boundary for SMS, card, EMI, Contra, correction, reversal and year-end close; CI passed and merged.
+- [x] PR #65 — correct year-end P&L reporting and period-based drill-downs; CI passed and merged.
+- [x] PR #62 — bounded financial-report reads; merged after CI passed.
 
 ## Working rules
 
