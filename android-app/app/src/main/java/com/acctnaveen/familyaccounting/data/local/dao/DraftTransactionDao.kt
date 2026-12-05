@@ -126,11 +126,26 @@ interface DraftTransactionDao {
           AND TRIM(postedVoucherId) != ''
           AND merchantOrParty IS NOT NULL
           AND TRIM(merchantOrParty) != ''
-          AND postedVoucherId IN (:voucherIds)
+          AND postedVoucherId IN (
+              SELECT DISTINCT voucherId
+              FROM journal_entries
+              WHERE postingDate BETWEEN :fromDateInclusive AND :toDateInclusive
+              UNION
+              SELECT DISTINCT reversalOfVoucherId
+              FROM journal_entries
+              WHERE reversalOfVoucherId IS NOT NULL
+                AND postingDate BETWEEN :fromDateInclusive AND :toDateInclusive
+              UNION
+              SELECT DISTINCT correctsVoucherId
+              FROM journal_entries
+              WHERE correctsVoucherId IS NOT NULL
+                AND postingDate BETWEEN :fromDateInclusive AND :toDateInclusive
+          )
         ORDER BY updatedAt DESC, draftId ASC
     """)
-    suspend fun getPostedForCategoryLearningByVoucherIds(
-        voucherIds: List<String>
+    suspend fun getPostedForCategoryLearningForPostingDateRange(
+        fromDateInclusive: Long,
+        toDateInclusive: Long
     ): List<DraftTransactionEntity>
 
     // All imported transactions for one specific bank account.
