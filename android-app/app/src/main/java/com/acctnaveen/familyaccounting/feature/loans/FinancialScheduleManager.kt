@@ -207,7 +207,8 @@ fun FinancialScheduleManager() {
                             principalOutstandingPaise = outstandingPaise,
                             annualInterestRateBps = rateBps,
                             dueDay = if (type == "CREDIT_CARD") dueDate.dayOfMonth else null,
-                            statementDay = null,
+                            statementDay = if (type == "CREDIT_CARD") statementDayValue else null,
+                            minimumDuePaise = if (type == "CREDIT_CARD") minimumDuePaise else null,
                             createdAt = now,
                             updatedAt = now
                         )
