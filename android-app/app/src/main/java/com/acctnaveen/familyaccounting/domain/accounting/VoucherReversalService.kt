@@ -48,7 +48,7 @@ class VoucherReversalService(
                 }
 
                 val marker = "Reversal of ${original.voucherNumber} |"
-                if (database.journalEntryDao().getReversalForOriginalVoucherId(originalVoucherId) != null ||
+                if (voucherDao.getReversalForOriginalVoucherId(originalVoucherId) != null ||
                     voucherDao.getReversalForOriginalVoucher(marker) != null) {
                     return@withTransaction failure("This voucher has already been reversed.")
                 }
