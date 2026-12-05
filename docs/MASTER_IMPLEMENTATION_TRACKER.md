@@ -176,7 +176,7 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 - [x] PR #107 — bounded Dashboard recent-activity journal query; PR CI run #1206 passed and the change is merged to main.
 - [x] PR #108 — ledger hierarchy depth and active-descendant validation; main CI run #1211 passed and the change is merged to main.
 - [x] PR #109 — credit-card statement register and partial payment allocation; PR CI run #1212 passed and the code is squash-merged into the PR #110 integration branch (not yet merged to main).
-- [ ] PR #110 — single integration PR for unified six-column histories, Excel exports, card statement register/partial allocation, additive Room 16→17 migration and backup compatibility; remains draft. Run #1270 passed tests, debug APK and schema artifact upload on code head `ddcae8563f307a949ed4be976d8f24bd8296ed64`; confirm latest head after any subsequent docs/code commit.
+- [ ] PR #110 — single integration PR for unified six-column histories, Excel exports, card statement register/partial allocation/reconciliation, additive Room 16→17 migration and backup compatibility; remains draft pending final acceptance. Run #1274 passed all 422 unit tests, debug APK build, Room schema upload and debug APK upload on code head `2c4b884821f1dc7cfd21269200b7b0b69e5d506f`. Artifacts: debug APK `15936564988`, Room schemas `15937645013`.
 - [ ] Verify versionCode/versionName, signing identity and package ID.
 - [ ] Install over the current app and fresh-install on a real Android phone.
 - [ ] Run critical manual journeys: opening balance, expense, income, transfer, loan EMI, card purchase/payment, SMS review, bank reconciliation and all key reports.

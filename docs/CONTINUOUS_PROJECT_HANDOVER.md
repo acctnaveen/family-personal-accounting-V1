@@ -136,3 +136,12 @@ Every report and history destination must offer Excel (.xlsx) export. Summary re
 - Regression coverage includes a fully matching statement, a mismatching statement, and a later-dated card transaction excluded from the earlier statement cut-off.
 - The production XLSX serializers are directly exercised by Robolectric tests that inspect the generated ZIP package and parse its XML. Tests cover the six required history columns, India-local date rendering, XML escaping, and real numeric Dr/Cr/running-balance and summary/currency cells.
 - Remaining acceptance: verify each report's own exported rows match its visible filtered screen rows; exercise workbook opening in common Android spreadsheet apps and complete populated-device journeys.
+
+
+### Follow-up CI evidence — statement reconciliation and XLSX tests
+
+- Run #1272 on commit `b1758fef0f65d1e19b77ded9bb1f8cfa31a06df1` first caught a missing `suspend` modifier around ledger metadata loading; the function was corrected.
+- Run #1273 then compiled successfully and executed 422 tests, catching two fixture/assertion issues: duplicate journal posting sequence in the future-dated card-purchase fixture and the expected Excel amount scale (`100.00`, not `100`). Both were corrected.
+- Run #1274 on commit `2c4b884821f1dc7cfd21269200b7b0b69e5d506f` passed all 422 unit tests, Android debug APK build, Room schema snapshot upload and debug APK artifact upload.
+- Run #1274 artifacts: `Family-Accounting-Debug-APK` (artifact `15936564988`) and `Family-Accounting-Room-Schemas` (artifact `15937645013`).
+- No physical-device installation, spreadsheet-app opening, populated real-statement reconciliation or full report-by-report screen/export parity has been claimed.
