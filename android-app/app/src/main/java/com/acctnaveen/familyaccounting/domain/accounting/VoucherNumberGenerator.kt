@@ -36,6 +36,7 @@ object VoucherNumberGenerator {
             "CONTRA" -> "CV"
             "JOURNAL" -> "JV"
             "YEAR_END_CLOSE" -> "YC"
+            "OPENING_BALANCE" -> "OB"
             else -> voucherType.uppercase().filter { it.isLetterOrDigit() }
                 .take(3).ifBlank { "VCH" }
         }
