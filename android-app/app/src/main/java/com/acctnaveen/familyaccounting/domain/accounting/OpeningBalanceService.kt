@@ -4,7 +4,6 @@ package com.acctnaveen.familyaccounting.domain.accounting
 import android.content.Context
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
-import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 import java.util.UUID
 
