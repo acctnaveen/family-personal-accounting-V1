@@ -2,6 +2,9 @@
 package com.acctnaveen.familyaccounting.feature.settings
 
 import android.net.Uri
+import android.content.Context
+import android.content.ClipData
+import android.content.ClipboardManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import com.acctnaveen.familyaccounting.core.diagnostics.AppCrashDiagnostics
 import com.acctnaveen.familyaccounting.data.backup.BackupRepository
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseIntegrityAuditor
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseIntegrityReport
@@ -70,6 +74,8 @@ fun SettingsScreen(
     var isAuditing by remember { mutableStateOf(false) }
     var integrityReport by remember { mutableStateOf<DatabaseIntegrityReport?>(null) }
     var integrityError by remember { mutableStateOf<String?>(null) }
+    var showDiagnostics by remember { mutableStateOf(false) }
+    var diagnosticsText by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(repository) {
         hasRecoverySnapshot = runCatching { repository.hasRecoverySnapshot() }.getOrDefault(false)
@@ -253,6 +259,28 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+            }
+        }
+
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("App Diagnostics", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    "If the app closes unexpectedly, technical crash details are saved privately on this device. No transaction, SMS or ledger data is included.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedButton(
+                    onClick = {
+                        diagnosticsText = AppCrashDiagnostics.read(context)
+                            ?: "No crash or export-launch diagnostic has been recorded yet."
+                        showDiagnostics = true
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("View Last Crash / Export Error") }
             }
         }
 
@@ -441,6 +469,36 @@ fun SettingsScreen(
         }
 
         Spacer(modifier = Modifier.height(8.dp))
+    }
+
+    if (showDiagnostics) {
+        AlertDialog(
+            onDismissRequest = { showDiagnostics = false },
+            title = { Text("Technical Diagnostics") },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth().height(360.dp).verticalScroll(rememberScrollState())
+                ) {
+                    Text(diagnosticsText.orEmpty(), style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(ClipData.newPlainText("App diagnostics", diagnosticsText.orEmpty()))
+                    showDiagnostics = false
+                }) { Text("Copy Details") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        AppCrashDiagnostics.clear(context)
+                        diagnosticsText = "Diagnostics cleared."
+                    }) { Text("Clear") }
+                    TextButton(onClick = { showDiagnostics = false }) { Text("Close") }
+                }
+            }
+        )
     }
 
     if (showExportPasswordDialog) {
