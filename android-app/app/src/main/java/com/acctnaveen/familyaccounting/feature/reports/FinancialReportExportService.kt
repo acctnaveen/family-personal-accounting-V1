@@ -7,6 +7,7 @@ import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import android.net.Uri
 import com.acctnaveen.familyaccounting.domain.accounting.CashFlowReport
+import com.acctnaveen.familyaccounting.domain.accounting.IndianDateTime
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialReports
 import com.acctnaveen.familyaccounting.domain.accounting.LedgerReportRow
 import java.io.ByteArrayOutputStream
@@ -24,6 +25,14 @@ import java.util.zip.ZipOutputStream
  * Monetary values are stored in paise in the application
  * and exported as rupees with two decimal places.
  */
+internal fun financialReportExportDate(timestamp: Long): String =
+    runCatching {
+        java.time.Instant.ofEpochMilli(timestamp)
+            .atZone(IndianDateTime.zone)
+            .toLocalDate()
+            .format(java.time.format.DateTimeFormatter.ofPattern("dd-MM-yyyy", Locale.ROOT))
+    }.getOrDefault("-")
+
 data class LedgerStatementExportRow(
     val date: Long,
     val voucherNumber: String,
@@ -113,7 +122,7 @@ class FinancialReportExportService(
         rows.forEach { row ->
             sheetRows.add(
                 listOf(
-                    textCell(formatDate(row.date)),
+                    textCell(historyDate(row.date)),
                     textCell(row.voucherNo),
                     textCell(row.particulars),
                     moneyCell(row.debitPaise),
@@ -144,7 +153,7 @@ class FinancialReportExportService(
         )
         rows.forEach { row ->
             lines.add(
-                "${formatDate(row.date)} | ${row.voucherNumber} | " +
+                "${historyDate(row.date)} | ${row.voucherNumber} | " +
                     "${row.particulars} | " +
                     "${formatRupees(row.debitPaise)} | ${formatRupees(row.creditPaise)} | " +
                     formatSignedRupees(row.runningBalancePaise)
@@ -193,7 +202,7 @@ class FinancialReportExportService(
         ))
         rows.forEach { row ->
             sheetRows.add(listOf(
-                textCell(formatDate(row.date)),
+                textCell(historyDate(row.date)),
                 textCell(row.voucherNumber),
                 textCell(row.particulars),
                 moneyCell(row.debitPaise),
@@ -949,19 +958,7 @@ class FinancialReportExportService(
         )
     }
 
-    private fun formatDate(timestamp: Long): String {
-        return runCatching {
-            java.time.Instant.ofEpochMilli(timestamp)
-                .atZone(java.time.ZoneId.systemDefault())
-                .toLocalDate()
-                .format(
-                    java.time.format.DateTimeFormatter.ofPattern(
-                        "dd-MM-yyyy",
-                        Locale.ROOT
-                    )
-                )
-        }.getOrDefault("-")
-    }
+    private fun formatDate(timestamp: Long): String = financialReportExportDate(timestamp)
 
     private fun writeWorkbook(
         output: OutputStream,

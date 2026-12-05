@@ -1,9 +1,19 @@
 package com.acctnaveen.familyaccounting.feature.reports
 
+import java.time.Instant
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LedgerStatementCsvFormatterTest {
+
+    @Test
+    fun allReportAndLedgerExportDatesUseIndianTimezone() {
+        val timestamp = Instant.parse("2026-12-04T20:00:00Z").toEpochMilli()
+
+        assertEquals("05/12/2026", historyDate(timestamp))
+        assertEquals("05-12-2026", financialReportExportDate(timestamp))
+    }
 
     @Test
     fun usesOnlyTheStandardSixColumnHistoryLayout() {

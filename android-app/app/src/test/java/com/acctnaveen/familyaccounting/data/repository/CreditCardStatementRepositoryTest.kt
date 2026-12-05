@@ -197,6 +197,76 @@ class CreditCardStatementRepositoryTest {
     }
 
     @Test
+    fun explicitCreditCardSubtypeIsAcceptedWithoutNameOrCodeHeuristic() = runBlocking {
+        database.ledgerDao().insert(
+            LedgerEntity(
+                ledgerId = "CARD-REGALIA",
+                ledgerCode = "2201",
+                ledgerName = "HDFC Regalia",
+                accountType = "LIABILITY",
+                parentLedgerId = null,
+                isActive = true,
+                accountSubType = "CREDIT_CARD",
+                normalBalance = "CREDIT"
+            )
+        )
+
+        assertTrue(repository.getCardLedgers().any { it.ledgerId == "CARD-REGALIA" })
+        val statement = repository.createStatement(
+            cardLedgerId = "CARD-REGALIA",
+            statementDate = statementDate,
+            dueDate = dueDate,
+            totalDuePaise = 6_000L,
+            minimumDuePaise = null,
+            notes = null
+        )
+        assertEquals("CARD-REGALIA", statement.cardLedgerId)
+    }
+
+    @Test
+    fun crossCardAllocationCannotConsumeAnotherCardsPayment() = runBlocking {
+        database.ledgerDao().insert(
+            LedgerEntity(
+                ledgerId = "CARD-ICICI",
+                ledgerCode = "2202",
+                ledgerName = "ICICI Coral",
+                accountType = "LIABILITY",
+                parentLedgerId = null,
+                isActive = true,
+                accountSubType = "CREDIT_CARD",
+                normalBalance = "CREDIT"
+            )
+        )
+        val iciciStatement = repository.createStatement(
+            cardLedgerId = "CARD-ICICI",
+            statementDate = statementDate,
+            dueDate = dueDate,
+            totalDuePaise = 10_000L,
+            minimumDuePaise = null,
+            notes = null
+        )
+        val invalidLink = CreditCardPaymentAllocationEntity(
+            allocationId = "CROSS-CARD-LINK",
+            statementId = iciciStatement.statementId,
+            voucherId = "V-PAY-1",
+            allocatedAmountPaise = 10_000L
+        )
+        database.creditCardStatementDao().insertAllocation(invalidLink)
+
+        assertFalse(repository.getAvailablePayments("CARD-HDFC").any { it.voucherId == "V-PAY-1" })
+        val summary = repository.getStatements("CARD-ICICI").single()
+        assertEquals(0L, summary.allocatedPaise)
+        assertEquals(10_000L, summary.remainingPaise)
+        assertFalse(summary.allocations.single().isValid)
+
+        assertTrue(repository.removeAllocation(invalidLink.allocationId))
+        assertEquals(
+            10_000L,
+            repository.getAvailablePayments("CARD-HDFC").first { it.voucherId == "V-PAY-1" }.availablePaise
+        )
+    }
+
+    @Test
     fun allocationToMissingVoucherNeverCountsAsPaid() = runBlocking {
         val statement = repository.createStatement(
             cardLedgerId = "CARD-HDFC",

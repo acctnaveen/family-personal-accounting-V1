@@ -208,6 +208,9 @@ class CreditCardStatementRepository(
                 ?: throw IllegalArgumentException("The selected statement no longer exists.")
             val activeAllocations = dao.getAllAllocations().filter { it.isActive }
             val invalidVoucherIds = findInvalidAllocationVoucherIds(statement.cardLedgerId, activeAllocations)
+            require(voucherId !in invalidVoucherIds) {
+                "This payment has an invalid or cross-card allocation. Unlink that allocation before reusing the payment."
+            }
             val validAllocations = activeAllocations.filter { it.voucherId !in invalidVoucherIds }
             val statementAllocated = validAllocations
                 .filter { it.statementId == statementId }
@@ -249,6 +252,7 @@ class CreditCardStatementRepository(
         activeAllocations: List<CreditCardPaymentAllocationEntity>
     ): Set<String> {
         val validPaymentAmounts = validatedCardPaymentAmounts(cardLedgerId)
+        val statementsById = dao.getAllStatements().associateBy { it.statementId }
         return activeAllocations.groupBy { it.voucherId }.mapNotNull { (voucherId, rows) ->
             val validPayment = validPaymentAmounts[voucherId]
             val allocatedForVoucher = runCatching {
@@ -258,7 +262,10 @@ class CreditCardStatementRepository(
             }.getOrNull()
             if (
                 validPayment == null ||
-                rows.any { it.allocatedAmountPaise <= 0L } ||
+                rows.any { allocation ->
+                    allocation.allocatedAmountPaise <= 0L ||
+                        statementsById[allocation.statementId]?.cardLedgerId != cardLedgerId
+                } ||
                 allocatedForVoucher == null ||
                 allocatedForVoucher > validPayment
             ) voucherId else null
@@ -324,6 +331,7 @@ class CreditCardStatementRepository(
     }
 
     private fun isCreditCardLedger(ledger: LedgerEntity): Boolean =
-        ledger.ledgerName.contains("credit card", ignoreCase = true) ||
+        AccountingRules.subTypeOf(ledger) == AccountSubType.CREDIT_CARD ||
+            ledger.ledgerName.contains("credit card", ignoreCase = true) ||
             ledger.ledgerCode.startsWith("CC", ignoreCase = true)
 }

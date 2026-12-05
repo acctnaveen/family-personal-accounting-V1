@@ -1,15 +1,8 @@
 package com.acctnaveen.familyaccounting.feature.reports
 
 import java.math.BigDecimal
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
-
 /** Pure CSV formatter shared by Ledger Statement and Ledger Book exports. */
 object LedgerStatementCsvFormatter {
-    private val dateFormatter = DateTimeFormatter.ofPattern("dd-MM-yyyy", Locale.ROOT)
-        .withZone(ZoneId.systemDefault())
 
     fun format(
         ledgerName: String,
@@ -26,7 +19,7 @@ object LedgerStatementCsvFormatter {
         record("Date", "Voucher No.", "Particulars", "Dr", "Cr", "Running Balance")
         rows.forEach { row ->
             record(
-                dateFormatter.format(Instant.ofEpochMilli(row.date)),
+                historyDate(row.date),
                 row.voucherNumber,
                 row.particulars,
                 money(row.debitPaise),
