@@ -90,6 +90,26 @@ class FinancialYearCloseServiceTest {
         assertEquals(result.openingEntryId, nextYear.openingEntryId)
         assertEquals("OPEN", nextYear.status)
 
+        val closingEntry = database.journalEntryDao().getByVoucherId(
+            database.voucherDao().getById(
+                database.journalEntryDao().getByVoucherId(result.closingEntryId!!)
+                    .single().voucherId
+            )!!.voucherId
+        ).single()
+        val openingEntry = database.journalEntryDao().getByVoucherId(
+            database.journalEntryDao().getByVoucherId(result.openingEntryId!!)
+                .single().voucherId
+        ).single()
+        assertEquals("FY-2026", closingEntry.financialYearId)
+        assertEquals("FY-2027", openingEntry.financialYearId)
+        assertTrue((closingEntry.postingSequence ?: 0L) > 0L)
+        assertTrue((openingEntry.postingSequence ?: 0L) > closingEntry.postingSequence!!)
+        val glIntegrity = GeneralLedgerIntegrityValidator().validate(
+            database.generalLedgerDao().getPostedLines(),
+            database.generalLedgerDao().getEntriesWithoutLines()
+        )
+        assertTrue("Year-end vouchers must remain valid GL rows: ${glIntegrity.issues}", glIntegrity.isComplete)
+
         val openingLines = database.journalLineDao().getByEntryIds(listOf(result.openingEntryId!!))
         val openingBalances = openingLines.associate { line ->
             line.ledgerId to (line.debitAmountPaise - line.creditAmountPaise)
