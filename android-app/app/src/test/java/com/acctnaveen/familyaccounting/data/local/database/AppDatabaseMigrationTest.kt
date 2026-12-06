@@ -184,6 +184,20 @@ class AppDatabaseMigrationTest {
                 val merchantRuleColumns = columns(upgraded, "merchant_category_rules")
                 assertTrue(merchantRuleColumns.contains("purpose"))
                 assertEquals(
+                    1,
+                    scalar(
+                        upgraded,
+                        "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='index_merchant_category_rules_merchantKey_direction_purpose'"
+                    )
+                )
+                assertEquals(
+                    0,
+                    scalar(
+                        upgraded,
+                        "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='index_merchant_category_rules_merchantKey_direction'"
+                    )
+                )
+                assertEquals(
                     if (startVersion >= 8) 1 else 0,
                     scalar(
                         upgraded,
