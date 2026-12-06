@@ -74,6 +74,37 @@ class SmsTransactionGroupingTest {
     }
 
     @Test
+    fun groupsSameMerchantDraftsWhenOnlyAnchorPurposeIsConfirmed() {
+        val confirmedAnchor = draft("anchor").copy(
+            confirmedPurpose = "LOAN_GIVEN",
+            requiresPurposeConfirmation = false
+        )
+        val needsPurpose = draft("pending-person").copy(
+            counterpartyType = "PERSON",
+            requiresPurposeConfirmation = true,
+            confirmedPurpose = null
+        )
+        val samePurposeAlreadyConfirmed = draft("confirmed-peer").copy(
+            confirmedPurpose = "LOAN_GIVEN",
+            requiresPurposeConfirmation = false
+        )
+        val conflictingPurpose = draft("expense-peer").copy(
+            confirmedPurpose = "PERSONAL_EXPENSE",
+            requiresPurposeConfirmation = false
+        )
+
+        val result = SmsTransactionGrouping.findSimilarPendingDrafts(
+            confirmedAnchor,
+            listOf(confirmedAnchor, needsPurpose, samePurposeAlreadyConfirmed, conflictingPurpose)
+        )
+
+        assertEquals(
+            setOf("anchor", "pending-person", "confirmed-peer"),
+            result.map { it.draftId }.toSet()
+        )
+    }
+
+    @Test
     fun doesNotGroupDifferentMerchantBankAccountOrDirection() {
         val anchor = draft("anchor")
         val candidates = listOf(
