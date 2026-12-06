@@ -87,7 +87,12 @@ fun TransactionsScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
 
-Improve transactions hub visual hierarchy
+        FinanceScreenHero(
+            eyebrow = "Activity • Vouchers • SMS automation",
+            title = if (professionalMode) "Voucher Management" else "Transactions",
+            description = "Add entries, review imported transactions and inspect your complete voucher history.",
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+        )
 
         ScrollableTabRow(selectedTabIndex = selectedTab) {
             Tab(
