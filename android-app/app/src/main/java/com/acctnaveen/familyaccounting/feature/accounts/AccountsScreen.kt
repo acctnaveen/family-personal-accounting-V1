@@ -40,7 +40,11 @@ fun AccountsScreen(externalRefreshKey: Int = 0, professionalMode: Boolean = fals
     var openingBalanceFocusLedgerId by rememberSaveable { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-Improve accounts screen hierarchy and opening balance discovery
+            FinanceScreenHero(
+                eyebrow = "Your financial setup",
+                title = "Accounts & Balances",
+                description = "Manage opening balances, ledgers, bank accounts, assets, family records and personal loans."
+            )
         }
         ScrollableTabRow(selectedTabIndex = selectedSection, edgePadding = 12.dp) {
             accountSections.forEachIndexed { index, title ->
