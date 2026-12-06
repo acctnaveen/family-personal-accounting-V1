@@ -1073,7 +1073,14 @@ fun SmsReviewScreen() {
                     group.forEach { candidate ->
                         val id = candidate.draftId
                         if (selectedBankLedgers[id].isNullOrBlank() && id != draft.draftId) selectedBankLedgers[id] = selectedBank
-                        if (selectedCategoryLedgers[id].isNullOrBlank()) selectedCategoryLedgers[id] = selectedCategory
+                        // A selected unconfirmed draft inherits the anchor's
+                        // purpose and therefore must also inherit its matching
+                        // category ledger, not a generic expense/income guess.
+                        if (candidate.confirmedPurpose.isNullOrBlank()) {
+                            selectedCategoryLedgers[id] = selectedCategory
+                        } else if (selectedCategoryLedgers[id].isNullOrBlank()) {
+                            selectedCategoryLedgers[id] = selectedCategory
+                        }
                         if (selectedBankLedgers[id].orEmpty().isNotBlank() && selectedCategoryLedgers[id].orEmpty().isNotBlank() &&
                             (candidate.direction.equals("DEBIT", true) || candidate.direction.equals("CREDIT", true))) selectedSimilarDraftIds[id] = true
                     }
