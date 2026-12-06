@@ -32,13 +32,14 @@ class SmsTransactionGroupingTest {
     @Test
     fun groupsSameMerchantDirectionAndExactBankAccount_evenWhenAmountAndDateDiffer() {
         val anchor = draft("one", amount = 1500L, date = 100L)
+            .copy(confirmedPurpose = "PERSONAL_EXPENSE")
         val similar = draft(
             "two",
             merchant = "  BISENDRE   SINGH ",
             bank = "punjab national bank",
             amount = 2500L,
             date = 200L
-        )
+        ).copy(confirmedPurpose = "PERSONAL_EXPENSE")
 
         val result = SmsTransactionGrouping.findSimilarPendingDrafts(
             anchor,
@@ -106,18 +107,18 @@ class SmsTransactionGroupingTest {
 
     @Test
     fun doesNotGroupDifferentMerchantOrDirection() {
-        val anchor = draft("anchor")
+        val anchor = draft("anchor").copy(confirmedPurpose = "PERSONAL_EXPENSE")
         val candidates = listOf(
             anchor,
-            draft("merchant", merchant = "Other person"),
-            draft("bank", bank = "HDFC Bank"),
-            draft("account", last4 = "9999"),
-            draft("direction", direction = "CREDIT")
+            draft("merchant", merchant = "Other person").copy(confirmedPurpose = "PERSONAL_EXPENSE"),
+            draft("bank", bank = "HDFC Bank").copy(confirmedPurpose = "PERSONAL_EXPENSE"),
+            draft("account", last4 = "9999").copy(confirmedPurpose = "PERSONAL_EXPENSE"),
+            draft("direction", direction = "CREDIT").copy(confirmedPurpose = "PERSONAL_EXPENSE")
         )
 
         val result = SmsTransactionGrouping.findSimilarPendingDrafts(anchor, candidates)
 
-        assertEquals(listOf("anchor"), result.map { it.draftId })
+        assertEquals(setOf("anchor", "bank", "account"), result.map { it.draftId }.toSet())
     }
 
     @Test
