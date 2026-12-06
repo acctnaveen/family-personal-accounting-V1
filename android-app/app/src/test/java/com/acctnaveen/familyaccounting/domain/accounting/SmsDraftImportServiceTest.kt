@@ -99,7 +99,7 @@ class SmsDraftImportServiceTest {
     @Test
     fun refundDraftShowsUniqueOriginalSuggestionButRemainsReviewOnly() = runBlocking {
         val refundMessage =
-            "Rs. 500.00 refunded to A/c XX1234 on 17-04-2026 by AMAZON. UPI Ref No 987654321012."
+            "Rs. 500.00 refund received from AMAZON on 17-04-2026 to A/c XX1234. UPI Ref No 987654321012."
         val parsed = requireNotNull(
             SmsTransactionParser.parse(refundMessage, "HDFCBK", receivedAt)
         )
