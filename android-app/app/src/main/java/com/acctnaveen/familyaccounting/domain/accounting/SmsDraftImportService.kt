@@ -10,6 +10,8 @@ import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
 import java.util.UUID
 import java.util.Locale
+import java.time.Instant
+import java.time.ZoneId
 
 data class SmsDraftImportResult(
     val imported: Boolean,
@@ -206,6 +208,32 @@ class SmsDraftImportService(
                 } else {
                     null
                 }
+                val refundReviewNote = if (
+                    classification.eventKind == SmsEventKind.REFUND ||
+                    classification.eventKind == SmsEventKind.REVERSAL
+                ) {
+                    when (val match = RefundOriginalTransactionMatcher.suggest(
+                        refund = parsed,
+                        eventKind = classification.eventKind,
+                        postedDrafts = database.draftTransactionDao().getPostedForCategoryLearning()
+                    )) {
+                        is RefundOriginalMatch.Unique -> {
+                            val original = match.original
+                            val originalDate = Instant.ofEpochMilli(original.transactionDate)
+                                .atZone(ZoneId.systemDefault())
+                                .toLocalDate()
+                            val originalRupees = original.amountPaise / 100L
+                            val originalPaise = (original.amountPaise % 100L).toString().padStart(2, '0')
+                            "Possible original transaction: ${original.merchantOrParty} on $originalDate for ₹$originalRupees.$originalPaise (voucher ${original.postedVoucherId}). Confirm the original movement; refund/reversal posting remains blocked until matched."
+                        }
+                        is RefundOriginalMatch.Ambiguous ->
+                            "Multiple possible original transactions (${match.candidateCount}) found. Keep this event in review and select the original manually; it cannot be posted as income."
+                        RefundOriginalMatch.None ->
+                            "No high-confidence original transaction found. Keep this refund/reversal in review; it cannot be posted as income."
+                    }
+                } else {
+                    null
+                }
                 val statementReviewNote = statementMatch?.let { row ->
                     "Possible matching bank statement row ${row.sourceRowNumber} from ${row.sourceFileName} exists. Reconcile it against this transaction; do not post a second voucher."
                 }
@@ -234,7 +262,7 @@ class SmsDraftImportService(
                     suggestedPurpose = classification.suggestedPurpose.name,
                     counterpartyType = classification.counterpartyType.name,
                     requiresPurposeConfirmation = classification.requiresPurposeConfirmation,
-                    classificationReason = listOfNotNull(classification.reason, statementReviewNote).joinToString(" "),
+                    classificationReason = listOfNotNull(classification.reason, refundReviewNote, statementReviewNote).joinToString(" "),
                     createdAt = now,
                     updatedAt = now
                 )

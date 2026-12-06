@@ -96,4 +96,40 @@ class SmsDraftImportServiceTest {
         assertTrue(result.imported)
         assertFalse(draft?.classificationReason.orEmpty().contains("bank statement row"))
     }
+    @Test
+    fun refundDraftShowsUniqueOriginalSuggestionButRemainsReviewOnly() = runBlocking {
+        val refundMessage =
+            "Rs. 500.00 refunded to A/c XX1234 on 17-04-2026 by AMAZON. UPI Ref No 987654321012."
+        val parsed = requireNotNull(
+            SmsTransactionParser.parse(refundMessage, "HDFCBK", receivedAt)
+        )
+        assertTrue(parsed.merchantOrParty != null)
+        database.draftTransactionDao().insert(
+            com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity(
+                draftId = "posted-original-purchase",
+                sourceType = "SMS",
+                transactionReference = "ORIGINAL-123456",
+                transactionDate = parsed.transactionDate - 86_400_000L,
+                amountPaise = parsed.amountPaise + 5_000L,
+                direction = "DEBIT",
+                merchantOrParty = parsed.merchantOrParty,
+                narration = "Original merchant purchase",
+                status = "POSTED",
+                bankName = parsed.bankName,
+                accountLast4 = parsed.accountLast4,
+                postedVoucherId = "PURCHASE-001",
+                eventKind = "ACTUAL_DEBIT"
+            )
+        )
+
+        val result = service.importSms(context, refundMessage, "HDFCBK", receivedAt)
+        val draft = database.draftTransactionDao().getById(requireNotNull(result.draftId))
+        val reason = draft?.classificationReason.orEmpty()
+
+        assertTrue(result.imported)
+        assertTrue(reason.contains("Possible original transaction"))
+        assertTrue(reason.contains("PURCHASE-001"))
+        assertTrue(draft?.status == "PENDING_REVIEW")
+    }
+
 }

@@ -23,6 +23,7 @@ This branch is the single integration PR for the remaining quality, accounting, 
 - [x] Add database version 19 migration for nullable voucher externalReference and an indexed lookup; preserve legacy voucher rows and backup compatibility.
 - [x] Enforce one voucher per normalized external reference with a unique index and backup duplicate-reference validation.
 - [x] Auto-link imported statement rows to matching posted vouchers in either import order; a statement row can match only one journal entry per bank ledger.
+- [x] GitHub Actions run #1338 passed the bidirectional statement-to-voucher auto-link tests, unit/Robolectric suite and Debug APK build.
 - [x] Add conservative exact-reference matching in both import orders: statement imports flag existing SMS drafts; SMS imports display a statement-row review hint when the statement arrived first. Amount-mismatch cases are not automatically flagged.
 - [x] Make SMS/UPI duplicate suggestions one-to-one so one bank SMS cannot be paired to multiple UPI drafts.
 - [x] Run Android unit/Robolectric tests and debug APK build on this PR (commit `f1a5a9f95998b7f222ee14567c0f2c383a867b16`; GitHub Actions run #1304 completed successfully).
@@ -34,7 +35,7 @@ This branch is the single integration PR for the remaining quality, accounting, 
 
 ### P0 — Accounting correctness and posting safety
 - [ ] Complete global cross-source idempotency for SMS, UPI, imported statements, manual entry and retries, with stable source-event keys and linked duplicate evidence. [x] Voucher externalReference now guards SMS/manual Quick Entry and specialized SMS posting; [x] statement rows auto-link to an existing voucher only when reference, bank ledger, amount, direction and date agree; [ ] sources without a bank/UPI reference still need conservative manual review.
-- [ ] Match refunds/reversals to the original movement. [x] Unmatched refund/reversal SMS events remain review-only and the posting service rejects them before voucher creation; [ ] original movement suggestion/linking remains.
+- [ ] Complete refund/reversal linking to the original movement. [x] Unmatched events remain review-only and cannot post as income; [x] high-confidence original-purchase suggestions are now shown using merchant, bank/account, amount, direction and date; [ ] explicit user confirmation/link and correct refund journal posting remain.
 - [ ] Opening-balance correction/reversal concurrency tests and populated-book history acceptance.
 - [ ] Expand golden fixture: Journal, correction, reversal, asset disposal, year-end edge cases and multiple-ledger cases.
 - [ ] Reconcile all voucher posting sources and all Dr/Cr totals against independently hand-calculated fixtures.
