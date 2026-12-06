@@ -144,6 +144,7 @@ fun SmsReviewScreen() {
 
     var showSimilarTransactionsDialog by remember { mutableStateOf(false) }
     var similarDraftIds by remember { mutableStateOf<List<String>>(emptyList()) }
+    var similarConfirmedPurpose by remember { mutableStateOf("") }
     val selectedSimilarDraftIds = remember { mutableStateMapOf<String, Boolean>() }
     var similarPosting by remember { mutableStateOf(false) }
     var similarPostingMessage by remember { mutableStateOf("") }
@@ -351,7 +352,14 @@ fun SmsReviewScreen() {
                     modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text("Same merchant, direction and exact bank account. Amounts and dates may differ. Review each selected row before posting.")
+                    Text(
+                        "Same merchant, direction and bank account. Amounts and dates may differ. Selected drafts without a purpose will inherit the confirmed purpose below; review each row before posting."
+                    )
+                    Text(
+                        "Purpose to apply: " + similarConfirmedPurpose.replace('_', ' '),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                     similarDraftIds.forEach { id ->
                         val candidate = pendingDrafts.firstOrNull { it.draftId == id }
                         if (candidate != null) {
@@ -395,7 +403,28 @@ fun SmsReviewScreen() {
                             val failures = mutableListOf<String>()
                             try {
                                 selectedCandidates.forEach { draft ->
-                                    val result = postingService.postDraft(context, draft.draftId, selectedBankLedgers[draft.draftId].orEmpty(), selectedCategoryLedgers[draft.draftId].orEmpty())
+                                    val currentDraft = draftDao.getById(draft.draftId)
+                                    if (currentDraft == null) {
+                                        failures.add((draft.merchantOrParty ?: draft.narration) + ": draft no longer exists")
+                                        return@forEach
+                                    }
+                                    if (currentDraft.confirmedPurpose.isNullOrBlank() &&
+                                        similarConfirmedPurpose.isNotBlank()
+                                    ) {
+                                        draftDao.update(
+                                            currentDraft.copy(
+                                                confirmedPurpose = similarConfirmedPurpose,
+                                                requiresPurposeConfirmation = false,
+                                                updatedAt = System.currentTimeMillis()
+                                            )
+                                        )
+                                    }
+                                    val result = postingService.postDraft(
+                                        context,
+                                        draft.draftId,
+                                        selectedBankLedgers[draft.draftId].orEmpty(),
+                                        selectedCategoryLedgers[draft.draftId].orEmpty()
+                                    )
                                     if (result.success) {
                                         posted++
                                         selectedSimilarDraftIds.remove(draft.draftId)
@@ -1036,6 +1065,8 @@ fun SmsReviewScreen() {
                     val group = com.acctnaveen.familyaccounting.domain.accounting.SmsTransactionGrouping
                         .findSimilarPendingDrafts(draft, pendingDrafts)
                     similarDraftIds = group.map { it.draftId }.distinct()
+                    similarConfirmedPurpose = (draft.confirmedPurpose ?: draft.suggestedPurpose)
+                        .trim().uppercase(Locale.ROOT)
                     selectedSimilarDraftIds.clear()
                     group.forEach { candidate ->
                         val id = candidate.draftId
