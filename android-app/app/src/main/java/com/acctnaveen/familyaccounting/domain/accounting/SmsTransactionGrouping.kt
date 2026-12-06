@@ -36,8 +36,10 @@ object SmsTransactionGrouping {
         }
 
         return pendingDrafts.filter { candidate ->
-            val candidatePurpose = candidate.confirmedPurpose
-                ?.trim()?.uppercase(Locale.ROOT).orEmpty()
+            val candidatePurpose = (
+                candidate.confirmedPurpose
+                    ?: candidate.suggestedPurpose.takeIf { it.isNotBlank() && !it.equals("UNKNOWN", true) }
+            )?.trim()?.uppercase(Locale.ROOT).orEmpty()
             candidate.sourceType == "SMS" &&
                 candidate.status in setOf("PENDING_REVIEW", "READY") &&
                 candidate.direction.equals(anchor.direction, ignoreCase = true) &&
