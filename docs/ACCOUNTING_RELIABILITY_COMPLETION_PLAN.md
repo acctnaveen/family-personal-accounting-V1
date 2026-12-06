@@ -20,7 +20,7 @@ This branch is the single integration PR for the remaining quality, accounting, 
 - [x] Assert both new indexes exist after migration.
 - [x] Add concurrency regression coverage for repeated bank statement imports and simultaneous opening-balance corrections.
 - [x] Run PR sync validation: GitHub Actions run #1333 passed unit/Robolectric tests, debug APK build and Room schema artifact upload.
-- [x] Add conservative exact-reference matching between SMS drafts and bank statement rows; amount-mismatch cases are not automatically flagged.
+- [x] Add conservative exact-reference matching in both import orders: statement imports flag existing SMS drafts; SMS imports display a statement-row review hint when the statement arrived first. Amount-mismatch cases are not automatically flagged.
 - [x] Make SMS/UPI duplicate suggestions one-to-one so one bank SMS cannot be paired to multiple UPI drafts.
 - [x] Run Android unit/Robolectric tests and debug APK build on this PR (commit `f1a5a9f95998b7f222ee14567c0f2c383a867b16`; GitHub Actions run #1304 completed successfully).
 - [x] Add explicit Excel worksheet row-limit guards to standard history and ledger-statement exports, with a regression test proving oversized history is rejected before writing any workbook bytes (CI validation pending).

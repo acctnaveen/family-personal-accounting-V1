@@ -5,9 +5,11 @@ import android.content.Context
 import androidx.room.withTransaction
 import kotlinx.coroutines.CancellationException
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+import com.acctnaveen.familyaccounting.data.local.database.AppDatabase
 import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
 import java.util.UUID
+import java.util.Locale
 
 data class SmsDraftImportResult(
     val imported: Boolean,
@@ -18,7 +20,11 @@ data class SmsDraftImportResult(
     val balanceUpdated: Boolean = false
 )
 
-class SmsDraftImportService {
+class SmsDraftImportService(
+    private val databaseProvider: (Context) -> AppDatabase = {
+        DatabaseProvider.getDatabase(it.applicationContext)
+    }
+) {
 
     suspend fun importSms(
         context: Context,
@@ -43,7 +49,7 @@ class SmsDraftImportService {
                 message = "Non-transaction notification ignored."
             )
 
-            val database = DatabaseProvider.getDatabase(context.applicationContext)
+            val database = databaseProvider(context.applicationContext)
             return try {
                 val account = database.bankAccountDao().findByBankAndLast4(
                     bankName = balanceAlert.bankName,
@@ -86,9 +92,7 @@ class SmsDraftImportService {
 
         val classification = SmsFinancialEventClassifier.classify(parsed.originalMessage)
 
-        val database = DatabaseProvider.getDatabase(
-            context.applicationContext
-        )
+        val database = databaseProvider(context.applicationContext)
 
         return try {
             database.withTransaction {
@@ -178,6 +182,34 @@ class SmsDraftImportService {
                     )
                 }
 
+                // If a statement was imported before this SMS, preserve a visible
+                // cross-source review hint. This is evidence only: no voucher is
+                // created here, and the user still posts/reconciles one movement.
+                val normalizedReference = parsed.transactionReference
+                    ?.trim()
+                    ?.replace(" ", "")
+                    ?.uppercase(Locale.ROOT)
+                    ?.takeIf { it.length >= 6 }
+                val statementMatch = if (
+                    normalizedReference != null &&
+                    parsed.direction.uppercase(Locale.ROOT) in setOf("DEBIT", "CREDIT")
+                ) {
+                    val tolerance = 48L * 60L * 60L * 1000L
+                    database.bankStatementTransactionDao().findPotentialSmsMatches(
+                        normalizedReference = normalizedReference,
+                        amountPaise = parsed.amountPaise,
+                        direction = parsed.direction,
+                        transactionDate = parsed.transactionDate,
+                        fromDateInclusive = (parsed.transactionDate - tolerance).coerceAtLeast(0L),
+                        toDateInclusive = parsed.transactionDate + tolerance
+                    ).firstOrNull()
+                } else {
+                    null
+                }
+                val statementReviewNote = statementMatch?.let { row ->
+                    "Possible matching bank statement row ${row.sourceRowNumber} from ${row.sourceFileName} exists. Reconcile it against this transaction; do not post a second voucher."
+                }
+
                 // Save transaction as a draft for user review.
                 val draftId = UUID.randomUUID().toString()
 
@@ -202,7 +234,7 @@ class SmsDraftImportService {
                     suggestedPurpose = classification.suggestedPurpose.name,
                     counterpartyType = classification.counterpartyType.name,
                     requiresPurposeConfirmation = classification.requiresPurposeConfirmation,
-                    classificationReason = classification.reason,
+                    classificationReason = listOfNotNull(classification.reason, statementReviewNote).joinToString(" "),
                     createdAt = now,
                     updatedAt = now
                 )

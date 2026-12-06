@@ -139,6 +139,29 @@ interface BankStatementTransactionDao {
         toDateInclusive: Long? = null
     ): List<String>
 
+    /**
+     * Finds a statement row that may describe the same movement as an SMS.
+     * Matching is deliberately strict: exact reference, amount, direction and
+     * a bounded date window. The caller only adds a review hint; it never posts.
+     */
+    @Query("""
+        SELECT * FROM bank_statement_transactions
+        WHERE UPPER(REPLACE(TRIM(transactionReference), ' ', '')) = :normalizedReference
+          AND amountPaise = :amountPaise
+          AND UPPER(direction) = UPPER(:direction)
+          AND transactionDate BETWEEN :fromDateInclusive AND :toDateInclusive
+          AND status IN ('IMPORTED', 'MATCHED', 'POSSIBLE_DUPLICATE')
+        ORDER BY ABS(transactionDate - :transactionDate) ASC, createdAt DESC
+    """)
+    suspend fun findPotentialSmsMatches(
+        normalizedReference: String,
+        amountPaise: Long,
+        direction: String,
+        transactionDate: Long,
+        fromDateInclusive: Long,
+        toDateInclusive: Long
+    ): List<BankStatementTransactionEntity>
+
     @Query("SELECT sourceFingerprint FROM bank_statement_transactions WHERE sourceFingerprint IN (:fingerprints)")
     suspend fun getExistingFingerprints(
         fingerprints: List<String>
