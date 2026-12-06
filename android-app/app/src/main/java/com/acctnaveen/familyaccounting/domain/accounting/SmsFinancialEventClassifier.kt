@@ -111,11 +111,22 @@ object SmsFinancialEventClassifier {
             false, true, "A reversal must be matched to its original transaction."
         )
         val futureReminder = containsAny(lower, reminderTerms)
-        val completedMovementEvidence = containsAny(lower, listOf(
-            "was debited", "has been debited", "successfully debited",
-            "was credited", "has been credited", "successfully credited",
-            "payment successful", "transaction successful"
+        val explicitFutureMovement = containsAny(lower, listOf(
+            "will be debited", "will be automatically debited", "will debit",
+            "to be debited", "scheduled to debit", "scheduled debit",
+            "will be credited", "will be automatically credited", "to be credited",
+            "mandate will be executed", "auto debit is scheduled", "scheduled for debit"
         ))
+        // Banks often use short completed-transaction wording such as
+        // "debited INR 500" or "standing instruction debit successful".
+        // Accept those as completed movements, but never override explicit
+        // future/scheduled wording.
+        val completedMovementEvidence = !explicitFutureMovement &&
+            directionFromWords(lower) != SmsMoneyDirection.UNKNOWN &&
+            containsAny(lower, listOf(
+                "debited", "credited", "deducted", "paid", "sent", "received",
+                "payment successful", "transaction successful"
+            ))
         if (futureReminder && !completedMovementEvidence) return result(
             SmsEventKind.UPCOMING_REMINDER, SmsMoneyDirection.NONE,
             reminderPurpose(lower), SmsCounterpartyType.BANK_OR_LENDER,
@@ -127,12 +138,7 @@ object SmsFinancialEventClassifier {
         val mandateMentioned = lower.contains("mandate") ||
             lower.contains("nach mandate") || lower.contains("e-mandate") ||
             lower.contains("standing instruction")
-        val mandateHasCompletedMovement = directionFromWords(lower) != SmsMoneyDirection.UNKNOWN &&
-            containsAny(lower, listOf(
-                "debited", "credited", "deducted", "successfully paid",
-                "payment successful", "transaction successful", "amount sent",
-                "sent rs", "sent inr", "received rs", "received inr"
-            ))
+        val mandateHasCompletedMovement = completedMovementEvidence
         if (mandateMentioned && !mandateHasCompletedMovement) return result(
             SmsEventKind.MANDATE_INFORMATION, SmsMoneyDirection.NONE,
             SmsFinancialPurpose.UNKNOWN, SmsCounterpartyType.BANK_OR_LENDER,
