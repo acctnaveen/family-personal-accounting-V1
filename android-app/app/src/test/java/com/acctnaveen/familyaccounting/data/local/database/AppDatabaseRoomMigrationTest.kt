@@ -84,6 +84,7 @@ class AppDatabaseRoomMigrationTest {
                FROM vouchers_v19"""
         )
         raw.execSQL("DROP TABLE vouchers_v19")
+        raw.execSQL("DROP INDEX IF EXISTS index_merchant_category_rules_merchantKey_direction")
         raw.execSQL("ALTER TABLE merchant_category_rules RENAME TO merchant_category_rules_v20")
         raw.execSQL(
             """CREATE TABLE merchant_category_rules (
