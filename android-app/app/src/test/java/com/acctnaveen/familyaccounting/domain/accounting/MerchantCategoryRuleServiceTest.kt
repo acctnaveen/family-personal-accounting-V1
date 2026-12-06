@@ -126,6 +126,37 @@ class MerchantCategoryRuleServiceTest {
     }
 
     @Test
+    fun samePersonCanHaveDifferentRulesForSameDirectionWithoutGuessing() = runBlocking {
+        database.ledgerDao().insert(
+            LedgerEntity(
+                ledgerId = "sonam",
+                ledgerCode = "AST1121",
+                ledgerName = "Sonam Receivable",
+                accountType = "ASSET",
+                accountSubType = "RECEIVABLE"
+            )
+        )
+        assertTrue(
+            service.saveRule(database, "Sonam", "DEBIT", "food", "PERSONAL_EXPENSE").success
+        )
+        assertTrue(
+            service.saveRule(database, "Sonam", "DEBIT", "sonam", "LOAN_GIVEN").success
+        )
+
+        assertEquals(2, database.merchantCategoryRuleDao()
+            .getRulesForMerchantDirection("sonam", "DEBIT").size)
+        assertNull(service.findEnabledRule(database, "Sonam", "DEBIT"))
+        assertEquals(
+            "food",
+            service.findEnabledRule(database, "Sonam", "DEBIT", "PERSONAL_EXPENSE")?.categoryLedgerId
+        )
+        assertEquals(
+            "sonam",
+            service.findEnabledRule(database, "Sonam", "DEBIT", "LOAN_GIVEN")?.categoryLedgerId
+        )
+    }
+
+    @Test
     fun legacyCategoryOnlyRuleDoesNotSilentlyConfirmPurpose() = runBlocking {
         database.merchantCategoryRuleDao().insert(
             com.acctnaveen.familyaccounting.data.local.entity.MerchantCategoryRuleEntity(
