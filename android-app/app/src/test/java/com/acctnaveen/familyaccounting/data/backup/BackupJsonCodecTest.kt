@@ -69,7 +69,7 @@ class BackupJsonCodecTest {
     private fun sampleModel(): BackupFileModel {
         return BackupFileModel(
             backupFormatVersion = 1,
-            databaseVersion = 17,
+            databaseVersion = 19,
             exportedAt = 1735776000000L,
             ledgers = listOf(
                 LedgerEntity(
@@ -97,7 +97,8 @@ class BackupJsonCodecTest {
                     voucherNumber = "EXP-001",
                     voucherType = "PAYMENT",
                     voucherDate = 1735776000000L,
-                    narration = "Family grocery expense"
+                    narration = "Family grocery expense",
+                    externalReference = "UTR-1234567890"
                 ),
                 VoucherEntity(
                     voucherId = "VOUCHER-CARD-PAY",
@@ -772,4 +773,21 @@ class BackupJsonCodecTest {
             BackupJsonCodec.fromJson(json.toString())
         }
     }
+    @Test
+    fun backupRejectsDuplicateNormalizedVoucherExternalReferences() {
+        val model = sampleModel()
+        val duplicatedVouchers = model.vouchers.mapIndexed { index, voucher ->
+            if (index == 1) voucher.copy(externalReference = " utr-1234567890 ")
+            else voucher
+        }
+
+        val failure = runCatching {
+            BackupJsonCodec.toJson(model.copy(vouchers = duplicatedVouchers))
+        }.exceptionOrNull()
+
+        assertTrue(failure is IllegalArgumentException)
+        assertTrue(failure?.message.orEmpty().contains("duplicate", ignoreCase = true))
+    }
+
+
 }

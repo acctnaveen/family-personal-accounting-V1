@@ -1,0 +1,129 @@
+package com.acctnaveen.familyaccounting.data.local.database
+
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
+import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
+import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class AppDatabaseRoomMigrationTest {
+    private val context: Context = ApplicationProvider.getApplicationContext()
+
+    @After
+    fun cleanup() {
+        context.deleteDatabase(TEST_DATABASE_NAME)
+    }
+
+    @Test
+    fun roomValidatesVersion17To19MigrationAndPreservesPostedRows() = runBlocking {
+        context.deleteDatabase(TEST_DATABASE_NAME)
+        val initial = Room.databaseBuilder(
+            context,
+            AppDatabase::class.java,
+            TEST_DATABASE_NAME
+        ).allowMainThreadQueries().build()
+
+        val postingDate = 1_735_689_600_000L
+        initial.voucherDao().insert(
+            VoucherEntity(
+                voucherId = "VOUCHER-17",
+                voucherNumber = "PAY-17-001",
+                voucherType = "PAYMENT",
+                voucherDate = postingDate,
+                narration = "Legacy voucher before reference migration"
+            )
+        )
+        initial.journalEntryDao().insert(
+            JournalEntryEntity(
+                entryId = "ENTRY-17",
+                voucherId = "VOUCHER-17",
+                postingDate = postingDate
+            )
+        )
+        initial.journalLineDao().insertAll(
+            listOf(
+                JournalLineEntity("LINE-17-DR", "ENTRY-17", "EXPENSE-1", 12_500L, 0L),
+                JournalLineEntity("LINE-17-CR", "ENTRY-17", "BANK-1", 0L, 12_500L)
+            )
+        )
+        initial.close()
+
+        // Reconstruct the two schema changes after version 17:
+        // remove the version-18 journal indexes and the version-19 voucher column.
+        val raw = SQLiteDatabase.openDatabase(
+            context.getDatabasePath(TEST_DATABASE_NAME).absolutePath,
+            null,
+            SQLiteDatabase.OPEN_READWRITE
+        )
+        raw.execSQL("DROP INDEX IF EXISTS index_journal_lines_entryId")
+        raw.execSQL("DROP INDEX IF EXISTS index_journal_lines_ledgerId")
+        raw.execSQL("ALTER TABLE vouchers RENAME TO vouchers_v19")
+        raw.execSQL(
+            """CREATE TABLE vouchers (
+                voucherId TEXT NOT NULL PRIMARY KEY,
+                voucherNumber TEXT NOT NULL,
+                voucherType TEXT NOT NULL,
+                voucherDate INTEGER NOT NULL,
+                narration TEXT NOT NULL
+            )"""
+        )
+        raw.execSQL(
+            """INSERT INTO vouchers (voucherId, voucherNumber, voucherType, voucherDate, narration)
+               SELECT voucherId, voucherNumber, voucherType, voucherDate, narration
+               FROM vouchers_v19"""
+        )
+        raw.execSQL("DROP TABLE vouchers_v19")
+        raw.version = 17
+        raw.close()
+
+        // Room runs both migrations and validates the generated version-19 schema.
+        val migrated = Room.databaseBuilder(
+            context,
+            AppDatabase::class.java,
+            TEST_DATABASE_NAME
+        )
+            .addMigrations(AppDatabase.MIGRATION_17_18, AppDatabase.MIGRATION_18_19)
+            .allowMainThreadQueries()
+            .build()
+
+        val voucher = migrated.voucherDao().getAll().single()
+        assertEquals("VOUCHER-17", voucher.voucherId)
+        assertNull(voucher.externalReference)
+        assertEquals(1, migrated.journalEntryDao().getByVoucherId("VOUCHER-17").size)
+        assertEquals(2, migrated.journalLineDao().getByEntryIds(listOf("ENTRY-17")).size)
+
+        migrated.voucherDao().insert(
+            voucher.copy(
+                voucherId = "VOUCHER-19-A",
+                voucherNumber = "PAY-19-001",
+                externalReference = "UTR-ROOM-123456"
+            )
+        )
+        val duplicateFailure = runCatching {
+            migrated.voucherDao().insert(
+                voucher.copy(
+                    voucherId = "VOUCHER-19-B",
+                    voucherNumber = "PAY-19-002",
+                    externalReference = "UTR-ROOM-123456"
+                )
+            )
+        }.exceptionOrNull()
+        assertNotNull(duplicateFailure)
+        migrated.close()
+    }
+
+    private companion object {
+        const val TEST_DATABASE_NAME = "room-migration-17-to-19.db"
+    }
+}

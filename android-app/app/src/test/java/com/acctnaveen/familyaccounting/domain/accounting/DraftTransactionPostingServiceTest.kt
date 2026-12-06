@@ -5,9 +5,11 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.acctnaveen.familyaccounting.data.local.database.AppDatabase
 import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
+import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.data.local.entity.PersonalLoanAccountEntity
+import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -647,6 +649,94 @@ class DraftTransactionPostingServiceTest {
             "Newly posted draft entries must be visible to validated GL reports: ${integrity.issues}",
             integrity.isComplete
         )
+    }
+
+    @Test
+    fun smsPostingCannotDuplicateManualVoucherWithSameExternalReference() = runBlocking {
+        database.voucherDao().insert(
+            VoucherEntity(
+                voucherId = "manual-voucher",
+                voucherNumber = "MANUAL-001",
+                voucherType = "PAYMENT",
+                voucherDate = 1_700_000_000_000L,
+                narration = "Manually entered UPI payment",
+                externalReference = "UTR-1234567890"
+            )
+        )
+        database.draftTransactionDao().insert(
+            draft("sms-same-reference", "DEBIT").copy(
+                transactionReference = "UTR-1234567890"
+            )
+        )
+
+        val result = service.postDraft(
+            context,
+            "sms-same-reference",
+            BANK_LEDGER,
+            EXPENSE_LEDGER
+        )
+
+        assertFalse(result.success)
+        assertTrue(result.message.contains("already linked", ignoreCase = true))
+        assertEquals(1, database.voucherDao().getAll().size)
+        assertTrue(database.journalEntryDao().getAll().isEmpty())
+    }
+
+    @Test
+    fun postingSmsAfterStatementImportAutomaticallyLinksTheStatementRow() = runBlocking {
+        val sourceDraft = draft("sms-with-statement", "DEBIT").copy(
+            transactionReference = "UTR-1234567890"
+        )
+        database.draftTransactionDao().insert(sourceDraft)
+        database.bankStatementTransactionDao().insert(
+            BankStatementTransactionEntity(
+                statementRowId = "statement-before-sms",
+                importBatchId = "statement-batch",
+                sourceFileName = "statement.csv",
+                bankLedgerId = BANK_LEDGER,
+                transactionDate = sourceDraft.transactionDate,
+                narration = sourceDraft.narration,
+                direction = "DEBIT",
+                amountPaise = sourceDraft.amountPaise,
+                transactionReference = sourceDraft.transactionReference,
+                sourceRowNumber = 2,
+                sourceFingerprint = "statement-fingerprint"
+            )
+        )
+
+        val result = service.postDraft(
+            context,
+            sourceDraft.draftId,
+            BANK_LEDGER,
+            EXPENSE_LEDGER
+        )
+        val statementRow = database.bankStatementTransactionDao()
+            .getById("statement-before-sms")
+        val entry = database.journalEntryDao()
+            .getByVoucherId(requireNotNull(result.voucherId)).single()
+
+        assertTrue(result.message, result.success)
+        assertEquals("MATCHED", statementRow?.status)
+        assertEquals(entry.entryId, statementRow?.matchedJournalEntryId)
+    }
+
+    @Test
+    fun refundAndReversalDraftsCannotBePostedAsIncomeWithoutOriginalMatching() = runBlocking {
+        listOf("REFUND", "REVERSAL").forEach { eventKind ->
+            val draftId = "unmatched-$eventKind"
+            database.draftTransactionDao().insert(
+                draft(draftId, "CREDIT").copy(
+                    eventKind = eventKind,
+                    suggestedPurpose = "REFUND"
+                )
+            )
+
+            val result = service.postDraft(context, draftId, BANK_LEDGER, INCOME_LEDGER)
+
+            assertFalse("$eventKind must not post before original-transaction matching", result.success)
+            assertTrue(result.message.contains("matched", ignoreCase = true))
+            assertTrue(database.voucherDao().getAll().isEmpty())
+        }
     }
 
     private fun draft(

@@ -1,9 +1,9 @@
 # Database Design
 
-## Implemented Room tables (database version 16)
+## Implemented Room tables (database version 19)
 
 1. `ledgers` — hierarchical personal/family Chart of Accounts, account type, parent group, normal balance and subtype.
-2. `vouchers` — receipt, payment, contra, journal, opening-balance, correction, reversal and financial-year voucher headers.
+2. `vouchers` — receipt, payment, contra, journal, opening-balance, correction, reversal and financial-year voucher headers; optional normalized bank/UPI external reference with a unique index for cross-source idempotency.
 3. `journal_entries` — posted accounting entries, financial-year assignment, posting order and correction/reversal links.
 4. `journal_lines` — balanced debit/credit lines stored in integer paise.
 5. `draft_transactions` — SMS/imported source transactions awaiting review, with event classification, purpose confirmation and duplicate links.
@@ -29,6 +29,7 @@
 ## Data integrity rules
 
 - Use stable IDs and explicit relations.
+- Normalize bank/UPI transaction references before posting; a nonblank reference of at least six characters can identify only one voucher. SMS, manual Quick Entry and bank-statement reconciliation use the same reference; statement rows are auto-linked only when reference, bank ledger, amount, direction and date window agree.
 - Never store full bank account numbers; retain only the last four digits where needed.
 - Store monetary amounts as integer paise; use checked arithmetic and explicit rounding.
 - A posted journal entry must contain at least two valid lines, each with exactly one positive debit or credit, and total debits must equal total credits.

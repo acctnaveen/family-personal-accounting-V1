@@ -8,6 +8,10 @@ import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -144,6 +148,38 @@ class OpeningBalanceCorrectionServiceTest {
         assertTrue(second.message.contains("already been corrected"))
         assertEquals(3, database.voucherDao().getAll().size)
         assertEquals(3, database.journalEntryDao().getAll().size)
+    }
+
+    @Test
+    fun concurrentCorrectionsOfSameOpeningBalanceCommitOnlyOneCorrectionPair() = runBlocking {
+        val results = coroutineScope {
+            listOf(
+                async(Dispatchers.IO) {
+                    service.correct(
+                        context, "opening-original", "Concurrent correction A",
+                        correctedLines(15_000L), 1_800_000_000_000L
+                    )
+                },
+                async(Dispatchers.IO) {
+                    service.correct(
+                        context, "opening-original", "Concurrent correction B",
+                        correctedLines(20_000L), 1_800_000_100_000L
+                    )
+                }
+            ).awaitAll()
+        }
+
+        assertEquals(1, results.count { it.success })
+        assertEquals(1, results.count { !it.success })
+        assertEquals(3, database.voucherDao().getAll().size)
+        assertEquals(3, database.journalEntryDao().getAll().size)
+        val replacement = database.journalEntryDao().getAll()
+            .single { it.correctsVoucherId == "opening-original" }
+        val lines = database.journalLineDao().getByEntryIds(listOf(replacement.entryId))
+        val debitTotal = lines.sumOf { it.debitAmountPaise }
+        val creditTotal = lines.sumOf { it.creditAmountPaise }
+        assertTrue(debitTotal == 15_000L || debitTotal == 20_000L)
+        assertEquals(debitTotal, creditTotal)
     }
 
     @Test

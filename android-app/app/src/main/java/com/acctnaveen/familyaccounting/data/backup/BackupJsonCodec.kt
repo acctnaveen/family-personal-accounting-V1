@@ -22,11 +22,12 @@ import com.acctnaveen.familyaccounting.domain.accounting.FamilyExpenseAllocation
 import com.acctnaveen.familyaccounting.domain.accounting.FamilyExpenseShare
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Locale
 
 object BackupJsonCodec {
 
     private const val CURRENT_BACKUP_FORMAT_VERSION = 1
-    private const val CURRENT_DATABASE_VERSION = 17
+    private const val CURRENT_DATABASE_VERSION = 19
 
     fun toJson(model: BackupFileModel): String {
         validateModel(model)
@@ -60,6 +61,7 @@ object BackupJsonCodec {
                     put("voucherType", voucher.voucherType)
                     put("voucherDate", voucher.voucherDate)
                     put("narration", voucher.narration)
+                    put("externalReference", voucher.externalReference)
                 })
             }
         })
@@ -709,7 +711,12 @@ object BackupJsonCodec {
                     voucherNumber = item.requiredString("voucherNumber"),
                     voucherType = item.requiredString("voucherType"),
                     voucherDate = item.getLong("voucherDate"),
-                    narration = item.requiredString("narration")
+                    narration = item.requiredString("narration"),
+                    externalReference = item.optString("externalReference")
+                        .takeIf { it.isNotBlank() && it != "null" }
+                        ?.trim()
+                        ?.replace(" ", "")
+                        ?.uppercase(Locale.ROOT)
                 )
             },
 
@@ -769,6 +776,11 @@ object BackupJsonCodec {
 
         requireUniqueIds(model.ledgers.map { it.ledgerId }, "ledger")
         requireUniqueIds(model.vouchers.map { it.voucherId }, "voucher")
+        val normalizedVoucherReferences = model.vouchers.mapNotNull { voucher ->
+            voucher.externalReference?.trim()?.replace(" ", "")?.uppercase(Locale.ROOT)
+                ?.takeIf { it.length >= 6 }
+        }
+        requireUniqueIds(normalizedVoucherReferences, "voucher transaction reference")
         requireUniqueIds(model.journalEntries.map { it.entryId }, "journal entry")
         requireUniqueIds(model.journalLines.map { it.lineId }, "journal line")
         requireUniqueIds(model.financialYears.map { it.financialYearId }, "financial year")

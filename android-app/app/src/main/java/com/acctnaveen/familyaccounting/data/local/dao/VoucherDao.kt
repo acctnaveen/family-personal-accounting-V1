@@ -27,6 +27,20 @@ interface VoucherDao {
     suspend fun getByVoucherNumber(voucherNumber: String): VoucherEntity?
 
     @Query("""
+        SELECT * FROM vouchers
+        WHERE externalReference = :normalizedReference
+        LIMIT 1
+    """)
+    suspend fun getByNormalizedExternalReference(normalizedReference: String): VoucherEntity?
+
+    @Query("""
+        SELECT * FROM vouchers
+        WHERE externalReference IN (:normalizedReferences)
+    """)
+    suspend fun getByNormalizedExternalReferences(normalizedReferences: List<String>): List<VoucherEntity>
+
+
+    @Query("""
         SELECT v.* FROM vouchers AS v
         INNER JOIN journal_entries AS je ON je.voucherId = v.voucherId
         WHERE v.voucherType = 'REVERSAL' AND je.reversalOfVoucherId = :originalVoucherId

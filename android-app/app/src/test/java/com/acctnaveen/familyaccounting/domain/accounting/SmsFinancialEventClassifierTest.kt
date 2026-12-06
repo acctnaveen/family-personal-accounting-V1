@@ -137,4 +137,15 @@ class SmsFinancialEventClassifierTest {
         assertFalse(result.mayCreateVoucher)
     }
 
+    @Test fun refundIsClassifiedAsReviewEventRatherThanOrdinaryIncome() {
+        val result = SmsFinancialEventClassifier.classify(
+            "Rs 500 refunded to your account for the earlier merchant transaction."
+        )
+        assertEquals(SmsEventKind.REFUND, result.eventKind)
+        assertEquals(SmsMoneyDirection.CREDIT, result.direction)
+        assertEquals(SmsFinancialPurpose.REFUND, result.suggestedPurpose)
+        assertTrue(result.reason.contains("original purchase", ignoreCase = true))
+    }
+
+
 }

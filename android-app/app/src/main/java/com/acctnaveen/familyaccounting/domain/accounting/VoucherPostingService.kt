@@ -8,6 +8,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 import kotlinx.coroutines.CancellationException
+import java.util.Locale
 
 data class VoucherPostingResult(
     val success: Boolean,
@@ -108,21 +109,33 @@ class VoucherPostingService {
         }
 
         val voucherDao = database.voucherDao()
-        val finalVoucher = if (voucher.voucherNumber.isBlank()) {
+        val normalizedReference = voucher.externalReference
+            ?.trim()
+            ?.replace(" ", "")
+            ?.uppercase(Locale.ROOT)
+            ?.takeIf { it.length >= 6 }
+        if (normalizedReference != null) {
+            val existingReferenceVoucher = voucherDao.getByNormalizedExternalReference(normalizedReference)
+            require(existingReferenceVoucher == null) {
+                "Transaction reference is already linked to voucher ${existingReferenceVoucher?.voucherNumber.orEmpty()}. Duplicate posting was blocked."
+            }
+        }
+        val normalizedVoucher = voucher.copy(externalReference = normalizedReference)
+        val finalVoucher = if (normalizedVoucher.voucherNumber.isBlank()) {
             val numberStem = VoucherNumberGenerator.numberStem(
-                voucherType = voucher.voucherType,
-                voucherDateMillis = voucher.voucherDate
+                voucherType = normalizedVoucher.voucherType,
+                voucherDateMillis = normalizedVoucher.voucherDate
             )
             val existingVouchers = voucherDao.getByVoucherNumberPrefix(numberStem)
-            voucher.copy(
+            normalizedVoucher.copy(
                 voucherNumber = VoucherNumberGenerator.nextNumber(
-                    voucherType = voucher.voucherType,
-                    voucherDateMillis = voucher.voucherDate,
+                    voucherType = normalizedVoucher.voucherType,
+                    voucherDateMillis = normalizedVoucher.voucherDate,
                     existingVouchers = existingVouchers
                 )
             )
         } else {
-            voucher
+            normalizedVoucher
         }
 
         require(voucherDao.getByVoucherNumber(finalVoucher.voucherNumber) == null) {
@@ -147,6 +160,13 @@ class VoucherPostingService {
             )
         )
         database.journalLineDao().insertAll(lines)
+        BankStatementAutoMatcher.linkForVoucher(
+            database = database,
+            externalReference = finalVoucher.externalReference,
+            postingDate = entry.postingDate,
+            journalEntryId = entry.entryId,
+            journalLines = lines
+        )
         afterPost?.invoke(database)
 
         return finalVoucher.voucherNumber

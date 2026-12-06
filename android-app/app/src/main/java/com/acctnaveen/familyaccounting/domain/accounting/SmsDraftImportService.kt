@@ -5,9 +5,13 @@ import android.content.Context
 import androidx.room.withTransaction
 import kotlinx.coroutines.CancellationException
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+import com.acctnaveen.familyaccounting.data.local.database.AppDatabase
 import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
 import java.util.UUID
+import java.util.Locale
+import java.time.Instant
+import java.time.ZoneId
 
 data class SmsDraftImportResult(
     val imported: Boolean,
@@ -18,7 +22,11 @@ data class SmsDraftImportResult(
     val balanceUpdated: Boolean = false
 )
 
-class SmsDraftImportService {
+class SmsDraftImportService(
+    private val databaseProvider: (Context) -> AppDatabase = {
+        DatabaseProvider.getDatabase(it.applicationContext)
+    }
+) {
 
     suspend fun importSms(
         context: Context,
@@ -43,7 +51,7 @@ class SmsDraftImportService {
                 message = "Non-transaction notification ignored."
             )
 
-            val database = DatabaseProvider.getDatabase(context.applicationContext)
+            val database = databaseProvider(context.applicationContext)
             return try {
                 val account = database.bankAccountDao().findByBankAndLast4(
                     bankName = balanceAlert.bankName,
@@ -86,9 +94,7 @@ class SmsDraftImportService {
 
         val classification = SmsFinancialEventClassifier.classify(parsed.originalMessage)
 
-        val database = DatabaseProvider.getDatabase(
-            context.applicationContext
-        )
+        val database = databaseProvider(context.applicationContext)
 
         return try {
             database.withTransaction {
@@ -178,6 +184,60 @@ class SmsDraftImportService {
                     )
                 }
 
+                // If a statement was imported before this SMS, preserve a visible
+                // cross-source review hint. This is evidence only: no voucher is
+                // created here, and the user still posts/reconciles one movement.
+                val normalizedReference = parsed.transactionReference
+                    ?.trim()
+                    ?.replace(" ", "")
+                    ?.uppercase(Locale.ROOT)
+                    ?.takeIf { it.length >= 6 }
+                val statementMatch = if (
+                    normalizedReference != null &&
+                    parsed.direction.uppercase(Locale.ROOT) in setOf("DEBIT", "CREDIT")
+                ) {
+                    val tolerance = 48L * 60L * 60L * 1000L
+                    database.bankStatementTransactionDao().findPotentialSmsMatches(
+                        normalizedReference = normalizedReference,
+                        amountPaise = parsed.amountPaise,
+                        direction = parsed.direction,
+                        transactionDate = parsed.transactionDate,
+                        fromDateInclusive = (parsed.transactionDate - tolerance).coerceAtLeast(0L),
+                        toDateInclusive = parsed.transactionDate + tolerance
+                    ).firstOrNull()
+                } else {
+                    null
+                }
+                val refundReviewNote = if (
+                    classification.eventKind == SmsEventKind.REFUND ||
+                    classification.eventKind == SmsEventKind.REVERSAL
+                ) {
+                    when (val match = RefundOriginalTransactionMatcher.suggest(
+                        refund = parsed,
+                        eventKind = classification.eventKind,
+                        postedDrafts = database.draftTransactionDao().getPostedForCategoryLearning()
+                    )) {
+                        is RefundOriginalMatch.Unique -> {
+                            val original = match.original
+                            val originalDate = Instant.ofEpochMilli(original.transactionDate)
+                                .atZone(ZoneId.systemDefault())
+                                .toLocalDate()
+                            val originalRupees = original.amountPaise / 100L
+                            val originalPaise = (original.amountPaise % 100L).toString().padStart(2, '0')
+                            "Possible original transaction: ${original.merchantOrParty} on $originalDate for ₹$originalRupees.$originalPaise (voucher ${original.postedVoucherId}). Confirm the original movement; refund/reversal posting remains blocked until matched."
+                        }
+                        is RefundOriginalMatch.Ambiguous ->
+                            "Multiple possible original transactions (${match.candidateCount}) found. Keep this event in review and select the original manually; it cannot be posted as income."
+                        RefundOriginalMatch.None ->
+                            "No high-confidence original transaction found. Keep this refund/reversal in review; it cannot be posted as income."
+                    }
+                } else {
+                    null
+                }
+                val statementReviewNote = statementMatch?.let { row ->
+                    "Possible matching bank statement row ${row.sourceRowNumber} from ${row.sourceFileName} exists. Reconcile it against this transaction; do not post a second voucher."
+                }
+
                 // Save transaction as a draft for user review.
                 val draftId = UUID.randomUUID().toString()
 
@@ -202,7 +262,7 @@ class SmsDraftImportService {
                     suggestedPurpose = classification.suggestedPurpose.name,
                     counterpartyType = classification.counterpartyType.name,
                     requiresPurposeConfirmation = classification.requiresPurposeConfirmation,
-                    classificationReason = classification.reason,
+                    classificationReason = listOfNotNull(classification.reason, refundReviewNote, statementReviewNote).joinToString(" "),
                     createdAt = now,
                     updatedAt = now
                 )

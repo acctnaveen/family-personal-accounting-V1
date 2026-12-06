@@ -70,6 +70,7 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
     var amount by rememberSaveable { mutableStateOf("") }
     var transactionDate by rememberSaveable { mutableStateOf(LocalDate.now(IndianDateTime.zone).toString()) }
     var narration by rememberSaveable { mutableStateOf("") }
+    var externalReference by rememberSaveable { mutableStateOf("") }
     var isSaving by remember { mutableStateOf(false) }
     var resultMessage by rememberSaveable { mutableStateOf("") }
     var saveSucceeded by rememberSaveable { mutableStateOf(false) }
@@ -216,6 +217,14 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
                     onValueChange = { transactionDate = it; resultMessage = "" },
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("Date (YYYY-MM-DD)") },
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = externalReference,
+                    onValueChange = { externalReference = it; resultMessage = "" },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Bank / UPI Reference (optional)") },
+                    placeholder = { Text("UTR / transaction reference") },
                     singleLine = true
                 )
                 OutlinedTextField(
@@ -390,7 +399,8 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
                                 QuickEntryKind.CARD_PAYMENT -> VoucherType.PAYMENT.name
                             },
                             voucherDate = dateMillis,
-                            narration = narration.trim()
+                            narration = narration.trim(),
+                            externalReference = externalReference.trim().takeIf { it.length >= 6 }
                         )
                         val entry = JournalEntryEntity(
                             entryId = entryId,
@@ -408,6 +418,7 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
                         if (result.success) {
                             amount = ""
                             narration = ""
+                            externalReference = ""
                         }
                     } catch (exception: CancellationException) {
                         throw exception
