@@ -72,7 +72,7 @@ class MerchantCategoryRuleServiceTest {
 
     @Test
     fun savedRule_isAppliedToFutureMerchantSmsRegardlessOfCaseAndSpacing() = runBlocking {
-        val saved = service.saveRule(database, "  Bisendre   Singh ", "DEBIT", "food")
+        val saved = service.saveRule(database, "  Bisendre   Singh ", "DEBIT", "food", "PERSONAL_EXPENSE")
         assertTrue(saved.message, saved.success)
 
         val suggestion = service.applyEnabledRule(database, "bisendre singh", "debit")
@@ -81,8 +81,8 @@ class MerchantCategoryRuleServiceTest {
 
     @Test
     fun savingSameMerchantAndDirection_updatesExistingRuleInsteadOfDuplicating() = runBlocking {
-        service.saveRule(database, "Tea Stall", "DEBIT", "food")
-        val updated = service.saveRule(database, "tea stall", "DEBIT", "travel")
+        service.saveRule(database, "Tea Stall", "DEBIT", "food", "PERSONAL_EXPENSE")
+        val updated = service.saveRule(database, "tea stall", "DEBIT", "travel", "PERSONAL_EXPENSE")
 
         assertTrue(updated.success)
         assertEquals(1, database.merchantCategoryRuleDao().getEnabledRulesOnce().size)
@@ -91,8 +91,8 @@ class MerchantCategoryRuleServiceTest {
 
     @Test
     fun debitRuleCannotUseIncomeLedger_andCreditRuleCannotUseExpenseLedger() = runBlocking {
-        val debitResult = service.saveRule(database, "Merchant", "DEBIT", "salary")
-        val creditResult = service.saveRule(database, "Employer", "CREDIT", "food")
+        val debitResult = service.saveRule(database, "Merchant", "DEBIT", "salary", "PERSONAL_EXPENSE")
+        val creditResult = service.saveRule(database, "Employer", "CREDIT", "food", "SALARY_OR_INCOME")
 
         assertFalse(debitResult.success)
         assertFalse(creditResult.success)
@@ -100,8 +100,51 @@ class MerchantCategoryRuleServiceTest {
     }
 
     @Test
+    fun purposeAwareRuleStoresAndAppliesReceivableLedgerForLoanGiven() = runBlocking {
+        database.ledgerDao().insert(
+            LedgerEntity(
+                ledgerId = "sonam",
+                ledgerCode = "AST1121",
+                ledgerName = "Sonam - Loan Receivable",
+                accountType = "ASSET",
+                accountSubType = "RECEIVABLE"
+            )
+        )
+
+        val saved = service.saveRule(
+            database,
+            "Sonam",
+            "DEBIT",
+            "sonam",
+            "LOAN_GIVEN"
+        )
+
+        assertTrue(saved.message, saved.success)
+        val applied = service.findEnabledRule(database, "SONAM", "DEBIT")
+        assertEquals("LOAN_GIVEN", applied?.purpose)
+        assertEquals("sonam", applied?.categoryLedgerId)
+    }
+
+    @Test
+    fun legacyCategoryOnlyRuleDoesNotSilentlyConfirmPurpose() = runBlocking {
+        database.merchantCategoryRuleDao().insert(
+            com.acctnaveen.familyaccounting.data.local.entity.MerchantCategoryRuleEntity(
+                ruleId = "legacy",
+                merchantKey = "merchant",
+                merchantDisplayName = "Merchant",
+                direction = "DEBIT",
+                categoryLedgerId = "food"
+            )
+        )
+
+        val applied = service.findEnabledRule(database, "Merchant", "DEBIT")
+        assertEquals("", applied?.purpose)
+        assertEquals("food", applied?.categoryLedgerId)
+    }
+
+    @Test
     fun inactiveCategoryRuleIsNotApplied() = runBlocking {
-        val result = service.saveRule(database, "Merchant", "DEBIT", "food")
+        val result = service.saveRule(database, "Merchant", "DEBIT", "food", "PERSONAL_EXPENSE")
         assertTrue(result.success)
         database.ledgerDao().update(
             database.ledgerDao().getById("food")!!.copy(isActive = false)
@@ -112,7 +155,7 @@ class MerchantCategoryRuleServiceTest {
 
     @Test
     fun unsupportedDirectionAndBlankMerchantAreRejected() = runBlocking {
-        assertFalse(service.saveRule(database, "Merchant", "TRANSFER", "food").success)
-        assertFalse(service.saveRule(database, "  ", "DEBIT", "food").success)
+        assertFalse(service.saveRule(database, "Merchant", "TRANSFER", "food", "PERSONAL_EXPENSE").success)
+        assertFalse(service.saveRule(database, "  ", "DEBIT", "food", "PERSONAL_EXPENSE").success)
     }
 }
