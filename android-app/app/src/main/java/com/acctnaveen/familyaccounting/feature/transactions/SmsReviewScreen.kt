@@ -353,7 +353,7 @@ fun SmsReviewScreen() {
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        "Same merchant, direction and bank account. Amounts and dates may differ. Selected drafts without a purpose will inherit the confirmed purpose below; review each row before posting."
+                        "Same merchant, direction and compatible purpose across your bank accounts. Each row keeps its own bank ledger. Selected drafts without a confirmed purpose inherit the purpose below; review every row before posting."
                     )
                     Text(
                         "Purpose to apply: " + similarConfirmedPurpose.replace('_', ' '),
@@ -1072,7 +1072,6 @@ fun SmsReviewScreen() {
                     selectedSimilarDraftIds.clear()
                     group.forEach { candidate ->
                         val id = candidate.draftId
-                        if (selectedBankLedgers[id].isNullOrBlank() && id != draft.draftId) selectedBankLedgers[id] = selectedBank
                         // A selected unconfirmed draft inherits the anchor's
                         // purpose and therefore must also inherit its matching
                         // category ledger, not a generic expense/income guess.
