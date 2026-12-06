@@ -19,7 +19,7 @@ data class BottomNavItem(
             BottomNavItem(NavRoute.Transactions.route, "Activity", Icons.Outlined.ReceiptLong),
             BottomNavItem(NavRoute.Accounts.route, "Accounts", Icons.Outlined.AccountBalanceWallet),
             BottomNavItem(NavRoute.Reports.route, "Reports", Icons.Outlined.Assessment),
-            BottomNavItem(NavRoute.Settings.route, "Settings", Icons.Outlined.Settings)
+            BottomNavItem(NavRoute.Settings.route, "More", Icons.Outlined.Settings)
         )
     }
 }

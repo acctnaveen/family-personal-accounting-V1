@@ -30,6 +30,7 @@ import androidx.room.InvalidationTracker
 import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.core.ui.components.FinanceEmptyStateCard
 import com.acctnaveen.familyaccounting.core.ui.components.FinanceSectionHeader
+import com.acctnaveen.familyaccounting.core.ui.components.FinanceScreenHero
 import com.acctnaveen.familyaccounting.core.ui.components.FinancialMetricCard
 import com.acctnaveen.familyaccounting.core.ui.theme.CreditColor
 import com.acctnaveen.familyaccounting.core.ui.theme.DebitColor
@@ -305,17 +306,11 @@ fun DashboardScreen(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                text = "Family Finance Overview",
-                style = MaterialTheme.typography.headlineSmall
-            )
-            Text(
-                text = "One clear view of your money, accounts, loans and everyday spending",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+        FinanceScreenHero(
+            eyebrow = "Personal finance • Smart control",
+            title = "Your Finance Command Centre",
+            description = "A live view of your money, accounts, loans and automated transaction reviews."
+        )
 
         FinanceSectionHeader(title = "Quick actions")
         Row(

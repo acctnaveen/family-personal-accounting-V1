@@ -1,6 +1,8 @@
 package com.acctnaveen.familyaccounting.feature.accounts
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,7 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.acctnaveen.familyaccounting.core.ui.components.FinanceSectionHeader
+import com.acctnaveen.familyaccounting.core.ui.components.FinanceScreenHero
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.feature.family.FamilyMembersScreen
 import com.acctnaveen.familyaccounting.feature.loans.LoansScreen
@@ -37,9 +39,10 @@ fun AccountsScreen(externalRefreshKey: Int = 0, professionalMode: Boolean = fals
     var openingBalanceFocusLedgerId by rememberSaveable { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            FinanceSectionHeader(
-                title = "Accounts",
-                subtitle = "Manage opening balances, ledgers, bank accounts, assets, family records and personal loans from clearly separated sections."
+            FinanceScreenHero(
+                eyebrow = "Your financial setup",
+                title = "Accounts & Balances",
+                description = "Manage opening balances, ledgers, bank accounts, assets, family records and personal loans."
             )
         }
         ScrollableTabRow(selectedTabIndex = selectedSection, edgePadding = 12.dp) {
@@ -130,7 +133,13 @@ private fun AccountsOverview(onSelect: (Int) -> Unit) {
 
 @Composable
 private fun ManagementCard(title: String, description: String, action: String, onClick: () -> Unit) {
-    Card(Modifier.fillMaxWidth().clickable(onClick = onClick), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+    Card(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             Text(description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

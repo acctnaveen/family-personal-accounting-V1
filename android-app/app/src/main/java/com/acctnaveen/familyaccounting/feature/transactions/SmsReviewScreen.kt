@@ -38,6 +38,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+import com.acctnaveen.familyaccounting.core.ui.components.FinanceScreenHero
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.domain.accounting.DraftTransactionPostingService
@@ -477,16 +478,10 @@ fun SmsReviewScreen() {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Text(
-                text = "SMS Transaction Review",
-                style = MaterialTheme.typography.headlineSmall
-            )
-        }
-
-        item {
-            Text(
-                text = "Review imported bank SMS transactions before adding them to your accounts.",
-                style = MaterialTheme.typography.bodyMedium
+            FinanceScreenHero(
+                eyebrow = "Automation • Human confirmation",
+                title = "SMS & UPI Review",
+                description = "Check the original bank messages, suggested categories and accounting treatment before anything is posted."
             )
         }
 

@@ -1,6 +1,8 @@
 package com.acctnaveen.familyaccounting.feature.reports
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -24,7 +26,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.acctnaveen.familyaccounting.core.ui.components.FinanceSectionHeader
+import com.acctnaveen.familyaccounting.core.ui.components.FinanceScreenHero
 import com.acctnaveen.familyaccounting.feature.accounts.LedgerStatementScreen
 import com.acctnaveen.familyaccounting.feature.accounts.BankReconciliationScreen
 import com.acctnaveen.familyaccounting.feature.accounts.AssetRegisterScreen
@@ -72,12 +74,13 @@ fun ReportsHubScreen(refreshKey: Int = 0, professionalMode: Boolean = false) {
 
     Column(Modifier.fillMaxSize().padding(top = 8.dp)) {
         if (destination == ReportDestination.CATALOGUE) {
-            FinanceSectionHeader(
+            FinanceScreenHero(
+                eyebrow = "Insights • Statements • Analysis",
                 title = if (professionalMode) "Professional Reports Centre" else "Reports Centre",
-                subtitle = if (professionalMode) {
-                    "Search every financial statement, ledger report and transaction analysis. All reports remain available in both modes."
+                description = if (professionalMode) {
+                    "Search financial statements, ledger reports and transaction analysis. All reports remain available in both modes."
                 } else {
-                    "Find personal finance reports by name or category. Open a report to inspect supporting transactions."
+                    "Explore your financial position, spending and account activity. Open any report to inspect its supporting transactions."
                 },
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
@@ -102,7 +105,12 @@ fun ReportsHubScreen(refreshKey: Int = 0, professionalMode: Boolean = false) {
                             selectedFinancialReport = report.name
                         }
                         destination = report.destination
-                    }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+                    },
+                        shape = RoundedCornerShape(18.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                    ) {
                         Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Text(report.name, style = MaterialTheme.typography.titleMedium)
                             Text(report.category, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)

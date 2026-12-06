@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.feature.accounts.LedgerPickerWithCreate
+import com.acctnaveen.familyaccounting.core.ui.components.FinanceScreenHero
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.domain.accounting.IndianDateTime
 import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
@@ -136,14 +137,15 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
         modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text(
-            "Add income or expense",
-            style = MaterialTheme.typography.titleLarge
-        )
-        Text(
-            "A simple entry screen. The app creates the correct double-entry voucher automatically.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+        FinanceScreenHero(
+            eyebrow = "Quick entry • Automatic double entry",
+            title = when (kind) {
+                QuickEntryKind.EXPENSE -> "Record an expense"
+                QuickEntryKind.INCOME -> "Record income"
+                QuickEntryKind.TRANSFER -> "Transfer between accounts"
+                QuickEntryKind.CARD_PAYMENT -> "Pay a credit card"
+            },
+            description = "Enter the details once. The app prepares the corresponding accounting voucher for your review."
         )
 
         QuickLoanTransactionSection()
