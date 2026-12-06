@@ -6,12 +6,13 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 
 private val FamilyLightColors = lightColorScheme(
     primary = ElectricBlue,
     onPrimary = LightSurface,
-    primaryContainer = ColorTokens.BlueContainer,
+    primaryContainer = Color(0xFFE3ECFF),
     onPrimaryContainer = NavyDark,
     secondary = TealPrimary,
     onSecondary = LightSurface,
