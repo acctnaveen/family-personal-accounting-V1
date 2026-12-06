@@ -68,6 +68,12 @@ class AppDatabaseMigrationTest {
             migrations.values.sortedBy { it.startVersion }
                 .filter { it.endVersion <= startVersion }
                 .forEach { it.migrate(legacyDb) }
+            if (startVersion >= 8) {
+                legacyDb.execSQL(
+                    "INSERT INTO merchant_category_rules (ruleId, merchantKey, merchantDisplayName, direction, categoryLedgerId, isEnabled, createdAt, updatedAt) " +
+                        "VALUES ('LEGACY-RULE', 'merchant', 'Merchant', 'DEBIT', 'EXP001', 1, 1000, 1000)"
+                )
+            }
             if (startVersion >= 13) {
                 legacyDb.execSQL(
                     "INSERT INTO financial_schedules (scheduleId, scheduleType, title, amountPaise, direction, frequency, nextDueDate, isActive, createdAt, updatedAt) " +
@@ -178,12 +184,21 @@ class AppDatabaseMigrationTest {
                 val merchantRuleColumns = columns(upgraded, "merchant_category_rules")
                 assertTrue(merchantRuleColumns.contains("purpose"))
                 assertEquals(
-                    1,
+                    if (startVersion >= 8) 1 else 0,
                     scalar(
                         upgraded,
                         "SELECT COUNT(*) FROM merchant_category_rules WHERE purpose = ''"
                     )
                 )
+                if (startVersion >= 8) {
+                    assertEquals(
+                        1,
+                        scalar(
+                            upgraded,
+                            "SELECT COUNT(*) FROM merchant_category_rules WHERE ruleId='LEGACY-RULE' AND categoryLedgerId='EXP001'"
+                        )
+                    )
+                }
 
                 val draftColumns = columns(upgraded, "draft_transactions")
                 assertTrue(draftColumns.containsAll(setOf(
