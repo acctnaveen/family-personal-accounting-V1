@@ -148,8 +148,9 @@ fun SmsReviewScreen() {
     val selectedSimilarDraftIds = remember { mutableStateMapOf<String, Boolean>() }
     var similarPosting by remember { mutableStateOf(false) }
     var similarPostingMessage by remember { mutableStateOf("") }
+    var merchantRulesRefreshKey by remember { mutableStateOf(0) }
 
-    LaunchedEffect(pendingDrafts, ledgers) {
+    LaunchedEffect(pendingDrafts, ledgers, merchantRulesRefreshKey) {
         if (pendingDrafts.isEmpty() || ledgers.isEmpty()) return@LaunchedEffect
 
         // Load bank accounts once for the whole review list instead of
@@ -951,6 +952,7 @@ fun SmsReviewScreen() {
                                     ?: "")
                             )
                             actionMessages[draft.draftId] = result.message
+                            if (result.success) merchantRulesRefreshKey++
                         } catch (exception: CancellationException) {
                             throw exception
                         } catch (exception: Exception) {
