@@ -30,7 +30,7 @@ class SmsTransactionGroupingTest {
     )
 
     @Test
-    fun groupsSameMerchantDirectionAndExactBankAccount_evenWhenAmountAndDateDiffer() {
+    fun groupsSameMerchantDirectionAndPurpose_evenWhenAmountAndDateDiffer() {
         val anchor = draft("one", amount = 1500L, date = 100L)
             .copy(confirmedPurpose = "PERSONAL_EXPENSE")
         val similar = draft(
