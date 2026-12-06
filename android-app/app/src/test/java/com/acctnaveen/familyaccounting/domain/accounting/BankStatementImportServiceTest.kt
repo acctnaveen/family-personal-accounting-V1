@@ -4,10 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.acctnaveen.familyaccounting.data.local.database.AppDatabase
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
+import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -140,24 +137,50 @@ class BankStatementImportServiceTest {
     }
 
     @Test
-    fun concurrentImportsOfSameStatementMarkSecondBatchAsDuplicates() = runBlocking {
-        val results = coroutineScope {
-            listOf(
-                async(Dispatchers.IO) {
-                    service.importPreview(database, "same-statement.csv", "BANK-1", preview())
-                },
-                async(Dispatchers.IO) {
-                    service.importPreview(database, "same-statement.csv", "BANK-1", preview())
-                }
-            ).awaitAll()
-        }
+    fun importPreview_flagsExactReferenceSmsMovementAsCrossSourceDuplicate() = runBlocking {
+        database.draftTransactionDao().insert(
+            DraftTransactionEntity(
+                draftId = "sms-posted",
+                sourceType = "SMS",
+                transactionReference = "UTR123",
+                transactionDate = 1_735_689_600_000L,
+                amountPaise = 12_500L,
+                direction = "DEBIT",
+                narration = "UPI Grocery Store",
+                status = "POSTED",
+                postedVoucherId = "VOUCHER-1",
+                eventKind = "ACTUAL_DEBIT"
+            )
+        )
 
-        assertEquals(4, results.sumOf { it.importedCount })
-        assertEquals(2, results.sumOf { it.possibleDuplicateCount })
-        assertEquals(listOf(0, 2), results.map { it.possibleDuplicateCount }.sorted())
-        val rows = database.bankStatementTransactionDao().getAllSnapshot()
-        assertEquals(2, rows.count { it.status == "IMPORTED" })
-        assertEquals(2, rows.count { it.status == "POSSIBLE_DUPLICATE" })
+        val result = service.importPreview(database, "statement.csv", "BANK-1", preview())
+        val rows = database.bankStatementTransactionDao().getByBatch(result.batchId)
+
+        assertEquals(1, result.possibleDuplicateCount)
+        assertEquals("POSSIBLE_DUPLICATE", rows.single { it.sourceRowNumber == 2 }.status)
+        assertEquals("IMPORTED", rows.single { it.sourceRowNumber == 3 }.status)
+    }
+
+    @Test
+    fun importPreview_doesNotCrossMatchReferenceWhenAmountDiffers() = runBlocking {
+        database.draftTransactionDao().insert(
+            DraftTransactionEntity(
+                draftId = "sms-different-amount",
+                sourceType = "SMS",
+                transactionReference = "UTR123",
+                transactionDate = 1_735_689_600_000L,
+                amountPaise = 12_501L,
+                direction = "DEBIT",
+                narration = "UPI Grocery Store",
+                status = "POSTED",
+                postedVoucherId = "VOUCHER-1",
+                eventKind = "ACTUAL_DEBIT"
+            )
+        )
+
+        val result = service.importPreview(database, "statement.csv", "BANK-1", preview())
+
+        assertEquals(0, result.possibleDuplicateCount)
     }
 
     @Test

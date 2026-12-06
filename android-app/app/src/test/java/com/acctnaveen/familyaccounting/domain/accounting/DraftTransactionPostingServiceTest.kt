@@ -649,6 +649,25 @@ class DraftTransactionPostingServiceTest {
         )
     }
 
+    @Test
+    fun refundAndReversalDraftsCannotBePostedAsIncomeWithoutOriginalMatching() = runBlocking {
+        listOf("REFUND", "REVERSAL").forEach { eventKind ->
+            val draftId = "unmatched-$eventKind"
+            database.draftTransactionDao().insert(
+                draft(draftId, "CREDIT").copy(
+                    eventKind = eventKind,
+                    suggestedPurpose = "REFUND"
+                )
+            )
+
+            val result = service.postDraft(context, draftId, BANK_LEDGER, INCOME_LEDGER)
+
+            assertFalse("$eventKind must not post before original-transaction matching", result.success)
+            assertTrue(result.message.contains("matched", ignoreCase = true))
+            assertTrue(database.voucherDao().getAll().isEmpty())
+        }
+    }
+
     private fun draft(
         id: String,
         direction: String,

@@ -43,6 +43,21 @@ interface DraftTransactionDao {
         toDateInclusive: Long
     ): List<DraftTransactionEntity>
 
+    /**
+     * Finds SMS evidence sharing a bank-statement transaction reference.
+     * The caller verifies amount, direction and date before flagging a match.
+     */
+    @Query("""
+        SELECT * FROM draft_transactions
+        WHERE sourceType = 'SMS'
+          AND UPPER(REPLACE(TRIM(transactionReference), ' ', '')) IN (:normalizedReferences)
+          AND status IN ('PENDING_REVIEW', 'READY', 'POSTED')
+        ORDER BY transactionDate DESC, draftId ASC
+    """)
+    suspend fun getByNormalizedTransactionReferences(
+        normalizedReferences: List<String>
+    ): List<DraftTransactionEntity>
+
     @Query("""
         SELECT * FROM draft_transactions
         WHERE status = :status

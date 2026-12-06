@@ -19,6 +19,8 @@ This branch is the single integration PR for the remaining quality, accounting, 
 - [x] Extend migration coverage so every supported starting version 1–17 upgrades to version 18 and preserves the seeded ledger/voucher/journal rows.
 - [x] Assert both new indexes exist after migration.
 - [x] Add concurrency regression coverage for repeated bank statement imports and simultaneous opening-balance corrections.
+- [x] Run PR sync validation: GitHub Actions run #1333 passed unit/Robolectric tests, debug APK build and Room schema artifact upload.
+- [x] Add conservative exact-reference matching between SMS drafts and bank statement rows; amount-mismatch cases are not automatically flagged.
 - [x] Make SMS/UPI duplicate suggestions one-to-one so one bank SMS cannot be paired to multiple UPI drafts.
 - [x] Run Android unit/Robolectric tests and debug APK build on this PR (commit `f1a5a9f95998b7f222ee14567c0f2c383a867b16`; GitHub Actions run #1304 completed successfully).
 - [x] Add explicit Excel worksheet row-limit guards to standard history and ledger-statement exports, with a regression test proving oversized history is rejected before writing any workbook bytes (CI validation pending).
@@ -28,8 +30,8 @@ This branch is the single integration PR for the remaining quality, accounting, 
 ## Remaining implementation work tracked in this same PR
 
 ### P0 — Accounting correctness and posting safety
-- [ ] Cross-source idempotency for SMS, UPI, imported statements, manual entry and retries, with stable source-event keys and linked duplicate evidence.
-- [ ] Refund/reversal matching to original movement; unmatched events go to explicit review and cannot auto-post as income.
+- [ ] Complete global cross-source idempotency for SMS, UPI, imported statements, manual entry and retries, with stable source-event keys and linked duplicate evidence. [x] High-confidence SMS ↔ statement duplicate suggestion now uses exact transaction reference, amount, direction and a bounded date window; [ ] manual-entry identity and linked evidence remain.
+- [ ] Match refunds/reversals to the original movement. [x] Unmatched refund/reversal SMS events remain review-only and the posting service rejects them before voucher creation; [ ] original movement suggestion/linking remains.
 - [ ] Opening-balance correction/reversal concurrency tests and populated-book history acceptance.
 - [ ] Expand golden fixture: Journal, correction, reversal, asset disposal, year-end edge cases and multiple-ledger cases.
 - [ ] Reconcile all voucher posting sources and all Dr/Cr totals against independently hand-calculated fixtures.
