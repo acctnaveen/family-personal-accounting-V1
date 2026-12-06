@@ -105,7 +105,7 @@ class SmsTransactionGroupingTest {
     }
 
     @Test
-    fun doesNotGroupDifferentMerchantBankAccountOrDirection() {
+    fun doesNotGroupDifferentMerchantOrDirection() {
         val anchor = draft("anchor")
         val candidates = listOf(
             anchor,
@@ -118,6 +118,23 @@ class SmsTransactionGroupingTest {
         val result = SmsTransactionGrouping.findSimilarPendingDrafts(anchor, candidates)
 
         assertEquals(listOf("anchor"), result.map { it.draftId })
+    }
+
+    @Test
+    fun groupsSameMerchantAndPurposeAcrossDifferentBankAccounts() {
+        val anchor = draft("anchor").copy(confirmedPurpose = "PERSONAL_EXPENSE")
+        val anotherBank = draft(
+            "other-bank",
+            bank = "HDFC Bank",
+            last4 = "9999"
+        ).copy(confirmedPurpose = "PERSONAL_EXPENSE")
+
+        val result = SmsTransactionGrouping.findSimilarPendingDrafts(
+            anchor,
+            listOf(anchor, anotherBank)
+        )
+
+        assertEquals(setOf("anchor", "other-bank"), result.map { it.draftId }.toSet())
     }
 
     @Test
