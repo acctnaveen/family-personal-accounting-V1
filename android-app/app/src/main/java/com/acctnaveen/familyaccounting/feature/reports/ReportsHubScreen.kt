@@ -75,7 +75,16 @@ fun ReportsHubScreen(refreshKey: Int = 0, professionalMode: Boolean = false) {
 
     Column(Modifier.fillMaxSize().padding(top = 8.dp)) {
         if (destination == ReportDestination.CATALOGUE) {
-Polish reports catalogue header
+            FinanceScreenHero(
+                eyebrow = "Insights • Statements • Analysis",
+                title = if (professionalMode) "Professional Reports Centre" else "Reports Centre",
+                description = if (professionalMode) {
+                    "Search financial statements, ledger reports and transaction analysis. All reports remain available in both modes."
+                } else {
+                    "Explore your financial position, spending and account activity. Open any report to inspect its supporting transactions."
+                },
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
             OutlinedTextField(
                 value = searchText,
                 onValueChange = { searchText = it },
