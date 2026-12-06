@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import com.acctnaveen.familyaccounting.core.ui.components.FinanceScreenHero
 import com.acctnaveen.familyaccounting.core.diagnostics.AppCrashDiagnostics
 import com.acctnaveen.familyaccounting.data.backup.BackupRepository
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseIntegrityAuditor
@@ -170,9 +171,10 @@ fun SettingsScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text(
-            text = "Settings",
-            style = MaterialTheme.typography.headlineMedium
+        FinanceScreenHero(
+            eyebrow = "Control • Security • Data safety",
+            title = "Settings & Protection",
+            description = "Manage app appearance, permissions, accounting integrity, diagnostics and encrypted backups."
         )
 
         Card(modifier = Modifier.fillMaxWidth()) {
