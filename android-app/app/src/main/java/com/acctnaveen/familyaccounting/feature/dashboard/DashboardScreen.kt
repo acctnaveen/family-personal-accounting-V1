@@ -305,13 +305,18 @@ fun DashboardScreen(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
-                text = "Family Finance Overview",
+                text = "PERSONAL FINANCE  •  SMART CONTROL",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Text(
+                text = "Your Finance Command Centre",
                 style = MaterialTheme.typography.headlineSmall
             )
             Text(
-                text = "One clear view of your money, accounts, loans and everyday spending",
+                text = "A live view of your money, accounts, loans and automated transaction reviews.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
