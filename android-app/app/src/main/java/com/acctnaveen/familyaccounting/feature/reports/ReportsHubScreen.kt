@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.core.ui.components.FinanceSectionHeader
+import com.acctnaveen.familyaccounting.core.ui.components.FinanceScreenHero
 import com.acctnaveen.familyaccounting.feature.accounts.LedgerStatementScreen
 import com.acctnaveen.familyaccounting.feature.accounts.BankReconciliationScreen
 import com.acctnaveen.familyaccounting.feature.accounts.AssetRegisterScreen
@@ -72,15 +73,7 @@ fun ReportsHubScreen(refreshKey: Int = 0, professionalMode: Boolean = false) {
 
     Column(Modifier.fillMaxSize().padding(top = 8.dp)) {
         if (destination == ReportDestination.CATALOGUE) {
-            FinanceSectionHeader(
-                title = if (professionalMode) "Professional Reports Centre" else "Reports Centre",
-                subtitle = if (professionalMode) {
-                    "Search every financial statement, ledger report and transaction analysis. All reports remain available in both modes."
-                } else {
-                    "Find personal finance reports by name or category. Open a report to inspect supporting transactions."
-                },
-                modifier = Modifier.padding(horizontal = 16.dp)
-            )
+Polish reports catalogue header
             OutlinedTextField(
                 value = searchText,
                 onValueChange = { searchText = it },
