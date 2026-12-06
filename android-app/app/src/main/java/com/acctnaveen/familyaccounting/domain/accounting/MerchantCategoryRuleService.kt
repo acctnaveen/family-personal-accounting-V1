@@ -55,7 +55,7 @@ class MerchantCategoryRuleService {
                 }
 
                 val dao = database.merchantCategoryRuleDao()
-                val existing = dao.findRule(merchantKey, normalizedDirection)
+                val existing = dao.findRule(merchantKey, normalizedDirection, normalizedPurpose)
                 val rule = MerchantCategoryRuleEntity(
                     ruleId = existing?.ruleId ?: UUID.randomUUID().toString(),
                     merchantKey = merchantKey,
@@ -81,13 +81,23 @@ class MerchantCategoryRuleService {
     suspend fun findEnabledRule(
         database: AppDatabase,
         merchantName: String?,
-        direction: String
+        direction: String,
+        purpose: String? = null
     ): MerchantCategoryRuleEntity? {
         val key = merchantName?.let(::normalizeMerchant).orEmpty()
         val normalizedDirection = direction.trim().uppercase(Locale.ROOT)
         if (key.isBlank() || normalizedDirection !in setOf("DEBIT", "CREDIT")) return null
-        val rule = database.merchantCategoryRuleDao().findRule(key, normalizedDirection)
-            ?.takeIf { it.isEnabled } ?: return null
+        val enabledRules = database.merchantCategoryRuleDao()
+            .getRulesForMerchantDirection(key, normalizedDirection)
+            .filter { it.isEnabled }
+        val requestedPurpose = purpose?.trim()?.uppercase(Locale.ROOT).orEmpty()
+        val rule = if (requestedPurpose.isNotBlank() && requestedPurpose != "UNKNOWN") {
+            enabledRules.singleOrNull { it.purpose.equals(requestedPurpose, ignoreCase = true) }
+        } else {
+            // Never guess when the same person/merchant has multiple approved
+            // purposes for the same money direction.
+            enabledRules.singleOrNull()
+        } ?: return null
         val ledger = database.ledgerDao().getById(rule.categoryLedgerId) ?: return null
         val allLedgers = database.ledgerDao().getAll()
         if (!ledger.isActive || ledger.ledgerId in allLedgers.mapNotNull { it.parentLedgerId }.toSet()) return null
@@ -104,7 +114,8 @@ class MerchantCategoryRuleService {
     suspend fun applyEnabledRule(
         database: AppDatabase,
         merchantName: String?,
-        direction: String
-    ): String? = findEnabledRule(database, merchantName, direction)?.categoryLedgerId
+        direction: String,
+        purpose: String? = null
+    ): String? = findEnabledRule(database, merchantName, direction, purpose)?.categoryLedgerId
 
 }
