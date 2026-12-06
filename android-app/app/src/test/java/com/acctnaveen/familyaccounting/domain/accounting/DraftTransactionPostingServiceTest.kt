@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.acctnaveen.familyaccounting.data.local.database.AppDatabase
 import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
+import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.data.local.entity.PersonalLoanAccountEntity
@@ -679,6 +680,44 @@ class DraftTransactionPostingServiceTest {
         assertTrue(result.message.contains("already linked", ignoreCase = true))
         assertEquals(1, database.voucherDao().getAll().size)
         assertTrue(database.journalEntryDao().getAll().isEmpty())
+    }
+
+    @Test
+    fun postingSmsAfterStatementImportAutomaticallyLinksTheStatementRow() = runBlocking {
+        val sourceDraft = draft("sms-with-statement", "DEBIT").copy(
+            transactionReference = "UTR-1234567890"
+        )
+        database.draftTransactionDao().insert(sourceDraft)
+        database.bankStatementTransactionDao().insert(
+            BankStatementTransactionEntity(
+                statementRowId = "statement-before-sms",
+                importBatchId = "statement-batch",
+                sourceFileName = "statement.csv",
+                bankLedgerId = BANK_LEDGER,
+                transactionDate = sourceDraft.transactionDate,
+                narration = sourceDraft.narration,
+                direction = "DEBIT",
+                amountPaise = sourceDraft.amountPaise,
+                transactionReference = sourceDraft.transactionReference,
+                sourceRowNumber = 2,
+                sourceFingerprint = "statement-fingerprint"
+            )
+        )
+
+        val result = service.postDraft(
+            context,
+            sourceDraft.draftId,
+            BANK_LEDGER,
+            EXPENSE_LEDGER
+        )
+        val statementRow = database.bankStatementTransactionDao()
+            .getById("statement-before-sms")
+        val entry = database.journalEntryDao()
+            .getByVoucherId(requireNotNull(result.voucherId)).single()
+
+        assertTrue(result.message, result.success)
+        assertEquals("MATCHED", statementRow?.status)
+        assertEquals(entry.entryId, statementRow?.matchedJournalEntryId)
     }
 
     @Test

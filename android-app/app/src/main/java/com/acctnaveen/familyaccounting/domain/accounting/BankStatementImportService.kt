@@ -40,8 +40,9 @@ class BankStatementImportService {
             val referenceKeys = rows.mapNotNull { normalizeReference(it.reference) }.distinct()
             val smsDrafts = referenceKeys.chunked(400)
                 .flatMap { chunk -> database.draftTransactionDao().getByNormalizedTransactionReferences(chunk) }
-            val voucherReferences = referenceKeys.chunked(400)
+            val referencedVouchers = referenceKeys.chunked(400)
                 .flatMap { chunk -> database.voucherDao().getByNormalizedExternalReferences(chunk) }
+            val voucherReferences = referencedVouchers
                 .mapNotNull { normalizeReference(it.externalReference) }
                 .toSet()
             val crossSourceDuplicateRows = rows.asSequence()
@@ -77,10 +78,23 @@ class BankStatementImportService {
                 )
             }
             dao.insertAll(entities)
+            referencedVouchers.forEach { voucher ->
+                database.journalEntryDao().getByVoucherId(voucher.voucherId).forEach { entry ->
+                    val lines = database.journalLineDao().getByEntryIds(listOf(entry.entryId))
+                    BankStatementAutoMatcher.linkForVoucher(
+                        database = database,
+                        externalReference = voucher.externalReference,
+                        postingDate = entry.postingDate,
+                        journalEntryId = entry.entryId,
+                        journalLines = lines
+                    )
+                }
+            }
+            val savedRows = dao.getByBatch(batchId)
             BankStatementImportResult(
                 batchId = batchId,
                 importedCount = entities.size,
-                possibleDuplicateCount = entities.count { it.status == "POSSIBLE_DUPLICATE" }
+                possibleDuplicateCount = savedRows.count { it.status == "POSSIBLE_DUPLICATE" }
             )
         }
     }

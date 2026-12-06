@@ -160,6 +160,13 @@ class VoucherPostingService {
             )
         )
         database.journalLineDao().insertAll(lines)
+        BankStatementAutoMatcher.linkForVoucher(
+            database = database,
+            externalReference = finalVoucher.externalReference,
+            postingDate = entry.postingDate,
+            journalEntryId = entry.entryId,
+            journalLines = lines
+        )
         afterPost?.invoke(database)
 
         return finalVoucher.voucherNumber

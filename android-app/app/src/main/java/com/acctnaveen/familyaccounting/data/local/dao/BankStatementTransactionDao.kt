@@ -162,6 +162,47 @@ interface BankStatementTransactionDao {
         toDateInclusive: Long
     ): List<BankStatementTransactionEntity>
 
+    /**
+     * Candidate statement rows for an already-posted voucher reference.
+     * The matcher still verifies bank ledger, amount and direction against
+     * the actual journal lines before linking a row.
+     */
+    @Query("""
+        SELECT * FROM bank_statement_transactions
+        WHERE UPPER(REPLACE(TRIM(transactionReference), ' ', '')) = :normalizedReference
+          AND transactionDate BETWEEN :fromDateInclusive AND :toDateInclusive
+          AND status IN ('IMPORTED', 'POSSIBLE_DUPLICATE')
+          AND matchedJournalEntryId IS NULL
+        ORDER BY ABS(transactionDate - :transactionDate) ASC, createdAt ASC, statementRowId ASC
+    """)
+    suspend fun getUnmatchedByNormalizedReference(
+        normalizedReference: String,
+        transactionDate: Long,
+        fromDateInclusive: Long,
+        toDateInclusive: Long
+    ): List<BankStatementTransactionEntity>
+
+    @Query("""
+        UPDATE bank_statement_transactions
+        SET status = 'MATCHED',
+            matchedJournalEntryId = :journalEntryId
+        WHERE statementRowId = :rowId
+          AND bankLedgerId = :bankLedgerId
+          AND status IN ('IMPORTED', 'POSSIBLE_DUPLICATE')
+          AND matchedJournalEntryId IS NULL
+          AND NOT EXISTS (
+              SELECT 1 FROM bank_statement_transactions AS existing
+              WHERE existing.matchedJournalEntryId = :journalEntryId
+                AND existing.bankLedgerId = :bankLedgerId
+                AND existing.status = 'MATCHED'
+          )
+    """)
+    suspend fun markMatchedIfUnmatched(
+        rowId: String,
+        bankLedgerId: String,
+        journalEntryId: String
+    ): Int
+
     @Query("SELECT sourceFingerprint FROM bank_statement_transactions WHERE sourceFingerprint IN (:fingerprints)")
     suspend fun getExistingFingerprints(
         fingerprints: List<String>
