@@ -208,7 +208,9 @@ fun SmsReviewScreen() {
             val savedRule = merchantRuleService.findEnabledRule(
                 database = database,
                 merchantName = draft.merchantOrParty,
-                direction = draft.direction
+                direction = draft.direction,
+                purpose = draft.confirmedPurpose
+                    ?: draft.suggestedPurpose.takeIf { !draft.requiresPurposeConfirmation }
             )
             val savedPurpose = savedRule?.purpose?.takeIf { it.isNotBlank() }
             val effectivePurpose = (
