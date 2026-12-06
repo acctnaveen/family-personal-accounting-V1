@@ -26,7 +26,9 @@ object RefundOriginalTransactionMatcher {
         }
         val merchant = normalizeMerchant(refund.merchantOrParty)
             ?: return RefundOriginalMatch.None
-        val refundDirection = refund.direction.uppercase(Locale.ROOT)
+        // The parser intentionally keeps REFUND/REVERSAL as special event directions.
+        // Use the classifier's underlying money direction for matching the original movement.
+        val refundDirection = SmsFinancialEventClassifier.classify(refund.originalMessage).direction.name
         val bank = normalizeBank(refund.bankName)
         val account = refund.accountLast4?.filter(Char::isDigit)?.takeLast(4)
 
