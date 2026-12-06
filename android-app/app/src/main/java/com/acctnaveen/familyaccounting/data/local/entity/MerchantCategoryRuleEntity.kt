@@ -15,6 +15,9 @@ data class MerchantCategoryRuleEntity(
     val merchantDisplayName: String,
     val direction: String,
     val categoryLedgerId: String,
+    // Purpose is part of the user's approval, not inferred from money direction.
+    // Empty preserves legacy category-only rules created before purpose-aware automation.
+    val purpose: String = "",
     val isEnabled: Boolean = true,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
