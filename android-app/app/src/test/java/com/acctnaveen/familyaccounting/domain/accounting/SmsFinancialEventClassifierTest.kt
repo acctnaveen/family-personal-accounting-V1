@@ -12,6 +12,15 @@ class SmsFinancialEventClassifierTest {
         assertFalse(r.mayCreateVoucher)
     }
 
+    @Test fun completedUpiMandateDebitIsClassifiedAsActualMoneyMovement() {
+        val r = SmsFinancialEventClassifier.classify(
+            "UPI mandate payment of Rs 1,250.00 has been debited from A/c XX1234."
+        )
+        assertEquals(SmsEventKind.ACTUAL_DEBIT, r.eventKind)
+        assertEquals(SmsMoneyDirection.DEBIT, r.direction)
+        assertFalse(r.eventKind == SmsEventKind.MANDATE_INFORMATION)
+    }
+
     @Test fun p2pCreditIsNotAutomaticallyLoan() {
         val r = SmsFinancialEventClassifier.classify("Rs 10,000 credited from AMIT@OKAXIS by UPI")
         assertEquals(SmsEventKind.ACTUAL_CREDIT, r.eventKind)
