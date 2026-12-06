@@ -26,7 +26,7 @@ class AppDatabaseRoomMigrationTest {
     }
 
     @Test
-    fun roomValidatesVersion17To19MigrationAndPreservesPostedRows() = runBlocking {
+    fun roomValidatesVersion17To20MigrationAndPreservesPostedRows() = runBlocking {
         context.deleteDatabase(TEST_DATABASE_NAME)
         val initial = Room.databaseBuilder(
             context,
@@ -84,16 +84,44 @@ class AppDatabaseRoomMigrationTest {
                FROM vouchers_v19"""
         )
         raw.execSQL("DROP TABLE vouchers_v19")
+        raw.execSQL("ALTER TABLE merchant_category_rules RENAME TO merchant_category_rules_v20")
+        raw.execSQL(
+            """CREATE TABLE merchant_category_rules (
+                ruleId TEXT NOT NULL PRIMARY KEY,
+                merchantKey TEXT NOT NULL,
+                merchantDisplayName TEXT NOT NULL,
+                direction TEXT NOT NULL,
+                categoryLedgerId TEXT NOT NULL,
+                isEnabled INTEGER NOT NULL,
+                createdAt INTEGER NOT NULL,
+                updatedAt INTEGER NOT NULL
+            )"""
+        )
+        raw.execSQL(
+            """INSERT INTO merchant_category_rules
+               (ruleId, merchantKey, merchantDisplayName, direction, categoryLedgerId, isEnabled, createdAt, updatedAt)
+               SELECT ruleId, merchantKey, merchantDisplayName, direction, categoryLedgerId, isEnabled, createdAt, updatedAt
+               FROM merchant_category_rules_v20"""
+        )
+        raw.execSQL("DROP TABLE merchant_category_rules_v20")
+        raw.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS index_merchant_category_rules_merchantKey_direction " +
+                "ON merchant_category_rules (merchantKey, direction)"
+        )
         raw.version = 17
         raw.close()
 
-        // Room runs both migrations and validates the generated version-19 schema.
+        // Room runs migrations through version 20 and validates the generated schema.
         val migrated = Room.databaseBuilder(
             context,
             AppDatabase::class.java,
             TEST_DATABASE_NAME
         )
-            .addMigrations(AppDatabase.MIGRATION_17_18, AppDatabase.MIGRATION_18_19)
+             .addMigrations(
+                AppDatabase.MIGRATION_17_18,
+                AppDatabase.MIGRATION_18_19,
+                AppDatabase.MIGRATION_19_20
+            )
             .allowMainThreadQueries()
             .build()
 
@@ -124,6 +152,6 @@ class AppDatabaseRoomMigrationTest {
     }
 
     private companion object {
-        const val TEST_DATABASE_NAME = "room-migration-17-to-19.db"
+        const val TEST_DATABASE_NAME = "room-migration-17-to-20.db"
     }
 }
