@@ -17,6 +17,8 @@ object SmsTransactionGrouping {
         val merchantKey = normalize(anchor.merchantOrParty)
         val bankKey = normalize(anchor.bankName)
         val accountLast4 = anchor.accountLast4.orEmpty()
+        val approvedPurpose = (anchor.confirmedPurpose ?: anchor.suggestedPurpose)
+            .trim().uppercase(Locale.ROOT)
 
         if (
             anchor.sourceType != "SMS" ||
@@ -24,19 +26,32 @@ object SmsTransactionGrouping {
             bankKey.isBlank() ||
             accountLast4.length != 4 ||
             anchor.direction.uppercase(Locale.ROOT) !in setOf("DEBIT", "CREDIT") ||
-            anchor.requiresPurposeConfirmation
+            approvedPurpose.isBlank() || approvedPurpose == "UNKNOWN" ||
+            anchor.eventKind in setOf(
+                "UPCOMING_REMINDER", "FAILED_TRANSACTION", "BALANCE_INFORMATION",
+                "MANDATE_INFORMATION", "NON_FINANCIAL", "REFUND", "REVERSAL"
+            )
         ) {
             return listOf(anchor)
         }
 
         return pendingDrafts.filter { candidate ->
+            val candidatePurpose = candidate.confirmedPurpose
+                ?.trim()?.uppercase(Locale.ROOT).orEmpty()
             candidate.sourceType == "SMS" &&
+                candidate.status in setOf("PENDING_REVIEW", "READY") &&
                 candidate.direction.equals(anchor.direction, ignoreCase = true) &&
-                !candidate.requiresPurposeConfirmation &&
-                candidate.confirmedPurpose == anchor.confirmedPurpose &&
+                // The user confirms the anchor's purpose once in the batch
+                // dialog; unconfirmed same-merchant drafts can inherit it
+                // only after the user selects them and confirms posting.
+                (candidatePurpose.isBlank() || candidatePurpose == approvedPurpose) &&
                 normalize(candidate.merchantOrParty) == merchantKey &&
                 normalize(candidate.bankName) == bankKey &&
-                candidate.accountLast4 == accountLast4
+                candidate.accountLast4 == accountLast4 &&
+                candidate.eventKind !in setOf(
+                    "UPCOMING_REMINDER", "FAILED_TRANSACTION", "BALANCE_INFORMATION",
+                    "MANDATE_INFORMATION", "NON_FINANCIAL", "REFUND", "REVERSAL"
+                )
         }.sortedByDescending { it.transactionDate }
     }
 
