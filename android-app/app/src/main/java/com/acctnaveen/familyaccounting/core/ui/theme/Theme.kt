@@ -2,10 +2,13 @@ package com.acctnaveen.familyaccounting.core.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 
@@ -55,6 +58,12 @@ private val FamilyDarkColors = darkColorScheme(
     error = Color(0xFFFF7777)
 )
 
+private val FamilyShapes = Shapes(
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(24.dp)
+)
+
 private val FamilyTypography = Typography().let { base ->
     base.copy(
         headlineLarge = base.headlineLarge.copy(fontWeight = FontWeight.Bold),
@@ -75,6 +84,7 @@ fun FamilyAccountingTheme(
     MaterialTheme(
         colorScheme = colors,
         typography = FamilyTypography,
+        shapes = FamilyShapes,
         content = content
     )
 }
