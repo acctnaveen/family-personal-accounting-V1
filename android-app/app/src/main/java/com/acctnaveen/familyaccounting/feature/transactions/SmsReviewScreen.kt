@@ -1239,7 +1239,7 @@ private fun SmsDraftCard(
                     "LOAN_REPAYMENT" to "Principal repayment only (excludes interest)",
                     "LOAN_REPAYMENT_WITH_INTEREST" to "Repayment including interest (split required)",
                     "EMI_PAYMENT" to "EMI total (principal / interest split required)",
-                    "LOAN_RECOVERY" to "Recover principal from borrower",
+                    "LOAN_RECOVERY" to "Receive back money previously lent (loan / advance recovery)",
                     "REIMBURSEMENT" to "Reimbursement received",
                     "REFUND" to "Refund",
                     "CARD_BILL_SETTLEMENT" to "Credit card bill payment",
@@ -1813,9 +1813,9 @@ private fun DraftDetailRow(
 private fun formatSmsDate(value: Long): String {
     return try {
         Instant.ofEpochMilli(value)
-            .atZone(ZoneId.systemDefault())
+            .atZone(ZoneId.of("Asia/Kolkata"))
             .format(
-                DateTimeFormatter.ofPattern("dd-MMM-yyyy, hh:mm a")
+                DateTimeFormatter.ofPattern("dd-MMM-yyyy, hh:mm:ss a", Locale.ENGLISH)
             )
     } catch (_: Exception) {
         "Invalid date"
