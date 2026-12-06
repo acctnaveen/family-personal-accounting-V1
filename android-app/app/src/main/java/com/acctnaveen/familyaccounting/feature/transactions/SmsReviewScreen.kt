@@ -435,6 +435,7 @@ fun SmsReviewScreen() {
                                 if (failures.isEmpty()) {
                                     showSimilarTransactionsDialog = false
                                     similarDraftIds = emptyList()
+                                    similarConfirmedPurpose = ""
                                     selectedSimilarDraftIds.clear()
                                 }
                             } catch (exception: CancellationException) {
