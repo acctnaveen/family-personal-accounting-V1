@@ -1,5 +1,6 @@
 package com.acctnaveen.familyaccounting.data.local.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -17,7 +18,7 @@ data class MerchantCategoryRuleEntity(
     val categoryLedgerId: String,
     // Purpose is part of the user's approval, not inferred from money direction.
     // Empty preserves legacy category-only rules created before purpose-aware automation.
-    val purpose: String = "",
+    @ColumnInfo(defaultValue = "''") val purpose: String = "",
     val isEnabled: Boolean = true,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
