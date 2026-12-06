@@ -121,12 +121,22 @@ object SmsFinancialEventClassifier {
             reminderPurpose(lower), SmsCounterpartyType.BANK_OR_LENDER,
             false, false, "A future obligation is a reminder, not a completed payment."
         )
-        if (lower.contains("mandate") || lower.contains("nach mandate") ||
-            lower.contains("e-mandate") || lower.contains("standing instruction registered")
-        ) return result(
+        // A mandate/AutoPay SMS can describe either registration OR an
+        // actual completed debit. Do not discard a real bank movement merely
+        // because the same message also mentions the mandate.
+        val mandateMentioned = lower.contains("mandate") ||
+            lower.contains("nach mandate") || lower.contains("e-mandate") ||
+            lower.contains("standing instruction")
+        val mandateHasCompletedMovement = directionFromWords(lower) != SmsMoneyDirection.UNKNOWN &&
+            containsAny(lower, listOf(
+                "debited", "credited", "deducted", "successfully paid",
+                "payment successful", "transaction successful", "amount sent",
+                "sent rs", "sent inr", "received rs", "received inr"
+            ))
+        if (mandateMentioned && !mandateHasCompletedMovement) return result(
             SmsEventKind.MANDATE_INFORMATION, SmsMoneyDirection.NONE,
             SmsFinancialPurpose.UNKNOWN, SmsCounterpartyType.BANK_OR_LENDER,
-            false, false, "Mandate registration is not proof of a debit."
+            false, false, "Mandate registration/information is not proof of a completed debit."
         )
         if (containsAny(lower, balanceTerms) &&
             directionFromWords(lower) == SmsMoneyDirection.UNKNOWN
