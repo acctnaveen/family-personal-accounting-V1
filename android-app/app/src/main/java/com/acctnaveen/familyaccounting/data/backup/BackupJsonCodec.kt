@@ -26,7 +26,7 @@ import org.json.JSONObject
 object BackupJsonCodec {
 
     private const val CURRENT_BACKUP_FORMAT_VERSION = 1
-    private const val CURRENT_DATABASE_VERSION = 17
+    private const val CURRENT_DATABASE_VERSION = 18
 
     fun toJson(model: BackupFileModel): String {
         validateModel(model)

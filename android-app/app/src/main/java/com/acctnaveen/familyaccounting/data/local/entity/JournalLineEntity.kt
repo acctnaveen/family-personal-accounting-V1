@@ -1,9 +1,13 @@
 package com.acctnaveen.familyaccounting.data.local.entity
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "journal_lines")
+@Entity(
+    tableName = "journal_lines",
+    indices = [Index(value = ["entryId"]), Index(value = ["ledgerId"])]
+)
 data class JournalLineEntity(
 
     @PrimaryKey

@@ -63,7 +63,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
         CreditCardStatementEntity::class,
         CreditCardPaymentAllocationEntity::class
     ],
-    version = 17,
+    version = 18,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -379,6 +379,20 @@ abstract class AppDatabase : RoomDatabase() {
                 )
                 database.execSQL(
                     "CREATE INDEX IF NOT EXISTS index_credit_card_payment_allocations_voucherId ON credit_card_payment_allocations(voucherId)"
+                )
+            }
+        }
+
+        val MIGRATION_17_18 = object : Migration(17, 18) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                // These indexes support the two dominant journal-line access paths:
+                // voucher detail loads by entryId; ledger statements load by ledgerId.
+                // Index-only migration: no financial rows are rewritten or discarded.
+                database.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_journal_lines_entryId ON journal_lines(entryId)"
+                )
+                database.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_journal_lines_ledgerId ON journal_lines(ledgerId)"
                 )
             }
         }

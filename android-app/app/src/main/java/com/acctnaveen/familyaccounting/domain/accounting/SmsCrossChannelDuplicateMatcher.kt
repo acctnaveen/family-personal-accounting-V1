@@ -93,30 +93,41 @@ class SmsCrossChannelDuplicateMatcher {
             }
         }
 
-        // Do not surface an ambiguous UPI match. If two bank transactions are
-        // equally plausible, leave both drafts untouched for manual review.
-        return candidates
+        // A duplicate suggestion must be one-to-one. First reject ambiguous
+        // bank-side choices for each UPI draft, then do the same in reverse:
+        // one bank SMS must not be suggested as a duplicate of two UPI drafts.
+        val bestForEachUpi = candidates
             .groupBy { it.upiDraftId }
             .values
-            .mapNotNull { matches ->
-                val ranked = matches.sortedWith(
-                    compareByDescending<SmsCrossChannelDuplicateCandidate> { it.confidenceScore }
-                        .thenBy { it.dateDifferenceMillis }
-                        .thenBy { it.bankDraftId }
-                )
-                val best = ranked.first()
-                val second = ranked.getOrNull(1)
-                if (second != null &&
-                    second.confidenceScore == best.confidenceScore &&
-                    second.dateDifferenceMillis == best.dateDifferenceMillis
-                ) null else best
-            }
+            .mapNotNull(::uniqueBestCandidate)
+
+        return bestForEachUpi
+            .groupBy { it.bankDraftId }
+            .values
+            .mapNotNull(::uniqueBestCandidate)
             .sortedWith(
                 compareByDescending<SmsCrossChannelDuplicateCandidate> { it.confidenceScore }
                     .thenBy { it.dateDifferenceMillis }
                     .thenBy { it.bankDraftId }
                     .thenBy { it.upiDraftId }
             )
+    }
+
+    private fun uniqueBestCandidate(
+        matches: List<SmsCrossChannelDuplicateCandidate>
+    ): SmsCrossChannelDuplicateCandidate? {
+        val ranked = matches.sortedWith(
+            compareByDescending<SmsCrossChannelDuplicateCandidate> { it.confidenceScore }
+                .thenBy { it.dateDifferenceMillis }
+                .thenBy { it.bankDraftId }
+                .thenBy { it.upiDraftId }
+        )
+        val best = ranked.firstOrNull() ?: return null
+        val second = ranked.getOrNull(1)
+        return if (second != null &&
+            second.confidenceScore == best.confidenceScore &&
+            second.dateDifferenceMillis == best.dateDifferenceMillis
+        ) null else best
     }
 
     private data class MatchKey(

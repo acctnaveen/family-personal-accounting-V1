@@ -4,6 +4,10 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.acctnaveen.familyaccounting.data.local.database.AppDatabase
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -133,6 +137,27 @@ class BankStatementImportServiceTest {
         assertEquals(2, second.importedCount)
         assertEquals(2, second.possibleDuplicateCount)
         assertTrue(rows.all { it.status == "POSSIBLE_DUPLICATE" })
+    }
+
+    @Test
+    fun concurrentImportsOfSameStatementMarkSecondBatchAsDuplicates() = runBlocking {
+        val results = coroutineScope {
+            listOf(
+                async(Dispatchers.IO) {
+                    service.importPreview(database, "same-statement.csv", "BANK-1", preview())
+                },
+                async(Dispatchers.IO) {
+                    service.importPreview(database, "same-statement.csv", "BANK-1", preview())
+                }
+            ).awaitAll()
+        }
+
+        assertEquals(4, results.sumOf { it.importedCount })
+        assertEquals(2, results.sumOf { it.possibleDuplicateCount })
+        assertEquals(listOf(0, 2), results.map { it.possibleDuplicateCount }.sorted())
+        val rows = database.bankStatementTransactionDao().getAllSnapshot()
+        assertEquals(2, rows.count { it.status == "IMPORTED" })
+        assertEquals(2, rows.count { it.status == "POSSIBLE_DUPLICATE" })
     }
 
     @Test

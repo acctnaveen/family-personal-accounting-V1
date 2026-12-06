@@ -168,4 +168,26 @@ class SmsCrossChannelDuplicateMatcherTest {
                 .suggest(listOf(bankOne, bankTwo, postedUpi, reminder)).isEmpty()
         )
     }
+
+    @Test
+    fun doesNotReuseOneBankDraftAsDuplicateForTwoEquallyPlausibleUpiDrafts() {
+        val bank = draft("bank", "HDFCBK", "SHOP")
+        val upiOne = draft(
+            id = "upi-1",
+            sender = "PAYTM",
+            merchant = "SHOP@OKHDFC",
+            original = "UPI payment to SHOP@OKHDFC"
+        )
+        val upiTwo = draft(
+            id = "upi-2",
+            sender = "PHONEPE",
+            merchant = "SHOP@OKHDFC",
+            original = "UPI payment to SHOP@OKHDFC"
+        )
+
+        assertTrue(
+            SmsCrossChannelDuplicateMatcher()
+                .suggest(listOf(bank, upiOne, upiTwo)).isEmpty()
+        )
+    }
 }
