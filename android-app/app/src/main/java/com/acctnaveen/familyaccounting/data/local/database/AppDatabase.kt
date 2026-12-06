@@ -63,7 +63,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
         CreditCardStatementEntity::class,
         CreditCardPaymentAllocationEntity::class
     ],
-    version = 19,
+    version = 20,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -393,6 +393,16 @@ abstract class AppDatabase : RoomDatabase() {
                 )
                 database.execSQL(
                     "CREATE INDEX IF NOT EXISTS index_journal_lines_ledgerId ON journal_lines(ledgerId)"
+                )
+            }
+        }
+
+        val MIGRATION_19_20 = object : Migration(19, 20) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                // Existing merchant rules remain active; an empty purpose means
+                // category-only legacy automation and still requires purpose review.
+                database.execSQL(
+                    "ALTER TABLE merchant_category_rules ADD COLUMN purpose TEXT NOT NULL DEFAULT ''"
                 )
             }
         }
