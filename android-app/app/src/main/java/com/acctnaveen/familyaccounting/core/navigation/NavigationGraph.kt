@@ -158,7 +158,7 @@ fun NavigationGraph(
             TopAppBar(
                 title = {
                     Column {
-                        Text("Family Ledger", style = MaterialTheme.typography.titleLarge)
+                        Text("Family Accounting", style = MaterialTheme.typography.titleLarge)
                         Text(
                             pageTitle,
                             style = MaterialTheme.typography.labelMedium,
