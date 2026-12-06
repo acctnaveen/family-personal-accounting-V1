@@ -24,6 +24,7 @@ This branch is the single integration PR for the remaining quality, accounting, 
 - [x] Enforce one voucher per normalized external reference with a unique index and backup duplicate-reference validation.
 - [x] Auto-link imported statement rows to matching posted vouchers in either import order; a statement row can match only one journal entry per bank ledger.
 - [x] GitHub Actions run #1338 passed the bidirectional statement-to-voucher auto-link tests, unit/Robolectric suite and Debug APK build.
+- [x] GitHub Actions run #1341 passed refund-original suggestion tests after aligning parser money direction; a real Room 17→19 migration validation test is being added next.
 - [x] Add conservative exact-reference matching in both import orders: statement imports flag existing SMS drafts; SMS imports display a statement-row review hint when the statement arrived first. Amount-mismatch cases are not automatically flagged.
 - [x] Make SMS/UPI duplicate suggestions one-to-one so one bank SMS cannot be paired to multiple UPI drafts.
 - [x] Run Android unit/Robolectric tests and debug APK build on this PR (commit `f1a5a9f95998b7f222ee14567c0f2c383a867b16`; GitHub Actions run #1304 completed successfully).
