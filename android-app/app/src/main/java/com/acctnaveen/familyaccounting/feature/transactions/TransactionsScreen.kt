@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+import com.acctnaveen.familyaccounting.core.ui.components.FinanceScreenHero
 import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
@@ -86,15 +87,7 @@ fun TransactionsScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
 
-        Text(
-            text = if (professionalMode) "Voucher Management" else "Transactions",
-            style = MaterialTheme.typography.headlineMedium,
-            modifier = Modifier.padding(
-                start = 16.dp,
-                top = 16.dp,
-                end = 16.dp
-            )
-        )
+Improve transactions hub visual hierarchy
 
         ScrollableTabRow(selectedTabIndex = selectedTab) {
             Tab(
