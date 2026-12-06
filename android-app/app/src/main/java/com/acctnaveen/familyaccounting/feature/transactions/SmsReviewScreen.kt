@@ -927,7 +927,9 @@ fun SmsReviewScreen() {
                                 merchantName = merchant,
                                 direction = draft.direction,
                                 categoryLedgerId = categoryId,
-                                purpose = (draft.confirmedPurpose ?: draft.suggestedPurpose)
+                                purpose = (draft.confirmedPurpose
+                                    ?: draft.suggestedPurpose.takeIf { !draft.requiresPurposeConfirmation }
+                                    ?: "")
                             )
                             actionMessages[draft.draftId] = result.message
                         } catch (exception: CancellationException) {
@@ -1655,7 +1657,8 @@ private fun SmsDraftCard(
                     onClick = onSaveCategoryRule,
                     enabled = !isProcessing &&
                         selectedCategoryLedgerId.isNotBlank() &&
-                        !draft.merchantOrParty.isNullOrBlank(),
+                        !draft.merchantOrParty.isNullOrBlank() &&
+                        (!draft.requiresPurposeConfirmation || !draft.confirmedPurpose.isNullOrBlank()),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("Remember purpose + category for this merchant")
