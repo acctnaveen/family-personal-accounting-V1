@@ -62,7 +62,8 @@ data class SmsFinancialEventClassification(
 
 object SmsFinancialEventClassifier {
     private val reminderTerms = listOf(
-        "will be debited", "will debit", "to be debited", "scheduled debit",
+        "will be debited", "will be automatically debited", "will be automatically credited",
+        "automatically debited", "automatically credited", "will debit", "to be debited", "scheduled debit",
         "upcoming emi", "emi due", "installment due", "payment due",
         "due on", "due by", " is due", " due today", " due tomorrow",
         "will be charged", "will be deducted", "auto debit is scheduled",
