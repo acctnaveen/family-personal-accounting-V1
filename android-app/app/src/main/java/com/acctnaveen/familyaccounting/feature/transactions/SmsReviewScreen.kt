@@ -477,7 +477,13 @@ fun SmsReviewScreen() {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-Clarify SMS review purpose and safe-confirmation workflow
+        item {
+            FinanceScreenHero(
+                eyebrow = "Automation • Human confirmation",
+                title = "SMS & UPI Review",
+                description = "Check the original bank messages, suggested categories and accounting treatment before anything is posted."
+            )
+        }
 
         item {
             Card(modifier = Modifier.fillMaxWidth()) {
