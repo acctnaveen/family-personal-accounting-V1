@@ -139,16 +139,20 @@ class SmsTransactionGroupingTest {
     }
 
     @Test
-    fun doesNotGuessWhenMerchantOrAccountSuffixIsMissing() {
+    fun groupsWithoutAccountSuffixButNeverGuessesWithoutMerchant() {
         val missingAccount = draft("anchor", last4 = null)
+            .copy(confirmedPurpose = "PERSONAL_EXPENSE")
+        val otherMissingAccount = draft("other", last4 = null)
+            .copy(confirmedPurpose = "PERSONAL_EXPENSE")
         val missingMerchant = draft("merchant", merchant = null)
+            .copy(confirmedPurpose = "PERSONAL_EXPENSE")
 
         assertEquals(
-            listOf("anchor"),
+            setOf("anchor", "other"),
             SmsTransactionGrouping.findSimilarPendingDrafts(
                 missingAccount,
-                listOf(missingAccount, draft("other", last4 = null))
-            ).map { it.draftId }
+                listOf(missingAccount, otherMissingAccount)
+            ).map { it.draftId }.toSet()
         )
         assertEquals(
             listOf("merchant"),
