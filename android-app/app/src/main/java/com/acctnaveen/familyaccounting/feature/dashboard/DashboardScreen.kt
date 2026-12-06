@@ -306,7 +306,11 @@ fun DashboardScreen(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-Polish dashboard with shared finance command-centre hero
+        FinanceScreenHero(
+            eyebrow = "Personal finance • Smart control",
+            title = "Your Finance Command Centre",
+            description = "A live view of your money, accounts, loans and automated transaction reviews."
+        )
 
         FinanceSectionHeader(title = "Quick actions")
         Row(
