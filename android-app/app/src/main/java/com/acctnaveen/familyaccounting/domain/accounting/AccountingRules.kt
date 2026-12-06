@@ -47,7 +47,7 @@ object AccountingRules {
         val code = ledger.ledgerCode.trim().uppercase()
         val name = ledger.ledgerName.trim().lowercase()
         return when {
-            groupOf(ledger) == AccountGroup.ASSET && (code == "1010" || name.contains("cash in hand")) -> AccountSubType.CASH
+            groupOf(ledger) == AccountGroup.ASSET && (code == "1010" || name == "cash" || name.contains("cash in hand")) -> AccountSubType.CASH
             groupOf(ledger) == AccountGroup.ASSET && (code in setOf("1020", "1030") || name.contains("bank")) -> AccountSubType.BANK
             groupOf(ledger) == AccountGroup.ASSET && (code == "1040" || name.contains("wallet") || name.contains("upi")) -> AccountSubType.WALLET
             groupOf(ledger) == AccountGroup.ASSET && (code == "1120" || name.contains("receivable")) -> AccountSubType.RECEIVABLE
@@ -73,8 +73,11 @@ object AccountingRules {
             "SALARY_OR_INCOME", "INTEREST_INCOME", "REFUND", "REIMBURSEMENT", "INCOME" ->
                 dir == "CREDIT" && group == AccountGroup.INCOME
             "FAMILY_TRANSFER" -> if (dir == "DEBIT") group == AccountGroup.EXPENSE else dir == "CREDIT" && group == AccountGroup.INCOME
-            "LOAN_GIVEN", "LOAN_RECOVERY", "CASH_WITHDRAWAL", "CASH_DEPOSIT" ->
-                group == AccountGroup.ASSET
+            "LOAN_GIVEN", "LOAN_RECOVERY" ->
+                group == AccountGroup.ASSET &&
+                    subtype in setOf(AccountSubType.RECEIVABLE, AccountSubType.GENERAL)
+            "CASH_WITHDRAWAL", "CASH_DEPOSIT" ->
+                group == AccountGroup.ASSET && subtype == AccountSubType.CASH
             "LOAN_RECEIVED" ->
                 dir == "CREDIT" && group == AccountGroup.LIABILITY && subtype == AccountSubType.LOAN
             "LOAN_REPAYMENT" ->
