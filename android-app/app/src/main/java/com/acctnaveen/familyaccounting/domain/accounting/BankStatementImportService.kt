@@ -40,8 +40,16 @@ class BankStatementImportService {
             val referenceKeys = rows.mapNotNull { normalizeReference(it.reference) }.distinct()
             val smsDrafts = referenceKeys.chunked(400)
                 .flatMap { chunk -> database.draftTransactionDao().getByNormalizedTransactionReferences(chunk) }
+            val voucherReferences = referenceKeys.chunked(400)
+                .flatMap { chunk -> database.voucherDao().getByNormalizedExternalReferences(chunk) }
+                .mapNotNull { normalizeReference(it.externalReference) }
+                .toSet()
             val crossSourceDuplicateRows = rows.asSequence()
-                .filter { row -> smsDrafts.any { draft -> matchesSmsDraft(row, draft) } }
+                .filter { row ->
+                    val reference = normalizeReference(row.reference)
+                    (reference != null && reference in voucherReferences) ||
+                        smsDrafts.any { draft -> matchesSmsDraft(row, draft) }
+                }
                 .map { it.sourceRowNumber }
                 .toSet()
 

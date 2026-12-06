@@ -1,19 +1,20 @@
 package com.acctnaveen.familyaccounting.data.local.entity
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "vouchers")
+@Entity(
+    tableName = "vouchers",
+    indices = [Index(value = ["externalReference"])]
+)
 data class VoucherEntity(
-
     @PrimaryKey
     val voucherId: String,
-
     val voucherNumber: String,
-
     val voucherType: String,
-
     val voucherDate: Long,
-
-    val narration: String
+    val narration: String,
+    // Stable bank/UPI reference used for cross-source idempotency.
+    val externalReference: String? = null
 )

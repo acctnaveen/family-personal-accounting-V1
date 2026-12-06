@@ -319,7 +319,8 @@ class DraftTransactionPostingService(
                     voucherNumber = voucherNumber,
                     voucherType = voucherType,
                     voucherDate = draft.transactionDate,
-                    narration = narration
+                    narration = narration,
+                    externalReference = draft.transactionReference
                 )
 
                 val entry = JournalEntryEntity(

@@ -63,7 +63,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
         CreditCardStatementEntity::class,
         CreditCardPaymentAllocationEntity::class
     ],
-    version = 18,
+    version = 19,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -393,6 +393,17 @@ abstract class AppDatabase : RoomDatabase() {
                 )
                 database.execSQL(
                     "CREATE INDEX IF NOT EXISTS index_journal_lines_ledgerId ON journal_lines(ledgerId)"
+                )
+            }
+        }
+
+        val MIGRATION_18_19 = object : Migration(18, 19) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                // Nullable external reference preserves every legacy voucher.
+                // The index supports cross-source idempotency lookups.
+                database.execSQL("ALTER TABLE vouchers ADD COLUMN externalReference TEXT")
+                database.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_vouchers_externalReference ON vouchers(externalReference)"
                 )
             }
         }

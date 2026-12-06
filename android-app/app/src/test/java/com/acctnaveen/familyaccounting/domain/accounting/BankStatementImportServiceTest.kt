@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.acctnaveen.familyaccounting.data.local.database.AppDatabase
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
+import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -181,6 +182,27 @@ class BankStatementImportServiceTest {
         val result = service.importPreview(database, "statement.csv", "BANK-1", preview())
 
         assertEquals(0, result.possibleDuplicateCount)
+    }
+
+    @Test
+    fun importPreview_flagsStatementMatchingExistingManualVoucherReference() = runBlocking {
+        database.voucherDao().insert(
+            VoucherEntity(
+                voucherId = "manual-voucher",
+                voucherNumber = "MANUAL-001",
+                voucherType = "PAYMENT",
+                voucherDate = 1_735_689_600_000L,
+                narration = "Manual bank payment",
+                externalReference = "UTR123"
+            )
+        )
+
+        val result = service.importPreview(database, "statement.csv", "BANK-1", preview())
+        val rows = database.bankStatementTransactionDao().getByBatch(result.batchId)
+
+        assertEquals(1, result.possibleDuplicateCount)
+        assertEquals("POSSIBLE_DUPLICATE", rows.single { it.sourceRowNumber == 2 }.status)
+        assertEquals("IMPORTED", rows.single { it.sourceRowNumber == 3 }.status)
     }
 
     @Test
