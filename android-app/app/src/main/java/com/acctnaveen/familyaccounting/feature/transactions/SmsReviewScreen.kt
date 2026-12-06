@@ -833,11 +833,27 @@ fun SmsReviewScreen() {
                 }
             }
 
-            val categoryLedgers = ledgers.filter {
-                it.accountType.equals(
+            val categoryLedgers = ledgers.filter { ledger ->
+                val correctGroup = ledger.accountType.equals(
                     expectedCategoryType,
                     ignoreCase = true
-                ) && it.ledgerId !in parentLedgerIds
+                ) && ledger.ledgerId !in parentLedgerIds
+                val subtype = com.acctnaveen.familyaccounting.domain.accounting.AccountingRules.subTypeOf(ledger)
+                val correctPurposeLedger = when (purpose) {
+                    "LOAN_GIVEN", "LOAN_RECOVERY" ->
+                        subtype in setOf(
+                            com.acctnaveen.familyaccounting.domain.accounting.AccountSubType.RECEIVABLE,
+                            com.acctnaveen.familyaccounting.domain.accounting.AccountSubType.GENERAL
+                        )
+                    "CASH_WITHDRAWAL", "CASH_DEPOSIT" ->
+                        subtype == com.acctnaveen.familyaccounting.domain.accounting.AccountSubType.CASH
+                    "LOAN_RECEIVED", "LOAN_REPAYMENT" ->
+                        subtype == com.acctnaveen.familyaccounting.domain.accounting.AccountSubType.LOAN
+                    "CARD_BILL_SETTLEMENT" ->
+                        subtype == com.acctnaveen.familyaccounting.domain.accounting.AccountSubType.CREDIT_CARD
+                    else -> true
+                }
+                correctGroup && correctPurposeLedger
             }
 
             val selectedBank =
