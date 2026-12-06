@@ -1143,9 +1143,23 @@ private fun SmsDraftCard(
 
     val direction = draft.direction.uppercase()
 
+    val purposeForLabel = (draft.confirmedPurpose ?: selectedPurpose.ifBlank { draft.suggestedPurpose })
+        .trim().uppercase(Locale.ROOT)
     val directionLabel = when (direction) {
-        "DEBIT" -> if (draft.suggestedPurpose == "CASH_WITHDRAWAL") "Cash withdrawal / Bank to cash" else "Money Out / Expense"
-        "CREDIT" -> if (draft.suggestedPurpose == "CASH_DEPOSIT") "Cash deposit / Cash to bank" else "Money In / Income"
+        "DEBIT" -> when (purposeForLabel) {
+            "CASH_WITHDRAWAL" -> "Cash withdrawal / Bank to cash"
+            "LOAN_GIVEN" -> "Money given / Loan receivable"
+            "LOAN_REPAYMENT", "LOAN_REPAYMENT_WITH_INTEREST", "EMI_PAYMENT" -> "Loan repayment"
+            "CARD_BILL_SETTLEMENT" -> "Credit card bill payment"
+            else -> "Money Out / Payment"
+        }
+        "CREDIT" -> when (purposeForLabel) {
+            "CASH_DEPOSIT" -> "Cash deposit / Cash to bank"
+            "LOAN_RECOVERY" -> "Money received / Loan recovery"
+            "LOAN_RECEIVED" -> "Borrowed money received"
+            "REIMBURSEMENT" -> "Reimbursement received"
+            else -> "Money In / Receipt"
+        }
         "REFUND" -> "Refund - Match original purchase before posting"
         "REVERSAL" -> "Reversal - Match original voucher before posting"
         "TRANSFER" -> "Own Account Transfer - Manual Review Required"
@@ -1730,11 +1744,11 @@ private fun SmsDraftCard(
                 } else if (isCardPurchaseWorkflow) {
                     Text("Credit-card purchase posts Dr Expense / Cr Card Liability.")
                 } else if (direction == "DEBIT") {
-                    Text("Debit: Selected Expense Ledger  ₹$amount")
+                    Text("Debit: Selected Category / Receivable Ledger  ₹$amount")
                     Text("Credit: Selected Bank Ledger  ₹$amount")
                 } else if (direction == "CREDIT") {
                     Text("Debit: Selected Bank Ledger  ₹$amount")
-                    Text("Credit: Selected Income Ledger  ₹$amount")
+                    Text("Credit: Selected Category / Receivable Ledger  ₹$amount")
                 } else {
                     Text(
                         text = "This transaction cannot be posted automatically. Review its classification first.",
