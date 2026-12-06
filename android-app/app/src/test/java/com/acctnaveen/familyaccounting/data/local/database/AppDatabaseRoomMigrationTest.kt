@@ -6,6 +6,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
+import com.acctnaveen.familyaccounting.data.local.entity.MerchantCategoryRuleEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -55,6 +56,16 @@ class AppDatabaseRoomMigrationTest {
             listOf(
                 JournalLineEntity("LINE-17-DR", "ENTRY-17", "EXPENSE-1", 12_500L, 0L),
                 JournalLineEntity("LINE-17-CR", "ENTRY-17", "BANK-1", 0L, 12_500L)
+            )
+        )
+        initial.merchantCategoryRuleDao().insert(
+            MerchantCategoryRuleEntity(
+                ruleId = "RULE-17",
+                merchantKey = "merchant",
+                merchantDisplayName = "Merchant",
+                direction = "DEBIT",
+                categoryLedgerId = "EXPENSE-1",
+                purpose = "PERSONAL_EXPENSE"
             )
         )
         initial.close()
@@ -131,6 +142,10 @@ class AppDatabaseRoomMigrationTest {
         assertNull(voucher.externalReference)
         assertEquals(1, migrated.journalEntryDao().getByVoucherId("VOUCHER-17").size)
         assertEquals(2, migrated.journalLineDao().getByEntryIds(listOf("ENTRY-17")).size)
+        val legacyRule = migrated.merchantCategoryRuleDao().findRule("merchant", "DEBIT")
+        assertNotNull(legacyRule)
+        assertEquals("EXPENSE-1", legacyRule?.categoryLedgerId)
+        assertEquals("", legacyRule?.purpose)
 
         migrated.voucherDao().insert(
             voucher.copy(
