@@ -7,7 +7,7 @@ import androidx.room.PrimaryKey
 
 @Entity(
     tableName = "merchant_category_rules",
-    indices = [Index(value = ["merchantKey", "direction"], unique = true)]
+    indices = [Index(value = ["merchantKey", "direction", "purpose"], unique = true)]
 )
 data class MerchantCategoryRuleEntity(
     @PrimaryKey
