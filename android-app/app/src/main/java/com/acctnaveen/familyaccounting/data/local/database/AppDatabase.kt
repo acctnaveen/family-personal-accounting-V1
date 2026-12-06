@@ -404,6 +404,13 @@ abstract class AppDatabase : RoomDatabase() {
                 database.execSQL(
                     "ALTER TABLE merchant_category_rules ADD COLUMN purpose TEXT NOT NULL DEFAULT ''"
                 )
+                database.execSQL(
+                    "DROP INDEX IF EXISTS index_merchant_category_rules_merchantKey_direction"
+                )
+                database.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS index_merchant_category_rules_merchantKey_direction_purpose " +
+                        "ON merchant_category_rules (merchantKey, direction, purpose)"
+                )
             }
         }
 
