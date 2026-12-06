@@ -204,65 +204,93 @@ fun SmsReviewScreen() {
             .toSet()
 
         pendingDrafts.forEach { draft ->
-            if (selectedCategoryLedgers[draft.draftId].isNullOrBlank()) {
-                val merchantKey = merchantRuleService.normalizeMerchant(
-                    draft.merchantOrParty.orEmpty()
-                )
-                val categoryType = when (draft.confirmedPurpose ?: draft.suggestedPurpose) {
-                    "LOAN_GIVEN", "LOAN_RECOVERY", "CASH_WITHDRAWAL", "CASH_DEPOSIT" -> "ASSET"
-                    "LOAN_RECEIVED", "LOAN_REPAYMENT", "CARD_BILL_SETTLEMENT", "CARD_PURCHASE" -> "LIABILITY"
-                    else -> when (draft.direction.uppercase(Locale.ROOT)) {
-                        "DEBIT" -> "EXPENSE"
-                        "CREDIT" -> "INCOME"
-                        else -> ""
-                    }
-                }
-                val savedRuleLedgerId = merchantRuleService.applyEnabledRule(
-                    database = database,
-                    merchantName = draft.merchantOrParty,
-                    direction = draft.direction
-                )
-                val learned = if (merchantKey.isBlank() || categoryType.isBlank()) null
-                    else learnedCategories["$categoryType|$merchantKey"]?.singleOrNull()
-                val candidateLedgerId = savedRuleLedgerId ?: learned
-                val matchingPostedHistory = postedDrafts.filter { posted ->
-                    merchantRuleService.normalizeMerchant(posted.merchantOrParty.orEmpty()) == merchantKey &&
-                        posted.direction.equals(draft.direction, ignoreCase = true)
-                }
-                val effectivePurpose = (draft.confirmedPurpose ?: draft.suggestedPurpose)
-                    .trim().uppercase(Locale.ROOT)
-                val purposeConfirmed = effectivePurpose.isNotBlank() &&
-                    effectivePurpose != "UNKNOWN" &&
-                    (!draft.requiresPurposeConfirmation || !draft.confirmedPurpose.isNullOrBlank())
+            val savedRule = merchantRuleService.findEnabledRule(
+                database = database,
+                merchantName = draft.merchantOrParty,
+                direction = draft.direction
+            )
+            val savedPurpose = savedRule?.purpose?.takeIf { it.isNotBlank() }
+            val effectivePurpose = (
+                savedPurpose ?: draft.confirmedPurpose ?: draft.suggestedPurpose
+            ).trim().uppercase(Locale.ROOT)
 
-                val suggestion = transactionSuggestionService.evaluate(
-                    TransactionSuggestionRequest(
-                        merchantName = draft.merchantOrParty,
-                        direction = draft.direction,
-                        amountPaise = draft.amountPaise,
-                        sourceFingerprint = draft.sourceFingerprint,
-                        knownPostedFingerprints = postedDrafts.mapNotNull { it.sourceFingerprint }.toSet(),
-                        eventKind = draft.eventKind,
-                        purposeConfirmed = purposeConfirmed,
-                        candidateLedgerId = candidateLedgerId,
-                        approvedPostingCount = matchingPostedHistory.size,
-                        historicalAmountsPaise = matchingPostedHistory.map { it.amountPaise }
+            // A purpose-aware rule is an explicit user approval. Apply it to
+            // this matching merchant/direction draft before showing the card.
+            if (savedPurpose != null &&
+                draft.confirmedPurpose.isNullOrBlank() &&
+                draft.requiresPurposeConfirmation
+            ) {
+                draftDao.update(
+                    draft.copy(
+                        confirmedPurpose = savedPurpose,
+                        requiresPurposeConfirmation = false,
+                        updatedAt = System.currentTimeMillis()
                     )
                 )
-                val suggestedLedger = suggestion.suggestedLedgerId?.let { ledgerById[it] }
-                if (
-                    suggestion.decision == IntelligenceDecision.SUGGESTED &&
-                    suggestedLedger != null &&
-                    suggestedLedger.isActive &&
-                    suggestedLedger.accountType.equals(categoryType, ignoreCase = true)
+            }
+
+            val merchantKey = merchantRuleService.normalizeMerchant(
+                draft.merchantOrParty.orEmpty()
+            )
+            val categoryType = when (effectivePurpose) {
+                "LOAN_GIVEN", "LOAN_RECOVERY", "CASH_WITHDRAWAL", "CASH_DEPOSIT" -> "ASSET"
+                "LOAN_RECEIVED", "LOAN_REPAYMENT", "CARD_BILL_SETTLEMENT", "CARD_PURCHASE" -> "LIABILITY"
+                else -> when (draft.direction.uppercase(Locale.ROOT)) {
+                    "DEBIT" -> "EXPENSE"
+                    "CREDIT" -> "INCOME"
+                    else -> ""
+                }
+            }
+            val learned = if (merchantKey.isBlank() || categoryType.isBlank()) null
+                else learnedCategories["$categoryType|$merchantKey"]?.singleOrNull()
+            val candidateLedgerId = savedRule?.categoryLedgerId ?: learned
+            val matchingPostedHistory = postedDrafts.filter { posted ->
+                merchantRuleService.normalizeMerchant(posted.merchantOrParty.orEmpty()) == merchantKey &&
+                    posted.direction.equals(draft.direction, ignoreCase = true)
+            }
+            val purposeConfirmed = effectivePurpose.isNotBlank() &&
+                effectivePurpose != "UNKNOWN" &&
+                (savedPurpose != null || !draft.requiresPurposeConfirmation ||
+                    !draft.confirmedPurpose.isNullOrBlank())
+
+            if (selectedCategoryLedgers[draft.draftId].isNullOrBlank()) {
+                val savedLedger = candidateLedgerId?.let { ledgerById[it] }
+                if (savedLedger != null && savedLedger.isActive &&
+                    savedLedger.accountType.equals(categoryType, ignoreCase = true)
                 ) {
-                    selectedCategoryLedgers[draft.draftId] = suggestedLedger.ledgerId
-                    actionMessages[draft.draftId] =
-                        "Smart suggestion (${suggestion.confidencePercent}% confidence). " +
-                            suggestion.reasons.joinToString(" ") +
-                            " Please verify before posting."
-                } else if (suggestion.reasons.isNotEmpty()) {
-                    actionMessages[draft.draftId] = suggestion.reasons.joinToString(" ")
+                    selectedCategoryLedgers[draft.draftId] = savedLedger.ledgerId
+                    if (savedRule != null) {
+                        actionMessages[draft.draftId] =
+                            "Saved automation applied: " + effectivePurpose + " → " +
+                                savedLedger.ledgerName + ". Verify the original SMS before posting."
+                    }
+                } else {
+                    val suggestion = transactionSuggestionService.evaluate(
+                        TransactionSuggestionRequest(
+                            merchantName = draft.merchantOrParty,
+                            direction = draft.direction,
+                            amountPaise = draft.amountPaise,
+                            sourceFingerprint = draft.sourceFingerprint,
+                            knownPostedFingerprints = postedDrafts.mapNotNull { it.sourceFingerprint }.toSet(),
+                            eventKind = draft.eventKind,
+                            purposeConfirmed = purposeConfirmed,
+                            candidateLedgerId = candidateLedgerId,
+                            approvedPostingCount = matchingPostedHistory.size,
+                            historicalAmountsPaise = matchingPostedHistory.map { it.amountPaise }
+                        )
+                    )
+                    val suggestedLedger = suggestion.suggestedLedgerId?.let { ledgerById[it] }
+                    if (suggestion.decision == IntelligenceDecision.SUGGESTED &&
+                        suggestedLedger != null && suggestedLedger.isActive &&
+                        suggestedLedger.accountType.equals(categoryType, ignoreCase = true)
+                    ) {
+                        selectedCategoryLedgers[draft.draftId] = suggestedLedger.ledgerId
+                        actionMessages[draft.draftId] =
+                            "Smart suggestion (" + suggestion.confidencePercent + "% confidence). " +
+                                suggestion.reasons.joinToString(" ") + " Please verify before posting."
+                    } else if (suggestion.reasons.isNotEmpty()) {
+                        actionMessages[draft.draftId] = suggestion.reasons.joinToString(" ")
+                    }
                 }
             }
 
