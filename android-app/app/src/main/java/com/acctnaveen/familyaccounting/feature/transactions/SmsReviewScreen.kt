@@ -897,7 +897,8 @@ fun SmsReviewScreen() {
                                 database = database,
                                 merchantName = merchant,
                                 direction = draft.direction,
-                                categoryLedgerId = categoryId
+                                categoryLedgerId = categoryId,
+                                purpose = (draft.confirmedPurpose ?: draft.suggestedPurpose)
                             )
                             actionMessages[draft.draftId] = result.message
                         } catch (exception: CancellationException) {
@@ -1626,10 +1627,10 @@ private fun SmsDraftCard(
                         !draft.merchantOrParty.isNullOrBlank(),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Remember this category for this merchant")
+                    Text("Remember purpose + category for this merchant")
                 }
                 Text(
-                    "Saved rules will preselect this category for future matching SMS. Posting still requires your approval.",
+                    "Future matching SMS can reuse this confirmed purpose and ledger. Posting remains review-first.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
