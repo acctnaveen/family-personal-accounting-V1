@@ -51,6 +51,42 @@ class AccountingRulesTest {
         assertNotNull(AccountingRules.validateDraftPurpose("DEBIT", "CARD_BILL_SETTLEMENT", ledger("L", "LIABILITY", "Home Loan", "2020", "LOAN")))
     }
 
+    @Test fun loanGivenAndRecoveryRequireReceivableOrIndividualGeneralAsset() {
+        assertNull(
+            AccountingRules.validateDraftPurpose(
+                "DEBIT", "LOAN_GIVEN",
+                ledger("SONAM", "ASSET", "Sonam", "AST1121", "GENERAL")
+            )
+        )
+        assertNull(
+            AccountingRules.validateDraftPurpose(
+                "CREDIT", "LOAN_RECOVERY",
+                ledger("SONAM", "ASSET", "Sonam", "AST1121", "RECEIVABLE")
+            )
+        )
+        assertNotNull(
+            AccountingRules.validateDraftPurpose(
+                "DEBIT", "LOAN_GIVEN",
+                ledger("BANK", "ASSET", "HDFC Bank", "1020", "BANK")
+            )
+        )
+    }
+
+    @Test fun cashWithdrawalAndDepositRequireCashOnHandLedger() {
+        assertNull(
+            AccountingRules.validateDraftPurpose(
+                "DEBIT", "CASH_WITHDRAWAL",
+                ledger("CASH", "ASSET", "Cash in Hand", "1010", "CASH")
+            )
+        )
+        assertNotNull(
+            AccountingRules.validateDraftPurpose(
+                "DEBIT", "CASH_WITHDRAWAL",
+                ledger("BANK", "ASSET", "HDFC Bank", "1020", "BANK")
+            )
+        )
+    }
+
     @Test fun wrongSideIncomeIsRejected() {
         assertNotNull(AccountingRules.validateDraftPurpose("DEBIT", "SALARY_OR_INCOME", ledger("S", "INCOME", "Salary", "4010", "INCOME")))
     }
