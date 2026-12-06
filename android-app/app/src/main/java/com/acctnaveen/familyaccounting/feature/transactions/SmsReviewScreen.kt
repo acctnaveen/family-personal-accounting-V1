@@ -174,10 +174,17 @@ fun SmsReviewScreen() {
 
         postedDrafts.forEach { posted ->
             val merchantKey = merchantRuleService.normalizeMerchant(posted.merchantOrParty.orEmpty())
-            val categoryType = when (posted.direction.uppercase(Locale.ROOT)) {
-                "DEBIT" -> "EXPENSE"
-                "CREDIT" -> "INCOME"
-                else -> ""
+            val postedPurpose = (posted.confirmedPurpose ?: posted.suggestedPurpose)
+                .trim().uppercase(Locale.ROOT)
+            val categoryType = when (postedPurpose) {
+                "LOAN_GIVEN", "LOAN_RECOVERY", "CASH_WITHDRAWAL", "CASH_DEPOSIT" -> "ASSET"
+                "LOAN_RECEIVED", "LOAN_REPAYMENT", "LOAN_REPAYMENT_WITH_INTEREST",
+                "EMI_PAYMENT", "CARD_BILL_SETTLEMENT", "CARD_PURCHASE" -> "LIABILITY"
+                else -> when (posted.direction.uppercase(Locale.ROOT)) {
+                    "DEBIT" -> "EXPENSE"
+                    "CREDIT" -> "INCOME"
+                    else -> ""
+                }
             }
             if (merchantKey.isBlank() || categoryType.isBlank()) return@forEach
             val entryIds = entriesByVoucher[posted.postedVoucherId].orEmpty().map { it.entryId }.toSet()
