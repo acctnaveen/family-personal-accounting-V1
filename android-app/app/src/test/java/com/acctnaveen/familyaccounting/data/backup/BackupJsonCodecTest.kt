@@ -773,4 +773,21 @@ class BackupJsonCodecTest {
             BackupJsonCodec.fromJson(json.toString())
         }
     }
+    @Test
+    fun backupRejectsDuplicateNormalizedVoucherExternalReferences() {
+        val model = sampleModel()
+        val duplicatedVouchers = model.vouchers.mapIndexed { index, voucher ->
+            if (index == 1) voucher.copy(externalReference = " utr-1234567890 ")
+            else voucher
+        }
+
+        val failure = runCatching {
+            BackupJsonCodec.toJson(model.copy(vouchers = duplicatedVouchers))
+        }.exceptionOrNull()
+
+        assertTrue(failure is IllegalArgumentException)
+        assertTrue(failure?.message.orEmpty().contains("duplicate", ignoreCase = true))
+    }
+
+
 }

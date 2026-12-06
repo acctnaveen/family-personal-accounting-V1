@@ -578,7 +578,8 @@ class DraftTransactionPostingService(
                     voucherId = voucherId, voucherNumber = number,
                     voucherType = voucherType, voucherDate = draft.transactionDate,
                     narration = "Credit-card purchase - " +
-                        (draft.merchantOrParty ?: draft.narration) + " [SMS reviewed]"
+                        (draft.merchantOrParty ?: draft.narration) + " [SMS reviewed]",
+                    externalReference = draft.transactionReference
                 )
                 val entry = JournalEntryEntity(
                     entryId = entryId, voucherId = voucherId, postingDate = draft.transactionDate
@@ -773,7 +774,8 @@ class DraftTransactionPostingService(
                 val voucher = VoucherEntity(
                     voucherId = voucherId, voucherNumber = number,
                     voucherType = voucherType, voucherDate = draft.transactionDate,
-                    narration = "EMI repayment - " + (draft.merchantOrParty ?: loan.partyName) + " [SMS reviewed]"
+                    narration = "EMI repayment - " + (draft.merchantOrParty ?: loan.partyName) + " [SMS reviewed]",
+                    externalReference = draft.transactionReference
                 )
                 val entry = JournalEntryEntity(
                     entryId = entryId, voucherId = voucherId, postingDate = draft.transactionDate
@@ -920,7 +922,8 @@ class DraftTransactionPostingService(
                     voucherNumber = voucherNumber,
                     voucherType = voucherType,
                     voucherDate = outgoing.transactionDate,
-                    narration = "Own account transfer: ${outgoing.bankName} XXXX${outgoing.accountLast4} to ${incoming.bankName} XXXX${incoming.accountLast4} [SMS pair]"
+                    narration = "Own account transfer: ${outgoing.bankName} XXXX${outgoing.accountLast4} to ${incoming.bankName} XXXX${incoming.accountLast4} [SMS pair]",
+                    externalReference = outgoing.transactionReference ?: incoming.transactionReference
                 )
                 val entry = JournalEntryEntity(
                     entryId = entryId,

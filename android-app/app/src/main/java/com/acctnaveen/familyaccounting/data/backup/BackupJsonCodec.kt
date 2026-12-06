@@ -22,6 +22,7 @@ import com.acctnaveen.familyaccounting.domain.accounting.FamilyExpenseAllocation
 import com.acctnaveen.familyaccounting.domain.accounting.FamilyExpenseShare
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Locale
 
 object BackupJsonCodec {
 
@@ -713,6 +714,9 @@ object BackupJsonCodec {
                     narration = item.requiredString("narration"),
                     externalReference = item.optString("externalReference")
                         .takeIf { it.isNotBlank() && it != "null" }
+                        ?.trim()
+                        ?.replace(" ", "")
+                        ?.uppercase(Locale.ROOT)
                 )
             },
 
@@ -772,6 +776,11 @@ object BackupJsonCodec {
 
         requireUniqueIds(model.ledgers.map { it.ledgerId }, "ledger")
         requireUniqueIds(model.vouchers.map { it.voucherId }, "voucher")
+        val normalizedVoucherReferences = model.vouchers.mapNotNull { voucher ->
+            voucher.externalReference?.trim()?.replace(" ", "")?.uppercase(Locale.ROOT)
+                ?.takeIf { it.length >= 6 }
+        }
+        requireUniqueIds(normalizedVoucherReferences, "voucher transaction reference")
         requireUniqueIds(model.journalEntries.map { it.entryId }, "journal entry")
         requireUniqueIds(model.journalLines.map { it.lineId }, "journal line")
         requireUniqueIds(model.financialYears.map { it.financialYearId }, "financial year")

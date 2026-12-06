@@ -20,7 +20,8 @@ This branch is the single integration PR for the remaining quality, accounting, 
 - [x] Assert both new indexes exist after migration.
 - [x] Add concurrency regression coverage for repeated bank statement imports and simultaneous opening-balance corrections.
 - [x] Run PR sync validation: GitHub Actions run #1333 passed unit/Robolectric tests, debug APK build and Room schema artifact upload; run #1334 passed duplicate/refund safety tests; run #1335 passed both import-order SMS/statement review tests.
-- [ ] Run database version 19 migration and backup compatibility validation after adding voucher externalReference.
+- [x] Add database version 19 migration for nullable voucher externalReference and an indexed lookup; preserve legacy voucher rows and backup compatibility.
+- [x] Enforce one voucher per normalized external reference with a unique index and backup duplicate-reference validation.
 - [x] Add conservative exact-reference matching in both import orders: statement imports flag existing SMS drafts; SMS imports display a statement-row review hint when the statement arrived first. Amount-mismatch cases are not automatically flagged.
 - [x] Make SMS/UPI duplicate suggestions one-to-one so one bank SMS cannot be paired to multiple UPI drafts.
 - [x] Run Android unit/Robolectric tests and debug APK build on this PR (commit `f1a5a9f95998b7f222ee14567c0f2c383a867b16`; GitHub Actions run #1304 completed successfully).

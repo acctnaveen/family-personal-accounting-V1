@@ -159,6 +159,20 @@ class AppDatabaseMigrationTest {
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='index_journal_lines_ledgerId'"))
                 assertTrue(columns(upgraded, "vouchers").contains("externalReference"))
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='index_vouchers_externalReference'"))
+                upgraded.query("PRAGMA index_list('vouchers')").use { cursor ->
+                    var uniqueReferenceIndexFound = false
+                    while (cursor.moveToNext()) {
+                        if (cursor.getString(1) == "index_vouchers_externalReference") {
+                            uniqueReferenceIndexFound = true
+                            assertEquals(1, cursor.getInt(2))
+                        }
+                    }
+                    assertTrue(uniqueReferenceIndexFound)
+                }
+                upgraded.query("SELECT externalReference FROM vouchers WHERE voucherId='V1'").use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertTrue("Legacy vouchers must retain a NULL external reference.", cursor.isNull(0))
+                }
 
                 val draftColumns = columns(upgraded, "draft_transactions")
                 assertTrue(draftColumns.containsAll(setOf(

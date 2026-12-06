@@ -403,7 +403,7 @@ abstract class AppDatabase : RoomDatabase() {
                 // The index supports cross-source idempotency lookups.
                 database.execSQL("ALTER TABLE vouchers ADD COLUMN externalReference TEXT")
                 database.execSQL(
-                    "CREATE INDEX IF NOT EXISTS index_vouchers_externalReference ON vouchers(externalReference)"
+                    "CREATE UNIQUE INDEX IF NOT EXISTS index_vouchers_externalReference ON vouchers(externalReference)"
                 )
             }
         }

@@ -79,4 +79,35 @@ class VoucherPostingServiceTest {
         assertEquals(0, database.journalEntryDao().getAll().size)
         assertEquals(0, database.journalLineDao().getAll().size)
     }
+    @Test
+    fun voucherExternalReferenceHasDatabaseUniqueConstraint() = runBlocking {
+        database.voucherDao().insert(
+            VoucherEntity(
+                voucherId = "VOUCHER-REF-1",
+                voucherNumber = "PAY-REF-001",
+                voucherType = VoucherType.PAYMENT.name,
+                voucherDate = 1_796_428_800_000L,
+                narration = "First transaction",
+                externalReference = "UTR-1234567890"
+            )
+        )
+
+        val failure = runCatching {
+            database.voucherDao().insert(
+                VoucherEntity(
+                    voucherId = "VOUCHER-REF-2",
+                    voucherNumber = "PAY-REF-002",
+                    voucherType = VoucherType.PAYMENT.name,
+                    voucherDate = 1_796_428_800_000L,
+                    narration = "Duplicate transaction",
+                    externalReference = "UTR-1234567890"
+                )
+            )
+        }.exceptionOrNull()
+
+        assertNotNull(failure)
+        assertEquals(1, database.voucherDao().getAll().size)
+    }
+
+
 }

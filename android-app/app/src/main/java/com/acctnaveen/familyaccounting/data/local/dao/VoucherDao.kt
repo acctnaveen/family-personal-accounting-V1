@@ -28,14 +28,14 @@ interface VoucherDao {
 
     @Query("""
         SELECT * FROM vouchers
-        WHERE UPPER(REPLACE(TRIM(externalReference), ' ', '')) = :normalizedReference
+        WHERE externalReference = :normalizedReference
         LIMIT 1
     """)
     suspend fun getByNormalizedExternalReference(normalizedReference: String): VoucherEntity?
 
     @Query("""
         SELECT * FROM vouchers
-        WHERE UPPER(REPLACE(TRIM(externalReference), ' ', '')) IN (:normalizedReferences)
+        WHERE externalReference IN (:normalizedReferences)
     """)
     suspend fun getByNormalizedExternalReferences(normalizedReferences: List<String>): List<VoucherEntity>
 

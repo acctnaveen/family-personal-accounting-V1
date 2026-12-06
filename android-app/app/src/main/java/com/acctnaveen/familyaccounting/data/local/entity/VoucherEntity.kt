@@ -6,7 +6,7 @@ import androidx.room.PrimaryKey
 
 @Entity(
     tableName = "vouchers",
-    indices = [Index(value = ["externalReference"])]
+    indices = [Index(value = ["externalReference"], unique = true)]
 )
 data class VoucherEntity(
     @PrimaryKey
