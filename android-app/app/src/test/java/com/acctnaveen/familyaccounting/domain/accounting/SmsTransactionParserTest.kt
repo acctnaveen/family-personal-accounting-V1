@@ -229,6 +229,26 @@ class SmsTransactionParserTest {
     }
 
     @Test
+    fun parsesCompletedUpiMandateDebitAndPreservesPmTransactionTime() {
+        val message =
+            "UPI mandate for SONAM has been debited Rs 1,250.00 from A/c XX1234 on 05-12-2026 at 09:45 PM."
+
+        val result = SmsTransactionParser.parse(
+            message = message,
+            senderAddress = "HDFCBK"
+        )
+
+        assertNotNull(result)
+        assertEquals("DEBIT", result!!.direction)
+        assertEquals(125000L, result.amountPaise)
+        assertEquals(
+            expectedDateTime(2026, 12, 5, 21, 45, 0),
+            result.transactionDate
+        )
+        assertEquals(SmsEventKind.ACTUAL_DEBIT, SmsFinancialEventClassifier.classify(message).eventKind)
+    }
+
+    @Test
     fun usesReceivedTimestampWhenMessageHasNoDate() {
         val receivedAt = 1776250000000L
 
@@ -728,7 +748,7 @@ class SmsTransactionParserTest {
     ): Long {
         return LocalDate.of(year, month, day)
             .atTime(LocalTime.of(hour, minute, second))
-            .atZone(ZoneId.systemDefault())
+             .atZone(ZoneId.of("Asia/Kolkata"))
             .toInstant()
             .toEpochMilli()
     }

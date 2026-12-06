@@ -71,7 +71,8 @@ object SmsTransactionParser {
     )
 
     private val timeRegex = Regex(
-        """\b([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?\b"""
+        """\b([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?\s*(AM|PM)?\b""",
+        RegexOption.IGNORE_CASE
     )
 
     private val datePatterns = listOf(
@@ -178,7 +179,10 @@ object SmsTransactionParser {
                 (eventClassification.eventKind == SmsEventKind.ACTUAL_DEBIT &&
                     eventClassification.suggestedPurpose == SmsFinancialPurpose.CARD_BILL_SETTLEMENT)
 
-        if (isNonTransactionMessage(text) && !isAllowedFinancialEvidence) {
+        val completedMandateMovement =
+            eventClassification.eventKind in setOf(SmsEventKind.ACTUAL_DEBIT, SmsEventKind.ACTUAL_CREDIT) &&
+                eventClassification.direction in setOf(SmsMoneyDirection.DEBIT, SmsMoneyDirection.CREDIT)
+        if (isNonTransactionMessage(text) && !isAllowedFinancialEvidence && !completedMandateMovement) {
             return null
         }
 
@@ -383,7 +387,15 @@ object SmsTransactionParser {
         val time = if (timeMatch != null) {
             try {
                 LocalTime.of(
-                    timeMatch.groupValues[1].toInt(),
+                    run {
+                        val rawHour = timeMatch.groupValues[1].toInt()
+                        val meridiem = timeMatch.groupValues.getOrNull(4).orEmpty().uppercase(Locale.ROOT)
+                        when (meridiem) {
+                            "AM" -> rawHour % 12
+                            "PM" -> (rawHour % 12) + 12
+                            else -> rawHour
+                        }
+                    },
                     timeMatch.groupValues[2].toInt(),
                     timeMatch.groupValues[3].ifBlank { "0" }.toInt()
                 )
@@ -395,7 +407,7 @@ object SmsTransactionParser {
         }
 
         return date.atTime(time)
-            .atZone(ZoneId.systemDefault())
+            .atZone(ZoneId.of("Asia/Kolkata"))
             .toInstant()
             .toEpochMilli()
     }
@@ -635,7 +647,7 @@ object SmsTransactionParser {
             // so retries deduplicate without merging transactions from different days.
             val receivedDay = LocalDate.ofInstant(
                 java.time.Instant.ofEpochMilli(transactionDate),
-                ZoneId.systemDefault()
+                ZoneId.of("Asia/Kolkata")
             ).toEpochDay()
 
             "$normalizedSender|${accountLast4.orEmpty()}|" +

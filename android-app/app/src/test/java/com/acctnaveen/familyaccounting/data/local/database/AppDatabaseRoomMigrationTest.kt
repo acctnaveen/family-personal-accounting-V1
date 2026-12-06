@@ -6,6 +6,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
+import com.acctnaveen.familyaccounting.data.local.entity.MerchantCategoryRuleEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -26,7 +27,7 @@ class AppDatabaseRoomMigrationTest {
     }
 
     @Test
-    fun roomValidatesVersion17To19MigrationAndPreservesPostedRows() = runBlocking {
+    fun roomValidatesVersion17To20MigrationAndPreservesPostedRows() = runBlocking {
         context.deleteDatabase(TEST_DATABASE_NAME)
         val initial = Room.databaseBuilder(
             context,
@@ -57,6 +58,16 @@ class AppDatabaseRoomMigrationTest {
                 JournalLineEntity("LINE-17-CR", "ENTRY-17", "BANK-1", 0L, 12_500L)
             )
         )
+        initial.merchantCategoryRuleDao().insert(
+            MerchantCategoryRuleEntity(
+                ruleId = "RULE-17",
+                merchantKey = "merchant",
+                merchantDisplayName = "Merchant",
+                direction = "DEBIT",
+                categoryLedgerId = "EXPENSE-1",
+                purpose = "PERSONAL_EXPENSE"
+            )
+        )
         initial.close()
 
         // Reconstruct the two schema changes after version 17:
@@ -84,16 +95,45 @@ class AppDatabaseRoomMigrationTest {
                FROM vouchers_v19"""
         )
         raw.execSQL("DROP TABLE vouchers_v19")
+        raw.execSQL("DROP INDEX IF EXISTS index_merchant_category_rules_merchantKey_direction")
+        raw.execSQL("ALTER TABLE merchant_category_rules RENAME TO merchant_category_rules_v20")
+        raw.execSQL(
+            """CREATE TABLE merchant_category_rules (
+                ruleId TEXT NOT NULL PRIMARY KEY,
+                merchantKey TEXT NOT NULL,
+                merchantDisplayName TEXT NOT NULL,
+                direction TEXT NOT NULL,
+                categoryLedgerId TEXT NOT NULL,
+                isEnabled INTEGER NOT NULL,
+                createdAt INTEGER NOT NULL,
+                updatedAt INTEGER NOT NULL
+            )"""
+        )
+        raw.execSQL(
+            """INSERT INTO merchant_category_rules
+               (ruleId, merchantKey, merchantDisplayName, direction, categoryLedgerId, isEnabled, createdAt, updatedAt)
+               SELECT ruleId, merchantKey, merchantDisplayName, direction, categoryLedgerId, isEnabled, createdAt, updatedAt
+               FROM merchant_category_rules_v20"""
+        )
+        raw.execSQL("DROP TABLE merchant_category_rules_v20")
+        raw.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS index_merchant_category_rules_merchantKey_direction " +
+                "ON merchant_category_rules (merchantKey, direction)"
+        )
         raw.version = 17
         raw.close()
 
-        // Room runs both migrations and validates the generated version-19 schema.
+        // Room runs migrations through version 20 and validates the generated schema.
         val migrated = Room.databaseBuilder(
             context,
             AppDatabase::class.java,
             TEST_DATABASE_NAME
         )
-            .addMigrations(AppDatabase.MIGRATION_17_18, AppDatabase.MIGRATION_18_19)
+             .addMigrations(
+                AppDatabase.MIGRATION_17_18,
+                AppDatabase.MIGRATION_18_19,
+                AppDatabase.MIGRATION_19_20
+            )
             .allowMainThreadQueries()
             .build()
 
@@ -102,6 +142,11 @@ class AppDatabaseRoomMigrationTest {
         assertNull(voucher.externalReference)
         assertEquals(1, migrated.journalEntryDao().getByVoucherId("VOUCHER-17").size)
         assertEquals(2, migrated.journalLineDao().getByEntryIds(listOf("ENTRY-17")).size)
+        val legacyRule = migrated.merchantCategoryRuleDao()
+            .getRulesForMerchantDirection("merchant", "DEBIT").singleOrNull()
+        assertNotNull(legacyRule)
+        assertEquals("EXPENSE-1", legacyRule?.categoryLedgerId)
+        assertEquals("", legacyRule?.purpose)
 
         migrated.voucherDao().insert(
             voucher.copy(
@@ -124,6 +169,6 @@ class AppDatabaseRoomMigrationTest {
     }
 
     private companion object {
-        const val TEST_DATABASE_NAME = "room-migration-17-to-19.db"
+        const val TEST_DATABASE_NAME = "room-migration-17-to-20.db"
     }
 }

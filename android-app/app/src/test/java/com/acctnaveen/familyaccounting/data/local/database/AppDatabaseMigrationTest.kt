@@ -31,14 +31,15 @@ class AppDatabaseMigrationTest {
         AppDatabase.MIGRATION_15_16,
         AppDatabase.MIGRATION_16_17,
         AppDatabase.MIGRATION_17_18,
-        AppDatabase.MIGRATION_18_19
+        AppDatabase.MIGRATION_18_19,
+        AppDatabase.MIGRATION_19_20
     ).associateBy { it.startVersion }
 
     @Test
-    fun everySupportedStartingVersionOneThroughEighteenUpgradesToNineteenWithoutLosingCoreRows() {
-        for (startVersion in 1..18) {
+    fun everySupportedStartingVersionOneThroughNineteenUpgradesToTwentyWithoutLosingCoreRows() {
+        for (startVersion in 1..19) {
             val context = ApplicationProvider.getApplicationContext<Context>()
-            val name = "migration-${startVersion}-to-19.db"
+            val name = "migration-${startVersion}-to-20.db"
             context.deleteDatabase(name)
 
             val legacyHelper = helper(
@@ -67,6 +68,12 @@ class AppDatabaseMigrationTest {
             migrations.values.sortedBy { it.startVersion }
                 .filter { it.endVersion <= startVersion }
                 .forEach { it.migrate(legacyDb) }
+            if (startVersion >= 8) {
+                legacyDb.execSQL(
+                    "INSERT INTO merchant_category_rules (ruleId, merchantKey, merchantDisplayName, direction, categoryLedgerId, isEnabled, createdAt, updatedAt) " +
+                        "VALUES ('LEGACY-RULE', 'merchant', 'Merchant', 'DEBIT', 'EXP001', 1, 1000, 1000)"
+                )
+            }
             if (startVersion >= 13) {
                 legacyDb.execSQL(
                     "INSERT INTO financial_schedules (scheduleId, scheduleType, title, amountPaise, direction, frequency, nextDueDate, isActive, createdAt, updatedAt) " +
@@ -79,7 +86,7 @@ class AppDatabaseMigrationTest {
             val upgradedHelper = helper(
                 context,
                 name,
-                object : SupportSQLiteOpenHelper.Callback(19) {
+                object : SupportSQLiteOpenHelper.Callback(20) {
                     override fun onCreate(db: SupportSQLiteDatabase) {
                         createVersionOneSchema(db)
                     }
@@ -102,7 +109,7 @@ class AppDatabaseMigrationTest {
 
             try {
                 val upgraded = upgradedHelper.writableDatabase
-                assertEquals(19, upgraded.version)
+                assertEquals(20, upgraded.version)
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM ledgers WHERE ledgerId='L1'"))
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM vouchers WHERE voucherId='V1'"))
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM journal_entries WHERE entryId='E1'"))
@@ -172,6 +179,39 @@ class AppDatabaseMigrationTest {
                 upgraded.query("SELECT externalReference FROM vouchers WHERE voucherId='V1'").use { cursor ->
                     assertTrue(cursor.moveToFirst())
                     assertTrue("Legacy vouchers must retain a NULL external reference.", cursor.isNull(0))
+                }
+
+                val merchantRuleColumns = columns(upgraded, "merchant_category_rules")
+                assertTrue(merchantRuleColumns.contains("purpose"))
+                assertEquals(
+                    1,
+                    scalar(
+                        upgraded,
+                        "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='index_merchant_category_rules_merchantKey_direction_purpose'"
+                    )
+                )
+                assertEquals(
+                    0,
+                    scalar(
+                        upgraded,
+                        "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='index_merchant_category_rules_merchantKey_direction'"
+                    )
+                )
+                assertEquals(
+                    if (startVersion >= 8) 1 else 0,
+                    scalar(
+                        upgraded,
+                        "SELECT COUNT(*) FROM merchant_category_rules WHERE purpose = ''"
+                    )
+                )
+                if (startVersion >= 8) {
+                    assertEquals(
+                        1,
+                        scalar(
+                            upgraded,
+                            "SELECT COUNT(*) FROM merchant_category_rules WHERE ruleId='LEGACY-RULE' AND categoryLedgerId='EXP001'"
+                        )
+                    )
                 }
 
                 val draftColumns = columns(upgraded, "draft_transactions")

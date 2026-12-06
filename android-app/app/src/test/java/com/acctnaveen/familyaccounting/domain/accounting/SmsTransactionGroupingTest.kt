@@ -30,15 +30,16 @@ class SmsTransactionGroupingTest {
     )
 
     @Test
-    fun groupsSameMerchantDirectionAndExactBankAccount_evenWhenAmountAndDateDiffer() {
+    fun groupsSameMerchantDirectionAndPurpose_evenWhenAmountAndDateDiffer() {
         val anchor = draft("one", amount = 1500L, date = 100L)
+            .copy(confirmedPurpose = "PERSONAL_EXPENSE")
         val similar = draft(
             "two",
             merchant = "  BISENDRE   SINGH ",
             bank = "punjab national bank",
             amount = 2500L,
             date = 200L
-        )
+        ).copy(confirmedPurpose = "PERSONAL_EXPENSE")
 
         val result = SmsTransactionGrouping.findSimilarPendingDrafts(
             anchor,
@@ -74,32 +75,84 @@ class SmsTransactionGroupingTest {
     }
 
     @Test
-    fun doesNotGroupDifferentMerchantBankAccountOrDirection() {
-        val anchor = draft("anchor")
+    fun groupsSameMerchantDraftsWhenOnlyAnchorPurposeIsConfirmed() {
+        val confirmedAnchor = draft("anchor").copy(
+            confirmedPurpose = "LOAN_GIVEN",
+            requiresPurposeConfirmation = false
+        )
+        val needsPurpose = draft("pending-person").copy(
+            counterpartyType = "PERSON",
+            requiresPurposeConfirmation = true,
+            confirmedPurpose = null
+        )
+        val samePurposeAlreadyConfirmed = draft("confirmed-peer").copy(
+            confirmedPurpose = "LOAN_GIVEN",
+            requiresPurposeConfirmation = false
+        )
+        val conflictingPurpose = draft("expense-peer").copy(
+            confirmedPurpose = "PERSONAL_EXPENSE",
+            requiresPurposeConfirmation = false
+        )
+
+        val result = SmsTransactionGrouping.findSimilarPendingDrafts(
+            confirmedAnchor,
+            listOf(confirmedAnchor, needsPurpose, samePurposeAlreadyConfirmed, conflictingPurpose)
+        )
+
+        assertEquals(
+            setOf("anchor", "pending-person", "confirmed-peer"),
+            result.map { it.draftId }.toSet()
+        )
+    }
+
+    @Test
+    fun doesNotGroupDifferentMerchantOrDirection() {
+        val anchor = draft("anchor").copy(confirmedPurpose = "PERSONAL_EXPENSE")
         val candidates = listOf(
             anchor,
-            draft("merchant", merchant = "Other person"),
-            draft("bank", bank = "HDFC Bank"),
-            draft("account", last4 = "9999"),
-            draft("direction", direction = "CREDIT")
+            draft("merchant", merchant = "Other person").copy(confirmedPurpose = "PERSONAL_EXPENSE"),
+            draft("bank", bank = "HDFC Bank").copy(confirmedPurpose = "PERSONAL_EXPENSE"),
+            draft("account", last4 = "9999").copy(confirmedPurpose = "PERSONAL_EXPENSE"),
+            draft("direction", direction = "CREDIT").copy(confirmedPurpose = "PERSONAL_EXPENSE")
         )
 
         val result = SmsTransactionGrouping.findSimilarPendingDrafts(anchor, candidates)
 
-        assertEquals(listOf("anchor"), result.map { it.draftId })
+        assertEquals(setOf("anchor", "bank", "account"), result.map { it.draftId }.toSet())
     }
 
     @Test
-    fun doesNotGuessWhenMerchantOrAccountSuffixIsMissing() {
+    fun groupsSameMerchantAndPurposeAcrossDifferentBankAccounts() {
+        val anchor = draft("anchor").copy(confirmedPurpose = "PERSONAL_EXPENSE")
+        val anotherBank = draft(
+            "other-bank",
+            bank = "HDFC Bank",
+            last4 = "9999"
+        ).copy(confirmedPurpose = "PERSONAL_EXPENSE")
+
+        val result = SmsTransactionGrouping.findSimilarPendingDrafts(
+            anchor,
+            listOf(anchor, anotherBank)
+        )
+
+        assertEquals(setOf("anchor", "other-bank"), result.map { it.draftId }.toSet())
+    }
+
+    @Test
+    fun groupsWithoutAccountSuffixButNeverGuessesWithoutMerchant() {
         val missingAccount = draft("anchor", last4 = null)
+            .copy(confirmedPurpose = "PERSONAL_EXPENSE")
+        val otherMissingAccount = draft("other", last4 = null)
+            .copy(confirmedPurpose = "PERSONAL_EXPENSE")
         val missingMerchant = draft("merchant", merchant = null)
+            .copy(confirmedPurpose = "PERSONAL_EXPENSE")
 
         assertEquals(
-            listOf("anchor"),
+            setOf("anchor", "other"),
             SmsTransactionGrouping.findSimilarPendingDrafts(
                 missingAccount,
-                listOf(missingAccount, draft("other", last4 = null))
-            ).map { it.draftId }
+                listOf(missingAccount, otherMissingAccount)
+            ).map { it.draftId }.toSet()
         )
         assertEquals(
             listOf("merchant"),

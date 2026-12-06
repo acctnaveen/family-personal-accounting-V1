@@ -62,7 +62,8 @@ data class SmsFinancialEventClassification(
 
 object SmsFinancialEventClassifier {
     private val reminderTerms = listOf(
-        "will be debited", "will debit", "to be debited", "scheduled debit",
+        "will be debited", "will be automatically debited", "will be automatically credited",
+        "automatically debited", "automatically credited", "will debit", "to be debited", "scheduled debit",
         "upcoming emi", "emi due", "installment due", "payment due",
         "due on", "due by", " is due", " due today", " due tomorrow",
         "will be charged", "will be deducted", "auto debit is scheduled",
@@ -111,22 +112,38 @@ object SmsFinancialEventClassifier {
             false, true, "A reversal must be matched to its original transaction."
         )
         val futureReminder = containsAny(lower, reminderTerms)
-        val completedMovementEvidence = containsAny(lower, listOf(
-            "was debited", "has been debited", "successfully debited",
-            "was credited", "has been credited", "successfully credited",
-            "payment successful", "transaction successful"
+        val explicitFutureMovement = containsAny(lower, listOf(
+            "will be debited", "will be automatically debited", "will debit",
+            "to be debited", "scheduled to debit", "scheduled debit",
+            "will be credited", "will be automatically credited", "to be credited",
+            "mandate will be executed", "auto debit is scheduled", "scheduled for debit"
         ))
+        // Banks often use short completed-transaction wording such as
+        // "debited INR 500" or "standing instruction debit successful".
+        // Accept those as completed movements, but never override explicit
+        // future/scheduled wording.
+        val completedMovementEvidence = !explicitFutureMovement &&
+            directionFromWords(lower) != SmsMoneyDirection.UNKNOWN &&
+            containsAny(lower, listOf(
+                "debited", "credited", "deducted", "paid", "sent", "received",
+                "payment successful", "transaction successful"
+            ))
         if (futureReminder && !completedMovementEvidence) return result(
             SmsEventKind.UPCOMING_REMINDER, SmsMoneyDirection.NONE,
             reminderPurpose(lower), SmsCounterpartyType.BANK_OR_LENDER,
             false, false, "A future obligation is a reminder, not a completed payment."
         )
-        if (lower.contains("mandate") || lower.contains("nach mandate") ||
-            lower.contains("e-mandate") || lower.contains("standing instruction registered")
-        ) return result(
+        // A mandate/AutoPay SMS can describe either registration OR an
+        // actual completed debit. Do not discard a real bank movement merely
+        // because the same message also mentions the mandate.
+        val mandateMentioned = lower.contains("mandate") ||
+            lower.contains("nach mandate") || lower.contains("e-mandate") ||
+            lower.contains("standing instruction")
+        val mandateHasCompletedMovement = completedMovementEvidence
+        if (mandateMentioned && !mandateHasCompletedMovement) return result(
             SmsEventKind.MANDATE_INFORMATION, SmsMoneyDirection.NONE,
             SmsFinancialPurpose.UNKNOWN, SmsCounterpartyType.BANK_OR_LENDER,
-            false, false, "Mandate registration is not proof of a debit."
+            false, false, "Mandate registration/information is not proof of a completed debit."
         )
         if (containsAny(lower, balanceTerms) &&
             directionFromWords(lower) == SmsMoneyDirection.UNKNOWN

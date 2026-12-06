@@ -144,11 +144,13 @@ fun SmsReviewScreen() {
 
     var showSimilarTransactionsDialog by remember { mutableStateOf(false) }
     var similarDraftIds by remember { mutableStateOf<List<String>>(emptyList()) }
+    var similarConfirmedPurpose by remember { mutableStateOf("") }
     val selectedSimilarDraftIds = remember { mutableStateMapOf<String, Boolean>() }
     var similarPosting by remember { mutableStateOf(false) }
     var similarPostingMessage by remember { mutableStateOf("") }
+    var merchantRulesRefreshKey by remember { mutableStateOf(0) }
 
-    LaunchedEffect(pendingDrafts, ledgers) {
+    LaunchedEffect(pendingDrafts, ledgers, merchantRulesRefreshKey) {
         if (pendingDrafts.isEmpty() || ledgers.isEmpty()) return@LaunchedEffect
 
         // Load bank accounts once for the whole review list instead of
@@ -174,10 +176,17 @@ fun SmsReviewScreen() {
 
         postedDrafts.forEach { posted ->
             val merchantKey = merchantRuleService.normalizeMerchant(posted.merchantOrParty.orEmpty())
-            val categoryType = when (posted.direction.uppercase(Locale.ROOT)) {
-                "DEBIT" -> "EXPENSE"
-                "CREDIT" -> "INCOME"
-                else -> ""
+            val postedPurpose = (posted.confirmedPurpose ?: posted.suggestedPurpose)
+                .trim().uppercase(Locale.ROOT)
+            val categoryType = when (postedPurpose) {
+                "LOAN_GIVEN", "LOAN_RECOVERY", "CASH_WITHDRAWAL", "CASH_DEPOSIT" -> "ASSET"
+                "LOAN_RECEIVED", "LOAN_REPAYMENT", "LOAN_REPAYMENT_WITH_INTEREST",
+                "EMI_PAYMENT", "CARD_BILL_SETTLEMENT", "CARD_PURCHASE" -> "LIABILITY"
+                else -> when (posted.direction.uppercase(Locale.ROOT)) {
+                    "DEBIT" -> "EXPENSE"
+                    "CREDIT" -> "INCOME"
+                    else -> ""
+                }
             }
             if (merchantKey.isBlank() || categoryType.isBlank()) return@forEach
             val entryIds = entriesByVoucher[posted.postedVoucherId].orEmpty().map { it.entryId }.toSet()
@@ -197,65 +206,95 @@ fun SmsReviewScreen() {
             .toSet()
 
         pendingDrafts.forEach { draft ->
-            if (selectedCategoryLedgers[draft.draftId].isNullOrBlank()) {
-                val merchantKey = merchantRuleService.normalizeMerchant(
-                    draft.merchantOrParty.orEmpty()
-                )
-                val categoryType = when (draft.confirmedPurpose ?: draft.suggestedPurpose) {
-                    "LOAN_GIVEN", "LOAN_RECOVERY", "CASH_WITHDRAWAL", "CASH_DEPOSIT" -> "ASSET"
-                    "LOAN_RECEIVED", "LOAN_REPAYMENT", "CARD_BILL_SETTLEMENT", "CARD_PURCHASE" -> "LIABILITY"
-                    else -> when (draft.direction.uppercase(Locale.ROOT)) {
-                        "DEBIT" -> "EXPENSE"
-                        "CREDIT" -> "INCOME"
-                        else -> ""
-                    }
-                }
-                val savedRuleLedgerId = merchantRuleService.applyEnabledRule(
-                    database = database,
-                    merchantName = draft.merchantOrParty,
-                    direction = draft.direction
-                )
-                val learned = if (merchantKey.isBlank() || categoryType.isBlank()) null
-                    else learnedCategories["$categoryType|$merchantKey"]?.singleOrNull()
-                val candidateLedgerId = savedRuleLedgerId ?: learned
-                val matchingPostedHistory = postedDrafts.filter { posted ->
-                    merchantRuleService.normalizeMerchant(posted.merchantOrParty.orEmpty()) == merchantKey &&
-                        posted.direction.equals(draft.direction, ignoreCase = true)
-                }
-                val effectivePurpose = (draft.confirmedPurpose ?: draft.suggestedPurpose)
-                    .trim().uppercase(Locale.ROOT)
-                val purposeConfirmed = effectivePurpose.isNotBlank() &&
-                    effectivePurpose != "UNKNOWN" &&
-                    (!draft.requiresPurposeConfirmation || !draft.confirmedPurpose.isNullOrBlank())
+            val savedRule = merchantRuleService.findEnabledRule(
+                database = database,
+                merchantName = draft.merchantOrParty,
+                direction = draft.direction,
+                purpose = draft.confirmedPurpose
+                    ?: draft.suggestedPurpose.takeIf { !draft.requiresPurposeConfirmation }
+            )
+            val savedPurpose = savedRule?.purpose?.takeIf { it.isNotBlank() }
+            val effectivePurpose = (
+                savedPurpose ?: draft.confirmedPurpose ?: draft.suggestedPurpose
+            ).trim().uppercase(Locale.ROOT)
 
-                val suggestion = transactionSuggestionService.evaluate(
-                    TransactionSuggestionRequest(
-                        merchantName = draft.merchantOrParty,
-                        direction = draft.direction,
-                        amountPaise = draft.amountPaise,
-                        sourceFingerprint = draft.sourceFingerprint,
-                        knownPostedFingerprints = postedDrafts.mapNotNull { it.sourceFingerprint }.toSet(),
-                        eventKind = draft.eventKind,
-                        purposeConfirmed = purposeConfirmed,
-                        candidateLedgerId = candidateLedgerId,
-                        approvedPostingCount = matchingPostedHistory.size,
-                        historicalAmountsPaise = matchingPostedHistory.map { it.amountPaise }
+            // A purpose-aware rule is an explicit user approval. Apply it to
+            // this matching merchant/direction draft before showing the card.
+            if (savedPurpose != null &&
+                draft.confirmedPurpose.isNullOrBlank() &&
+                draft.requiresPurposeConfirmation
+            ) {
+                draftDao.update(
+                    draft.copy(
+                        confirmedPurpose = savedPurpose,
+                        requiresPurposeConfirmation = false,
+                        updatedAt = System.currentTimeMillis()
                     )
                 )
-                val suggestedLedger = suggestion.suggestedLedgerId?.let { ledgerById[it] }
-                if (
-                    suggestion.decision == IntelligenceDecision.SUGGESTED &&
-                    suggestedLedger != null &&
-                    suggestedLedger.isActive &&
-                    suggestedLedger.accountType.equals(categoryType, ignoreCase = true)
+            }
+
+            val merchantKey = merchantRuleService.normalizeMerchant(
+                draft.merchantOrParty.orEmpty()
+            )
+            val categoryType = when (effectivePurpose) {
+                "LOAN_GIVEN", "LOAN_RECOVERY", "CASH_WITHDRAWAL", "CASH_DEPOSIT" -> "ASSET"
+                "LOAN_RECEIVED", "LOAN_REPAYMENT", "CARD_BILL_SETTLEMENT", "CARD_PURCHASE" -> "LIABILITY"
+                else -> when (draft.direction.uppercase(Locale.ROOT)) {
+                    "DEBIT" -> "EXPENSE"
+                    "CREDIT" -> "INCOME"
+                    else -> ""
+                }
+            }
+            val learned = if (merchantKey.isBlank() || categoryType.isBlank()) null
+                else learnedCategories["$categoryType|$merchantKey"]?.singleOrNull()
+            val candidateLedgerId = savedRule?.categoryLedgerId ?: learned
+            val matchingPostedHistory = postedDrafts.filter { posted ->
+                merchantRuleService.normalizeMerchant(posted.merchantOrParty.orEmpty()) == merchantKey &&
+                    posted.direction.equals(draft.direction, ignoreCase = true)
+            }
+            val purposeConfirmed = effectivePurpose.isNotBlank() &&
+                effectivePurpose != "UNKNOWN" &&
+                (savedPurpose != null || !draft.requiresPurposeConfirmation ||
+                    !draft.confirmedPurpose.isNullOrBlank())
+
+            if (selectedCategoryLedgers[draft.draftId].isNullOrBlank()) {
+                val savedLedger = candidateLedgerId?.let { ledgerById[it] }
+                if (savedLedger != null && savedLedger.isActive &&
+                    savedLedger.accountType.equals(categoryType, ignoreCase = true)
                 ) {
-                    selectedCategoryLedgers[draft.draftId] = suggestedLedger.ledgerId
-                    actionMessages[draft.draftId] =
-                        "Smart suggestion (${suggestion.confidencePercent}% confidence). " +
-                            suggestion.reasons.joinToString(" ") +
-                            " Please verify before posting."
-                } else if (suggestion.reasons.isNotEmpty()) {
-                    actionMessages[draft.draftId] = suggestion.reasons.joinToString(" ")
+                    selectedCategoryLedgers[draft.draftId] = savedLedger.ledgerId
+                    if (savedRule != null) {
+                        actionMessages[draft.draftId] =
+                            "Saved automation applied: " + effectivePurpose + " → " +
+                                savedLedger.ledgerName + ". Verify the original SMS before posting."
+                    }
+                } else {
+                    val suggestion = transactionSuggestionService.evaluate(
+                        TransactionSuggestionRequest(
+                            merchantName = draft.merchantOrParty,
+                            direction = draft.direction,
+                            amountPaise = draft.amountPaise,
+                            sourceFingerprint = draft.sourceFingerprint,
+                            knownPostedFingerprints = postedDrafts.mapNotNull { it.sourceFingerprint }.toSet(),
+                            eventKind = draft.eventKind,
+                            purposeConfirmed = purposeConfirmed,
+                            candidateLedgerId = candidateLedgerId,
+                            approvedPostingCount = matchingPostedHistory.size,
+                            historicalAmountsPaise = matchingPostedHistory.map { it.amountPaise }
+                        )
+                    )
+                    val suggestedLedger = suggestion.suggestedLedgerId?.let { ledgerById[it] }
+                    if (suggestion.decision == IntelligenceDecision.SUGGESTED &&
+                        suggestedLedger != null && suggestedLedger.isActive &&
+                        suggestedLedger.accountType.equals(categoryType, ignoreCase = true)
+                    ) {
+                        selectedCategoryLedgers[draft.draftId] = suggestedLedger.ledgerId
+                        actionMessages[draft.draftId] =
+                            "Smart suggestion (" + suggestion.confidencePercent + "% confidence). " +
+                                suggestion.reasons.joinToString(" ") + " Please verify before posting."
+                    } else if (suggestion.reasons.isNotEmpty()) {
+                        actionMessages[draft.draftId] = suggestion.reasons.joinToString(" ")
+                    }
                 }
             }
 
@@ -316,7 +355,14 @@ fun SmsReviewScreen() {
                     modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text("Same merchant, direction and exact bank account. Amounts and dates may differ. Review each selected row before posting.")
+                    Text(
+                        "Same merchant, direction and compatible purpose across your bank accounts. Each row keeps its own bank ledger. Selected drafts without a confirmed purpose inherit the purpose below; review every row before posting."
+                    )
+                    Text(
+                        "Purpose to apply: " + similarConfirmedPurpose.replace('_', ' '),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                     similarDraftIds.forEach { id ->
                         val candidate = pendingDrafts.firstOrNull { it.draftId == id }
                         if (candidate != null) {
@@ -360,7 +406,28 @@ fun SmsReviewScreen() {
                             val failures = mutableListOf<String>()
                             try {
                                 selectedCandidates.forEach { draft ->
-                                    val result = postingService.postDraft(context, draft.draftId, selectedBankLedgers[draft.draftId].orEmpty(), selectedCategoryLedgers[draft.draftId].orEmpty())
+                                    val currentDraft = draftDao.getById(draft.draftId)
+                                    if (currentDraft == null) {
+                                        failures.add((draft.merchantOrParty ?: draft.narration) + ": draft no longer exists")
+                                        return@forEach
+                                    }
+                                    if (currentDraft.confirmedPurpose.isNullOrBlank() &&
+                                        similarConfirmedPurpose.isNotBlank()
+                                    ) {
+                                        draftDao.update(
+                                            currentDraft.copy(
+                                                confirmedPurpose = similarConfirmedPurpose,
+                                                requiresPurposeConfirmation = false,
+                                                updatedAt = System.currentTimeMillis()
+                                            )
+                                        )
+                                    }
+                                    val result = postingService.postDraft(
+                                        context,
+                                        draft.draftId,
+                                        selectedBankLedgers[draft.draftId].orEmpty(),
+                                        selectedCategoryLedgers[draft.draftId].orEmpty()
+                                    )
                                     if (result.success) {
                                         posted++
                                         selectedSimilarDraftIds.remove(draft.draftId)
@@ -371,6 +438,7 @@ fun SmsReviewScreen() {
                                 if (failures.isEmpty()) {
                                     showSimilarTransactionsDialog = false
                                     similarDraftIds = emptyList()
+                                    similarConfirmedPurpose = ""
                                     selectedSimilarDraftIds.clear()
                                 }
                             } catch (exception: CancellationException) {
@@ -768,11 +836,27 @@ fun SmsReviewScreen() {
                 }
             }
 
-            val categoryLedgers = ledgers.filter {
-                it.accountType.equals(
+            val categoryLedgers = ledgers.filter { ledger ->
+                val correctGroup = ledger.accountType.equals(
                     expectedCategoryType,
                     ignoreCase = true
-                ) && it.ledgerId !in parentLedgerIds
+                ) && ledger.ledgerId !in parentLedgerIds
+                val subtype = com.acctnaveen.familyaccounting.domain.accounting.AccountingRules.subTypeOf(ledger)
+                val correctPurposeLedger = when (purpose) {
+                    "LOAN_GIVEN", "LOAN_RECOVERY" ->
+                        subtype in setOf(
+                            com.acctnaveen.familyaccounting.domain.accounting.AccountSubType.RECEIVABLE,
+                            com.acctnaveen.familyaccounting.domain.accounting.AccountSubType.GENERAL
+                        )
+                    "CASH_WITHDRAWAL", "CASH_DEPOSIT" ->
+                        subtype == com.acctnaveen.familyaccounting.domain.accounting.AccountSubType.CASH
+                    "LOAN_RECEIVED", "LOAN_REPAYMENT" ->
+                        subtype == com.acctnaveen.familyaccounting.domain.accounting.AccountSubType.LOAN
+                    "CARD_BILL_SETTLEMENT" ->
+                        subtype == com.acctnaveen.familyaccounting.domain.accounting.AccountSubType.CREDIT_CARD
+                    else -> true
+                }
+                correctGroup && correctPurposeLedger
             }
 
             val selectedBank =
@@ -862,9 +946,13 @@ fun SmsReviewScreen() {
                                 database = database,
                                 merchantName = merchant,
                                 direction = draft.direction,
-                                categoryLedgerId = categoryId
+                                categoryLedgerId = categoryId,
+                                purpose = (draft.confirmedPurpose
+                                    ?: draft.suggestedPurpose.takeIf { !draft.requiresPurposeConfirmation }
+                                    ?: "")
                             )
                             actionMessages[draft.draftId] = result.message
+                            if (result.success) merchantRulesRefreshKey++
                         } catch (exception: CancellationException) {
                             throw exception
                         } catch (exception: Exception) {
@@ -1000,11 +1088,19 @@ fun SmsReviewScreen() {
                     val group = com.acctnaveen.familyaccounting.domain.accounting.SmsTransactionGrouping
                         .findSimilarPendingDrafts(draft, pendingDrafts)
                     similarDraftIds = group.map { it.draftId }.distinct()
+                    similarConfirmedPurpose = (draft.confirmedPurpose ?: draft.suggestedPurpose)
+                        .trim().uppercase(Locale.ROOT)
                     selectedSimilarDraftIds.clear()
                     group.forEach { candidate ->
                         val id = candidate.draftId
-                        if (selectedBankLedgers[id].isNullOrBlank() && id != draft.draftId) selectedBankLedgers[id] = selectedBank
-                        if (selectedCategoryLedgers[id].isNullOrBlank()) selectedCategoryLedgers[id] = selectedCategory
+                        // A selected unconfirmed draft inherits the anchor's
+                        // purpose and therefore must also inherit its matching
+                        // category ledger, not a generic expense/income guess.
+                        if (candidate.confirmedPurpose.isNullOrBlank()) {
+                            selectedCategoryLedgers[id] = selectedCategory
+                        } else if (selectedCategoryLedgers[id].isNullOrBlank()) {
+                            selectedCategoryLedgers[id] = selectedCategory
+                        }
                         if (selectedBankLedgers[id].orEmpty().isNotBlank() && selectedCategoryLedgers[id].orEmpty().isNotBlank() &&
                             (candidate.direction.equals("DEBIT", true) || candidate.direction.equals("CREDIT", true))) selectedSimilarDraftIds[id] = true
                     }
@@ -1067,9 +1163,23 @@ private fun SmsDraftCard(
 
     val direction = draft.direction.uppercase()
 
+    val purposeForLabel = (draft.confirmedPurpose ?: selectedPurpose.ifBlank { draft.suggestedPurpose })
+        .trim().uppercase(Locale.ROOT)
     val directionLabel = when (direction) {
-        "DEBIT" -> if (draft.suggestedPurpose == "CASH_WITHDRAWAL") "Cash withdrawal / Bank to cash" else "Money Out / Expense"
-        "CREDIT" -> if (draft.suggestedPurpose == "CASH_DEPOSIT") "Cash deposit / Cash to bank" else "Money In / Income"
+        "DEBIT" -> when (purposeForLabel) {
+            "CASH_WITHDRAWAL" -> "Cash withdrawal / Bank to cash"
+            "LOAN_GIVEN" -> "Money given / Loan receivable"
+            "LOAN_REPAYMENT", "LOAN_REPAYMENT_WITH_INTEREST", "EMI_PAYMENT" -> "Loan repayment"
+            "CARD_BILL_SETTLEMENT" -> "Credit card bill payment"
+            else -> "Money Out / Payment"
+        }
+        "CREDIT" -> when (purposeForLabel) {
+            "CASH_DEPOSIT" -> "Cash deposit / Cash to bank"
+            "LOAN_RECOVERY" -> "Money received / Loan recovery"
+            "LOAN_RECEIVED" -> "Borrowed money received"
+            "REIMBURSEMENT" -> "Reimbursement received"
+            else -> "Money In / Receipt"
+        }
         "REFUND" -> "Refund - Match original purchase before posting"
         "REVERSAL" -> "Reversal - Match original voucher before posting"
         "TRANSFER" -> "Own Account Transfer - Manual Review Required"
@@ -1239,7 +1349,7 @@ private fun SmsDraftCard(
                     "LOAN_REPAYMENT" to "Principal repayment only (excludes interest)",
                     "LOAN_REPAYMENT_WITH_INTEREST" to "Repayment including interest (split required)",
                     "EMI_PAYMENT" to "EMI total (principal / interest split required)",
-                    "LOAN_RECOVERY" to "Recover principal from borrower",
+                    "LOAN_RECOVERY" to "Receive back money previously lent (loan / advance recovery)",
                     "REIMBURSEMENT" to "Reimbursement received",
                     "REFUND" to "Refund",
                     "CARD_BILL_SETTLEMENT" to "Credit card bill payment",
@@ -1588,13 +1698,14 @@ private fun SmsDraftCard(
                     onClick = onSaveCategoryRule,
                     enabled = !isProcessing &&
                         selectedCategoryLedgerId.isNotBlank() &&
-                        !draft.merchantOrParty.isNullOrBlank(),
+                        !draft.merchantOrParty.isNullOrBlank() &&
+                        (!draft.requiresPurposeConfirmation || !draft.confirmedPurpose.isNullOrBlank()),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Remember this category for this merchant")
+                    Text("Remember purpose + category for this merchant")
                 }
                 Text(
-                    "Saved rules will preselect this category for future matching SMS. Posting still requires your approval.",
+                    "Future matching SMS can reuse this confirmed purpose and ledger. Posting remains review-first.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1653,11 +1764,11 @@ private fun SmsDraftCard(
                 } else if (isCardPurchaseWorkflow) {
                     Text("Credit-card purchase posts Dr Expense / Cr Card Liability.")
                 } else if (direction == "DEBIT") {
-                    Text("Debit: Selected Expense Ledger  ₹$amount")
+                    Text("Debit: Selected Category / Receivable Ledger  ₹$amount")
                     Text("Credit: Selected Bank Ledger  ₹$amount")
                 } else if (direction == "CREDIT") {
                     Text("Debit: Selected Bank Ledger  ₹$amount")
-                    Text("Credit: Selected Income Ledger  ₹$amount")
+                    Text("Credit: Selected Category / Receivable Ledger  ₹$amount")
                 } else {
                     Text(
                         text = "This transaction cannot be posted automatically. Review its classification first.",
@@ -1813,9 +1924,9 @@ private fun DraftDetailRow(
 private fun formatSmsDate(value: Long): String {
     return try {
         Instant.ofEpochMilli(value)
-            .atZone(ZoneId.systemDefault())
+            .atZone(ZoneId.of("Asia/Kolkata"))
             .format(
-                DateTimeFormatter.ofPattern("dd-MMM-yyyy, hh:mm a")
+                DateTimeFormatter.ofPattern("dd-MMM-yyyy, hh:mm:ss a", Locale.ENGLISH)
             )
     } catch (_: Exception) {
         "Invalid date"
