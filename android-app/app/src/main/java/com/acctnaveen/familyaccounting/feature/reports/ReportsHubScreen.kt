@@ -46,7 +46,6 @@ private val reportLinks = listOf(
     ReportLink("Detailed Ledger Balances", "Accounts", "Ledger-wise balance detail and debit/credit position.", ReportDestination.TRIAL_BALANCE),
     ReportLink("Ledger Book", "Accounts", "Select any ledger to inspect its opening, debit, credit and running balance.", ReportDestination.LEDGER_BOOK),
     ReportLink("Detailed Profit & Loss", "Financial Statements", "Detailed income, expense, ledger and source breakdown with voucher drill-down.", ReportDestination.SPENDING),
-    ReportLink("Income & Spending Analysis", "Spending", "Income and expense movement with category drill-down.", ReportDestination.SPENDING),
     ReportLink("Expense Analysis", "Spending", "Date-filtered expense and paid-to-merchant details with Excel export.", ReportDestination.EXPENSE_ANALYSIS),
     ReportLink("Budget vs Actual", "Planning", "Compare budget amounts with recorded spending.", ReportDestination.BUDGETS),
     ReportLink("Family Member Spending", "Family", "Review expenses explicitly allocated to each family member.", ReportDestination.FAMILY_SPENDING),
