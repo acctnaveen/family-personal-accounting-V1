@@ -35,11 +35,13 @@ class VoucherCorrectionService(
         correctedNarration: String,
         correctedLines: List<JournalLineEntity>,
         correctionDate: Long = System.currentTimeMillis(),
-        allowOpeningBalance: Boolean = false
+        allowOpeningBalance: Boolean = false,
+        correctedVoucherDate: Long? = null
     ): VoucherCorrectionResult {
         if (originalVoucherId.isBlank()) return failure("Original voucher is required.")
         if (correctedNarration.isBlank()) return failure("Narration is required.")
         if (correctionDate < 0L) return failure("Invalid correction date.")
+        if (correctedVoucherDate != null && correctedVoucherDate < 0L) return failure("Invalid corrected transaction date.")
         if (correctedLines.isEmpty()) return failure("At least two balanced journal lines are required.")
 
         val database = databaseProvider(context.applicationContext)
@@ -137,23 +139,24 @@ class VoucherCorrectionService(
                 }
 
                 val replacementVoucherId = UUID.randomUUID().toString()
-                val replacementStem = VoucherNumberGenerator.numberStem(original.voucherType, correctionDate)
+                val replacementDate = correctedVoucherDate ?: correctionDate
+                val replacementStem = VoucherNumberGenerator.numberStem(original.voucherType, replacementDate)
                 val replacementNumber = VoucherNumberGenerator.nextNumber(
                     original.voucherType,
-                    correctionDate,
+                    replacementDate,
                     voucherDao.getByVoucherNumberPrefix(replacementStem)
                 )
                 val replacementVoucher = VoucherEntity(
                     voucherId = replacementVoucherId,
                     voucherNumber = replacementNumber,
                     voucherType = original.voucherType,
-                    voucherDate = correctionDate,
+                    voucherDate = replacementDate,
                     narration = "Corrected from ${original.voucherNumber} | ${correctedNarration.trim()}"
                 )
                 val replacementEntry = JournalEntryEntity(
                     entryId = replacementEntryId,
                     voucherId = replacementVoucherId,
-                    postingDate = correctionDate,
+                    postingDate = replacementDate,
                     correctsVoucherId = originalVoucherId
                 )
 
@@ -165,6 +168,12 @@ class VoucherCorrectionService(
                 )
                 postingService.postVoucherInTransaction(
                     database, replacementVoucher, replacementEntry, replacementLines
+                )
+                // Keep source drill-downs and posted-SMS metadata attached to the
+                // live corrected voucher while retaining the original journal as audit history.
+                database.draftTransactionDao().relinkPostedVoucherAfterCorrection(
+                    originalVoucherId = originalVoucherId,
+                    replacementVoucherId = replacementVoucherId
                 )
 
                 VoucherCorrectionResult(

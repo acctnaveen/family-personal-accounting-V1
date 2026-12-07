@@ -1,0 +1,249 @@
+package com.acctnaveen.familyaccounting.feature.reports
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
+import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
+import com.acctnaveen.familyaccounting.domain.accounting.IndianDateTime
+import com.acctnaveen.familyaccounting.domain.accounting.VoucherCorrectionService
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.time.Instant
+import java.time.LocalDate
+
+private data class EditableVoucherLine(
+    val ledgerId: String,
+    val debit: String,
+    val credit: String
+)
+
+@Composable
+fun VoucherCorrectionDialog(
+    voucherId: String,
+    onDismiss: () -> Unit,
+    onCorrected: (String) -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val lines = remember(voucherId) { mutableStateListOf<EditableVoucherLine>() }
+    var ledgers by remember(voucherId) { mutableStateOf<List<LedgerEntity>>(emptyList()) }
+    var narration by remember(voucherId) { mutableStateOf("") }
+    var voucherDate by remember(voucherId) { mutableStateOf("") }
+    var loading by remember(voucherId) { mutableStateOf(true) }
+    var saving by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    var loaded by remember(voucherId) { mutableStateOf(false) }
+
+    LaunchedEffect(voucherId) {
+        try {
+            val data = withContext(Dispatchers.IO) {
+                val db = DatabaseProvider.getDatabase(context.applicationContext)
+                val voucher = db.voucherDao().getById(voucherId)
+                    ?: kotlin.error("Voucher not found.")
+                val entries = db.journalEntryDao().getByVoucherId(voucherId)
+                if (entries.isEmpty()) kotlin.error("No posted journal entry exists for this voucher.")
+                val originalLines = db.journalLineDao().getByEntryIds(entries.map { it.entryId })
+                val allLedgers = db.ledgerDao().getAll()
+                Triple(voucher, originalLines, allLedgers)
+            }
+            if (data.first.voucherType.equals("REVERSAL", true) ||
+                data.first.voucherType.equals("OPENING_BALANCE", true) ||
+                data.first.voucherType.equals("YEAR_END_CLOSE", true)
+            ) {
+                error = "This system or reversal voucher must use its dedicated correction workflow."
+            } else {
+                narration = data.first.narration.substringAfter(" | ", data.first.narration)
+                voucherDate = Instant.ofEpochMilli(data.first.voucherDate)
+                    .atZone(IndianDateTime.zone).toLocalDate().toString()
+                lines.clear()
+                lines.addAll(data.second.map {
+                    EditableVoucherLine(
+                        ledgerId = it.ledgerId,
+                        debit = if (it.debitAmountPaise == 0L) "" else BigDecimal.valueOf(it.debitAmountPaise, 2).toPlainString(),
+                        credit = if (it.creditAmountPaise == 0L) "" else BigDecimal.valueOf(it.creditAmountPaise, 2).toPlainString()
+                    )
+                })
+                val parentIds = data.third.mapNotNull { it.parentLedgerId }.toSet()
+                ledgers = data.third.filter { it.isActive && it.ledgerId !in parentIds }
+                if (data.second.any { line -> ledgers.none { it.ledgerId == line.ledgerId } }) {
+                    error = "A ledger used by this voucher is inactive or unavailable. Reactivate it before correcting the voucher."
+                }
+            }
+            loaded = true
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: Exception) {
+            error = exception.message ?: "Unable to load voucher for correction."
+        } finally {
+            loading = false
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!saving) onDismiss() },
+        title = { Text("Correct posted voucher") },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (loading) {
+                    CircularProgressIndicator()
+                    Text("Loading original journal lines...")
+                } else if (loaded && error.isBlank()) {
+                    Text("The original voucher remains in history. Saving creates a linked reversal and corrected replacement.", style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(
+                        value = voucherDate,
+                        onValueChange = { voucherDate = it; error = "" },
+                        label = { Text("Correct transaction date (YYYY-MM-DD)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = narration,
+                        onValueChange = { narration = it; error = "" },
+                        label = { Text("Particulars / narration") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text("Journal lines", style = MaterialTheme.typography.titleSmall)
+                    lines.forEachIndexed { index, line ->
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Line ${index + 1}", style = MaterialTheme.typography.labelLarge)
+                            CorrectionLedgerPicker(
+                                selected = ledgers.firstOrNull { it.ledgerId == line.ledgerId }?.ledgerName ?: "Select ledger",
+                                ledgers = ledgers,
+                                onSelect = { selected -> lines[index] = line.copy(ledgerId = selected.ledgerId); error = "" }
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(
+                                    value = line.debit,
+                                    onValueChange = { value -> lines[index] = line.copy(debit = value, credit = if (value.isNotBlank()) "" else line.credit); error = "" },
+                                    label = { Text("Dr (₹)") },
+                                    modifier = Modifier.weight(1f),
+                                    singleLine = true
+                                )
+                                OutlinedTextField(
+                                    value = line.credit,
+                                    onValueChange = { value -> lines[index] = line.copy(credit = value, debit = if (value.isNotBlank()) "" else line.debit); error = "" },
+                                    label = { Text("Cr (₹)") },
+                                    modifier = Modifier.weight(1f),
+                                    singleLine = true
+                                )
+                            }
+                        }
+                    }
+                }
+                if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = loaded && !loading && !saving,
+                onClick = {
+                    val parsedDate = runCatching { LocalDate.parse(voucherDate.trim()) }.getOrNull()
+                    if (parsedDate == null) {
+                        error = "Enter a valid date in YYYY-MM-DD format."
+                        return@Button
+                    }
+                    val correctedLines = runCatching {
+                        lines.map { line ->
+                            val debit = line.debit.trim().takeIf { it.isNotEmpty() }?.let {
+                                BigDecimal(it).setScale(2, RoundingMode.UNNECESSARY).movePointRight(2).longValueExact()
+                            } ?: 0L
+                            val credit = line.credit.trim().takeIf { it.isNotEmpty() }?.let {
+                                BigDecimal(it).setScale(2, RoundingMode.UNNECESSARY).movePointRight(2).longValueExact()
+                            } ?: 0L
+                            JournalLineEntity(
+                                lineId = "preview",
+                                entryId = "preview",
+                                ledgerId = line.ledgerId,
+                                debitAmountPaise = debit,
+                                creditAmountPaise = credit
+                            )
+                        }
+                    }.getOrElse {
+                        error = "Enter valid positive INR amounts with up to two decimal places."
+                        return@Button
+                    }
+                    val correctionMillis = parsedDate.atStartOfDay(IndianDateTime.zone).toInstant().toEpochMilli()
+                    saving = true
+                    error = ""
+                    scope.launch {
+                        try {
+                            val result = withContext(Dispatchers.IO) {
+                                VoucherCorrectionService().correctVoucher(
+                                    context = context,
+                                    originalVoucherId = voucherId,
+                                    correctedNarration = narration.trim(),
+                                    correctedLines = correctedLines,
+                                    correctionDate = System.currentTimeMillis(),
+                                    correctedVoucherDate = correctionMillis
+                                )
+                            }
+                            if (result.success) onCorrected(result.message) else error = result.message
+                        } catch (exception: CancellationException) {
+                            throw exception
+                        } catch (exception: Exception) {
+                            error = exception.message ?: "Unable to correct voucher."
+                        } finally {
+                            saving = false
+                        }
+                    }
+                }
+            ) { Text(if (saving) "Saving..." else "Save correction") }
+        },
+        dismissButton = {
+            TextButton(enabled = !saving, onClick = onDismiss) { Text("Cancel") }
+        }
+    )
+}
+
+@Composable
+private fun CorrectionLedgerPicker(
+    selected: String,
+    ledgers: List<LedgerEntity>,
+    onSelect: (LedgerEntity) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    androidx.compose.foundation.layout.Box {
+        TextButton(onClick = { expanded = true }) { Text(selected) }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            ledgers.forEach { ledger ->
+                DropdownMenuItem(
+                    text = { Text(ledger.ledgerName) },
+                    onClick = { expanded = false; onSelect(ledger) }
+                )
+            }
+        }
+    }
+}

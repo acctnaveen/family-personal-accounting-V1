@@ -121,6 +121,7 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
     var disclosureChecked by remember { mutableStateOf(false) }
     var pendingPermissionAction by remember { mutableStateOf("") }
     var showPermissionHelpDialog by remember { mutableStateOf(false) }
+    var showResetSmsDialog by remember { mutableStateOf(false) }
 
     fun runInboxImport() {
         if (isImporting) return
@@ -426,6 +427,67 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
         )
     }
 
+    if (showResetSmsDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!isImporting) showResetSmsDialog = false },
+            title = { Text("Reset imported SMS drafts?") },
+            text = {
+                Text(
+                    "This removes every unposted SMS review item, including duplicates and ignored SMS rows, then scans the inbox again using the selected date range. Posted vouchers and journal entries are never deleted. SMS messages remain in your Android inbox. Continue only if you want to rebuild the pending SMS review queue."
+                )
+            },
+            confirmButton = {
+                Button(
+                    enabled = !isImporting,
+                    onClick = {
+                        showResetSmsDialog = false
+                        scope.launch {
+                            isImporting = true
+                            importSummary = ""
+                            importProgress = "Removing unposted SMS drafts..."
+                            try {
+                                val deleted = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                    com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+                                        .getDatabase(context.applicationContext)
+                                        .draftTransactionDao()
+                                        .deleteUnpostedSmsDrafts()
+                                }
+                                val result = SmsInboxImportService().importInbox(
+                                    context = context,
+                                    startDateMillis = selectedStartDate?.let(::startOfSelectedSmsDay),
+                                    endDateMillis = selectedEndDate?.let(::endOfSelectedSmsDay)
+                                ) { scanned ->
+                                    importProgress = "Scanned $scanned messages. Rebuilding SMS review..."
+                                }
+                                importSummary = buildString {
+                                    appendLine("Reset complete: $deleted unposted SMS draft(s) removed.")
+                                    appendLine(result.message)
+                                    appendLine("Messages scanned: ${result.scanned}")
+                                    appendLine("Drafts imported: ${result.imported}")
+                                    appendLine("Duplicates skipped: ${result.duplicates}")
+                                    appendLine("Failed: ${result.failed}")
+                                    append("Posted vouchers were preserved.")
+                                }
+                            } catch (exception: CancellationException) {
+                                throw exception
+                            } catch (exception: Exception) {
+                                importSummary = exception.message ?: "Unable to reset and re-import SMS drafts."
+                            } finally {
+                                importProgress = ""
+                                isImporting = false
+                            }
+                        }
+                    }
+                ) { Text("Reset & Fetch Again") }
+            },
+            dismissButton = {
+                TextButton(enabled = !isImporting, onClick = { showResetSmsDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
     if (showPermissionHelpDialog) {
         AlertDialog(
             onDismissRequest = { showPermissionHelpDialog = false },
@@ -614,6 +676,26 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
                     }
                 )
             }
+
+            OutlinedButton(
+                onClick = {
+                    if (selectedStartDate != null && selectedEndDate != null && selectedStartDate!! > selectedEndDate!!) {
+                        dateRangeError = "Start date cannot be after end date."
+                    } else {
+                        dateRangeError = ""
+                        showResetSmsDialog = true
+                    }
+                },
+                enabled = !isImporting && readPermissionGranted,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Reset Unposted SMS & Fetch Again")
+            }
+            Text(
+                "Removes only unposted SMS review drafts before scanning the selected inbox date range. Posted vouchers and journal history are preserved.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
 
             if (isImporting) {
                 Row(

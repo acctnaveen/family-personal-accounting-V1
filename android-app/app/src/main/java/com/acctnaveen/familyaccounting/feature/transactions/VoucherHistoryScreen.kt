@@ -32,6 +32,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 import com.acctnaveen.familyaccounting.domain.accounting.VoucherReversalService
 import com.acctnaveen.familyaccounting.data.repository.ValidatedReportSnapshotRepository
 import com.acctnaveen.familyaccounting.feature.reports.PostedVoucherDetailDialog
+import com.acctnaveen.familyaccounting.feature.reports.VoucherCorrectionDialog
 import com.acctnaveen.familyaccounting.feature.reports.StandardLedgerHistoryRow
 import com.acctnaveen.familyaccounting.feature.reports.StandardLedgerHistoryTable
 import com.acctnaveen.familyaccounting.feature.reports.StandardHistoryExcelExportActions
@@ -61,6 +62,7 @@ fun VoucherHistoryScreen(externalRefreshKey: Int = 0) {
     var refreshKey by remember { mutableIntStateOf(0) }
     var pendingReversal by remember { mutableStateOf<VoucherEntity?>(null) }
     var selectedVoucherId by remember { mutableStateOf<String?>(null) }
+    var editingVoucherId by remember { mutableStateOf<String?>(null) }
     var reversingVoucherId by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(externalRefreshKey) { refreshKey++ }
@@ -189,6 +191,22 @@ fun VoucherHistoryScreen(externalRefreshKey: Int = 0) {
             onReverseRequested = {
                 pendingReversal = vouchersById[voucherId]
                 selectedVoucherId = null
+            },
+            onEditRequested = {
+                editingVoucherId = voucherId
+                selectedVoucherId = null
+            }
+        )
+    }
+
+    editingVoucherId?.let { voucherId ->
+        VoucherCorrectionDialog(
+            voucherId = voucherId,
+            onDismiss = { editingVoucherId = null },
+            onCorrected = { message ->
+                resultMessage = message
+                editingVoucherId = null
+                refreshKey++
             }
         )
     }
