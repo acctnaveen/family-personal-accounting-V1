@@ -124,30 +124,8 @@ fun ReportsHubScreen(refreshKey: Int = 0, professionalMode: Boolean = true) {
                 Text("Some reports are grouped in the Financial Statements screen. Their individual sections and date filters are available there.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
                 TextButton(onClick = { destination = ReportDestination.CATALOGUE }) { Text("← All Reports") }
-                Text(
-                    when (destination) {
-                        ReportDestination.FINANCIAL_STATEMENTS -> if (selectedFinancialReport == "All Reports") "Financial Reports" else selectedFinancialReport
-                        ReportDestination.TRIAL_BALANCE -> "Trial Balance"
-                        ReportDestination.SPENDING -> "Detailed Profit & Loss"
-                        ReportDestination.BUDGETS -> "Budget vs Actual"
-                        ReportDestination.FAMILY_SPENDING -> "Family Member Spending"
-                        ReportDestination.MERCHANT_SPENDING -> "Merchant-wise Spending"
-                        ReportDestination.RECURRING_PATTERNS -> "Recurring Payment Patterns"
-                        ReportDestination.VOUCHER_REGISTER -> "Voucher Register"
-                        ReportDestination.LEDGER_STATEMENT -> "Ledger Statement"
-                        ReportDestination.BANK_RECONCILIATION -> "Bank Reconciliation"
-                        ReportDestination.ASSET_REGISTER -> "Asset Register"
-                        ReportDestination.LOAN_REGISTER -> "Loan Register"
-                        ReportDestination.EXPENSE_ANALYSIS -> "Expense Analysis"
-                        ReportDestination.CASH_BOOK -> "Cash Book"
-                        ReportDestination.BANK_BOOK -> "Bank Book"
-                        ReportDestination.LEDGER_BOOK -> "Ledger Book"
-                        ReportDestination.CATALOGUE -> "Reports"
-                    },
-                    style = MaterialTheme.typography.titleMedium
-                )
             }
             when (destination) {
                 ReportDestination.FINANCIAL_STATEMENTS -> ReportsScreen(externalRefreshKey = refreshKey, initialReport = selectedFinancialReport)
