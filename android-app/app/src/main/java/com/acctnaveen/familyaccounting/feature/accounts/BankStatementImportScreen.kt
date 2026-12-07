@@ -1,4 +1,6 @@
 
+
+import com.acctnaveen.familyaccounting.core.ui.components.FinanceScreenHero
 package com.acctnaveen.familyaccounting.feature.accounts
 
 import android.net.Uri
@@ -154,15 +156,10 @@ fun BankStatementImportScreen() {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
 
-        Text(
-            text = "Bank Statement Import",
-            style = MaterialTheme.typography.titleLarge
-        )
-
-        Text(
-            text = "Select a CSV bank statement, map its columns, " +
-                "and review the transactions before any further action.",
-            style = MaterialTheme.typography.bodyMedium
+        FinanceScreenHero(
+            eyebrow = "BANKING • STATEMENT IMPORT",
+            title = "Import Bank Statement",
+            description = "Select a CSV statement, map its columns and validate every transaction before matching or posting."
         )
 
         Card(
