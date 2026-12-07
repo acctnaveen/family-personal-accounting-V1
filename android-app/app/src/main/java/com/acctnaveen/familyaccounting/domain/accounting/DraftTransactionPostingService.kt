@@ -99,14 +99,25 @@ class DraftTransactionPostingService(
                     )
                 }
 
-                if (draft.eventKind in setOf(
-                        "UPCOMING_REMINDER", "FAILED_TRANSACTION",
-                        "BALANCE_INFORMATION", "MANDATE_INFORMATION", "NON_FINANCIAL",
-                        "REFUND", "REVERSAL"
-                    )
-                ) {
+                // A manual GL mapping is an explicit accounting decision by the user.
+                // It may be used for a completed refund/reversal when the user has
+                // selected the exact Dr and Cr ledgers. It must never turn a reminder,
+                // failed payment, balance alert or informational SMS into a voucher.
+                val nonPostableEvidenceKinds = setOf(
+                    "UPCOMING_REMINDER",
+                    "FAILED_TRANSACTION",
+                    "BALANCE_INFORMATION",
+                    "MANDATE_INFORMATION",
+                    "NON_FINANCIAL"
+                )
+                if (draft.eventKind in nonPostableEvidenceKinds) {
                     return@withTransaction rejected(
-                        "This SMS is a reminder, failed transaction, refund or reversal that must be matched before posting."
+                        "This SMS is not evidence of a completed money movement and cannot be posted."
+                    )
+                }
+                if (!allowManualLedgerMapping && draft.eventKind in setOf("REFUND", "REVERSAL")) {
+                    return@withTransaction rejected(
+                        "This refund or reversal must be matched to its original transaction before purpose-based posting. Use explicit manual Dr/Cr mapping only after reviewing the original evidence."
                     )
                 }
 
