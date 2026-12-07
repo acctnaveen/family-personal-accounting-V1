@@ -76,10 +76,9 @@ fun LedgerBookScreen(bookType: String, externalRefreshKey: Int = 0) {
                         subtype == AccountSubType.BANK || it.ledgerName.contains("bank", true)
                     } else true
                 }
-                val candidates = when {
-                    bookType.equals("Ledger", true) -> allLedgers
-                    else -> matches
-                }
+                val candidates = (if (bookType.equals("Ledger", true)) allLedgers else matches)
+                    .filter { it.ledgerId !in allLedgers.mapNotNull(LedgerEntity::parentLedgerId).toSet() }
+                    .sortedWith(compareBy<LedgerEntity> { !it.isActive }.thenBy { it.ledgerName.lowercase(Locale.ROOT) })
                 val ledger = candidates.firstOrNull { it.ledgerId == ledgerId }
                     ?: candidates.firstOrNull()
                     ?: throw IllegalStateException(
@@ -180,11 +179,11 @@ fun LedgerBookScreen(bookType: String, externalRefreshKey: Int = 0) {
                 ?: "Choose a ledger to review its posted activity and running balance."
         )
         OutlinedButton(onClick = { menu = true }, modifier = Modifier.fillMaxWidth()) {
-            Text(report?.ledger?.ledgerName ?: "Select ledger")
+            Text(report?.ledger?.let { (if (it.isActive) "" else "Inactive • ") + it.ledgerName } ?: "Select ledger")
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             ledgers.forEach { ledger ->
-                DropdownMenuItem(text = { Text(ledger.ledgerName) }, onClick = {
+                DropdownMenuItem(text = { Text((if (ledger.isActive) "" else "Inactive • ") + ledger.ledgerName) }, onClick = {
                     ledgerId = ledger.ledgerId
                     menu = false
                 })
