@@ -1,5 +1,7 @@
 package com.acctnaveen.familyaccounting.feature.transactions
 
+import com.acctnaveen.familyaccounting.core.ui.components.FinanceScreenHero
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -129,12 +131,17 @@ fun VoucherHistoryScreen(externalRefreshKey: Int = 0) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Voucher History", style = MaterialTheme.typography.headlineMedium)
+            FinanceScreenHero(
+                eyebrow = "POSTED JOURNALS • AUDIT TRAIL",
+                title = "Voucher History",
+                description = "Inspect posted personal transactions, every ledger line and running balance. Correct entries through linked reversals; originals are retained."
+            )
+        }
+        item {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 Button(onClick = { refreshKey++ }, enabled = !loading) { Text("Refresh") }
             }
         }
-        item { Text("Posted vouchers are retained. Use reversal to correct a posted transaction without deleting its original record.") }
         if (resultMessage.isNotBlank()) {
             item { Text(resultMessage, color = MaterialTheme.colorScheme.primary) }
         }
