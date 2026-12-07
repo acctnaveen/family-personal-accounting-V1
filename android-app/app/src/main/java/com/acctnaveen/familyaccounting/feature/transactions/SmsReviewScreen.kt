@@ -1447,6 +1447,47 @@ private fun SmsDraftCard(
                 value = draft.sourceType
             )
 
+            if (scheduleMatches.isNotEmpty()) {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("Possible saved schedule matches", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "Apply a schedule to prefill its linked ledgers. This does not post automatically.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        scheduleMatches.forEach { match ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(match.schedule.title, style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        "${match.confidencePercent}% • ${match.matchReason}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        "Due ${Instant.ofEpochMilli(match.schedule.nextDueDate).atZone(ZoneId.of("Asia/Kolkata")).format(DateTimeFormatter.ofPattern("dd MMM yyyy", Locale("en", "IN")))}",
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
+                                Button(
+                                    enabled = !isProcessing && selectedScheduleId != match.schedule.scheduleId,
+                                    onClick = { onScheduleSelected(match.schedule.scheduleId) }
+                                ) {
+                                    Text(if (selectedScheduleId == match.schedule.scheduleId) "Applied" else "Apply")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             if (!draft.classificationReason.isNullOrBlank()) {
                 Text(
                     text = draft.classificationReason,
