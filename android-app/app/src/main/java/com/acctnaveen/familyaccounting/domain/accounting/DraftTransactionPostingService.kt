@@ -508,6 +508,9 @@ class DraftTransactionPostingService(
                 draftDao.update(
                     draft.copy(
                         status = "POSTED",
+                        amountPaise = postingAmountPaise,
+                        merchantOrParty = postingPartyName,
+                        narration = postingNarrationText,
                         postedVoucherId = voucherId,
                         updatedAt = now
                     )
