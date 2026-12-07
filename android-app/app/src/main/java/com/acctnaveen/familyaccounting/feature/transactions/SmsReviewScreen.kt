@@ -473,6 +473,12 @@ fun SmsReviewScreen() {
                                     )
                                     if (result.success) {
                                         posted++
+                                        val scheduleMessage = advanceSelectedSchedule(
+                                            draft.draftId, currentDraft.transactionDate
+                                        )
+                                        if (!scheduleMessage.isNullOrBlank()) {
+                                            actionMessages[draft.draftId] = result.message + scheduleMessage
+                                        }
                                         selectedSimilarDraftIds.remove(draft.draftId)
                                     } else failures.add((draft.merchantOrParty ?: draft.narration) + ": " + result.message)
                                 }
@@ -1105,7 +1111,10 @@ fun SmsReviewScreen() {
                                     editedParty = party,
                                     editedNarration = narration
                                 )
-                                actionMessages[draft.draftId] = result.message
+                                val scheduleMessage = if (result.success) {
+                                    advanceSelectedSchedule(draft.draftId, draft.transactionDate)
+                                } else null
+                                actionMessages[draft.draftId] = result.message + scheduleMessage.orEmpty()
                             } catch (exception: CancellationException) {
                                 throw exception
                             } catch (exception: Exception) {
@@ -1164,7 +1173,10 @@ fun SmsReviewScreen() {
                                 editedParty = party,
                                 editedNarration = narration
                             )
-                            actionMessages[draft.draftId] = result.message
+                            val scheduleMessage = if (result.success) {
+                                advanceSelectedSchedule(draft.draftId, draft.transactionDate)
+                            } else null
+                            actionMessages[draft.draftId] = result.message + scheduleMessage.orEmpty()
                         } catch (exception: CancellationException) {
                             throw exception
                         } catch (exception: Exception) {
