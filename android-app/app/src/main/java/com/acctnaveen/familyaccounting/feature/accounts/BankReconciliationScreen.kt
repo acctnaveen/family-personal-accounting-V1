@@ -1,8 +1,6 @@
-
-
-import com.acctnaveen.familyaccounting.core.ui.components.FinanceScreenHero
 package com.acctnaveen.familyaccounting.feature.accounts
 
+import com.acctnaveen.familyaccounting.core.ui.components.FinanceScreenHero
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
