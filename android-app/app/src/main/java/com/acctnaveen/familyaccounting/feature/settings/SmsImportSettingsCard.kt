@@ -483,10 +483,12 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
                                             row.postedVoucherId.isNullOrBlank()
                                     }
                                 }
+                                // Mark recovery as active before the destructive operation:
+                                // cancellation immediately after DELETE must still restore the snapshot.
+                                resetStarted = true
                                 val deleted = withContext(Dispatchers.IO) {
                                     draftDao.deleteUnpostedSmsDrafts()
                                 }
-                                resetStarted = true
                                 importProgress = "Scanning inbox and rebuilding SMS review..."
                                 val result = SmsInboxImportService().importInbox(
                                     context = context,
