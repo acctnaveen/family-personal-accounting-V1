@@ -67,6 +67,25 @@ class CreditCardBalanceCalculatorTest {
     }
 
     @Test
+    fun recognisesOrdinarilyNamedChildLedgerUnderCreditCardOutstandingGroup() {
+        val ledgers = listOf(
+            LedgerEntity("liabilities", "2000", "LIABILITIES", "LIABILITY"),
+            LedgerEntity("current", "2001", "Current Liabilities", "LIABILITY", parentLedgerId = "liabilities"),
+            LedgerEntity("card-group", "2010", "Credit Card Outstanding", "LIABILITY", parentLedgerId = "current"),
+            LedgerEntity("hdfc-card", "2011", "HDFC", "LIABILITY", parentLedgerId = "card-group"),
+            LedgerEntity("loan", "2041", "Personal Loan - HDFC", "LIABILITY", parentLedgerId = "current")
+        )
+
+        val result = CreditCardBalanceCalculator().calculate(
+            ledgers,
+            listOf(line("card-purchase", "hdfc-card", credit = 125_000L))
+        )
+
+        assertEquals(listOf("HDFC"), result.map { it.ledgerName })
+        assertEquals(125_000L, result.single().balancePaise)
+    }
+
+    @Test
     fun retainsDebitBalanceAsNegativeAmountWhenCardIsOverpaid() {
         val ledgers = listOf(
             LedgerEntity("card", "CC001", "HDFC Credit Card", "LIABILITY")
