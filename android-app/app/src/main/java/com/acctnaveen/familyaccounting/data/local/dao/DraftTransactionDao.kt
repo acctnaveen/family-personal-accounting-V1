@@ -248,6 +248,19 @@ interface DraftTransactionDao {
 
     @Query("""
         UPDATE draft_transactions
+        SET postedVoucherId = :replacementVoucherId,
+            updatedAt = :updatedAt
+        WHERE postedVoucherId = :originalVoucherId
+          AND status = 'POSTED'
+    """)
+    suspend fun relinkPostedVoucherAfterCorrection(
+        originalVoucherId: String,
+        replacementVoucherId: String,
+        updatedAt: Long = System.currentTimeMillis()
+    ): Int
+
+    @Query("""
+        UPDATE draft_transactions
         SET status = :status,
             updatedAt = :updatedAt
         WHERE draftId = :draftId
