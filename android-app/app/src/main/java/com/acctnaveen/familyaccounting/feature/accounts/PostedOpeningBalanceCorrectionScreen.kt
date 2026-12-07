@@ -151,8 +151,11 @@ fun PostedOpeningBalanceCorrectionScreen(initialLedgerId: String? = null) {
                             voucherId = voucherId,
                             date = date,
                             voucherNo = line.voucherNumber.orEmpty(),
-                            particulars = listOf(counterpart, line.voucherNarration.orEmpty())
-                                .filter { it.isNotBlank() }.joinToString(" • ")
+                            particulars = listOf(
+                                snapshot.ledgers[line.ledgerId]?.ledgerName.orEmpty(),
+                                counterpart,
+                                line.voucherNarration.orEmpty()
+                            ).filter { it.isNotBlank() }.joinToString(" • ")
                                 .ifBlank { line.voucherType ?: "Opening balance" },
                             debitPaise = line.debitAmountPaise,
                             creditPaise = line.creditAmountPaise,
