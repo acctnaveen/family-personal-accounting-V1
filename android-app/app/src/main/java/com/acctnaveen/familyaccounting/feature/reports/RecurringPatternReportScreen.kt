@@ -39,6 +39,29 @@ internal fun recurringPatternDateRange(nowEpochMillis: Long): LongRange {
 internal fun recurringPatternDate(epochMillis: Long): LocalDate =
     Instant.ofEpochMilli(epochMillis).atZone(IndianDateTime.zone).toLocalDate()
 
+internal fun isRecurringPatternCandidate(
+    draft: com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
+): Boolean {
+    val purpose = draft.confirmedPurpose.orEmpty().uppercase(Locale.ROOT)
+    val eventKind = draft.eventKind.uppercase(Locale.ROOT)
+    return draft.status == "POSTED" &&
+        draft.sourceType == "SMS" &&
+        draft.amountPaise > 0L &&
+        draft.currencyCode.equals("INR", ignoreCase = true) &&
+        draft.direction.uppercase(Locale.ROOT) in setOf("DEBIT", "CREDIT") &&
+        !draft.merchantOrParty.isNullOrBlank() &&
+        eventKind !in setOf(
+            "REFUND", "REVERSAL", "FAILED_TRANSACTION", "UPCOMING_REMINDER",
+            "BALANCE_INFORMATION", "MANDATE_INFORMATION", "NON_FINANCIAL"
+        ) &&
+        purpose !in setOf(
+            "LOAN_GIVEN", "LOAN_RECEIVED", "LOAN_REPAYMENT",
+            "LOAN_RECOVERY", "OWN_ACCOUNT_TRANSFER",
+            "CASH_WITHDRAWAL", "CASH_DEPOSIT", "CARD_BILL_SETTLEMENT",
+            "REFUND", "REVERSAL"
+        )
+}
+
 private data class RecurringPatternRow(
     val counterparty: String,
     val purpose: String,
@@ -64,18 +87,7 @@ fun RecurringPatternReportScreen(refreshKey: Int = 0) {
                 val dateRange = recurringPatternDateRange(System.currentTimeMillis())
                 val drafts = DatabaseProvider.getDatabase(context.applicationContext)
                     .draftTransactionDao().getAll().first()
-                    .filter {
-                        it.status == "POSTED" &&
-                            it.sourceType == "SMS" &&
-                            it.transactionDate in dateRange &&
-                            !it.merchantOrParty.isNullOrBlank() &&
-                            it.confirmedPurpose !in setOf(
-                                "LOAN_GIVEN", "LOAN_RECEIVED", "LOAN_REPAYMENT",
-                                "LOAN_RECOVERY", "OWN_ACCOUNT_TRANSFER",
-                                "CASH_WITHDRAWAL", "CASH_DEPOSIT", "CARD_BILL_SETTLEMENT",
-                                "REFUND"
-                            )
-                    }
+                    .filter { it.transactionDate in dateRange && isRecurringPatternCandidate(it) }
                 drafts.groupBy {
                     listOf(
                         it.merchantOrParty!!.trim().lowercase(Locale.ROOT),
