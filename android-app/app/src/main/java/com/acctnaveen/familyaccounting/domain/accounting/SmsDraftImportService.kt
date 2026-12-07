@@ -32,7 +32,8 @@ class SmsDraftImportService(
         context: Context,
         message: String,
         senderAddress: String? = null,
-        receivedAtMillis: Long = System.currentTimeMillis()
+        receivedAtMillis: Long = System.currentTimeMillis(),
+        sourceInboxMessageId: Long? = null
     ): SmsDraftImportResult {
 
         val parsed = SmsTransactionParser.parse(
@@ -171,9 +172,18 @@ class SmsDraftImportService(
                  * copy to update the balance without creating
                  * another transaction.
                  */
-                val existing = draftDao.findByFingerprint(
-                    parsed.sourceFingerprint
-                ).firstOrNull()
+                // Check the immutable Android inbox row before content fingerprints.
+                // The draft's transaction date/amount may be edited by the user; that
+                // must never make the same posted inbox SMS look new during a refetch.
+                val existingByInboxIdentity = sourceInboxMessageId?.let { inboxId ->
+                    draftDao.findByInboxIdentity(
+                        sourceInboxMessageId = inboxId,
+                        sourceInboxReceivedAtMillis = receivedAtMillis,
+                        senderAddress = senderAddress
+                    )
+                }
+                val existing = existingByInboxIdentity
+                    ?: draftDao.findByFingerprint(parsed.sourceFingerprint).firstOrNull()
 
                 if (existing != null) {
                     return@withTransaction SmsDraftImportResult(
@@ -245,6 +255,8 @@ class SmsDraftImportService(
                     draftId = draftId,
                     sourceType = "SMS",
                     sourceFingerprint = parsed.sourceFingerprint,
+                    sourceInboxMessageId = sourceInboxMessageId,
+                    sourceInboxReceivedAtMillis = sourceInboxMessageId?.let { receivedAtMillis },
                     originalMessage = parsed.originalMessage,
                     senderAddress = parsed.senderAddress,
                     bankName = parsed.bankName,
