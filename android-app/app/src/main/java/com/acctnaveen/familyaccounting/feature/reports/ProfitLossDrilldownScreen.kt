@@ -193,7 +193,7 @@ fun ProfitLossDrilldownScreen(refreshKey: Int = 0) {
         FinanceScreenHero(
             eyebrow = "FINANCIAL STATEMENT • DETAILED",
             title = "Profit & Loss",
-            description = current?.let { "Financial year \${it.fromDate} to \${it.toDate} • income, expenses, ledger and source breakdown" }
+            description = current?.let { "Financial year ${it.fromDate} to ${it.toDate} • income, expenses, ledger and source breakdown" }
                 ?: "Detailed income and expense analysis from validated posted journal lines."
         )
         if (loading) {
