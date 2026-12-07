@@ -130,7 +130,7 @@ fun ReportsHubScreen(refreshKey: Int = 0, professionalMode: Boolean = false) {
                     when (destination) {
                         ReportDestination.FINANCIAL_STATEMENTS -> if (selectedFinancialReport == "All Reports") "Financial Reports" else selectedFinancialReport
                         ReportDestination.TRIAL_BALANCE -> "Trial Balance"
-                        ReportDestination.SPENDING -> "Income & Spending"
+                        ReportDestination.SPENDING -> "Detailed Profit & Loss"
                         ReportDestination.BUDGETS -> "Budget vs Actual"
                         ReportDestination.FAMILY_SPENDING -> "Family Member Spending"
                         ReportDestination.MERCHANT_SPENDING -> "Merchant-wise Spending"
