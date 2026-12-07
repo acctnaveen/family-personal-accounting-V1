@@ -7,8 +7,8 @@ import com.acctnaveen.familyaccounting.data.local.database.AppDatabase
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
 import org.junit.After
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -114,6 +114,22 @@ class DraftTransactionDaoTest {
         val result = dao.getPostedForReportDateRange(date - 1L, date + 10L)
 
         assertEquals(setOf("posted-in"), result.map { it.draftId }.toSet())
+    }
+
+    @Test
+    fun deleteUnpostedSmsDraftsRemovesOnlySmsRowsWithoutPostedVoucherHistory() = runBlocking {
+        dao.insert(draft("pending", "PENDING_REVIEW", "pending-fp"))
+        dao.insert(draft("duplicate", "DUPLICATE", "duplicate-fp"))
+        dao.insert(draft("ignored", "IGNORED", "ignored-fp"))
+        dao.insert(draft("posted", "POSTED", "posted-fp", "voucher-posted"))
+        dao.insert(draft("linked", "READY", "linked-fp", "voucher-linked"))
+        dao.insert(draft("manual", "PENDING_REVIEW", "manual-fp").copy(sourceType = "MANUAL"))
+
+        val deleted = dao.deleteUnpostedSmsDrafts()
+        val remaining = dao.getAll().first()
+
+        assertEquals(3, deleted)
+        assertEquals(setOf("posted", "linked", "manual"), remaining.map { it.draftId }.toSet())
     }
 
     @Test
