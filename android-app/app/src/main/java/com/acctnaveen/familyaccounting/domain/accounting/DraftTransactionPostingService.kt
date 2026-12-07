@@ -30,7 +30,10 @@ class DraftTransactionPostingService(
         draftId: String,
         bankLedgerId: String,
         categoryLedgerId: String,
-        allowManualLedgerMapping: Boolean = false
+        allowManualLedgerMapping: Boolean = false,
+        manualAmountPaise: Long? = null,
+        manualParty: String? = null,
+        manualNarration: String? = null
     ): DraftPostingResult {
 
         if (draftId.isBlank()) {
@@ -92,6 +95,20 @@ class DraftTransactionPostingService(
                         ?: "UNKNOWN").uppercase()
 
                 val direction = draft.direction.trim().uppercase()
+                if (!allowManualLedgerMapping &&
+                    (manualAmountPaise != null || manualParty != null || manualNarration != null)
+                ) {
+                    return@withTransaction rejected("Manual SMS corrections require explicit Debit / Credit mapping.")
+                }
+                val postingAmountPaise = if (allowManualLedgerMapping) {
+                    manualAmountPaise ?: draft.amountPaise
+                } else draft.amountPaise
+                val postingNarrationText = if (allowManualLedgerMapping && manualNarration != null) {
+                    manualNarration.trim()
+                } else draft.narration.trim()
+                val postingPartyName = if (allowManualLedgerMapping && manualParty != null) {
+                    manualParty.trim().ifBlank { null }
+                } else draft.merchantOrParty?.trim()?.ifBlank { null }
 
                 if (!allowManualLedgerMapping && (purpose == "UNKNOWN" || purpose.isBlank())) {
                     return@withTransaction rejected(
@@ -146,7 +163,7 @@ class DraftTransactionPostingService(
                     )
                 }
 
-                if (draft.amountPaise <= 0L) {
+                if (postingAmountPaise <= 0L) {
                     return@withTransaction rejected(
                         "Transaction amount must be greater than zero."
                     )
@@ -317,11 +334,11 @@ class DraftTransactionPostingService(
                 )
 
                 val narration = buildString {
-                    append(draft.narration.trim())
+                    append(postingNarrationText)
 
-                    if (!draft.merchantOrParty.isNullOrBlank()) {
+                    if (!postingPartyName.isNullOrBlank()) {
                         append(" - ")
-                        append(draft.merchantOrParty.trim())
+                        append(postingPartyName)
                     }
 
                     append(
@@ -333,7 +350,7 @@ class DraftTransactionPostingService(
                     )
                 }
 
-                if (narration.isBlank()) {
+                if (postingNarrationText.isBlank() || narration.isBlank()) {
                     return@withTransaction rejected(
                         "Transaction narration is required."
                     )
@@ -367,7 +384,7 @@ class DraftTransactionPostingService(
                         lineId = UUID.randomUUID().toString(),
                         entryId = entryId,
                         ledgerId = bankLedgerId,
-                        debitAmountPaise = draft.amountPaise,
+                        debitAmountPaise = postingAmountPaise,
                         creditAmountPaise = 0L
                     )
                     categoryLine = JournalLineEntity(
@@ -375,7 +392,7 @@ class DraftTransactionPostingService(
                         entryId = entryId,
                         ledgerId = categoryLedgerId,
                         debitAmountPaise = 0L,
-                        creditAmountPaise = draft.amountPaise
+                        creditAmountPaise = postingAmountPaise
                     )
                 } else if (direction == "DEBIT") {
                     bankLine = JournalLineEntity(
@@ -383,13 +400,13 @@ class DraftTransactionPostingService(
                         entryId = entryId,
                         ledgerId = bankLedgerId,
                         debitAmountPaise = 0L,
-                        creditAmountPaise = draft.amountPaise
+                        creditAmountPaise = postingAmountPaise
                     )
                     categoryLine = JournalLineEntity(
                         lineId = UUID.randomUUID().toString(),
                         entryId = entryId,
                         ledgerId = categoryLedgerId,
-                        debitAmountPaise = draft.amountPaise,
+                        debitAmountPaise = postingAmountPaise,
                         creditAmountPaise = 0L
                     )
                 } else {
@@ -397,7 +414,7 @@ class DraftTransactionPostingService(
                         lineId = UUID.randomUUID().toString(),
                         entryId = entryId,
                         ledgerId = bankLedgerId,
-                        debitAmountPaise = draft.amountPaise,
+                        debitAmountPaise = postingAmountPaise,
                         creditAmountPaise = 0L
                     )
                     categoryLine = JournalLineEntity(
@@ -405,7 +422,7 @@ class DraftTransactionPostingService(
                         entryId = entryId,
                         ledgerId = categoryLedgerId,
                         debitAmountPaise = 0L,
-                        creditAmountPaise = draft.amountPaise
+                        creditAmountPaise = postingAmountPaise
                     )
                 }
 
@@ -443,10 +460,10 @@ class DraftTransactionPostingService(
                             if (loan.loanDirection != "TAKEN") {
                                 return@withTransaction rejected("The selected loan register is not a loan borrowed by you.")
                             }
-                            if (draft.amountPaise > loan.outstandingPaise) {
+                            if (postingAmountPaise > loan.outstandingPaise) {
                                 return@withTransaction rejected("Repayment exceeds the loan register's outstanding principal.")
                             }
-                            val remaining = loan.outstandingPaise - draft.amountPaise
+                            val remaining = loan.outstandingPaise - postingAmountPaise
                             database.personalLoanAccountDao().update(
                                 loan.copy(
                                     outstandingPaise = remaining,
@@ -464,10 +481,10 @@ class DraftTransactionPostingService(
                             if (loan.loanDirection != "GIVEN") {
                                 return@withTransaction rejected("The selected loan register is not a loan you gave.")
                             }
-                            if (draft.amountPaise > loan.outstandingPaise) {
+                            if (postingAmountPaise > loan.outstandingPaise) {
                                 return@withTransaction rejected("Recovery exceeds the loan register's outstanding principal.")
                             }
-                            val remaining = loan.outstandingPaise - draft.amountPaise
+                            val remaining = loan.outstandingPaise - postingAmountPaise
                             database.personalLoanAccountDao().update(
                                 loan.copy(
                                     outstandingPaise = remaining,
