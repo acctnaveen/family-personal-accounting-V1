@@ -721,6 +721,61 @@ class DraftTransactionPostingServiceTest {
     }
 
     @Test
+    fun manualMappingCanPostCompletedRefundOrReversalToAnyActiveLeafLedgers() = runBlocking {
+        listOf("REFUND", "REVERSAL").forEach { eventKind ->
+            val draftId = "manual-$eventKind"
+            database.draftTransactionDao().insert(
+                draft(draftId, "CREDIT").copy(
+                    eventKind = eventKind,
+                    suggestedPurpose = "REFUND"
+                )
+            )
+
+            // Deliberately use unrelated ledger groups and ignore the SMS direction:
+            // the user-selected first ledger is Dr and the second is Cr.
+            val result = service.postDraft(
+                context,
+                draftId,
+                LOAN_LIABILITY_LEDGER,
+                EXPENSE_LEDGER,
+                allowManualLedgerMapping = true
+            )
+
+            assertTrue(result.message, result.success)
+            val voucher = database.voucherDao().getAll().single()
+            assertEquals("JOURNAL", voucher.voucherType)
+            val entry = database.journalEntryDao().getAll().single()
+            val lines = database.journalLineDao().getByEntryId(entry.entryId).associateBy { it.ledgerId }
+            assertEquals(25_000L, lines.getValue(LOAN_LIABILITY_LEDGER).debitAmountPaise)
+            assertEquals(0L, lines.getValue(LOAN_LIABILITY_LEDGER).creditAmountPaise)
+            assertEquals(0L, lines.getValue(EXPENSE_LEDGER).debitAmountPaise)
+            assertEquals(25_000L, lines.getValue(EXPENSE_LEDGER).creditAmountPaise)
+        }
+    }
+
+    @Test
+    fun manualMappingStillRejectsRemindersAndFailedOrInformationalMessages() = runBlocking {
+        listOf("UPCOMING_REMINDER", "FAILED_TRANSACTION", "BALANCE_INFORMATION", "MANDATE_INFORMATION", "NON_FINANCIAL")
+            .forEachIndexed { index, eventKind ->
+                val draftId = "manual-blocked-$index"
+                database.draftTransactionDao().insert(
+                    draft(draftId, "DEBIT").copy(eventKind = eventKind)
+                )
+
+                val result = service.postDraft(
+                    context,
+                    draftId,
+                    LOAN_LIABILITY_LEDGER,
+                    EXPENSE_LEDGER,
+                    allowManualLedgerMapping = true
+                )
+
+                assertFalse("$eventKind must remain non-postable", result.success)
+            }
+        assertTrue(database.voucherDao().getAll().isEmpty())
+    }
+
+    @Test
     fun refundAndReversalDraftsCannotBePostedAsIncomeWithoutOriginalMatching() = runBlocking {
         listOf("REFUND", "REVERSAL").forEach { eventKind ->
             val draftId = "unmatched-$eventKind"
