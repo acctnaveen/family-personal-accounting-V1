@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -34,6 +35,7 @@ import com.acctnaveen.familyaccounting.domain.accounting.VoucherCorrectionServic
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.Instant
@@ -52,6 +54,7 @@ fun VoucherCorrectionDialog(
     onCorrected: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val lines = remember(voucherId) { mutableStateListOf<EditableVoucherLine>() }
     var ledgers by remember(voucherId) { mutableStateOf<List<LedgerEntity>>(emptyList()) }
     var narration by remember(voucherId) { mutableStateOf("") }
@@ -195,7 +198,7 @@ fun VoucherCorrectionDialog(
                     val correctionMillis = parsedDate.atStartOfDay(IndianDateTime.zone).toInstant().toEpochMilli()
                     saving = true
                     error = ""
-                    kotlinx.coroutines.MainScope().launch {
+                    scope.launch {
                         try {
                             val result = withContext(Dispatchers.IO) {
                                 VoucherCorrectionService().correctVoucher(
