@@ -206,7 +206,8 @@ fun VoucherCorrectionDialog(
                                     originalVoucherId = voucherId,
                                     correctedNarration = narration.trim(),
                                     correctedLines = correctedLines,
-                                    correctionDate = correctionMillis
+                                    correctionDate = System.currentTimeMillis(),
+                                    correctedVoucherDate = correctionMillis
                                 )
                             }
                             if (result.success) onCorrected(result.message) else error = result.message
