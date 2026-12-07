@@ -262,8 +262,23 @@ interface DraftTransactionDao {
         WHERE sourceType = 'SMS'
           AND status != 'POSTED'
           AND (postedVoucherId IS NULL OR TRIM(postedVoucherId) = '')
+          AND (
+              (
+                  sourceInboxReceivedAtMillis IS NOT NULL
+                  AND (:startDateMillis IS NULL OR sourceInboxReceivedAtMillis >= :startDateMillis)
+                  AND (:endDateMillis IS NULL OR sourceInboxReceivedAtMillis <= :endDateMillis)
+              )
+              OR (
+                  :startDateMillis IS NULL
+                  AND :endDateMillis IS NULL
+                  AND sourceInboxReceivedAtMillis IS NULL
+              )
+          )
     """)
-    suspend fun deleteUnpostedSmsDrafts(): Int
+    suspend fun deleteUnpostedSmsDrafts(
+        startDateMillis: Long? = null,
+        endDateMillis: Long? = null
+    ): Int
 
     @Query("""
         UPDATE draft_transactions
