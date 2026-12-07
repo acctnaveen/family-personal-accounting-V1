@@ -1,5 +1,7 @@
 package com.acctnaveen.familyaccounting.feature.permissions
 
+import com.acctnaveen.familyaccounting.core.ui.components.FinanceScreenHero
+
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -108,12 +110,10 @@ fun PermissionSetupScreen(onContinue: () -> Unit) {
         verticalArrangement = Arrangement.Top,
         horizontalAlignment = Alignment.Start
     ) {
-        Text("Set up app permissions", style = MaterialTheme.typography.headlineMedium)
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "SMS access is optional. It is used only for your personal and family bank/UPI transaction import.",
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+        FinanceScreenHero(
+            eyebrow = "SECURE FIRST-TIME SETUP",
+            title = "Set Up App Permissions",
+            description = "SMS access is optional and is used only for personal and family bank/UPI transaction import. Permission never posts a voucher by itself."
         )
         Spacer(Modifier.height(16.dp))
 
