@@ -1,6 +1,6 @@
 # Continuous Project Handover — Family & Personal Accounting
 
-Last updated: 5 December 2026
+Last updated: 7 December 2026
 Repository: https://github.com/acctnaveen/family-personal-accounting-V1
 Primary branch: `main`
 Master source of truth: `docs/MASTER_IMPLEMENTATION_TRACKER.md`
@@ -43,27 +43,20 @@ This applies to Voucher History, Opening Balance History, Day Book, Ledger Book,
 
 Every report and history destination must offer Excel (.xlsx) export. Summary reports (P&L, Balance Sheet, Trial Balance, Cash Flow, budgets, family/merchant summaries, assets, loans and reconciliation) retain meaningful summary columns and totals; their transaction-level details use the six-column contract. Excel numeric cells and exported totals must match the displayed filtered calculations. Never invent voucher numbers or running balances for summary-only rows.
 
-## Current verified GitHub checkpoint
+## Current verified GitHub checkpoint — 7 December 2026
 
-- Main HEAD: `60babcb550358665a4e3196a488b65c1118b5ce4`
-- Main CI run #1211 (run ID `47520178766`) passed all jobs, including unit tests, debug APK, Room schema, signed release APK/AAB and artifact verification.
-- PR #105: merged historical data-preservation safeguards; the owner's final pre-release decision now supersedes preservation of disposable test-device/database data. Production data protection remains mandatory after first public release.
-- PR #107: merged — bounded Dashboard recent-activity query; PR CI passed.
-- PR #108: merged — full ledger subtree depth and active-descendant validation; main CI #1211 passed.
-- PR #94: closed as superseded; this updated handover is now on the PR #110 integration branch.
-- PR #110: current single integration PR, draft and open:
-  https://github.com/acctnaveen/family-personal-accounting-V1/pull/110
-- PR #110 branch: `feat/unified-history-layout-excel-all-reports`
-- PR #109: CI run #1212 passed; its credit-card statement register and partial payment allocation are squash-merged into the PR #110 integration branch. PR #109 is closed as merged into the integration branch, not main.
-- PR #110 includes additive Room migration 16→17, card statement/payment allocation entities, repository/UI, backup/restore compatibility and migration/repository tests.
-- PR #110 also includes Excel export for the card statement register and allocation history.
-- Card allocation safeguards now reject non-bank/cash counterpart vouchers, reversed payments, orphan/missing voucher links and cross-card statement links; explicit `CREDIT_CARD` subtype is supported. Invalid links remain visible for unlinking, and replacement payments can be allocated after reversal.
-- Same-day history rows are ordered by actual journal posting sequence. Export dates use Asia/Kolkata and history export date presentation matches the screen. Paise-to-rupee PDF/Excel conversion uses exact `BigDecimal` rather than floating-point arithmetic.
-- Run #1255 (ID `47526309707`) failed 83/413 tests with a common Robolectric `MavenArtifactFetcher` / `HttpURLConnection` IO exception. The common stack trace indicates an external runtime artifact fetch failure, not 83 independent accounting assertions. A conditional retry was added for this specific transient failure.
-- Run #1259 (ID `47527150819`) passed on an older head. Run #1263 exposed a test setup error (reversal inserted before allocation); the test sequence was corrected. Run #1267 and #1268 passed unit tests, debug APK and Room schema uploads on their respective heads.
-- Run #1269 failed compilation because the exact-money export helper was missing its `BigDecimal` import; the import was added. Run #1270 (ID `47529027027`) passed unit tests, debug APK build and artifact uploads on code head `ddcae8563f307a949ed4be976d8f24bd8296ed64`.
+- Main HEAD at the start of the current work: `8577cf99831e1be8bf836c1e237cc70b1784d36d`.
+- PR #116 is merged to main. Its scope includes completed UPI/NACH/AutoPay debit recognition, exact India time display and purpose-aware merchant automation rules.
+- Latest observed main Actions run #47620649286 passed the `Test and Build Android App` job.
+- Repository permission response confirmed Admin, Maintain, Pull and Push access.
+- No open PRs existed when the current integration branch was created.
+- Current single integration branch: `feat/personal-accounting-final-overhaul`.
+- The current branch contains manual SMS GL mapping, ledger-wise particulars/report-header corrections, a dedicated Detailed P&L catalogue entry, a shared visual-theme refresh and regression tests.
+- Current branch CI and physical-device acceptance are not yet certified.
+- The detailed current source audit and acceptance gates are in `docs/PERSONAL_ACCOUNTING_FINAL_OVERHAUL_AUDIT_2026-12-07.md`.
+- The PR #110 notes below are a historical implementation checkpoint. They must not be read as the current branch/PR status; reconcile them with the latest master tracker and current audit before resuming work.
 
-## What PR #110 already implements
+## Historical PR #110 implementation baseline (now part of main)
 
 - Shared six-column posted-ledger history table.
 - Voucher History now reads integrity-validated posted GL lines, displays the six-column table and preserves safe reversal confirmation.
@@ -95,7 +88,7 @@ Every report and history destination must offer Excel (.xlsx) export. Summary re
 - PIN/biometric app lock; encrypted backup codec; transactional restore with recovery snapshot.
 - Room database version 16 and migration tests from every supported starting version 1–15.
 
-## Genuinely outstanding work to audit/implement on the same PR #110 branch
+## Historical outstanding worklist from the PR #110 checkpoint — revalidate against current main
 
 1. Cross-channel duplicate detection linking bank SMS with imported bank-statement rows.
 2. Refund/reversal SMS matching to the original transaction or a dedicated review path.
