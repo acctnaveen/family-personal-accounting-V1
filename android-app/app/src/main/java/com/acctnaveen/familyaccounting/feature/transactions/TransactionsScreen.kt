@@ -69,7 +69,6 @@ fun TransactionsScreen(
     externalRefreshKey: Int = 0,
     openSmsReview: Boolean = false,
     onSmsReviewOpened: () -> Unit = {},
-    professionalMode: Boolean = true
 ) {
     var selectedTab by remember { mutableStateOf(0) }
     var childRefreshKey by remember { mutableStateOf(0) }
@@ -89,7 +88,7 @@ fun TransactionsScreen(
 
         FinanceScreenHero(
             eyebrow = "Activity • Vouchers • SMS automation",
-            title = if (professionalMode) "Voucher Management" else "Transactions",
+            title = "Activity & SMS Review",
             description = "Add entries, review imported transactions and inspect your complete voucher history.",
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
         )
@@ -98,17 +97,17 @@ fun TransactionsScreen(
             Tab(
                 selected = selectedTab == 0,
                 onClick = { selectedTab = 0 },
-                text = { Text(if (professionalMode) "Quick Entry" else "Quick Add") }
+                text = { Text("Quick Entry") }
             )
             Tab(
                 selected = selectedTab == 1,
                 onClick = { selectedTab = 1 },
-                text = { Text(if (professionalMode) "Vouchers" else "Journal") }
+                text = { Text("Vouchers") }
             )
             Tab(
                 selected = selectedTab == 2,
                 onClick = { selectedTab = 2 },
-                text = { Text(if (professionalMode) "Voucher History" else "History") }
+                text = { Text("Voucher History") }
             )
             Tab(
                 selected = selectedTab == 3,
