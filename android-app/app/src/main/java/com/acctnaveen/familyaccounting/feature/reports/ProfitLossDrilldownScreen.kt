@@ -243,7 +243,7 @@ fun ProfitLossDrilldownScreen(refreshKey: Int = 0) {
                 }
                 current.vouchers.forEach { row ->
                     add(listOf(
-                        "Voucher", row.voucher.voucherNumber, row.source,
+                        "Voucher", "${formatProfitLossDate(row.voucher.voucherDate)} • ${row.voucher.voucherNumber} • ${row.voucher.narration}", row.source,
                         BigDecimal.valueOf(row.incomePaise, 2).toPlainString(),
                         BigDecimal.valueOf(row.expensePaise, 2).toPlainString(),
                         BigDecimal.valueOf(Math.subtractExact(row.incomePaise, row.expensePaise), 2).toPlainString()
@@ -251,8 +251,8 @@ fun ProfitLossDrilldownScreen(refreshKey: Int = 0) {
                 }
             }
             ReportTableExcelExportActions(
-                reportTitle = "Profit and Loss Detailed",
-                headers = listOf("Section", "Particulars", "Account Type", "Income", "Expense", "Net"),
+                reportTitle = "Profit and Loss Detailed ${current.fromDate} to ${current.toDate}",
+                headers = listOf("Section", "Particulars", "Account Type / Source", "Income", "Expense", "Net"),
                 rows = profitLossExportRows,
                 numericColumns = setOf(3, 4, 5),
                 currencyColumns = setOf(3, 4, 5)
