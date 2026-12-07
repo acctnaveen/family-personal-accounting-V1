@@ -742,10 +742,11 @@ class DraftTransactionPostingServiceTest {
             )
 
             assertTrue(result.message, result.success)
-            val voucher = database.voucherDao().getAll().single()
+            val postedDraft = database.draftTransactionDao().getById(draftId)!!
+            val voucher = database.voucherDao().getAll().single { it.voucherId == postedDraft.postedVoucherId }
             assertEquals("JOURNAL", voucher.voucherType)
-            val entry = database.journalEntryDao().getAll().single()
-            val lines = database.journalLineDao().getByEntryId(entry.entryId).associateBy { it.ledgerId }
+            val entry = database.journalEntryDao().getByVoucherId(voucher.voucherId).single()
+            val lines = database.journalLineDao().getByEntryIds(listOf(entry.entryId)).associateBy { it.ledgerId }
             assertEquals(25_000L, lines.getValue(LOAN_LIABILITY_LEDGER).debitAmountPaise)
             assertEquals(0L, lines.getValue(LOAN_LIABILITY_LEDGER).creditAmountPaise)
             assertEquals(0L, lines.getValue(EXPENSE_LEDGER).debitAmountPaise)
