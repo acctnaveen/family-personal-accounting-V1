@@ -134,6 +134,22 @@ interface DraftTransactionDao {
         normalizedReference: String
     ): DraftTransactionEntity?
 
+    @Query("""
+        SELECT * FROM draft_transactions
+        WHERE sourceType = 'SMS'
+          AND originalMessage = :originalMessage
+          AND senderAddress IS :senderAddress
+          AND status = 'POSTED'
+          AND postedVoucherId IS NOT NULL
+          AND TRIM(postedVoucherId) != ''
+        ORDER BY updatedAt DESC, draftId ASC
+        LIMIT 1
+    """)
+    suspend fun findPostedByOriginalSms(
+        originalMessage: String,
+        senderAddress: String?
+    ): DraftTransactionEntity?
+
     // Use indexed existence checks during posting instead of loading every
     // draft sharing a fingerprint into memory.
     @Query("""
