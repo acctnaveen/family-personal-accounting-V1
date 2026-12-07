@@ -1058,7 +1058,7 @@ fun SmsReviewScreen() {
                         }
                     }
                 },
-                onPostCardPurchase = { expenseLedgerId, amountPaise, party, narration ->                onPostCardPurchase = { expenseLedgerId, amountPaise, party, narration ->
+                onPostCardPurchase = { expenseLedgerId, amountPaise, party, narration ->
                     if (selectedCategory.isBlank()) {
                         actionMessages[draft.draftId] = "Select the credit-card liability ledger first."
                     } else if (expenseLedgerId.isBlank()) {
