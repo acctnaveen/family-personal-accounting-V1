@@ -1,5 +1,7 @@
 package com.acctnaveen.familyaccounting.feature.reports
 
+import com.acctnaveen.familyaccounting.core.ui.components.FinanceScreenHero
+
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -110,11 +112,10 @@ fun ExpenseAnalysisScreen(refreshKey: Int = 0) {
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Expense & merchant analysis", style = MaterialTheme.typography.titleLarge)
-        Text(
-            "Review expense transactions by category and see payments posted against vendor / liability ledgers.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+        FinanceScreenHero(
+            eyebrow = "SPENDING ANALYSIS • DATE FILTERED",
+            title = "Expense & Merchant Analysis",
+            description = "Review posted expense ledgers, counterparties and transaction-level history for the selected period."
         )
         TabRow(selectedTabIndex = selectedTab) {
             Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("Expenses") })
