@@ -179,7 +179,8 @@ class SmsDraftImportService(
                     draftDao.findByInboxIdentity(
                         sourceInboxMessageId = inboxId,
                         sourceInboxReceivedAtMillis = receivedAtMillis,
-                        senderAddress = senderAddress
+                        senderAddress = senderAddress,
+                        originalMessage = parsed.originalMessage
                     )
                 }
                 val normalizedTransactionReference = parsed.transactionReference
