@@ -226,12 +226,9 @@ class FinancialReportCalculator {
         val ledgerIdsWithChildren = ledgers.mapNotNull { it.parentLedgerId }.toSet()
         lines.map { it.ledgerId }.distinct().forEach { ledgerId ->
             val ledger = ledgerMap[ledgerId] ?: return@forEach
-            if (!ledger.isActive) {
-                integrityIssues += ReportIntegrityIssue(
-                    "POSTED_TO_INACTIVE_LEDGER",
-                    "Posted journal lines use inactive ledger '${ledger.ledgerName}'. Review the ledger status."
-                )
-            }
+            // isActive is the ledger's current posting permission, not a historical
+            // effective-date flag. Deactivating a ledger must not make its valid
+            // prior postings look corrupt; VoucherPostingService blocks new use.
             if (ledgerId in ledgerIdsWithChildren) {
                 integrityIssues += ReportIntegrityIssue(
                     "POSTING_TO_GROUP_LEDGER",
