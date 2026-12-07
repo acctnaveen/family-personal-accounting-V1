@@ -22,7 +22,7 @@ Build a polished Android application for personal and family accounting only. Bu
 
 ## Product outcome
 
-The app should make accurate personal accounting understandable and low-friction for a non-accountant while retaining a professional accounting mode. Users should be able to enter or review a transaction quickly, understand the debit/credit effect, find every ledger and opening balance, trace reports to vouchers, and reconcile cash/bank/loan/card balances.
+The app should make accurate personal accounting understandable and low-friction for a non-accountant while preserving professional double-entry accounting accuracy. Use one unified workspace with progressive disclosure, guided entry and accountant-grade detail; do not split capabilities or navigation into Simple/Professional modes. Users should be able to enter or review a transaction quickly, understand the debit/credit effect, find every ledger and opening balance, trace reports to vouchers, and reconcile cash/bank/loan/card balances.
 
 ## Target architecture
 
@@ -30,7 +30,7 @@ The app should make accurate personal accounting understandable and low-friction
 2. Application: ViewModels/use cases orchestrating user actions, imports, confirmation and report requests.
 3. Domain: Pure Kotlin accounting rules, money arithmetic, voucher validation/posting, reconciliation, financial-year handling, classification and report calculators.
 4. Data: Room entities/DAOs, repositories, migrations, indexes and backup codecs. All posting must cross one validated transactional boundary.
-5. Automation: Import → parse → classify → duplicate detection → match → suggestions → preview → user confirmation → post → reconcile. No ambiguous or informational event is silently posted.
+5. Automation: Import → parse → classify → duplicate detection → match → suggestions (including saved recurring schedules and ledger links) → preview → user confirmation → post → reconcile. A selected schedule advances only after the linked voucher posts successfully. No ambiguous or informational event is silently posted.
 6. Quality: Deterministic fixtures, unit tests, migration/schema tests where applicable, UI tests for critical journeys, CI, performance profiling and documented physical-device acceptance.
 
 ## Accounting correctness requirements
@@ -54,7 +54,7 @@ The app should make accurate personal accounting understandable and low-friction
 - Reports must be individually discoverable, not hidden behind a generic combined screen.
 - Ledger statements use Date | Voucher No. | Particulars | Dr | Cr | Running Balance, with opening/period/closing totals and export.
 - Permission onboarding explains why each permission is needed and allows later grant/skip/retry through Android system settings where applicable. SMS access remains optional; manual entry and statement import remain usable without it.
-- Simple and Professional modes may change presentation density, not accounting capability or data access.
+- Use one consistent workspace, not separate Simple/Professional modes. Keep advanced accounting detail discoverable through progressive disclosure without hiding ledgers, vouchers or reports.
 
 ## Owner-required report and history contract
 
