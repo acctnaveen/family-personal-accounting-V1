@@ -592,7 +592,7 @@ fun ReportsScreen(externalRefreshKey: Int = 0, initialReport: String? = null) {
                                 id = line.lineId,
                                 date = line.postingDate,
                                 voucherNo = line.voucherNumber,
-                                particulars = listOf(line.particulars, line.narration)
+                                particulars = listOf(line.ledgerName, line.particulars, line.narration)
                                     .filter { it.isNotBlank() }.joinToString(" • ").ifBlank { line.ledgerName },
                                 debitPaise = line.debitAmountPaise,
                                 creditPaise = line.creditAmountPaise,
@@ -609,7 +609,7 @@ fun ReportsScreen(externalRefreshKey: Int = 0, initialReport: String? = null) {
                                     id = line.lineId,
                                     date = line.postingDate,
                                     voucherNo = line.voucherNumber,
-                                    particulars = listOf(line.particulars, line.narration)
+                                    particulars = listOf(line.ledgerName, line.particulars, line.narration)
                                         .filter { it.isNotBlank() }.joinToString(" • ").ifBlank { line.ledgerName },
                                     debitPaise = line.debitAmountPaise,
                                     creditPaise = line.creditAmountPaise,
