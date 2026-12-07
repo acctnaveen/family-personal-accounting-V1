@@ -97,9 +97,7 @@ fun NavigationGraph(
             }
         }
     }
-    // Keep one consistent accountant-grade workspace. The former Simple/Pro
-    // switch split navigation and feature availability across two UI modes.
-    val professionalMode = true
+    // One consistent personal-accounting workspace; there is no Simple/Pro mode split.
     var appLockEnabled by remember { mutableStateOf(AppLockStore.isEnabled(context)) }
     var appUnlocked by remember { mutableStateOf(!AppLockStore.isEnabled(context)) }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -137,10 +135,10 @@ fun NavigationGraph(
 
     val pageTitle = when (currentRoute) {
         NavRoute.Dashboard.route -> "Overview"
-        NavRoute.Transactions.route -> "Vouchers & SMS Review"
-        NavRoute.Accounts.route -> "Accounts & Balances"
+        NavRoute.Transactions.route -> "Activity"
+        NavRoute.Accounts.route -> "Accounts"
         NavRoute.Reports.route -> "Reports Centre"
-        NavRoute.Settings.route -> "Preferences"
+        NavRoute.Settings.route -> "Settings"
         NavRoute.ContactUs.route -> "Contact Us"
         else -> "Overview"
     }
@@ -177,9 +175,9 @@ fun NavigationGraph(
             ) {
                 val navigationItems = BottomNavItem.items.map { item ->
                     when (item.route) {
-                        NavRoute.Transactions.route -> item.copy(label = if (professionalMode) "Vouchers" else "Activity")
-                        NavRoute.Accounts.route -> item.copy(label = if (professionalMode) "Ledgers" else "Accounts")
-                        NavRoute.Settings.route -> item.copy(label = "More")
+                        NavRoute.Transactions.route -> item.copy(label = "Activity")
+                        NavRoute.Accounts.route -> item.copy(label = "Accounts")
+                        NavRoute.Settings.route -> item.copy(label = "Settings")
                         else -> item
                     }
                 }
@@ -248,7 +246,7 @@ fun NavigationGraph(
                 onSmsReviewOpened = { openSmsReviewRequested = false },
                 professionalMode = professionalMode
             ) }
-            composable(NavRoute.Accounts.route) { AccountsScreen(externalRefreshKey = accountsRefreshKey, professionalMode = professionalMode) }
+            composable(NavRoute.Accounts.route) { AccountsScreen(externalRefreshKey = accountsRefreshKey) }
             composable(NavRoute.Reports.route) { ReportsHubScreen(refreshKey = reportsRefreshKey) }
             composable(NavRoute.Settings.route) {
                 SettingsScreen(
