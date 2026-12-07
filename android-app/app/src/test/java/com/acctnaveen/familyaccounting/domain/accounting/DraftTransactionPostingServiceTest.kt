@@ -503,6 +503,41 @@ class DraftTransactionPostingServiceTest {
     }
 
     @Test
+    fun cardPurchasePostsEditedAmountPartyAndNarration() = runBlocking {
+        database.draftTransactionDao().insert(
+            draft("card-purchase-edited", "DEBIT").copy(
+                amountPaise = 12_500L,
+                eventKind = "ACTUAL_DEBIT",
+                suggestedPurpose = "CARD_PURCHASE",
+                merchantOrParty = "Original merchant",
+                narration = "Original card SMS"
+            )
+        )
+
+        val result = service.postCardPurchaseDraft(
+            context = context,
+            draftId = "card-purchase-edited",
+            cardLiabilityLedgerId = CARD_LIABILITY_LEDGER,
+            expenseLedgerId = EXPENSE_LEDGER,
+            editedAmountPaise = 15_750L,
+            editedParty = "Corrected merchant",
+            editedNarration = "Corrected purchase details"
+        )
+
+        assertTrue(result.message, result.success)
+        val postedDraft = database.draftTransactionDao().getById("card-purchase-edited")!!
+        assertEquals(15_750L, postedDraft.amountPaise)
+        assertEquals("Corrected merchant", postedDraft.merchantOrParty)
+        assertEquals("Corrected purchase details", postedDraft.narration)
+        val voucher = database.voucherDao().getAll().single()
+        assertTrue(voucher.narration.contains("Corrected merchant"))
+        assertTrue(voucher.narration.contains("Corrected purchase details"))
+        assertEquals(15_750L, database.journalLineDao().getAll().sumOf { it.debitAmountPaise })
+        assertEquals(15_750L, database.journalLineDao().getAll().sumOf { it.creditAmountPaise })
+        assertAllPostedEntriesHaveFinancialYearMetadata()
+    }
+
+    @Test
     fun emiPostingSplitsPrincipalInterestAndChargesAndReducesLoanRegister() = runBlocking {
         database.personalLoanAccountDao().insert(
             PersonalLoanAccountEntity(
@@ -551,6 +586,58 @@ class DraftTransactionPostingServiceTest {
         assertAllPostedEntriesHaveFinancialYearMetadata()
     }
 
+
+    @Test
+    fun emiPostingUsesCorrectedSmsAmountPartyAndNarration() = runBlocking {
+        database.personalLoanAccountDao().insert(
+            PersonalLoanAccountEntity(
+                loanId = "home-loan-edited",
+                partyName = "HDFC Home Loan",
+                loanDirection = "TAKEN",
+                principalPaise = 100_000L,
+                outstandingPaise = 80_000L,
+                startDate = 1_700_000_000_000L,
+                linkedLedgerId = LOAN_LIABILITY_LEDGER
+            )
+        )
+        database.draftTransactionDao().insert(
+            draft("emi-edited", "DEBIT").copy(
+                amountPaise = 25_000L,
+                eventKind = "ACTUAL_DEBIT",
+                suggestedPurpose = "EMI_PAYMENT",
+                confirmedPurpose = "EMI_PAYMENT",
+                requiresPurposeConfirmation = true,
+                merchantOrParty = "Original lender",
+                narration = "Original EMI SMS"
+            )
+        )
+
+        val result = service.postEmiDraft(
+            context = context,
+            draftId = "emi-edited",
+            bankLedgerId = BANK_LEDGER,
+            loanLiabilityLedgerId = LOAN_LIABILITY_LEDGER,
+            interestExpenseLedgerId = EXPENSE_LEDGER,
+            chargesExpenseLedgerId = CHARGES_LEDGER,
+            principalPaise = 18_000L,
+            interestPaise = 7_000L,
+            chargesPaise = 1_000L,
+            editedAmountPaise = 26_000L,
+            editedParty = "HDFC Home Loan",
+            editedNarration = "Corrected EMI details"
+        )
+
+        assertTrue(result.message, result.success)
+        val postedDraft = database.draftTransactionDao().getById("emi-edited")!!
+        assertEquals(26_000L, postedDraft.amountPaise)
+        assertEquals("HDFC Home Loan", postedDraft.merchantOrParty)
+        assertEquals("Corrected EMI details", postedDraft.narration)
+        val voucher = database.voucherDao().getAll().single()
+        assertTrue(voucher.narration.contains("HDFC Home Loan"))
+        assertTrue(voucher.narration.contains("Corrected EMI details"))
+        assertEquals(62_000L, database.personalLoanAccountDao().getById("home-loan-edited")?.outstandingPaise)
+        assertAllPostedEntriesHaveFinancialYearMetadata()
+    }
 
     @Test
     fun emiPostingRequiresPartyWhenMultipleLoansShareOneLiabilityLedger() = runBlocking {
@@ -772,9 +859,9 @@ class DraftTransactionPostingServiceTest {
             bankLedgerId = LOAN_LIABILITY_LEDGER,
             categoryLedgerId = EXPENSE_LEDGER,
             allowManualLedgerMapping = true,
-            manualAmountPaise = 31_275L,
-            manualParty = "Corrected party",
-            manualNarration = "User corrected SMS details"
+            editedAmountPaise = 31_275L,
+            editedParty = "Corrected party",
+            editedNarration = "User corrected SMS details"
         )
 
         assertTrue(result.message, result.success)
