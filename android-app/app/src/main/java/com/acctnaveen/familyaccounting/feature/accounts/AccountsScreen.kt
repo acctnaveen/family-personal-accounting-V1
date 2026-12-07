@@ -53,20 +53,8 @@ fun AccountsScreen(externalRefreshKey: Int = 0, professionalMode: Boolean = true
         when (selectedSection) {
             0 -> AccountsOverview(onSelect = { selectedSection = it })
             1 -> LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                item {
-                    Text("Opening Balances", style = MaterialTheme.typography.headlineSmall)
-                    Text("Enter the balances that existed on your starting date. Select a ledger, enter its amount and debit/credit nature, then review the list before posting.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
                 item { OpeningBalanceScreen(initialLedgerId = openingBalanceFocusLedgerId) }
                 item { androidx.compose.material3.HorizontalDivider() }
-                item {
-                    Text("Correct a Posted Opening Balance", style = MaterialTheme.typography.titleLarge)
-                    Text(
-                        "If a starting balance was posted incorrectly, select its original batch below and review an audit-safe correction. The original voucher is retained; the app records a reversal and replacement.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
                 item { PostedOpeningBalanceCorrectionScreen(initialLedgerId = openingBalanceFocusLedgerId) }
             }
             2 -> LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -85,13 +73,11 @@ fun AccountsScreen(externalRefreshKey: Int = 0, professionalMode: Boolean = true
                 item { SectionIntro("Banking", "Link bank accounts, import statements and reconcile bank balances with your books.") }
                 item { BankAccountsScreen() }
                 item { androidx.compose.material3.HorizontalDivider() }
-                item { Text("Bank Reconciliation", style = MaterialTheme.typography.titleLarge) }
                 item { BankReconciliationScreen() }
                 item { androidx.compose.material3.HorizontalDivider() }
                 item { Text("Match Statement Transactions", style = MaterialTheme.typography.titleLarge) }
                 item { BankTransactionMatchingHub() }
                 item { androidx.compose.material3.HorizontalDivider() }
-                item { Text("Import Bank Statement", style = MaterialTheme.typography.titleLarge) }
                 item { BankStatementImportScreen() }
             }
             4 -> LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
