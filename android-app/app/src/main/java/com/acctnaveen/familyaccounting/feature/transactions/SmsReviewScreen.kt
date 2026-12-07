@@ -922,6 +922,55 @@ fun SmsReviewScreen() {
                 isProcessing = isProcessing,
                 actionMessage = actionMessages[draft.draftId].orEmpty(),
                 selectedPurpose = draft.confirmedPurpose.orEmpty(),
+                scheduleMatches = scheduleMatchesByDraft[draft.draftId].orEmpty(),
+                selectedScheduleId = selectedScheduleIds[draft.draftId].orEmpty(),
+                suggestedInterestLedgerId = selectedScheduleIds[draft.draftId]
+                    ?.let { id -> schedules.firstOrNull { it.scheduleId == id }?.categoryLedgerId },
+                onScheduleSelected = { scheduleId ->
+                    val schedule = schedules.firstOrNull { it.scheduleId == scheduleId }
+                    if (schedule == null) {
+                        actionMessages[draft.draftId] = "This schedule is no longer available."
+                    } else {
+                        selectedScheduleIds[draft.draftId] = scheduleId
+                        schedule.bankLedgerId?.takeIf { id -> ledgers.any { it.ledgerId == id && it.isActive } }
+                            ?.let { selectedBankLedgers[draft.draftId] = it }
+                        when (schedule.scheduleType.uppercase(Locale.ROOT)) {
+                            "EMI" -> {
+                                schedule.linkedLedgerId?.takeIf { id -> ledgers.any { it.ledgerId == id && it.isActive } }
+                                    ?.let { selectedCategoryLedgers[draft.draftId] = it }
+                                scope.launch {
+                                    val current = draftDao.getById(draft.draftId)
+                                    if (current != null && current.status != "POSTED") {
+                                        draftDao.update(current.copy(
+                                            confirmedPurpose = "EMI_PAYMENT",
+                                            requiresPurposeConfirmation = false,
+                                            updatedAt = System.currentTimeMillis()
+                                        ))
+                                    }
+                                }
+                            }
+                            "CREDIT_CARD" -> {
+                                schedule.linkedLedgerId?.takeIf { id -> ledgers.any { it.ledgerId == id && it.isActive } }
+                                    ?.let { selectedCategoryLedgers[draft.draftId] = it }
+                                scope.launch {
+                                    val current = draftDao.getById(draft.draftId)
+                                    if (current != null && current.status != "POSTED") {
+                                        draftDao.update(current.copy(
+                                            confirmedPurpose = "CARD_BILL_SETTLEMENT",
+                                            requiresPurposeConfirmation = false,
+                                            updatedAt = System.currentTimeMillis()
+                                        ))
+                                    }
+                                }
+                            }
+                            else -> schedule.categoryLedgerId
+                                ?.takeIf { id -> ledgers.any { it.ledgerId == id && it.isActive } }
+                                ?.let { selectedCategoryLedgers[draft.draftId] = it }
+                        }
+                        actionMessages[draft.draftId] =
+                            "Applied schedule: ${schedule.title}. Review the suggested bank and category ledgers before posting."
+                    }
+                },
                 onPurposeSelected = { purpose ->
                     selectedCategoryLedgers.remove(draft.draftId)
                     scope.launch {
@@ -1234,6 +1283,10 @@ private fun SmsDraftCard(
     isProcessing: Boolean,
     actionMessage: String,
     selectedPurpose: String,
+    scheduleMatches: List<FinancialScheduleMatch>,
+    selectedScheduleId: String,
+    suggestedInterestLedgerId: String?,
+    onScheduleSelected: (String) -> Unit,
     onPurposeSelected: (String) -> Unit,
     onSaveDraft: (Long, String, String) -> Unit,
     onBankSelected: (String) -> Unit,
@@ -1313,7 +1366,9 @@ private fun SmsDraftCard(
     var emiPrincipalText by remember(draft.draftId) { mutableStateOf("") }
     var emiInterestText by remember(draft.draftId) { mutableStateOf("") }
     var emiChargesText by remember(draft.draftId) { mutableStateOf("0.00") }
-    var emiInterestLedgerId by remember(draft.draftId) { mutableStateOf("") }
+    var emiInterestLedgerId by remember(draft.draftId, suggestedInterestLedgerId) {
+        mutableStateOf(suggestedInterestLedgerId.orEmpty())
+    }
     var emiChargesLedgerId by remember(draft.draftId) { mutableStateOf("") }
     var manualMappingEnabled by remember(draft.draftId) { mutableStateOf(false) }
     var manualDebitLedgerId by remember(draft.draftId) { mutableStateOf("") }
