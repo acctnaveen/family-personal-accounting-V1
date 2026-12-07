@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.acctnaveen.familyaccounting.data.local.database.AppDatabase
 import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactionEntity
+import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertFalse
@@ -131,6 +132,30 @@ class SmsDraftImportServiceTest {
         assertTrue(reason.contains("Possible original transaction"))
         assertTrue(reason.contains("PURCHASE-001"))
         assertTrue(draft?.status == "PENDING_REVIEW")
+    }
+
+
+    @Test
+    fun balanceOnlySmsIsIgnoredAndDoesNotUpdateSavedBankAccount() = runBlocking {
+        database.bankAccountDao().insertIfNotExists(
+            BankAccountEntity(
+                accountId = "verified-hdfc-1234",
+                bankName = "HDFC Bank",
+                accountLast4 = "1234"
+            )
+        )
+        val result = service.importSms(
+            context,
+            "HDFC Bank A/c XX1234 available balance is INR 45,000.00",
+            "HDFCBK",
+            receivedAt
+        )
+        val account = database.bankAccountDao().getById("verified-hdfc-1234")
+
+        assertFalse(result.imported)
+        assertFalse(result.balanceUpdated)
+        assertTrue(result.message.contains("not used for reconciliation"))
+        assertTrue(account?.lastSmsBalancePaise == null)
     }
 
 }

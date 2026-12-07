@@ -30,7 +30,6 @@ import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.data.local.database.AppDatabase
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
-import com.acctnaveen.familyaccounting.domain.accounting.BankAccountBalanceCalculator
 import com.acctnaveen.familyaccounting.domain.accounting.BankLedgerBalanceCalculator
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import java.text.NumberFormat
@@ -90,7 +89,7 @@ fun BankAccountsScreen() {
             FinanceScreenHero(
                 eyebrow = "PERSONAL FINANCE • BANKING",
                 title = "Bank Accounts",
-                description = "Link each personal bank account to its ledger. Only the last four account digits are stored."
+                description = "Manage verified bank accounts. SMS transactions never reconcile balances or create bank accounts."
             )
             if (ledgerLoadError.isNotBlank()) {
                 Text(
@@ -108,7 +107,7 @@ fun BankAccountsScreen() {
             ) {
                 Text("Add Bank Account Manually", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "You can add HDFC, PNB or another bank even when SMS access is unavailable. Enter only the last four digits.",
+                    "Add only verified personal bank accounts here. SMS import will not create accounts or update balances.",
                     style = MaterialTheme.typography.bodySmall
                 )
                 OutlinedTextField(
@@ -185,10 +184,7 @@ fun BankAccountsScreen() {
                         style = MaterialTheme.typography.titleMedium
                     )
                     Text(
-                        text = "Import existing bank SMS from Settings. " +
-                            "An account will appear here when the SMS " +
-                            "contains both a recognised bank name and " +
-                            "the last four account digits.",
+                        text = "Add a verified bank account manually above. SMS import only creates transaction drafts and never creates bank accounts.",
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }
@@ -258,18 +254,6 @@ private fun BankAccountCard(
     var isSavingLink by remember { mutableStateOf(false) }
     var linkMessage by remember { mutableStateOf("") }
 
-    val transactions by database.draftTransactionDao()
-        .getByBankAccount(
-            bankName = account.bankName,
-            accountLast4 = account.accountLast4
-        )
-        .collectAsState(initial = emptyList())
-
-    val result = BankAccountBalanceCalculator.calculate(
-        account = account,
-        transactions = transactions
-    )
-
     // The posted accounting ledger is the source for the book balance. Keep it
     // separate from the SMS-derived estimate so imported/unposted drafts cannot
     // silently change the accounting balance shown to the user.
@@ -310,46 +294,14 @@ private fun BankAccountCard(
                 style = MaterialTheme.typography.bodySmall
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text("Transactions")
-                Text(result.includedTransactionCount.toString())
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text("Total credits")
-                Text(formatRupees(result.creditTotalPaise))
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text("Total debits")
-                Text(formatRupees(result.debitTotalPaise))
-            }
-
-            androidx.compose.material3.HorizontalDivider()
-
             Text(
-                text = "SMS-based estimated balance",
-                style = MaterialTheme.typography.labelLarge
+                text = "SMS transaction totals and estimates have been removed. Use posted vouchers for the book balance.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             Text(
-                text = result.calculatedBalancePaise?.let {
-                    formatRupees(it)
-                } ?: "Not available",
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.primary
-            )
-
-            Text(
+                text = "Book balance (posted vouchers)",            Text(
                 text = "Book balance (posted vouchers)",
                 style = MaterialTheme.typography.labelLarge
             )
@@ -367,14 +319,7 @@ private fun BankAccountCard(
                 style = MaterialTheme.typography.bodySmall
             )
 
-            account.lastSmsBalancePaise?.let { balance ->
-                Text(
-                    text = "Last bank SMS balance: ${formatRupees(balance)}",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
-
-            if (account.openingBalancePaise == null) {
+            if (account.openingBalancePaise == null) {            if (account.openingBalancePaise == null) {
                 Text(
                     text = "Opening balance not entered. " +
                         "Enter it before relying on the calculated balance.",
@@ -448,7 +393,7 @@ private fun BankAccountCard(
                 onClick = onArchive,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Archive from dashboard (keep history)")
+                Text("Hide from dashboard (archive; keep accounting history)")
             }
         }
     }

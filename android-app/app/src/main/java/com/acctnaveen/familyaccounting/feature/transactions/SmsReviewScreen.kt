@@ -45,7 +45,6 @@ import com.acctnaveen.familyaccounting.domain.accounting.FinancialScheduleMatch
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialScheduleMatcher
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialScheduleOccurrenceCalculator
 import com.acctnaveen.familyaccounting.domain.accounting.DraftTransactionPostingService
-import com.acctnaveen.familyaccounting.domain.accounting.SmsBankAccountSetupService
 import com.acctnaveen.familyaccounting.domain.accounting.SmsCrossChannelDuplicateMatcher
 import com.acctnaveen.familyaccounting.domain.accounting.SmsDuplicateResolutionService
 import com.acctnaveen.familyaccounting.domain.accounting.MerchantCategoryRuleService
@@ -76,9 +75,6 @@ fun SmsReviewScreen() {
 
     val postingService = remember {
         DraftTransactionPostingService()
-    }
-    val bankAccountSetupService = remember {
-        SmsBankAccountSetupService()
     }
     val merchantRuleService = remember {
         MerchantCategoryRuleService()
@@ -1062,39 +1058,7 @@ fun SmsReviewScreen() {
                         }
                     }
                 },
-                onCreateBankAccount = { accountLast4 ->
-                    processingDrafts[draft.draftId] = true
-                    actionMessages.remove(draft.draftId)
-                    scope.launch {
-                        try {
-                            val bankName = draft.bankName.orEmpty()
-                            val result = bankAccountSetupService.createOrLink(
-                                database = database,
-                                bankName = bankName,
-                                accountLast4 = accountLast4
-                            )
-                            ledgers = database.ledgerDao().getAll()
-                                .filter { it.isActive }
-                                .sortedBy { it.ledgerName.lowercase() }
-                            selectedBankLedgers[draft.draftId] = result.ledger.ledgerId
-                            val setupMessage = if (result.createdAccount || result.createdLedger) {
-                                "${result.account.bankName} account ending ${result.account.accountLast4} created and linked."
-                            } else {
-                                "Existing ${result.account.bankName} account found and linked."
-                            }
-                            actionMessages[draft.draftId] =
-                                "$setupMessage Review the suggested category, then tap Review similar transactions to confirm posting. Future SMS from this bank account will use the saved ledger."
-                        } catch (exception: CancellationException) {
-                            throw exception
-                        } catch (exception: Exception) {
-                            actionMessages[draft.draftId] = exception.message
-                                ?: "Unable to create or link the bank account."
-                        } finally {
-                            processingDrafts[draft.draftId] = false
-                        }
-                    }
-                },
-                onPostCardPurchase = { expenseLedgerId, amountPaise, party, narration ->
+                onPostCardPurchase = { expenseLedgerId, amountPaise, party, narration ->                onPostCardPurchase = { expenseLedgerId, amountPaise, party, narration ->
                     if (selectedCategory.isBlank()) {
                         actionMessages[draft.draftId] = "Select the credit-card liability ledger first."
                     } else if (expenseLedgerId.isBlank()) {
@@ -1308,7 +1272,6 @@ private fun SmsDraftCard(
     onBankSelected: (String) -> Unit,
     onCategorySelected: (String) -> Unit,
     onSaveCategoryRule: () -> Unit,
-    onCreateBankAccount: (String) -> Unit,
     onPostEmi: (Long, Long, Long, String, String, Long, String, String) -> Unit,
     onPostCardPurchase: (String, Long, String, String) -> Unit,
     onPostManual: (String, String, Long, String, String) -> Unit,
@@ -1373,10 +1336,6 @@ private fun SmsDraftCard(
     }
     var editedNarration by remember(draft.draftId) {
         mutableStateOf(draft.narration)
-    }
-    var showCreateBankDialog by remember(draft.draftId) { mutableStateOf(false) }
-    var accountLast4Input by remember(draft.draftId) {
-        mutableStateOf(draft.accountLast4.orEmpty())
     }
 
     var emiPrincipalText by remember(draft.draftId) { mutableStateOf("") }
@@ -1673,45 +1632,11 @@ private fun SmsDraftCard(
                 )
             }
 
-            if (!isCardPurchaseWorkflow && !manualMappingEnabled && showCreateBankDialog) {
-                AlertDialog(
-                    onDismissRequest = { showCreateBankDialog = false },
-                    title = { Text("Create bank account?") },
-                    text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                "${draft.bankName} was identified from this SMS. Confirm to create a Savings Bank Account ledger and save this bank mapping for future transactions."
-                            )
-                            OutlinedTextField(
-                                value = accountLast4Input,
-                                onValueChange = { value ->
-                                    accountLast4Input = value.filter(Char::isDigit).take(4)
-                                },
-                                label = { Text("Last 4 digits of account") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            Text(
-                                "Only the last four digits will be stored. No full account number is required.",
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-                    },
-                    confirmButton = {
-                        Button(
-                            onClick = {
-                                showCreateBankDialog = false
-                                onCreateBankAccount(accountLast4Input)
-                            },
-                            enabled = accountLast4Input.length == 4 && !isProcessing
-                        ) { Text("Create and link") }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { showCreateBankDialog = false }) {
-                            Text("Cancel")
-                        }
-                    }
+            if (!isCardPurchaseWorkflow && !manualMappingEnabled) {
+                Text(
+                    "SMS bank details are only a hint. Select an existing verified bank ledger; SMS cannot create or reconcile bank accounts.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
@@ -2016,13 +1941,8 @@ private fun SmsDraftCard(
             if (!manualMappingEnabled && !isEmiWorkflow && !isCardPurchaseWorkflow) {
             Button(
                 onClick = {
-                    if (selectedBankLedgerId.isBlank() && !draft.bankName.isNullOrBlank()) {
-                        accountLast4Input = draft.accountLast4.orEmpty()
-                        showCreateBankDialog = true
-                    } else {
-                        val amountPaise = editedAmountPaise ?: return@Button
-                        onPost(amountPaise, editedParty, editedNarration)
-                    }
+                    val amountPaise = editedAmountPaise ?: return@Button
+                    onPost(amountPaise, editedParty, editedNarration)
                 },
                 enabled = !isProcessing &&
                     canPost &&
@@ -2030,19 +1950,13 @@ private fun SmsDraftCard(
                     editedNarration.isNotBlank() &&
                     bankLedgers.isNotEmpty() &&
                     categoryLedgers.isNotEmpty() &&
-                    (selectedBankLedgerId.isNotBlank() || !draft.bankName.isNullOrBlank()) &&
+                    selectedBankLedgerId.isNotBlank() &&
                     selectedCategoryLedgerId.isNotBlank() &&
                     (!needsPurposeConfirmation || selectedPurpose.isNotBlank()),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    if (isProcessing) {
-                        "Processing..."
-                    } else if (selectedBankLedgerId.isBlank() && !draft.bankName.isNullOrBlank()) {
-                        "Create and link bank account"
-                    } else {
-                        "Review similar transactions"
-                    }
+                    if (isProcessing) "Processing..." else "Review similar transactions"
                 )
             }
 
