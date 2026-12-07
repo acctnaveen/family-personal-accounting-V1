@@ -6,7 +6,6 @@ import androidx.room.withTransaction
 import kotlinx.coroutines.CancellationException
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.database.AppDatabase
-import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
 import java.util.UUID
 import java.util.Locale
@@ -113,51 +112,23 @@ class SmsDraftImportService(
                     ?.takeIf { it.length == 4 }
 
                 /*
-                 * Find or create the bank account only when
-                 * bank name and exactly four account digits exist.
+                 * SMS text can contain card suffixes, references and other
+                 * four-digit values. Import is evidence capture only: never
+                 * create a bank-account master from a parsed SMS suffix.
+                 * Update a balance only for an exact account already confirmed
+                 * by the user.
                  */
-                var bankAccountId: String? = null
-
-                // Credit-card suffixes are not bank-account suffixes. Do not
-                // create or update a deposit-account mapping from card SMS.
                 val isCreditCardPurchase =
                     classification.suggestedPurpose == SmsFinancialPurpose.CARD_PURCHASE
                 if (bankName != null && accountLast4 != null && !isCreditCardPurchase) {
-
-                    val newAccount = BankAccountEntity(
-                        accountId = UUID.randomUUID().toString(),
+                    val savedAccount = bankAccountDao.findByBankAndLast4(
                         bankName = bankName,
-                        accountLast4 = accountLast4,
-                        createdAt = now,
-                        updatedAt = now
+                        accountLast4 = accountLast4
                     )
-
-                    bankAccountDao.insertIfNotExists(newAccount)
-
-                    val savedAccount =
-                        bankAccountDao.findByBankAndLast4(
-                            bankName = bankName,
-                            accountLast4 = accountLast4
-                        )
-
-                    bankAccountId = savedAccount?.accountId
-
-                    /*
-                     * Extract and save the explicitly labelled
-                     * balance from the original bank SMS.
-                     *
-                     * DAO date condition prevents an older SMS
-                     * from overwriting a newer balance.
-                     */
-                    val reportedBalance =
-                        BankSmsBalanceParser.extractBalancePaise(message)
-
-                    if (
-                        bankAccountId != null &&
-                        reportedBalance != null
-                    ) {
+                    val reportedBalance = BankSmsBalanceParser.extractBalancePaise(message)
+                    if (savedAccount?.isActive == true && reportedBalance != null) {
                         bankAccountDao.updateSmsBalance(
-                            accountId = bankAccountId,
+                            accountId = savedAccount.accountId,
                             balancePaise = reportedBalance,
                             balanceDate = receivedAtMillis,
                             updatedAt = now

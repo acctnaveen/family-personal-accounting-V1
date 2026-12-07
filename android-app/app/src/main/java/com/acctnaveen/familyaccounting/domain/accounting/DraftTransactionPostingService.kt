@@ -967,7 +967,9 @@ class DraftTransactionPostingService(
                 val entryId = UUID.randomUUID().toString()
                 val voucherDao = database.voucherDao()
                 val voucherType = VoucherType.CONTRA.name
-                val numberStem = VoucherNumberGenerator.numberStem(voucherType, outgoing.transactionDate)
+                // Both records use one canonical date: the later bank movement date.
+                val contraPostingDate = maxOf(outgoing.transactionDate, incoming.transactionDate)
+                val numberStem = VoucherNumberGenerator.numberStem(voucherType, contraPostingDate)
                 val voucherNumber = VoucherNumberGenerator.nextNumber(
                     voucherType, outgoing.transactionDate, voucherDao.getByVoucherNumberPrefix(numberStem)
                 )
@@ -978,14 +980,14 @@ class DraftTransactionPostingService(
                     voucherId = voucherId,
                     voucherNumber = voucherNumber,
                     voucherType = voucherType,
-                    voucherDate = outgoing.transactionDate,
+                    voucherDate = contraPostingDate,
                     narration = "Own account transfer: ${outgoing.bankName} XXXX${outgoing.accountLast4} to ${incoming.bankName} XXXX${incoming.accountLast4} [SMS pair]",
                     externalReference = outgoing.transactionReference ?: incoming.transactionReference
                 )
                 val entry = JournalEntryEntity(
                     entryId = entryId,
                     voucherId = voucherId,
-                    postingDate = maxOf(outgoing.transactionDate, incoming.transactionDate)
+                    postingDate = contraPostingDate
                 )
                 val lines = listOf(
                     JournalLineEntity(

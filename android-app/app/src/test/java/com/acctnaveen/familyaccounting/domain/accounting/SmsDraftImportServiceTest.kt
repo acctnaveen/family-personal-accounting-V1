@@ -64,6 +64,7 @@ class SmsDraftImportServiceTest {
         val draft = database.draftTransactionDao().getById(requireNotNull(result.draftId))
 
         assertTrue(result.imported)
+        assertTrue(database.bankAccountDao().getAllForLookup().isEmpty())
         assertTrue(draft?.classificationReason.orEmpty().contains("bank statement row"))
         assertTrue(draft?.classificationReason.orEmpty().contains("do not post a second voucher"))
         assertTrue(draft?.status == "PENDING_REVIEW")

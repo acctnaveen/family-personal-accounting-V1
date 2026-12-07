@@ -71,9 +71,11 @@ fun BankAccountsScreen() {
         }
     }
 
-    val accounts by database.bankAccountDao()
-        .getActiveAccounts()
+    val allAccounts by database.bankAccountDao()
+        .getAll()
         .collectAsState(initial = emptyList())
+    val accounts = allAccounts.filter { it.isActive }
+    val archivedAccounts = allAccounts.filterNot { it.isActive }
 
     // This screen is embedded inside AccountsScreen's parent LazyColumn.
     // Keep this content non-lazy so it cannot be measured with unbounded
@@ -196,8 +198,46 @@ fun BankAccountsScreen() {
                 BankAccountCard(
                     account = account,
                     database = database,
-                    assetLedgers = assetLedgers
+                    assetLedgers = assetLedgers,
+                    onArchive = {
+                        scope.launch {
+                            database.bankAccountDao().setActive(account.accountId, false)
+                        }
+                    }
                 )
+            }
+        }
+
+        if (archivedAccounts.isNotEmpty()) {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text("Archived bank accounts", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Archived accounts are hidden from the dashboard. Their ledgers, vouchers and reports are preserved.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    archivedAccounts.forEach { account ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(account.bankName, style = MaterialTheme.typography.bodyMedium)
+                                Text("Account ending ${account.accountLast4}", style = MaterialTheme.typography.bodySmall)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    scope.launch {
+                                        database.bankAccountDao().setActive(account.accountId, true)
+                                    }
+                                }
+                            ) { Text("Restore") }
+                        }
+                    }
+                }
             }
         }
     }
@@ -207,7 +247,8 @@ fun BankAccountsScreen() {
 private fun BankAccountCard(
     account: BankAccountEntity,
     database: AppDatabase,
-    assetLedgers: List<LedgerEntity>
+    assetLedgers: List<LedgerEntity>,
+    onArchive: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
     var selectedLedgerId by remember(account.accountId) {
@@ -402,6 +443,12 @@ private fun BankAccountCard(
             }
             if (linkMessage.isNotBlank()) {
                 Text(linkMessage, style = MaterialTheme.typography.bodySmall)
+            }
+            OutlinedButton(
+                onClick = onArchive,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Archive from dashboard (keep history)")
             }
         }
     }

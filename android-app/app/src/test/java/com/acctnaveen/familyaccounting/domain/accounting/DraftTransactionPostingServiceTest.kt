@@ -230,6 +230,7 @@ class DraftTransactionPostingServiceTest {
         )
         database.draftTransactionDao().insert(
             draft("incoming-transfer", "CREDIT").copy(
+                transactionDate = 1_700_086_400_000L,
                 bankName = "Second Bank",
                 accountLast4 = "2222",
                 transactionReference = "UTR-12345",
@@ -253,6 +254,9 @@ class DraftTransactionPostingServiceTest {
         val incoming = database.draftTransactionDao().getById("incoming-transfer")
         assertEquals(1, vouchers.size)
         assertEquals("CONTRA", vouchers.single().voucherType)
+        val postedEntry = database.journalEntryDao().getAll().single()
+        assertEquals(1_700_086_400_000L, vouchers.single().voucherDate)
+        assertEquals(vouchers.single().voucherDate, postedEntry.postingDate)
         assertEquals(2, lines.size)
         assertEquals(25_000L, lines.sumOf { it.debitAmountPaise })
         assertEquals(25_000L, lines.sumOf { it.creditAmountPaise })
