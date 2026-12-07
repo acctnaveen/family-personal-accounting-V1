@@ -1,5 +1,7 @@
 package com.acctnaveen.familyaccounting.feature.accounts
 
+import com.acctnaveen.familyaccounting.core.ui.components.FinanceScreenHero
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -146,11 +148,10 @@ fun BankTransactionMatchingScreen(
         modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text("Statement transaction matching", style = MaterialTheme.typography.titleLarge)
-        Text(
-            "Suggestions compare amount, debit/credit direction, date and description. Nothing is marked matched until you confirm it.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+        FinanceScreenHero(
+            eyebrow = "BANKING • RECONCILIATION CONTROL",
+            title = "Statement Transaction Matching",
+            description = "Match suggestions compare amount, direction, date and description. A match is saved only after your confirmation."
         )
         if (integrityIssueCount > 0) {
             Text(
