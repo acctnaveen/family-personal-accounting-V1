@@ -565,7 +565,7 @@ class FinancialReportCalculatorTest {
         assertEquals("Cash", result.dayBook.first().ledgerName)
         assertEquals(10000L, result.dayBook.first().debitAmountPaise)
         assertEquals("Capital", result.dayBook[1].ledgerName)
-        assertEquals("Cash", result.dayBook[1].particulars)
+        assertEquals("Capital • Cash", result.dayBook[1].particulars)
     }
 
     @Test
