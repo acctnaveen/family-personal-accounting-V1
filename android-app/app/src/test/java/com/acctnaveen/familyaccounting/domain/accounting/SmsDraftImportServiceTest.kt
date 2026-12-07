@@ -7,6 +7,7 @@ import com.acctnaveen.familyaccounting.data.local.database.AppDatabase
 import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactionEntity
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -96,6 +97,44 @@ class SmsDraftImportServiceTest {
         assertTrue(result.imported)
         assertFalse(draft?.classificationReason.orEmpty().contains("bank statement row"))
     }
+
+    @Test
+    fun refetchOfSameInboxMessageNeverCreatesDraftWhenOriginalWasPostedAndEdited() = runBlocking {
+        val posted = com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity(
+            draftId = "already-posted-sms",
+            sourceType = "SMS",
+            sourceFingerprint = "legacy-fingerprint-before-edit",
+            sourceInboxMessageId = 481L,
+            sourceInboxReceivedAtMillis = receivedAt,
+            originalMessage = message,
+            senderAddress = "HDFCBK",
+            transactionDate = receivedAt - 86_400_000L,
+            amountPaise = 125_050L,
+            direction = "DEBIT",
+            merchantOrParty = "AMAZON",
+            narration = "User-edited posted transaction",
+            status = "POSTED",
+            postedVoucherId = "PAY-2026-00008"
+        )
+        database.draftTransactionDao().insert(posted)
+
+        val result = service.importSms(
+            context = context,
+            message = message,
+            senderAddress = "HDFCBK",
+            receivedAtMillis = receivedAt,
+            sourceInboxMessageId = 481L
+        )
+
+        assertFalse(result.imported)
+        assertTrue(result.duplicate)
+        assertEquals("already-posted-sms", result.draftId)
+        assertEquals(
+            "PAY-2026-00008",
+            database.draftTransactionDao().getById("already-posted-sms")?.postedVoucherId
+        )
+    }
+
     @Test
     fun refundDraftShowsUniqueOriginalSuggestionButRemainsReviewOnly() = runBlocking {
         val refundMessage =
