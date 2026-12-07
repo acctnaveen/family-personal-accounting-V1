@@ -233,6 +233,19 @@ interface DraftTransactionDao {
     """)
     suspend fun deleteById(draftId: String)
 
+    /**
+     * Removes only imported SMS review rows that have not produced a posted
+     * voucher. Posted accounting history is never deleted by an SMS reset.
+     * Returns the number of removed rows for an auditable UI confirmation.
+     */
+    @Query("""
+        DELETE FROM draft_transactions
+        WHERE sourceType = 'SMS'
+          AND status != 'POSTED'
+          AND (postedVoucherId IS NULL OR TRIM(postedVoucherId) = '')
+    """)
+    suspend fun deleteUnpostedSmsDrafts(): Int
+
     @Query("""
         UPDATE draft_transactions
         SET status = :status,
