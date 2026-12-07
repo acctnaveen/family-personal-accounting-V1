@@ -42,18 +42,11 @@ private fun normalizeProfitLossAccountType(value: String): String = when (value.
     else -> "UNKNOWN"
 }
 
-private data class ProfitLossLineDetail(
-    val ledgerId: String,
-    val ledgerName: String,
-    val debitPaise: Long,
-    val creditPaise: Long
-)
 private data class ProfitLossVoucherDetail(
     val voucher: VoucherEntity,
     val source: String,
     val incomePaise: Long,
-    val expensePaise: Long,
-    val lines: List<ProfitLossLineDetail>
+    val expensePaise: Long
 )
 private data class ProfitLossLedgerSummary(
     val ledgerId: String,
@@ -74,6 +67,7 @@ private data class ProfitLossDrilldownData(
     val ledgers: List<ProfitLossLedgerSummary>,
     val sources: List<ProfitLossSourceSummary>,
     val vouchers: List<ProfitLossVoucherDetail>,
+    val rows: List<StandardLedgerHistoryRow>,
     val integrityIssueCount: Int,
     val reconciliationWarning: String?
 )
@@ -140,15 +134,7 @@ fun ProfitLossDrilldownScreen(refreshKey: Int = 0) {
                     voucher = voucher,
                     source = source,
                     incomePaise = income,
-                    expensePaise = expense,
-                    lines = voucherLines.map { line ->
-                        ProfitLossLineDetail(
-                            ledgerId = line.ledgerId,
-                            ledgerName = line.ledgerName ?: "Unknown ledger",
-                            debitPaise = line.debitAmountPaise,
-                            creditPaise = line.creditAmountPaise
-                        )
-                    }
+                    expensePaise = expense
                 )
             }
 
@@ -175,6 +161,25 @@ fun ProfitLossDrilldownScreen(refreshKey: Int = 0) {
                     expensePaise = rows.fold(0L) { total, row -> Math.addExact(total, row.expensePaise) }
                 )
             }.sortedBy { it.source }
+
+            val profitLossRows = financialReports.dayBook.filter { line ->
+                val type = normalizeProfitLossAccountType(ledgers[line.ledgerId]?.accountType.orEmpty())
+                type in setOf("INCOME", "EXPENSE") &&
+                    !AccountingVoucherClassification.isYearEndClosingVoucher(
+                        line.voucherType, line.narration
+                    )
+            }.map { line ->
+                StandardLedgerHistoryRow(
+                    id = line.lineId,
+                    date = line.postingDate,
+                    voucherNo = line.voucherNumber,
+                    particulars = listOf(line.ledgerName, line.particulars, line.narration)
+                        .filter { it.isNotBlank() }.joinToString(" • "),
+                    debitPaise = line.debitAmountPaise,
+                    creditPaise = line.creditAmountPaise,
+                    runningBalancePaise = line.runningBalancePaise
+                )
+            }
 
             val voucherIncome = details.fold(0L) { total, row -> Math.addExact(total, row.incomePaise) }
             val voucherExpense = details.fold(0L) { total, row -> Math.addExact(total, row.expensePaise) }
@@ -236,46 +241,9 @@ fun ProfitLossDrilldownScreen(refreshKey: Int = 0) {
                 style = MaterialTheme.typography.bodySmall
             )
             val net = Math.subtractExact(current.incomePaise, current.expensePaise)
-            val profitLossExportRows = buildList {
-                add(listOf(
-                    "Summary", "Total", "",
-                    BigDecimal.valueOf(current.incomePaise, 2).toPlainString(),
-                    BigDecimal.valueOf(current.expensePaise, 2).toPlainString(),
-                    BigDecimal.valueOf(net, 2).toPlainString()
-                ))
-                current.ledgers.forEach { row ->
-                    val income = if (row.accountType == "INCOME") row.amountPaise else 0L
-                    val expense = if (row.accountType == "EXPENSE") row.amountPaise else 0L
-                    add(listOf(
-                        "Ledger", row.ledgerName, row.accountType,
-                        BigDecimal.valueOf(income, 2).toPlainString(),
-                        BigDecimal.valueOf(expense, 2).toPlainString(),
-                        BigDecimal.valueOf(Math.subtractExact(income, expense), 2).toPlainString()
-                    ))
-                }
-                current.sources.forEach { row ->
-                    add(listOf(
-                        "Source", row.source, "",
-                        BigDecimal.valueOf(row.incomePaise, 2).toPlainString(),
-                        BigDecimal.valueOf(row.expensePaise, 2).toPlainString(),
-                        BigDecimal.valueOf(Math.subtractExact(row.incomePaise, row.expensePaise), 2).toPlainString()
-                    ))
-                }
-                current.vouchers.forEach { row ->
-                    add(listOf(
-                        "Voucher", "${formatProfitLossDate(row.voucher.voucherDate)} • ${row.voucher.voucherNumber} • ${row.voucher.narration}", row.source,
-                        BigDecimal.valueOf(row.incomePaise, 2).toPlainString(),
-                        BigDecimal.valueOf(row.expensePaise, 2).toPlainString(),
-                        BigDecimal.valueOf(Math.subtractExact(row.incomePaise, row.expensePaise), 2).toPlainString()
-                    ))
-                }
-            }
-            ReportTableExcelExportActions(
-                reportTitle = "Profit and Loss Detailed ${current.fromDate} to ${current.toDate}",
-                headers = listOf("Section", "Particulars", "Account Type / Source", "Income", "Expense", "Net"),
-                rows = profitLossExportRows,
-                numericColumns = setOf(3, 4, 5),
-                currencyColumns = setOf(3, 4, 5)
+            StandardHistoryExcelExportActions(
+                reportTitle = "Profit & Loss ${current.fromDate} to ${current.toDate}",
+                rows = current.rows
             )
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -327,36 +295,28 @@ fun ProfitLossDrilldownScreen(refreshKey: Int = 0) {
                 }
             }
             Text("Voucher-wise detail", style = MaterialTheme.typography.titleMedium)
-            if (current.vouchers.isEmpty()) {
-                Text("No income or expense vouchers were posted in this financial year.")
+            if (current.rows.isEmpty()) {
+                Text("No income or expense postings were recorded in this financial year.")
             } else {
-                current.vouchers.forEach { row ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth().clickable {
+                StandardLedgerHistoryTable(
+                    rows = current.rows,
+                    maxHeight = 620.dp,
+                    onRowClick = { row ->
+                        val voucher = current.vouchers.firstOrNull { it.voucher.voucherNumber == row.voucherNo }
+                        if (voucher != null) {
                             val zone = ZoneId.of("Asia/Kolkata")
                             sharedDrillDownRequest = ReportDrillDownRequest(
-                                title = "${row.voucher.voucherNumber} — ${row.source}",
+                                title = "${voucher.voucher.voucherNumber} — ${voucher.source}",
                                 ledgerIds = emptySet(),
                                 fromDateInclusive = current.fromDate.atStartOfDay(zone).toInstant().toEpochMilli(),
                                 toDateInclusive = current.toDate.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1L,
-                                voucherIds = setOf(row.voucher.voucherId)
+                                voucherIds = setOf(voucher.voucher.voucherId)
                             )
-                        }
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                "${formatProfitLossDate(row.voucher.voucherDate)} • ${row.voucher.voucherNumber}",
-                                style = MaterialTheme.typography.titleSmall
-                            )
-                            Text(row.voucher.narration, style = MaterialTheme.typography.bodyMedium)
-                            Text("Source: ${row.source}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            SummaryLine("Income", money.format(BigDecimal.valueOf(row.incomePaise, 2)))
-                            SummaryLine("Expense", money.format(BigDecimal.valueOf(row.expensePaise, 2)))
                         }
                     }
-                }
+                )
             }
-            Text("Tap a ledger, source or voucher to inspect the original journal lines and complete Dr/Cr impact.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Every detail row uses the standard Date | Voucher No. | Particulars | Dr | Cr | Running Balance format. Select a row to inspect its complete journal entry.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 
