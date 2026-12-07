@@ -254,9 +254,8 @@ private fun BankAccountCard(
     var isSavingLink by remember { mutableStateOf(false) }
     var linkMessage by remember { mutableStateOf("") }
 
-    // The posted accounting ledger is the source for the book balance. Keep it
-    // separate from the SMS-derived estimate so imported/unposted drafts cannot
-    // silently change the accounting balance shown to the user.
+    // Bank balances on this screen come only from posted accounting vouchers.
+    // SMS amounts and SMS-reported balances are deliberately excluded.
     val bookBalancePaise by produceState<Long?>(initialValue = null, account.ledgerId) {
         value = try {
             val ledgerId = account.ledgerId
@@ -278,51 +277,29 @@ private fun BankAccountCard(
             containerColor = MaterialTheme.colorScheme.surface
         )
     ) {
-
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-
+            Text(account.bankName, style = MaterialTheme.typography.titleMedium)
+            Text("Account ending ${account.accountLast4}", style = MaterialTheme.typography.bodySmall)
             Text(
-                text = account.bankName,
-                style = MaterialTheme.typography.titleMedium
-            )
-
-            Text(
-                text = "Account ending ${account.accountLast4}",
-                style = MaterialTheme.typography.bodySmall
-            )
-
-            Text(
-                text = "SMS transaction totals and estimates have been removed. Use posted vouchers for the book balance.",
+                "SMS-based balance reconciliation is disabled. Only posted vouchers affect the book balance shown here.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-
+            Text("Book balance (posted vouchers)", style = MaterialTheme.typography.labelLarge)
             Text(
-                text = "Book balance (posted vouchers)",            Text(
-                text = "Book balance (posted vouchers)",
-                style = MaterialTheme.typography.labelLarge
-            )
-            Text(
-                text = if (account.ledgerId.isNullOrBlank()) {
+                if (account.ledgerId.isNullOrBlank()) {
                     "Link an accounting ledger to view the book balance."
                 } else {
                     bookBalancePaise?.let(::formatRupees) ?: "Not available — check the linked ledger."
                 },
                 style = MaterialTheme.typography.titleMedium
             )
-
-            Text(
-                text = result.message + " This estimate is separate from the posted book balance.",
-                style = MaterialTheme.typography.bodySmall
-            )
-
-            if (account.openingBalancePaise == null) {            if (account.openingBalancePaise == null) {
+            if (account.openingBalancePaise == null) {
                 Text(
-                    text = "Opening balance not entered. " +
-                        "Enter it before relying on the calculated balance.",
+                    "Opening balance not entered. Add the verified opening balance before relying on the book balance.",
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall
                 )
@@ -364,13 +341,15 @@ private fun BankAccountCard(
                                     .getAllForLookup()
                                     .any { it.accountId != account.accountId && it.isActive && it.ledgerId == selectedLedgerId }
                                 if (otherAccountUsesLedger) {
-                                    throw IllegalArgumentException("This accounting ledger is already linked to another active bank account. Select a separate bank ledger.")
+                                    throw IllegalArgumentException(
+                                        "This accounting ledger is already linked to another active bank account. Select a separate bank ledger."
+                                    )
                                 }
                                 database.bankAccountDao().linkLedger(
                                     accountId = account.accountId,
                                     ledgerId = selectedLedgerId
                                 )
-                                linkMessage = "Bank account linked successfully. SMS drafts can now select this ledger automatically."
+                                linkMessage = "Bank account linked successfully. SMS drafts may suggest this existing ledger; verify it before posting."
                             } catch (exception: CancellationException) {
                                 throw exception
                             } catch (exception: Exception) {
