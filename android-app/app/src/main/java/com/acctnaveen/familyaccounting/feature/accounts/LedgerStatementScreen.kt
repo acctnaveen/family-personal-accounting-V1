@@ -190,7 +190,7 @@ fun LedgerStatementScreen(onOpenOpeningBalance: (String) -> Unit = {}) {
     val selectedLedger = ledgers.firstOrNull { it.ledgerId == selectedLedgerId }
     Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         FinanceScreenHero(
-            eyebrow = "GENERAL LEDGER • ${selectedLedger?.accountType ?: "ACCOUNT"}",
+            eyebrow = "LEDGER STATEMENT • ${selectedLedger?.accountType ?: "ACCOUNT"}",
             title = selectedLedger?.ledgerName ?: "Ledger Statement",
             description = selectedLedger?.let {
                 "Code ${it.ledgerCode} • ${it.accountType} • ${appliedFromDate?.let(::formatSelectedDate) ?: "Beginning"} to ${appliedToDate?.let(::formatSelectedDate) ?: "Latest"}"
