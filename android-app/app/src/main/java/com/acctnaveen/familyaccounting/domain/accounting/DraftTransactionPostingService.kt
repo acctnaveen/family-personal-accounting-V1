@@ -562,7 +562,7 @@ class DraftTransactionPostingService(
                     (draft.confirmedPurpose ?: draft.suggestedPurpose) != "CARD_PURCHASE") {
                     return@withTransaction rejected("Confirm this as a credit-card purchase before posting.")
                 }
-                val postingAmountPaise = editedAmountPaise ?: postingAmountPaise
+                val postingAmountPaise = editedAmountPaise ?: draft.amountPaise
                 val postingPartyName = if (editedParty != null) editedParty.trim().ifBlank { null }
                     else draft.merchantOrParty?.trim()?.ifBlank { null }
                 val postingNarrationText = editedNarration?.trim() ?: draft.narration.trim()
