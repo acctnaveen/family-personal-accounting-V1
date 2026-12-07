@@ -995,7 +995,7 @@ fun SmsReviewScreen() {
                         }
                     }
                 },
-                onPostCardPurchase = { expenseLedgerId ->
+                onPostCardPurchase = { expenseLedgerId, amountPaise, party, narration ->
                     if (selectedCategory.isBlank()) {
                         actionMessages[draft.draftId] = "Select the credit-card liability ledger first."
                     } else if (expenseLedgerId.isBlank()) {
@@ -1008,7 +1008,10 @@ fun SmsReviewScreen() {
                                     context = context,
                                     draftId = draft.draftId,
                                     cardLiabilityLedgerId = selectedCategory,
-                                    expenseLedgerId = expenseLedgerId
+                                    expenseLedgerId = expenseLedgerId,
+                                    editedAmountPaise = amountPaise,
+                                    editedParty = party,
+                                    editedNarration = narration
                                 )
                                 actionMessages[draft.draftId] = result.message
                             } catch (exception: CancellationException) {
@@ -1021,7 +1024,7 @@ fun SmsReviewScreen() {
                         }
                     }
                 },
-                onPostEmi = { principal, interest, charges, interestLedgerId, chargesLedgerId ->
+                onPostEmi = { principal, interest, charges, interestLedgerId, chargesLedgerId, amountPaise, party, narration ->
                     if (selectedBank.isBlank()) {
                         actionMessages[draft.draftId] = "Select or link the bank account first."
                     } else if (selectedCategory.isBlank()) {
@@ -1039,7 +1042,10 @@ fun SmsReviewScreen() {
                                     chargesExpenseLedgerId = chargesLedgerId.ifBlank { null },
                                     principalPaise = principal,
                                     interestPaise = interest,
-                                    chargesPaise = charges
+                                    chargesPaise = charges,
+                                    editedAmountPaise = amountPaise,
+                                    editedParty = party,
+                                    editedNarration = narration
                                 )
                                 actionMessages[draft.draftId] = result.message
                             } catch (exception: CancellationException) {
@@ -1062,9 +1068,9 @@ fun SmsReviewScreen() {
                                 bankLedgerId = debitLedgerId,
                                 categoryLedgerId = creditLedgerId,
                                 allowManualLedgerMapping = true,
-                                manualAmountPaise = amountPaise,
-                                manualParty = party,
-                                manualNarration = narration
+                                editedAmountPaise = amountPaise,
+                                editedParty = party,
+                                editedNarration = narration
                             )
                             actionMessages[draft.draftId] = result.message
                         } catch (exception: CancellationException) {
@@ -1157,10 +1163,10 @@ private fun SmsDraftCard(
     onCategorySelected: (String) -> Unit,
     onSaveCategoryRule: () -> Unit,
     onCreateBankAccount: (String) -> Unit,
-    onPostEmi: (Long, Long, Long, String, String) -> Unit,
-    onPostCardPurchase: (String) -> Unit,
+    onPostEmi: (Long, Long, Long, String, String, Long, String, String) -> Unit,
+    onPostCardPurchase: (String, Long, String, String) -> Unit,
     onPostManual: (String, String, Long, String, String) -> Unit,
-    onPost: () -> Unit,
+    onPost: (Long, String, String) -> Unit,
     onIgnore: () -> Unit
 ) {
 
@@ -1595,7 +1601,8 @@ private fun SmsDraftCard(
                     onClick = {
                         onPostEmi(
                             emiPrincipalPaise!!, emiInterestPaise!!, emiChargesPaise!!,
-                            emiInterestLedgerId, emiChargesLedgerId
+                            emiInterestLedgerId, emiChargesLedgerId,
+                            editedAmountPaise ?: 0L, editedParty, editedNarration
                         )
                     },
                     enabled = !isProcessing && splitMatches &&
@@ -1632,7 +1639,10 @@ private fun SmsDraftCard(
                     Text("Cr Credit Card Liability  ₹" + amount)
                 }
                 Button(
-                    onClick = { onPostCardPurchase(selectedCardExpenseLedgerId) },
+                    onClick = {
+                        val amountPaise = editedAmountPaise ?: return@Button
+                        onPostCardPurchase(selectedCardExpenseLedgerId, amountPaise, editedParty, editedNarration)
+                    },
                     enabled = !isProcessing && selectedCategoryLedgerId.isNotBlank() &&
                         selectedCardExpenseLedgerId.isNotBlank() && draft.amountPaise > 0L,
                     modifier = Modifier.fillMaxWidth()
