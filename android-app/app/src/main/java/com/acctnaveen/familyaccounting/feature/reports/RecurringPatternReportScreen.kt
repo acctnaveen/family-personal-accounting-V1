@@ -1,5 +1,7 @@
 package com.acctnaveen.familyaccounting.feature.reports
 
+import com.acctnaveen.familyaccounting.core.ui.components.FinanceScreenHero
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -108,11 +110,10 @@ fun RecurringPatternReportScreen(refreshKey: Int = 0) {
         modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Potential recurring payments and income", style = MaterialTheme.typography.headlineSmall)
-        Text(
-            "Pattern detection from your posted SMS-originated records over the last six months. These are suggestions only, not confirmed mandates or scheduled transactions. No automatic voucher is created.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+        FinanceScreenHero(
+            eyebrow = "PERSONAL FINANCIAL AUTOMATION • LAST SIX MONTHS",
+            title = "Recurring Payment Patterns",
+            description = "Suggestions from posted SMS-originated records only. These are not confirmed mandates and never create vouchers automatically."
         )
         if (loading) {
             CircularProgressIndicator()
