@@ -756,6 +756,44 @@ class DraftTransactionPostingServiceTest {
     }
 
     @Test
+    fun manualMappingPostsEditedAmountPartyAndNarrationWithoutSeparateDraftSave() = runBlocking {
+        database.draftTransactionDao().insert(
+            draft("manual-edited-values", "UNKNOWN").copy(
+                amountPaise = 25_000L,
+                eventKind = "UNKNOWN",
+                narration = "Original extracted narration",
+                merchantOrParty = "Original party"
+            )
+        )
+
+        val result = service.postDraft(
+            context = context,
+            draftId = "manual-edited-values",
+            bankLedgerId = LOAN_LIABILITY_LEDGER,
+            categoryLedgerId = EXPENSE_LEDGER,
+            allowManualLedgerMapping = true,
+            manualAmountPaise = 31_275L,
+            manualParty = "Corrected party",
+            manualNarration = "User corrected SMS details"
+        )
+
+        assertTrue(result.message, result.success)
+        val postedDraft = database.draftTransactionDao().getById("manual-edited-values")!!
+        assertEquals(31_275L, postedDraft.amountPaise)
+        assertEquals("Corrected party", postedDraft.merchantOrParty)
+        assertEquals("User corrected SMS details", postedDraft.narration)
+        val voucher = database.voucherDao().getAll().single()
+        assertTrue(voucher.narration.contains("Corrected party"))
+        assertTrue(voucher.narration.contains("User corrected SMS details"))
+        val entry = database.journalEntryDao().getByVoucherId(voucher.voucherId).single()
+        val lines = database.journalLineDao().getByEntryIds(listOf(entry.entryId)).associateBy { it.ledgerId }
+        assertEquals(31_275L, lines.getValue(LOAN_LIABILITY_LEDGER).debitAmountPaise)
+        assertEquals(31_275L, lines.getValue(EXPENSE_LEDGER).creditAmountPaise)
+        assertEquals(31_275L, lines.values.sumOf { it.debitAmountPaise })
+        assertEquals(31_275L, lines.values.sumOf { it.creditAmountPaise })
+    }
+
+    @Test
     fun manualMappingStillRejectsRemindersAndFailedOrInformationalMessages() = runBlocking {
         listOf("UPCOMING_REMINDER", "FAILED_TRANSACTION", "BALANCE_INFORMATION", "MANDATE_INFORMATION", "NON_FINANCIAL")
             .forEachIndexed { index, eventKind ->
