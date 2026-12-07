@@ -41,6 +41,9 @@ import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.core.ui.components.FinanceScreenHero
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
+import com.acctnaveen.familyaccounting.domain.accounting.FinancialScheduleMatch
+import com.acctnaveen.familyaccounting.domain.accounting.FinancialScheduleMatcher
+import com.acctnaveen.familyaccounting.domain.accounting.FinancialScheduleOccurrenceCalculator
 import com.acctnaveen.familyaccounting.domain.accounting.DraftTransactionPostingService
 import com.acctnaveen.familyaccounting.domain.accounting.SmsBankAccountSetupService
 import com.acctnaveen.familyaccounting.domain.accounting.SmsCrossChannelDuplicateMatcher
@@ -87,6 +90,12 @@ fun SmsReviewScreen() {
     val pendingDrafts by draftDao.getPendingForReview().collectAsState(
         initial = emptyList()
     )
+    val schedules by database.financialScheduleDao().observeAll().collectAsState(initial = emptyList())
+    val scheduleMatchesByDraft = remember(pendingDrafts, schedules) {
+        pendingDrafts.associate { draft ->
+            draft.draftId to FinancialScheduleMatcher.suggest(draft, schedules)
+        }
+    }
     val allDrafts by draftDao.getAll().collectAsState(initial = emptyList())
     val crossChannelDuplicateCandidates = remember(allDrafts) {
         SmsCrossChannelDuplicateMatcher().suggest(allDrafts)
@@ -132,6 +141,40 @@ fun SmsReviewScreen() {
 
     val selectedCategoryLedgers = remember {
         mutableStateMapOf<String, String>()
+    }
+    val selectedScheduleIds = remember {
+        mutableStateMapOf<String, String>()
+    }
+
+    suspend fun advanceSelectedSchedule(draftId: String, transactionDate: Long): String? {
+        val scheduleId = selectedScheduleIds[draftId] ?: return null
+        return try {
+            val dao = database.financialScheduleDao()
+            val schedule = dao.getById(scheduleId)
+            if (schedule == null || !schedule.isActive) {
+                selectedScheduleIds.remove(draftId)
+                null
+            } else {
+                val advance = FinancialScheduleOccurrenceCalculator.afterPostedTransaction(
+                    schedule, transactionDate
+                )
+                if (advance.shouldDeactivate || advance.nextDueDate == null) {
+                    dao.deactivate(scheduleId)
+                    selectedScheduleIds.remove(draftId)
+                    " • Linked schedule completed."
+                } else {
+                    dao.updateNextDueDate(scheduleId, advance.nextDueDate)
+                    selectedScheduleIds.remove(draftId)
+                    " • Next scheduled date: " + Instant.ofEpochMilli(advance.nextDueDate)
+                        .atZone(com.acctnaveen.familyaccounting.domain.accounting.IndianDateTime.zone)
+                        .format(DateTimeFormatter.ofPattern("dd MMM yyyy", Locale("en", "IN"))) + "."
+                }
+            }
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: Exception) {
+            " • Voucher posted, but schedule could not advance: ${exception.message ?: "review schedule"}."
+        }
     }
 
     val actionMessages = remember {
