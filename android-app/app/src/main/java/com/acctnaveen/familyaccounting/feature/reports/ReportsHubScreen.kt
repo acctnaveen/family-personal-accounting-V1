@@ -62,7 +62,7 @@ private val reportLinks = listOf(
 )
 
 @Composable
-fun ReportsHubScreen(refreshKey: Int = 0, professionalMode: Boolean = true) {
+fun ReportsHubScreen(refreshKey: Int = 0) {
     var destination by rememberSaveable { mutableStateOf(ReportDestination.CATALOGUE) }
     var searchText by rememberSaveable { mutableStateOf("") }
     var selectedCategory by rememberSaveable { mutableStateOf("All") }
@@ -77,12 +77,8 @@ fun ReportsHubScreen(refreshKey: Int = 0, professionalMode: Boolean = true) {
         if (destination == ReportDestination.CATALOGUE) {
             FinanceScreenHero(
                 eyebrow = "Insights • Statements • Analysis",
-                title = if (professionalMode) "Professional Reports Centre" else "Reports Centre",
-                description = if (professionalMode) {
-                    "Search financial statements, ledger reports and transaction analysis. Every report is backed by validated posted journal data and can be opened for its supporting detail."
-                } else {
-                    "Explore your financial position, spending and account activity. Open any report to inspect its supporting transactions."
-                },
+                title = "Professional Reports Centre",
+                description = "Search financial statements, ledger reports and transaction analysis. Every report is backed by validated posted journal data and can be opened for its supporting detail.",
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
             OutlinedTextField(
