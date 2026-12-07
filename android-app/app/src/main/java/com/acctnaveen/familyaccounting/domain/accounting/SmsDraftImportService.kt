@@ -182,7 +182,16 @@ class SmsDraftImportService(
                         senderAddress = senderAddress
                     )
                 }
+                val normalizedTransactionReference = parsed.transactionReference
+                    ?.trim()
+                    ?.replace(Regex("\\s+"), "")
+                    ?.uppercase(Locale.ROOT)
+                    ?.takeIf { it.length >= 6 }
+                val existingByPostedReference = normalizedTransactionReference?.let {
+                    draftDao.findPostedByNormalizedTransactionReference(it)
+                }
                 val existing = existingByInboxIdentity
+                    ?: existingByPostedReference
                     ?: draftDao.findByFingerprint(parsed.sourceFingerprint).firstOrNull()
 
                 if (existing != null) {
