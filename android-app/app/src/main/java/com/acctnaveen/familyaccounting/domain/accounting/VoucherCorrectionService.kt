@@ -166,6 +166,12 @@ class VoucherCorrectionService(
                 postingService.postVoucherInTransaction(
                     database, replacementVoucher, replacementEntry, replacementLines
                 )
+                // Keep source drill-downs and posted-SMS metadata attached to the
+                // live corrected voucher while retaining the original journal as audit history.
+                database.draftTransactionDao().relinkPostedVoucherAfterCorrection(
+                    originalVoucherId = originalVoucherId,
+                    replacementVoucherId = replacementVoucherId
+                )
 
                 VoucherCorrectionResult(
                     success = true,
