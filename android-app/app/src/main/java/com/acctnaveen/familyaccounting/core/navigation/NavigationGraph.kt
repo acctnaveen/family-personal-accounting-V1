@@ -158,7 +158,7 @@ fun NavigationGraph(
             TopAppBar(
                 title = {
                     Column {
-                        Text("Family Accounting", style = MaterialTheme.typography.titleLarge)
+                        Text("Family & Personal", style = MaterialTheme.typography.titleLarge)
                         Text(
                             pageTitle,
                             style = MaterialTheme.typography.labelMedium,
@@ -179,14 +179,14 @@ fun NavigationGraph(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                 )
             )
         },
         bottomBar = {
             NavigationBar(
-                containerColor = MaterialTheme.colorScheme.surface,
-                tonalElevation = 3.dp
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                tonalElevation = 2.dp
             ) {
                 val navigationItems = BottomNavItem.items.map { item ->
                     when (item.route) {
