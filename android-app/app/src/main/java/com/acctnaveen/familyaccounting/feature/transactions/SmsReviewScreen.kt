@@ -1724,7 +1724,7 @@ private fun SmsDraftCard(
                 )
                 Column {
                     Text("Manual debit / credit mapping", style = MaterialTheme.typography.titleSmall)
-                    Text("Choose any two active posting ledgers. SMS direction will not decide Dr or Cr.", style = MaterialTheme.typography.bodySmall)
+                    Text("Choose any two active posting ledgers. Your selection defines Dr and Cr, regardless of SMS direction or suggested purpose. Reminders, failed payments and informational messages remain non-postable.", style = MaterialTheme.typography.bodySmall)
                 }
             }
             if (manualMappingEnabled) {
@@ -1748,7 +1748,7 @@ private fun SmsDraftCard(
                     enabled = !isProcessing && manualDebitLedgerId.isNotBlank() &&
                         manualCreditLedgerId.isNotBlank() && manualDebitLedgerId != manualCreditLedgerId &&
                         draft.amountPaise > 0L &&
-                        draft.eventKind !in setOf("UPCOMING_REMINDER", "FAILED_TRANSACTION", "BALANCE_INFORMATION", "MANDATE_INFORMATION", "NON_FINANCIAL", "REFUND", "REVERSAL"),
+                        draft.eventKind !in setOf("UPCOMING_REMINDER", "FAILED_TRANSACTION", "BALANCE_INFORMATION", "MANDATE_INFORMATION", "NON_FINANCIAL"),
                     modifier = Modifier.fillMaxWidth()
                 ) { Text(if (isProcessing) "Posting..." else "Post with selected Dr / Cr ledgers") }
             }
