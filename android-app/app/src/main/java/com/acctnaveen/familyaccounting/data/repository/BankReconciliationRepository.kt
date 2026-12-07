@@ -34,7 +34,9 @@ class BankReconciliationRepository(context: Context) {
     ): BankReconciliationOutcome = withContext(Dispatchers.IO) {
         require(ledgerId.isNotBlank()) { "Select a bank ledger." }
         require(statementDate >= 0L) { "Statement date is invalid." }
-        require(statementBalancePaise >= 0L) { "Statement balance cannot be negative." }
+        // Negative balances are valid for bank overdrafts. Keep the signed
+        // statement balance so it can reconcile to a credit balance in the
+        // debit-normal bank ledger.
 
         database.withTransaction {
             val ledger = database.ledgerDao().getById(ledgerId)

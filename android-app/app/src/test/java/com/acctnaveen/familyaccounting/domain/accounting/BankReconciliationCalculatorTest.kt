@@ -268,6 +268,26 @@ class BankReconciliationCalculatorTest {
         assertTrue(result.isMatched)
     }
 
+    @Test
+    fun negativeStatementBalanceSupportsBankOverdraftReconciliation() {
+        val result = calculator.calculate(
+            ledger = bank,
+            vouchers = emptyList(),
+            entries = listOf(entry("e1", "v1", 100L)),
+            lines = listOf(
+                line("l1", "e1", "bank", credit = 25_000L),
+                line("l2", "e1", "capital", debit = 25_000L)
+            ),
+            statementDate = 200L,
+            statementBalancePaise = -25_000L
+        )
+
+        assertEquals(-25_000L, result.bookBalancePaise)
+        assertEquals(-25_000L, result.statementBalancePaise)
+        assertEquals(0L, result.differencePaise)
+        assertTrue(result.isMatched)
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun nonAssetLedgerIsRejected() {
 

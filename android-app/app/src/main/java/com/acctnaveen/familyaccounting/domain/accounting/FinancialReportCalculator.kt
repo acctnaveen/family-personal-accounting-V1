@@ -226,12 +226,10 @@ class FinancialReportCalculator {
         val ledgerIdsWithChildren = ledgers.mapNotNull { it.parentLedgerId }.toSet()
         lines.map { it.ledgerId }.distinct().forEach { ledgerId ->
             val ledger = ledgerMap[ledgerId] ?: return@forEach
-            if (!ledger.isActive) {
-                integrityIssues += ReportIntegrityIssue(
-                    "POSTED_TO_INACTIVE_LEDGER",
-                    "Posted journal lines use inactive ledger '${ledger.ledgerName}'. Review the ledger status."
-                )
-            }
+            // Current active status controls whether a ledger may receive new
+            // postings. It does not retroactively invalidate journal lines
+            // that were valid when originally posted. Historical deactivation
+            // must not make the Trial Balance / Balance Sheet appear corrupt.
             if (ledgerId in ledgerIdsWithChildren) {
                 integrityIssues += ReportIntegrityIssue(
                     "POSTING_TO_GROUP_LEDGER",

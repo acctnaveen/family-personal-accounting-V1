@@ -19,11 +19,36 @@ class CreditCardBalanceCalculator {
         validatedLines: List<PostedGlLine>
     ): List<CreditCardLedgerBalance> {
         val parentLedgerIds = ledgers.mapNotNull { it.parentLedgerId }.toSet()
+        val ledgersById = ledgers.associateBy { it.ledgerId }
+        // The seeded Chart of Accounts places individual cards below the
+        // "Credit Card Outstanding" group (code 2010). A user's child ledger
+        // may simply be named "HDFC" and receive an ordinary generated code;
+        // name/code-only detection silently omitted such balances.
+        val creditCardGroupIds = ledgers.filter { ledger ->
+            ledger.ledgerCode.equals("2010", ignoreCase = true) ||
+                ledger.ledgerName.contains("credit card outstanding", ignoreCase = true) ||
+                ledger.accountSubType.equals("CREDIT_CARD", ignoreCase = true)
+        }.map { it.ledgerId }.toSet()
+
+        fun belongsToCreditCardGroup(ledger: LedgerEntity): Boolean {
+            val visited = mutableSetOf<String>()
+            var parentId = ledger.parentLedgerId
+            while (!parentId.isNullOrBlank() && visited.add(parentId)) {
+                if (parentId in creditCardGroupIds) return true
+                parentId = ledgersById[parentId]?.parentLedgerId
+            }
+            return false
+        }
+
         val cardLedgers = ledgers.filter { ledger ->
             ledger.accountType.equals("LIABILITY", ignoreCase = true) &&
                 ledger.ledgerId !in parentLedgerIds &&
-                (ledger.ledgerName.contains("credit card", ignoreCase = true) ||
-                    ledger.ledgerCode.startsWith("CC", ignoreCase = true))
+                (
+                    belongsToCreditCardGroup(ledger) ||
+                        ledger.accountSubType.equals("CREDIT_CARD", ignoreCase = true) ||
+                        ledger.ledgerName.contains("credit card", ignoreCase = true) ||
+                        ledger.ledgerCode.startsWith("CC", ignoreCase = true)
+                )
         }
 
         return cardLedgers.map { ledger ->
