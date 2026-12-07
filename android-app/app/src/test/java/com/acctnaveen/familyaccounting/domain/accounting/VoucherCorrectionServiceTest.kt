@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.acctnaveen.familyaccounting.data.local.database.AppDatabase
 import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
+import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
@@ -49,6 +50,19 @@ class VoucherCorrectionServiceTest {
     @Test
     fun correctionAtomicallyReversesOriginalAndPostsReplacement() = runBlocking {
         insertOriginalVoucher()
+        database.draftTransactionDao().insert(
+            DraftTransactionEntity(
+                draftId = "sms-source",
+                sourceType = "SMS",
+                sourceFingerprint = "sms-fingerprint",
+                transactionDate = 1_700_000_000_000L,
+                amountPaise = 15_000L,
+                direction = "DEBIT",
+                narration = "Original SMS evidence",
+                status = "POSTED",
+                postedVoucherId = "original"
+            )
+        )
 
         val correctedLines = listOf(
             JournalLineEntity("new-bank", "preview", "bank", 0L, 17_000L),
@@ -69,6 +83,7 @@ class VoucherCorrectionServiceTest {
             it.voucherId != "original" && it.voucherType == "PAYMENT"
         }
         assertTrue(replacement.narration.contains("Corrected grocery purchase"))
+        assertEquals(replacement.voucherId, database.draftTransactionDao().getById("sms-source")?.postedVoucherId)
         assertEquals(1_800_000_000_000L, replacement.voucherDate)
         assertEquals(1_700_000_000_000L, database.voucherDao().getById("original")?.voucherDate)
         val replacementEntry = database.journalEntryDao().getByVoucherId(replacement.voucherId).single()
