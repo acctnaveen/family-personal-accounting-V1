@@ -1569,7 +1569,7 @@ private fun SmsDraftCard(
                 )
                 DraftDetailRow(
                     label = "Bank SMS total",
-                    value = "₹" + BigDecimal.valueOf(draft.amountPaise, 2).toPlainString()
+                    value = "₹" + BigDecimal.valueOf(editedAmountPaise ?: draft.amountPaise, 2).toPlainString()
                 )
                 Text("Loan liability ledger", style = MaterialTheme.typography.labelLarge)
                 LedgerDropdown(
@@ -1614,7 +1614,7 @@ private fun SmsDraftCard(
                     placeholder = "Select charges expense ledger (if charges > 0)",
                     onSelected = { emiChargesLedgerId = it }
                 )
-                val splitMatches = emiSplitTotal == draft.amountPaise && (emiPrincipalPaise ?: 0L) > 0L &&
+                val splitMatches = emiSplitTotal == editedAmountPaise && (emiPrincipalPaise ?: 0L) > 0L &&
                     (emiInterestPaise ?: -1L) >= 0L && (emiChargesPaise ?: -1L) >= 0L &&
                     ((emiInterestPaise ?: 0L) == 0L || emiInterestLedgerId.isNotBlank()) &&
                     ((emiChargesPaise ?: 0L) == 0L || emiChargesLedgerId.isNotBlank())
@@ -1629,7 +1629,7 @@ private fun SmsDraftCard(
                     Text("Dr Loan Liability  ₹" + BigDecimal.valueOf(emiPrincipalPaise!!, 2).toPlainString())
                     if (emiInterestPaise!! > 0L) Text("Dr Interest Expense  ₹" + BigDecimal.valueOf(emiInterestPaise, 2).toPlainString())
                     if (emiChargesPaise!! > 0L) Text("Dr Charges Expense  ₹" + BigDecimal.valueOf(emiChargesPaise, 2).toPlainString())
-                    Text("Cr Bank  ₹" + BigDecimal.valueOf(draft.amountPaise, 2).toPlainString())
+                    Text("Cr Bank  ₹" + BigDecimal.valueOf(editedAmountPaise ?: draft.amountPaise, 2).toPlainString())
                 }
                 Button(
                     onClick = {
@@ -1669,8 +1669,8 @@ private fun SmsDraftCard(
                     onSelected = { selectedCardExpenseLedgerId = it }
                 )
                 if (selectedCategoryLedgerId.isNotBlank() && selectedCardExpenseLedgerId.isNotBlank()) {
-                    Text("Dr Expense  ₹" + amount)
-                    Text("Cr Credit Card Liability  ₹" + amount)
+                    Text("Dr Expense  ₹" + BigDecimal.valueOf(editedAmountPaise ?: draft.amountPaise, 2).toPlainString())
+                    Text("Cr Credit Card Liability  ₹" + BigDecimal.valueOf(editedAmountPaise ?: draft.amountPaise, 2).toPlainString())
                 }
                 Button(
                     onClick = {
@@ -1678,7 +1678,7 @@ private fun SmsDraftCard(
                         onPostCardPurchase(selectedCardExpenseLedgerId, amountPaise, editedParty, editedNarration)
                     },
                     enabled = !isProcessing && selectedCategoryLedgerId.isNotBlank() &&
-                        selectedCardExpenseLedgerId.isNotBlank() && draft.amountPaise > 0L,
+                        selectedCardExpenseLedgerId.isNotBlank() && editedAmountPaise != null && editedAmountPaise > 0L && editedNarration.isNotBlank(),
                     modifier = Modifier.fillMaxWidth()
                 ) { Text(if (isProcessing) "Posting card purchase..." else "Confirm and post card purchase") }
             }
@@ -1730,7 +1730,7 @@ private fun SmsDraftCard(
                             Text("Dr  ${debitLedger.ledgerName}", color = MaterialTheme.colorScheme.primary)
                             Text("Cr  ${creditLedger.ledgerName}", color = MaterialTheme.colorScheme.tertiary)
                             Text(
-                                "₹" + BigDecimal.valueOf(draft.amountPaise, 2).toPlainString(),
+                                "₹" + BigDecimal.valueOf(editedAmountPaise ?: draft.amountPaise, 2).toPlainString(),
                                 style = MaterialTheme.typography.bodyMedium
                             )
                             Text(
