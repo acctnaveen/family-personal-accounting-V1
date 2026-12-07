@@ -79,7 +79,7 @@ fun ReportsHubScreen(refreshKey: Int = 0, professionalMode: Boolean = true) {
                 eyebrow = "Insights • Statements • Analysis",
                 title = if (professionalMode) "Professional Reports Centre" else "Reports Centre",
                 description = if (professionalMode) {
-                    "Search financial statements, ledger reports and transaction analysis. All reports remain available in both modes."
+                    "Search financial statements, ledger reports and transaction analysis. Every report is backed by validated posted journal data and can be opened for its supporting detail."
                 } else {
                     "Explore your financial position, spending and account activity. Open any report to inspect its supporting transactions."
                 },
