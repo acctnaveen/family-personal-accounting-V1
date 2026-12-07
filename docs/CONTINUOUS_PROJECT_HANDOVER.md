@@ -45,16 +45,18 @@ Every report and history destination must offer Excel (.xlsx) export. Summary re
 
 ## Current verified GitHub checkpoint — 7 December 2026
 
-- Main HEAD at the start of the current work: `8577cf99831e1be8bf836c1e237cc70b1784d36d`.
-- PR #116 is merged to main. Its scope includes completed UPI/NACH/AutoPay debit recognition, exact India time display and purpose-aware merchant automation rules.
-- Latest observed main Actions run #47620649286 passed the `Test and Build Android App` job.
-- Repository permission response confirmed Admin, Maintain, Pull and Push access.
-- No open PRs existed when the current integration branch was created.
-- Current single integration branch: `feat/personal-accounting-final-overhaul`.
-- The current branch contains manual SMS GL mapping, ledger-wise particulars/report-header corrections, a dedicated Detailed P&L catalogue entry, a shared visual-theme refresh and regression tests.
-- Current branch CI and physical-device acceptance are not yet certified.
-- The detailed current source audit and acceptance gates are in `docs/PERSONAL_ACCOUNTING_FINAL_OVERHAUL_AUDIT_2026-12-07.md`.
-- The PR #110 notes below are a historical implementation checkpoint. They must not be read as the current branch/PR status; reconcile them with the latest master tracker and current audit before resuming work.
+- Main HEAD at the start of the current work: `8577cf99831e1be8bf836c1e237cc70b1784d36d`; PR #116 is merged and includes UPI/NACH/AutoPay debit recognition, exact India time display and purpose-aware merchant rules.
+- Current single integration PR: [#117](https://github.com/acctnaveen/family-personal-accounting-V1/pull/117), branch `feat/personal-accounting-final-overhaul`. Main remains unchanged.
+- Code head `3df39e5cc0ff8ef97f278ed3d0d642399d4b1302` passed exact-head Actions run #47834474751: manifest/resource validation, all unit tests and debug APK build. Debug APK artifact `16066497847`; Room schema artifact `16066587504`. Release signing/AAB was skipped.
+- PR #117 passes edited SMS amount/party/narration through normal, manual GL, card-purchase and EMI posting. Manual Dr/Cr selection is authoritative across active postable leaf ledgers; non-financial, failed and reminder SMS remain blocked.
+- Historical posted entries remain valid and visible after ledger deactivation; inactive ledgers remain blocked for new posting. Day Book and P&L details identify the ledger whose running balance is shown.
+- Detailed P&L totals and ledger balances use the canonical report engine; voucher details and Excel export use the six-column history layout with a mismatch warning if independent snapshots do not reconcile.
+- Recurring schedules now support optional bank/category/loan/card ledger links. SMS Review suggests schedule matches with reasons; applying a match pre-fills ledgers, and the schedule advances only after successful confirmed posting.
+- The UI uses one unified workspace with refreshed shared theme, primary screen headers and navigation. Legacy Simple/Pro branches are removed. Key screens were refreshed; nested screen and device acceptance remains open.
+- A documentation-only update followed the validated code head; verify the latest PR-head Actions run after the documentation commits before merge.
+- No physical-device, populated real-statement, spreadsheet-app or backup/restore acceptance is claimed.
+- Detailed source audit and remaining gates: `docs/PERSONAL_ACCOUNTING_FINAL_OVERHAUL_AUDIT_2026-12-07.md`.
+- The PR #110 notes below are historical implementation records, not the current PR status.
 
 ## Historical PR #110 implementation baseline (now part of main)
 
@@ -86,7 +88,7 @@ Every report and history destination must offer Excel (.xlsx) export. Summary re
 - AccountingRules normal-balance/purpose validation and tests; Chart of Accounts hierarchy and normal-side display.
 - Inline searchable ledger creation in Quick Entry; used ledgers are deactivated rather than hard-deleted.
 - PIN/biometric app lock; encrypted backup codec; transactional restore with recovery snapshot.
-- Room database version 16 and migration tests from every supported starting version 1–15.
+- Room database version 20 on the current main baseline; migration sequence and upgrade tests are present. The final-overhaul branch did not change the Room schema version.
 
 ## Historical outstanding worklist from the PR #110 checkpoint — revalidate against current main
 
@@ -96,7 +98,7 @@ Every report and history destination must offer Excel (.xlsx) export. Summary re
 4. Extend golden accounting fixtures for Journal, correction, reversal and asset disposal; complete independent hand-calculated report reconciliation.
 5. Card statement register, posted-payment linking, partial allocation, reversal handling and remaining-due calculation are implemented in PR #110. Still add statement-total versus validated card-ledger balance variance at statement date, then verify combined CI and device acceptance.
 6. Asset acquisition/funding/disposal history with appropriate journal treatment.
-7. Recurring commitment templates and confirmed payment matching.
+7. PR #117 adds saved-schedule ledger links, explainable SMS schedule matching and post-success due-date advancement. Still verify recurring-pattern-to-schedule creation and populated-device matching behavior.
 8. Family contributions, member balances and settlement accounting.
 9. Audit every Home, Activity, Accounts, Reports and Settings destination for dead/duplicate navigation, discoverability and critical states.
 10. Accessibility and responsive testing: small screens, landscape, large text, TalkBack and light/dark mode.
@@ -106,7 +108,7 @@ Every report and history destination must offer Excel (.xlsx) export. Summary re
 
 ## Engineering guardrails
 
-- Keep the implementation on the single PR #110 branch unless the owner explicitly changes this instruction. Current PR #110 remains draft; do not merge until latest-head CI and remaining acceptance checks pass.
+- Keep the implementation on the single PR #117 branch unless the owner explicitly changes this instruction. PR #110 is historical; keep PR #117 open until latest-head CI and remaining acceptance checks pass.
 - Pre-release test database resets and schema redesign are allowed; current test data has no preservation guarantee. Keep migration/schema tests for the final schema and supported upgrade path. Before first public release, establish the baseline; every later production upgrade must preserve real user data.
 - Every report uses integrity-validated posted GL lines and explicit date semantics.
 - On-screen totals and exports must share the same calculation result.
@@ -117,8 +119,8 @@ Every report and history destination must offer Excel (.xlsx) export. Summary re
 ## How to resume
 
 1. Read this file and `docs/MASTER_IMPLEMENTATION_TRACKER.md`.
-2. Fetch live PR #110 metadata and its latest CI run/jobs.
-3. Continue the first genuinely unchecked item above on the same branch.
+2. Fetch live PR #117 metadata and its latest CI run/jobs.
+3. Continue the first genuinely unchecked item above on `feat/personal-accounting-final-overhaul`; do not create a parallel PR.
 4. Update this handover and tracker with the exact commit, PR and CI evidence after substantial work.
 
 
