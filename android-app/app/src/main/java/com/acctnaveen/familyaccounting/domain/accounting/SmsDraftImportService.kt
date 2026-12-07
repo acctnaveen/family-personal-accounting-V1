@@ -243,11 +243,7 @@ class SmsDraftImportService(
                 SmsDraftImportResult(
                     imported = true,
                     duplicate = false,
-                    message = if (bankAccountId != null) {
-                        "SMS saved for review. Bank account and reported balance checked. No accounting entry was posted."
-                    } else {
-                        "SMS saved for review. Bank account could not be identified. No accounting entry was posted."
-                    },
+                    message = "SMS saved for review. No bank account was created from inferred SMS digits, and no accounting entry was posted.",
                     draftId = draftId
                 )
             }
