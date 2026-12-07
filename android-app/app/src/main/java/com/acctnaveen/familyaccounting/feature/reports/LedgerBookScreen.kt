@@ -176,7 +176,7 @@ fun LedgerBookScreen(bookType: String, externalRefreshKey: Int = 0) {
         FinanceScreenHero(
             eyebrow = "PERSONAL ACCOUNT • $bookType BOOK",
             title = report?.ledger?.ledgerName ?: "$bookType Book",
-            description = report?.let { "\${it.ledger.accountType} • $appliedFrom to $appliedTo • Opening, movement and ledger-wise running balance" }
+            description = report?.let { "${it.ledger.accountType} • $appliedFrom to $appliedTo • Opening, movement and ledger-wise running balance" }
                 ?: "Choose a ledger to review its posted activity and running balance."
         )
         OutlinedButton(onClick = { menu = true }, modifier = Modifier.fillMaxWidth()) {
