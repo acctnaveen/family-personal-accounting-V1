@@ -27,7 +27,7 @@ class AppDatabaseRoomMigrationTest {
     }
 
     @Test
-    fun roomValidatesVersion17To20MigrationAndPreservesPostedRows() = runBlocking {
+    fun roomValidatesVersion17To21MigrationAndPreservesPostedRows() = runBlocking {
         context.deleteDatabase(TEST_DATABASE_NAME)
         val initial = Room.databaseBuilder(
             context,
@@ -123,7 +123,7 @@ class AppDatabaseRoomMigrationTest {
         raw.version = 17
         raw.close()
 
-        // Room runs migrations through version 20 and validates the generated schema.
+        // Room runs migrations through version 21 and validates the generated schema.
         val migrated = Room.databaseBuilder(
             context,
             AppDatabase::class.java,
@@ -132,7 +132,8 @@ class AppDatabaseRoomMigrationTest {
              .addMigrations(
                 AppDatabase.MIGRATION_17_18,
                 AppDatabase.MIGRATION_18_19,
-                AppDatabase.MIGRATION_19_20
+                AppDatabase.MIGRATION_19_20,
+                AppDatabase.MIGRATION_20_21
             )
             .allowMainThreadQueries()
             .build()
@@ -169,6 +170,6 @@ class AppDatabaseRoomMigrationTest {
     }
 
     private companion object {
-        const val TEST_DATABASE_NAME = "room-migration-17-to-20.db"
+        const val TEST_DATABASE_NAME = "room-migration-17-to-21.db"
     }
 }
