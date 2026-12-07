@@ -42,7 +42,8 @@ private data class PostedVoucherDetailState(
 fun PostedVoucherDetailDialog(
     voucherId: String,
     onDismiss: () -> Unit,
-    onReverseRequested: (() -> Unit)? = null
+    onReverseRequested: (() -> Unit)? = null,
+    onEditRequested: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     var detail by remember(voucherId) { mutableStateOf<PostedVoucherDetailState?>(null) }
@@ -157,9 +158,16 @@ fun PostedVoucherDetailDialog(
             TextButton(onClick = onDismiss) { Text("Close") }
         },
         dismissButton = {
-            if (onReverseRequested != null && canReverse && !loading && error == null) {
-                TextButton(onClick = onReverseRequested) {
-                    Text("Reverse voucher")
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (onEditRequested != null && canReverse && !loading && error == null) {
+                    TextButton(onClick = onEditRequested) {
+                        Text("Edit / Correct")
+                    }
+                }
+                if (onReverseRequested != null && canReverse && !loading && error == null) {
+                    TextButton(onClick = onReverseRequested) {
+                        Text("Reverse voucher")
+                    }
                 }
             }
         }
