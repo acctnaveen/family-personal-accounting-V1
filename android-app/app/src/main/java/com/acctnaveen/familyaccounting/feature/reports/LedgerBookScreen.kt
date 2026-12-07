@@ -1,5 +1,7 @@
 package com.acctnaveen.familyaccounting.feature.reports
 
+import com.acctnaveen.familyaccounting.core.ui.components.FinanceScreenHero
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -138,6 +140,7 @@ fun LedgerBookScreen(bookType: String, externalRefreshKey: Int = 0) {
                         type = row.voucherType,
                         narration = row.narration,
                         particulars = listOf(
+                            ledger.ledgerName,
                             allLinesByEntry[row.entryId].orEmpty()
                                 .filter { it.ledgerId != ledger.ledgerId }
                                 .mapNotNull { it.ledgerName }
@@ -170,8 +173,12 @@ fun LedgerBookScreen(bookType: String, externalRefreshKey: Int = 0) {
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("$bookType Book", style = MaterialTheme.typography.headlineMedium)
-        Text("Ledger balances and posted transactions", style = MaterialTheme.typography.bodyMedium)
+        FinanceScreenHero(
+            eyebrow = "PERSONAL ACCOUNT • $bookType BOOK",
+            title = report?.ledger?.ledgerName ?: "$bookType Book",
+            description = report?.let { "\${it.ledger.accountType} • $appliedFrom to $appliedTo • Opening, movement and ledger-wise running balance" }
+                ?: "Choose a ledger to review its posted activity and running balance."
+        )
         OutlinedButton(onClick = { menu = true }, modifier = Modifier.fillMaxWidth()) {
             Text(report?.ledger?.ledgerName ?: "Select ledger")
         }
