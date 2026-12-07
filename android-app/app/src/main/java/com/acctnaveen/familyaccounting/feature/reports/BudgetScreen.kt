@@ -1,5 +1,7 @@
 package com.acctnaveen.familyaccounting.feature.reports
 
+import com.acctnaveen.familyaccounting.core.ui.components.FinanceScreenHero
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -115,11 +117,10 @@ fun BudgetScreen(externalRefreshKey: Int = 0) {
         modifier = Modifier.fillMaxWidth().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text("Budgets and spending limits", style = MaterialTheme.typography.headlineSmall)
-        Text(
-            "Set limits for expense categories and track posted spending against each budget.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+        FinanceScreenHero(
+            eyebrow = "PERSONAL FINANCIAL PLANNING",
+            title = "Budgets & Spending Limits",
+            description = "Set limits by expense ledger and compare budgets with actual posted spending."
         )
 
         Card(
