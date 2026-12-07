@@ -427,6 +427,26 @@ class FinancialReportCalculatorTest {
     }
 
     @Test
+    fun historicalPostingToInactiveLedgerRemainsValidAndIncludedInReports() {
+        val historicalCash = cash.copy(isActive = false)
+        val result = calculator.calculate(
+            ledgers = listOf(historicalCash, sales),
+            vouchers = listOf(voucher("v1", "JV-001", 100L, "Historical receipt")),
+            entries = listOf(entry("e1", "v1", 100L)),
+            lines = listOf(
+                line("l1", "e1", "cash", debit = 25_000L),
+                line("l2", "e1", "sales", credit = 25_000L)
+            )
+        )
+
+        assertEquals(25_000L, result.ledgerRows.single { it.ledgerId == "cash" }.totalDebitPaise)
+        assertEquals(25_000L, result.profitLoss.totalIncomePaise)
+        assertTrue(result.integrityIssues.none { it.code == "POSTED_TO_INACTIVE_LEDGER" })
+        assertTrue(result.trialBalance.isBalanced)
+        assertTrue(result.balanceSheet.isBalanced)
+    }
+
+    @Test
     fun unknownAccountType_isSurfacedAsIntegrityIssue() {
         val unknown = LedgerEntity(
             ledgerId = "legacy-unknown",
