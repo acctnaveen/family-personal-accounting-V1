@@ -29,7 +29,9 @@ import com.acctnaveen.familyaccounting.data.repository.ValidatedReportSnapshotRe
 import com.acctnaveen.familyaccounting.domain.accounting.AccountingVoucherClassification
 import java.math.BigDecimal
 import java.text.NumberFormat
+import java.time.Instant
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import java.time.ZoneId
 import java.util.Locale
 
@@ -239,6 +241,14 @@ fun ProfitLossDrilldownScreen(refreshKey: Int = 0) {
                         BigDecimal.valueOf(Math.subtractExact(row.incomePaise, row.expensePaise), 2).toPlainString()
                     ))
                 }
+                current.vouchers.forEach { row ->
+                    add(listOf(
+                        "Voucher", row.voucher.voucherNumber, row.source,
+                        BigDecimal.valueOf(row.incomePaise, 2).toPlainString(),
+                        BigDecimal.valueOf(row.expensePaise, 2).toPlainString(),
+                        BigDecimal.valueOf(Math.subtractExact(row.incomePaise, row.expensePaise), 2).toPlainString()
+                    ))
+                }
             }
             ReportTableExcelExportActions(
                 reportTitle = "Profit and Loss Detailed",
@@ -296,7 +306,37 @@ fun ProfitLossDrilldownScreen(refreshKey: Int = 0) {
                     }
                 }
             }
-            Text("Tap any ledger or source to see the original vouchers and every Dr/Cr ledger line.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Voucher-wise detail", style = MaterialTheme.typography.titleMedium)
+            if (current.vouchers.isEmpty()) {
+                Text("No income or expense vouchers were posted in this financial year.")
+            } else {
+                current.vouchers.forEach { row ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth().clickable {
+                            val zone = ZoneId.of("Asia/Kolkata")
+                            sharedDrillDownRequest = ReportDrillDownRequest(
+                                title = "${row.voucher.voucherNumber} — ${row.source}",
+                                ledgerIds = emptySet(),
+                                fromDateInclusive = current.fromDate.atStartOfDay(zone).toInstant().toEpochMilli(),
+                                toDateInclusive = current.toDate.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1L,
+                                voucherIds = setOf(row.voucher.voucherId)
+                            )
+                        }
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                "${formatProfitLossDate(row.voucher.voucherDate)} • ${row.voucher.voucherNumber}",
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            Text(row.voucher.narration, style = MaterialTheme.typography.bodyMedium)
+                            Text("Source: ${row.source}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            SummaryLine("Income", money.format(BigDecimal.valueOf(row.incomePaise, 2)))
+                            SummaryLine("Expense", money.format(BigDecimal.valueOf(row.expensePaise, 2)))
+                        }
+                    }
+                }
+            }
+            Text("Tap a ledger, source or voucher to inspect the original journal lines and complete Dr/Cr impact.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 
@@ -319,3 +359,10 @@ private fun SummaryLine(label: String, value: String) {
         Text(value, style = MaterialTheme.typography.bodyMedium)
     }
 }
+
+
+private fun formatProfitLossDate(timestamp: Long): String =
+    Instant.ofEpochMilli(timestamp)
+        .atZone(ZoneId.of("Asia/Kolkata"))
+        .toLocalDate()
+        .format(DateTimeFormatter.ofPattern("dd MMM yyyy", Locale("en", "IN")))
