@@ -1,4 +1,6 @@
 
+
+import com.acctnaveen.familyaccounting.core.ui.components.FinanceScreenHero
 package com.acctnaveen.familyaccounting.feature.accounts
 
 import androidx.compose.foundation.layout.Arrangement
@@ -85,14 +87,10 @@ fun BankAccountsScreen() {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                text = "Bank Accounts",
-                style = MaterialTheme.typography.titleLarge
-            )
-            Text(
-                text = "Add accounts manually or discover them from imported bank SMS. " +
-                    "Only the last four account digits are stored.",
-                style = MaterialTheme.typography.bodySmall
+            FinanceScreenHero(
+                eyebrow = "PERSONAL FINANCE • BANKING",
+                title = "Bank Accounts",
+                description = "Link each personal bank account to its ledger. Only the last four account digits are stored."
             )
             if (ledgerLoadError.isNotBlank()) {
                 Text(
