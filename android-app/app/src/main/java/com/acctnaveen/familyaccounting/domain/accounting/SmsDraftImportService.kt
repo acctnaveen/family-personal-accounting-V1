@@ -190,8 +190,13 @@ class SmsDraftImportService(
                 val existingByPostedReference = normalizedTransactionReference?.let {
                     draftDao.findPostedByNormalizedTransactionReference(it)
                 }
+                val existingByOriginalSms = draftDao.findPostedByOriginalSms(
+                    originalMessage = parsed.originalMessage,
+                    senderAddress = senderAddress
+                )
                 val existing = existingByInboxIdentity
                     ?: existingByPostedReference
+                    ?: existingByOriginalSms
                     ?: draftDao.findByFingerprint(parsed.sourceFingerprint).firstOrNull()
 
                 if (existing != null) {
