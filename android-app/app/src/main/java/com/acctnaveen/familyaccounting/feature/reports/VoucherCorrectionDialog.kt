@@ -69,9 +69,9 @@ fun VoucherCorrectionDialog(
             val data = withContext(Dispatchers.IO) {
                 val db = DatabaseProvider.getDatabase(context.applicationContext)
                 val voucher = db.voucherDao().getById(voucherId)
-                    ?: error("Voucher not found.")
+                    ?: kotlin.error("Voucher not found.")
                 val entries = db.journalEntryDao().getByVoucherId(voucherId)
-                if (entries.isEmpty()) error("No posted journal entry exists for this voucher.")
+                if (entries.isEmpty()) kotlin.error("No posted journal entry exists for this voucher.")
                 val originalLines = db.journalLineDao().getByEntryIds(entries.map { it.entryId })
                 val allLedgers = db.ledgerDao().getAll()
                 Triple(voucher, originalLines, allLedgers)
