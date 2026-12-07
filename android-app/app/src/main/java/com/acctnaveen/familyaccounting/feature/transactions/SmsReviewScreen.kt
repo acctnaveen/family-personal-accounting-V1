@@ -1727,6 +1727,13 @@ private fun SmsDraftCard(
                     Text("Choose any two active posting ledgers. Your selection defines Dr and Cr, regardless of SMS direction or suggested purpose. Reminders, failed payments and informational messages remain non-postable.", style = MaterialTheme.typography.bodySmall)
                 }
             }
+            if (manualMappingEnabled && draft.eventKind in setOf("REFUND", "REVERSAL")) {
+                Text(
+                    "This creates a user-mapped Journal entry. It is not a linked reversal of the original voucher; match the original separately if you need a formal reversal.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.tertiary
+                )
+            }
             if (manualMappingEnabled) {
                 Text("Debit ledger (Dr)", style = MaterialTheme.typography.labelLarge)
                 LedgerDropdown(allPostableLedgers, manualDebitLedgerId, "Select any debit ledger") { manualDebitLedgerId = it }
