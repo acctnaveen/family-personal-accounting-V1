@@ -268,7 +268,6 @@ class BankReconciliationCalculatorTest {
         assertTrue(result.isMatched)
     }
 
-    @Test(expected = IllegalArgumentException::class)
     @Test
     fun negativeStatementBalanceSupportsBankOverdraftReconciliation() {
         val result = calculator.calculate(
@@ -289,6 +288,7 @@ class BankReconciliationCalculatorTest {
         assertTrue(result.isMatched)
     }
 
+    @Test(expected = IllegalArgumentException::class)
     fun nonAssetLedgerIsRejected() {
 
         calculator.calculate(
