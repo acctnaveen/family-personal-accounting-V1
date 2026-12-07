@@ -316,7 +316,13 @@ class DraftTransactionPostingService(
                         append(draft.merchantOrParty.trim())
                     }
 
-                    append(" [SMS Import]")
+                    append(
+                        if (allowManualLedgerMapping) {
+                            " [SMS Import • Manual GL Mapping]"
+                        } else {
+                            " [SMS Import]"
+                        }
+                    )
                 }
 
                 if (narration.isBlank()) {
