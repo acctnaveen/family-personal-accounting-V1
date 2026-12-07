@@ -8,6 +8,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactio
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -133,6 +134,90 @@ class SmsDraftImportServiceTest {
             "PAY-2026-00008",
             database.draftTransactionDao().getById("already-posted-sms")?.postedVoucherId
         )
+    }
+
+
+    @Test
+    fun resetAndRefetchOfTenSmsKeepsEightPostedAndRecreatesOnlyTwoUnpostedInSelectedRange() = runBlocking {
+        val dao = database.draftTransactionDao()
+        val messages = (1..10).associateWith { index ->
+            "Rs. \${index * 10}.00 debited from A/c XX1234 on 15-04-2026 to SHOP\${index}. UPI Ref No 123456789\${index.toString().padStart(3, '0')}."
+        }
+        messages.forEach { (index, sms) ->
+            val parsed = requireNotNull(SmsTransactionParser.parse(sms, "HDFCBK", receivedAt))
+            dao.insert(
+                com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity(
+                    draftId = "sms-\${index}",
+                    sourceType = "SMS",
+                    sourceFingerprint = parsed.sourceFingerprint,
+                    sourceInboxMessageId = 5_000L + index,
+                    sourceInboxReceivedAtMillis = receivedAt,
+                    originalMessage = sms,
+                    senderAddress = "HDFCBK",
+                    transactionDate = parsed.transactionDate,
+                    amountPaise = parsed.amountPaise,
+                    direction = parsed.direction,
+                    merchantOrParty = parsed.merchantOrParty,
+                    narration = parsed.narration,
+                    status = if (index <= 8) "POSTED" else "PENDING_REVIEW",
+                    postedVoucherId = if (index <= 8) "VOUCHER-\${index}" else null
+                )
+            )
+        }
+        dao.insert(
+            com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity(
+                draftId = "outside-selected-range",
+                sourceType = "SMS",
+                sourceFingerprint = "outside-range-fingerprint",
+                sourceInboxMessageId = 9_999L,
+                sourceInboxReceivedAtMillis = receivedAt - 10L * 86_400_000L,
+                originalMessage = "Older pending SMS",
+                senderAddress = "HDFCBK",
+                transactionDate = receivedAt - 10L * 86_400_000L,
+                amountPaise = 5_000L,
+                direction = "DEBIT",
+                narration = "Older pending SMS",
+                status = "PENDING_REVIEW"
+            )
+        )
+
+        val deleted = dao.deleteUnpostedSmsDrafts(
+            startDateMillis = receivedAt - 1_000L,
+            endDateMillis = receivedAt + 1_000L
+        )
+        assertEquals(2, deleted)
+        assertEquals("POSTED", dao.getById("sms-1")?.status)
+        assertEquals("POSTED", dao.getById("sms-8")?.status)
+        assertEquals("PENDING_REVIEW", dao.getById("outside-selected-range")?.status)
+        assertEquals(null, dao.getById("sms-9"))
+        assertEquals(null, dao.getById("sms-10"))
+
+        var imported = 0
+        var duplicates = 0
+        messages.forEach { (index, sms) ->
+            val result = service.importSms(
+                context = context,
+                message = sms,
+                senderAddress = "HDFCBK",
+                receivedAtMillis = receivedAt,
+                sourceInboxMessageId = 5_000L + index
+            )
+            if (result.imported) imported++
+            if (result.duplicate) duplicates++
+        }
+
+        assertEquals(2, imported)
+        assertEquals(8, duplicates)
+        (1..8).forEach { index ->
+            assertEquals("POSTED", dao.getById("sms-\${index}")?.status)
+            assertEquals("VOUCHER-\${index}", dao.getById("sms-\${index}")?.postedVoucherId)
+        }
+        (9..10).forEach { index ->
+            val parsed = requireNotNull(SmsTransactionParser.parse(messages.getValue(index), "HDFCBK", receivedAt))
+            val rows = dao.findByFingerprint(parsed.sourceFingerprint)
+            assertEquals(1, rows.size)
+            assertEquals("PENDING_REVIEW", rows.single().status)
+        }
     }
 
     @Test
