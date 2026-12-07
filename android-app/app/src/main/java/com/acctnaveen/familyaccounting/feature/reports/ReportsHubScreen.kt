@@ -62,7 +62,7 @@ private val reportLinks = listOf(
 )
 
 @Composable
-fun ReportsHubScreen(refreshKey: Int = 0, professionalMode: Boolean = false) {
+fun ReportsHubScreen(refreshKey: Int = 0, professionalMode: Boolean = true) {
     var destination by rememberSaveable { mutableStateOf(ReportDestination.CATALOGUE) }
     var searchText by rememberSaveable { mutableStateOf("") }
     var selectedCategory by rememberSaveable { mutableStateOf("All") }
