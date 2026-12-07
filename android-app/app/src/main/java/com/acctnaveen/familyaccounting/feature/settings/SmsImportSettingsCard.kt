@@ -439,7 +439,7 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
             title = { Text("Reset imported SMS drafts?") },
             text = {
                 Text(
-                    "This removes every unposted SMS review item, including duplicates and ignored SMS rows, then scans the inbox again using the selected date range. Posted vouchers and journal entries are never deleted. SMS messages remain in your Android inbox. Continue only if you want to rebuild the pending SMS review queue."
+                    "This rebuilds only the unposted SMS review queue for the selected inbox date range. Posted vouchers are always preserved. Pending SMS outside the selected range are left untouched; legacy drafts without an inbox timestamp are preserved when a date range is selected. SMS messages remain in your Android inbox."
                 )
             },
             confirmButton = {
@@ -453,6 +453,18 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
                             importProgress = "Removing unposted SMS drafts..."
                             val database = DatabaseProvider.getDatabase(context.applicationContext)
                             val draftDao = database.draftTransactionDao()
+                            val resetStartDateMillis = selectedStartDate?.let(::startOfSelectedSmsDay)
+                            val resetEndDateMillis = selectedEndDate?.let(::endOfSelectedSmsDay)
+                            fun isInsideResetRange(row: DraftTransactionEntity): Boolean {
+                                val inboxReceivedAt = row.sourceInboxReceivedAtMillis
+                                if (inboxReceivedAt == null) {
+                                    // Older drafts have no provider identity. Preserve them for
+                                    // a date-scoped reset rather than guessing from an editable date.
+                                    return resetStartDateMillis == null && resetEndDateMillis == null
+                                }
+                                return (resetStartDateMillis == null || inboxReceivedAt >= resetStartDateMillis) &&
+                                    (resetEndDateMillis == null || inboxReceivedAt <= resetEndDateMillis)
+                            }
                             var previousPendingSms: List<DraftTransactionEntity> = emptyList()
                             var resetStarted = false
                             suspend fun restorePreviousQueue() {
@@ -480,20 +492,24 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
                                     draftDao.getAll().first().filter { row ->
                                         row.sourceType.equals("SMS", ignoreCase = true) &&
                                             row.status != "POSTED" &&
-                                            row.postedVoucherId.isNullOrBlank()
+                                            row.postedVoucherId.isNullOrBlank() &&
+                                            isInsideResetRange(row)
                                     }
                                 }
                                 // Mark recovery as active before the destructive operation:
                                 // cancellation immediately after DELETE must still restore the snapshot.
                                 resetStarted = true
                                 val deleted = withContext(Dispatchers.IO) {
-                                    draftDao.deleteUnpostedSmsDrafts()
+                                    draftDao.deleteUnpostedSmsDrafts(
+                                        startDateMillis = resetStartDateMillis,
+                                        endDateMillis = resetEndDateMillis
+                                    )
                                 }
                                 importProgress = "Scanning inbox and rebuilding SMS review..."
                                 val result = SmsInboxImportService().importInbox(
                                     context = context,
-                                    startDateMillis = selectedStartDate?.let(::startOfSelectedSmsDay),
-                                    endDateMillis = selectedEndDate?.let(::endOfSelectedSmsDay)
+                                    startDateMillis = resetStartDateMillis,
+                                    endDateMillis = resetEndDateMillis
                                 ) { scanned ->
                                     importProgress = "Scanned $scanned messages. Rebuilding SMS review..."
                                 }
@@ -511,7 +527,7 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
                                     }
                                 } else {
                                     importSummary = buildString {
-                                        appendLine("Reset complete: $deleted previous unposted SMS draft(s) removed.")
+                                        appendLine("Reset complete: $deleted previous unposted SMS draft(s) in the selected inbox date range removed.")
                                         appendLine(result.message)
                                         appendLine("Messages scanned: ${result.scanned}")
                                         appendLine("Drafts imported: ${result.imported}")
