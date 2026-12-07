@@ -1052,7 +1052,7 @@ fun SmsReviewScreen() {
                         }
                     }
                 },
-                onPostManual = { debitLedgerId, creditLedgerId ->
+                onPostManual = { debitLedgerId, creditLedgerId, amountPaise, party, narration ->
                     processingDrafts[draft.draftId] = true
                     scope.launch {
                         try {
@@ -1061,7 +1061,10 @@ fun SmsReviewScreen() {
                                 draftId = draft.draftId,
                                 bankLedgerId = debitLedgerId,
                                 categoryLedgerId = creditLedgerId,
-                                allowManualLedgerMapping = true
+                                allowManualLedgerMapping = true,
+                                manualAmountPaise = amountPaise,
+                                manualParty = party,
+                                manualNarration = narration
                             )
                             actionMessages[draft.draftId] = result.message
                         } catch (exception: CancellationException) {
@@ -1156,7 +1159,7 @@ private fun SmsDraftCard(
     onCreateBankAccount: (String) -> Unit,
     onPostEmi: (Long, Long, Long, String, String) -> Unit,
     onPostCardPurchase: (String) -> Unit,
-    onPostManual: (String, String) -> Unit,
+    onPostManual: (String, String, Long, String, String) -> Unit,
     onPost: () -> Unit,
     onIgnore: () -> Unit
 ) {
@@ -1746,15 +1749,19 @@ private fun SmsDraftCard(
                         Column(modifier = Modifier.padding(12.dp)) {
                             Text("Dr  $drName")
                             Text("Cr  $crName")
-                            Text("₹$amount")
+                            Text("₹" + BigDecimal.valueOf(editedAmountPaise ?: 0L, 2).toPlainString())
+                            Text("Narration: " + editedNarration, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
                 Button(
-                    onClick = { onPostManual(manualDebitLedgerId, manualCreditLedgerId) },
+                    onClick = {
+                        val amountPaise = editedAmountPaise ?: return@Button
+                        onPostManual(manualDebitLedgerId, manualCreditLedgerId, amountPaise, editedParty, editedNarration)
+                    },
                     enabled = !isProcessing && manualDebitLedgerId.isNotBlank() &&
                         manualCreditLedgerId.isNotBlank() && manualDebitLedgerId != manualCreditLedgerId &&
-                        draft.amountPaise > 0L &&
+                        editedAmountPaise != null && editedAmountPaise > 0L && editedNarration.isNotBlank() &&
                         draft.eventKind !in setOf("UPCOMING_REMINDER", "FAILED_TRANSACTION", "BALANCE_INFORMATION", "MANDATE_INFORMATION", "NON_FINANCIAL"),
                     modifier = Modifier.fillMaxWidth()
                 ) { Text(if (isProcessing) "Posting..." else "Post with selected Dr / Cr ledgers") }
