@@ -1,6 +1,6 @@
 # Continuous Project Handover — Family & Personal Accounting
 
-Last updated: 5 December 2026
+Last updated: 7 December 2026
 Repository: https://github.com/acctnaveen/family-personal-accounting-V1
 Primary branch: `main`
 Master source of truth: `docs/MASTER_IMPLEMENTATION_TRACKER.md`
@@ -43,27 +43,22 @@ This applies to Voucher History, Opening Balance History, Day Book, Ledger Book,
 
 Every report and history destination must offer Excel (.xlsx) export. Summary reports (P&L, Balance Sheet, Trial Balance, Cash Flow, budgets, family/merchant summaries, assets, loans and reconciliation) retain meaningful summary columns and totals; their transaction-level details use the six-column contract. Excel numeric cells and exported totals must match the displayed filtered calculations. Never invent voucher numbers or running balances for summary-only rows.
 
-## Current verified GitHub checkpoint
+## Current verified GitHub checkpoint — 7 December 2026
 
-- Main HEAD: `60babcb550358665a4e3196a488b65c1118b5ce4`
-- Main CI run #1211 (run ID `47520178766`) passed all jobs, including unit tests, debug APK, Room schema, signed release APK/AAB and artifact verification.
-- PR #105: merged historical data-preservation safeguards; the owner's final pre-release decision now supersedes preservation of disposable test-device/database data. Production data protection remains mandatory after first public release.
-- PR #107: merged — bounded Dashboard recent-activity query; PR CI passed.
-- PR #108: merged — full ledger subtree depth and active-descendant validation; main CI #1211 passed.
-- PR #94: closed as superseded; this updated handover is now on the PR #110 integration branch.
-- PR #110: current single integration PR, draft and open:
-  https://github.com/acctnaveen/family-personal-accounting-V1/pull/110
-- PR #110 branch: `feat/unified-history-layout-excel-all-reports`
-- PR #109: CI run #1212 passed; its credit-card statement register and partial payment allocation are squash-merged into the PR #110 integration branch. PR #109 is closed as merged into the integration branch, not main.
-- PR #110 includes additive Room migration 16→17, card statement/payment allocation entities, repository/UI, backup/restore compatibility and migration/repository tests.
-- PR #110 also includes Excel export for the card statement register and allocation history.
-- Card allocation safeguards now reject non-bank/cash counterpart vouchers, reversed payments, orphan/missing voucher links and cross-card statement links; explicit `CREDIT_CARD` subtype is supported. Invalid links remain visible for unlinking, and replacement payments can be allocated after reversal.
-- Same-day history rows are ordered by actual journal posting sequence. Export dates use Asia/Kolkata and history export date presentation matches the screen. Paise-to-rupee PDF/Excel conversion uses exact `BigDecimal` rather than floating-point arithmetic.
-- Run #1255 (ID `47526309707`) failed 83/413 tests with a common Robolectric `MavenArtifactFetcher` / `HttpURLConnection` IO exception. The common stack trace indicates an external runtime artifact fetch failure, not 83 independent accounting assertions. A conditional retry was added for this specific transient failure.
-- Run #1259 (ID `47527150819`) passed on an older head. Run #1263 exposed a test setup error (reversal inserted before allocation); the test sequence was corrected. Run #1267 and #1268 passed unit tests, debug APK and Room schema uploads on their respective heads.
-- Run #1269 failed compilation because the exact-money export helper was missing its `BigDecimal` import; the import was added. Run #1270 (ID `47529027027`) passed unit tests, debug APK build and artifact uploads on code head `ddcae8563f307a949ed4be976d8f24bd8296ed64`.
+- Main HEAD at the start of the current work: `8577cf99831e1be8bf836c1e237cc70b1784d36d`; PR #116 is merged and includes UPI/NACH/AutoPay debit recognition, exact India time display and purpose-aware merchant rules.
+- Current single integration PR: [#117](https://github.com/acctnaveen/family-personal-accounting-V1/pull/117), branch `feat/personal-accounting-final-overhaul`. Main remains unchanged.
+- Code head `3df39e5cc0ff8ef97f278ed3d0d642399d4b1302` passed exact-head Actions run #47834474751: manifest/resource validation, all unit tests and debug APK build. Debug APK artifact `16066497847`; Room schema artifact `16066587504`. Release signing/AAB was skipped.
+- PR #117 passes edited SMS amount/party/narration through normal, manual GL, card-purchase and EMI posting. Manual Dr/Cr selection is authoritative across active postable leaf ledgers; non-financial, failed and reminder SMS remain blocked.
+- Historical posted entries remain valid and visible after ledger deactivation; inactive ledgers remain blocked for new posting. Day Book and P&L details identify the ledger whose running balance is shown.
+- Detailed P&L totals and ledger balances use the canonical report engine; voucher details and Excel export use the six-column history layout with a mismatch warning if independent snapshots do not reconcile.
+- Recurring schedules now support optional bank/category/loan/card ledger links. SMS Review suggests schedule matches with reasons; applying a match pre-fills ledgers, and the schedule advances only after successful confirmed posting.
+- The UI uses one unified workspace with refreshed shared theme, primary screen headers and navigation. Legacy Simple/Pro branches are removed. Key screens were refreshed; nested screen and device acceptance remains open.
+- A documentation-only update followed the validated code head; verify the latest PR-head Actions run after the documentation commits before merge.
+- No physical-device, populated real-statement, spreadsheet-app or backup/restore acceptance is claimed.
+- Detailed source audit and remaining gates: `docs/PERSONAL_ACCOUNTING_FINAL_OVERHAUL_AUDIT_2026-12-07.md`.
+- The PR #110 notes below are historical implementation records, not the current PR status.
 
-## What PR #110 already implements
+## Historical PR #110 implementation baseline (now part of main)
 
 - Shared six-column posted-ledger history table.
 - Voucher History now reads integrity-validated posted GL lines, displays the six-column table and preserves safe reversal confirmation.
@@ -93,9 +88,9 @@ Every report and history destination must offer Excel (.xlsx) export. Summary re
 - AccountingRules normal-balance/purpose validation and tests; Chart of Accounts hierarchy and normal-side display.
 - Inline searchable ledger creation in Quick Entry; used ledgers are deactivated rather than hard-deleted.
 - PIN/biometric app lock; encrypted backup codec; transactional restore with recovery snapshot.
-- Room database version 16 and migration tests from every supported starting version 1–15.
+- Room database version 20 on the current main baseline; migration sequence and upgrade tests are present. The final-overhaul branch did not change the Room schema version.
 
-## Genuinely outstanding work to audit/implement on the same PR #110 branch
+## Historical outstanding worklist from the PR #110 checkpoint — revalidate against current main
 
 1. Cross-channel duplicate detection linking bank SMS with imported bank-statement rows.
 2. Refund/reversal SMS matching to the original transaction or a dedicated review path.
@@ -103,7 +98,7 @@ Every report and history destination must offer Excel (.xlsx) export. Summary re
 4. Extend golden accounting fixtures for Journal, correction, reversal and asset disposal; complete independent hand-calculated report reconciliation.
 5. Card statement register, posted-payment linking, partial allocation, reversal handling and remaining-due calculation are implemented in PR #110. Still add statement-total versus validated card-ledger balance variance at statement date, then verify combined CI and device acceptance.
 6. Asset acquisition/funding/disposal history with appropriate journal treatment.
-7. Recurring commitment templates and confirmed payment matching.
+7. PR #117 adds saved-schedule ledger links, explainable SMS schedule matching and post-success due-date advancement. Still verify recurring-pattern-to-schedule creation and populated-device matching behavior.
 8. Family contributions, member balances and settlement accounting.
 9. Audit every Home, Activity, Accounts, Reports and Settings destination for dead/duplicate navigation, discoverability and critical states.
 10. Accessibility and responsive testing: small screens, landscape, large text, TalkBack and light/dark mode.
@@ -113,7 +108,7 @@ Every report and history destination must offer Excel (.xlsx) export. Summary re
 
 ## Engineering guardrails
 
-- Keep the implementation on the single PR #110 branch unless the owner explicitly changes this instruction. Current PR #110 remains draft; do not merge until latest-head CI and remaining acceptance checks pass.
+- Keep the implementation on the single PR #117 branch unless the owner explicitly changes this instruction. PR #110 is historical; keep PR #117 open until latest-head CI and remaining acceptance checks pass.
 - Pre-release test database resets and schema redesign are allowed; current test data has no preservation guarantee. Keep migration/schema tests for the final schema and supported upgrade path. Before first public release, establish the baseline; every later production upgrade must preserve real user data.
 - Every report uses integrity-validated posted GL lines and explicit date semantics.
 - On-screen totals and exports must share the same calculation result.
@@ -124,8 +119,8 @@ Every report and history destination must offer Excel (.xlsx) export. Summary re
 ## How to resume
 
 1. Read this file and `docs/MASTER_IMPLEMENTATION_TRACKER.md`.
-2. Fetch live PR #110 metadata and its latest CI run/jobs.
-3. Continue the first genuinely unchecked item above on the same branch.
+2. Fetch live PR #117 metadata and its latest CI run/jobs.
+3. Continue the first genuinely unchecked item above on `feat/personal-accounting-final-overhaul`; do not create a parallel PR.
 4. Update this handover and tracker with the exact commit, PR and CI evidence after substantial work.
 
 

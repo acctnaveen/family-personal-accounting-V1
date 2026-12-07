@@ -1,5 +1,7 @@
 package com.acctnaveen.familyaccounting.feature.reports
 
+import com.acctnaveen.familyaccounting.core.ui.components.FinanceScreenHero
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -65,7 +67,7 @@ fun LedgerBookScreen(bookType: String, externalRefreshKey: Int = 0) {
         try {
             val loaded = withContext(Dispatchers.IO) {
                 val db = DatabaseProvider.getDatabase(context.applicationContext)
-                val allLedgers = db.ledgerDao().getAll().filter { it.isActive }
+                val allLedgers = db.ledgerDao().getAll()
                 val matches = allLedgers.filter {
                     val subtype = AccountingRules.subTypeOf(it)
                     if (bookType.equals("Cash", true)) {
@@ -74,16 +76,15 @@ fun LedgerBookScreen(bookType: String, externalRefreshKey: Int = 0) {
                         subtype == AccountSubType.BANK || it.ledgerName.contains("bank", true)
                     } else true
                 }
-                val candidates = when {
-                    bookType.equals("Ledger", true) -> allLedgers
-                    else -> matches
-                }
+                val candidates = (if (bookType.equals("Ledger", true)) allLedgers else matches)
+                    .filter { it.ledgerId !in allLedgers.mapNotNull(LedgerEntity::parentLedgerId).toSet() }
+                    .sortedWith(compareBy<LedgerEntity> { !it.isActive }.thenBy { it.ledgerName.lowercase(Locale.ROOT) })
                 val ledger = candidates.firstOrNull { it.ledgerId == ledgerId }
                     ?: candidates.firstOrNull()
                     ?: throw IllegalStateException(
-                        if (bookType.equals("Cash", true)) "No active Cash ledger was found. Create or activate a cash ledger first."
-                        else if (bookType.equals("Bank", true)) "No active Bank ledger was found. Create or activate a bank ledger first."
-                        else "No active ledgers are available."
+                        if (bookType.equals("Cash", true)) "No Cash ledger was found. Create a Cash ledger first."
+                        else if (bookType.equals("Bank", true)) "No Bank ledger was found. Create a Bank ledger first."
+                        else "No ledgers are available."
                     )
                 val from = IndianDateTime.startOfDay(LocalDate.parse(appliedFrom))
                 val to = IndianDateTime.endOfDay(LocalDate.parse(appliedTo))
@@ -138,6 +139,7 @@ fun LedgerBookScreen(bookType: String, externalRefreshKey: Int = 0) {
                         type = row.voucherType,
                         narration = row.narration,
                         particulars = listOf(
+                            ledger.ledgerName,
                             allLinesByEntry[row.entryId].orEmpty()
                                 .filter { it.ledgerId != ledger.ledgerId }
                                 .mapNotNull { it.ledgerName }
@@ -170,14 +172,18 @@ fun LedgerBookScreen(bookType: String, externalRefreshKey: Int = 0) {
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("$bookType Book", style = MaterialTheme.typography.headlineMedium)
-        Text("Ledger balances and posted transactions", style = MaterialTheme.typography.bodyMedium)
+        FinanceScreenHero(
+            eyebrow = "PERSONAL ACCOUNT • $bookType BOOK",
+            title = report?.ledger?.ledgerName ?: "$bookType Book",
+            description = report?.let { "Code ${it.ledger.ledgerCode} • ${it.ledger.accountType}" + (if (it.ledger.isActive) "" else " • Inactive — historical postings only") + " • $appliedFrom to $appliedTo • Opening, movement and ledger-wise running balance" }
+                ?: "Choose a ledger to review its posted activity and running balance."
+        )
         OutlinedButton(onClick = { menu = true }, modifier = Modifier.fillMaxWidth()) {
-            Text(report?.ledger?.ledgerName ?: "Select ledger")
+            Text(report?.ledger?.let { (if (it.isActive) "" else "Inactive • ") + it.ledgerName } ?: "Select ledger")
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             ledgers.forEach { ledger ->
-                DropdownMenuItem(text = { Text(ledger.ledgerName) }, onClick = {
+                DropdownMenuItem(text = { Text((if (ledger.isActive) "" else "Inactive • ") + ledger.ledgerName) }, onClick = {
                     ledgerId = ledger.ledgerId
                     menu = false
                 })

@@ -348,6 +348,9 @@ class FinancialReportCalculatorTest {
         assertEquals(listOf("PV-001", "RV-001"), result.dayBook.map { it.voucherNumber })
         assertEquals(listOf(1_000L, 800L), result.dayBook.map { it.runningBalancePaise })
         assertEquals(listOf(500L, 500L), result.dayBook.map { it.openingBalancePaise })
+        assertTrue("Every Day Book running balance must identify its ledger.", result.dayBook.all {
+            it.particulars.contains("Cash")
+        })
     }
 
     @Test
@@ -562,7 +565,7 @@ class FinancialReportCalculatorTest {
         assertEquals("Cash", result.dayBook.first().ledgerName)
         assertEquals(10000L, result.dayBook.first().debitAmountPaise)
         assertEquals("Capital", result.dayBook[1].ledgerName)
-        assertEquals("Cash", result.dayBook[1].particulars)
+        assertEquals("Capital • Cash", result.dayBook[1].particulars)
     }
 
     @Test

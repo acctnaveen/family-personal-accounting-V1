@@ -1,6 +1,6 @@
-
 package com.acctnaveen.familyaccounting.feature.accounts
 
+import com.acctnaveen.familyaccounting.core.ui.components.FinanceScreenHero
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -210,15 +210,10 @@ fun BankReconciliationScreen() {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
 
-        Text(
-            text = "Bank Reconciliation",
-            style = MaterialTheme.typography.titleLarge
-        )
-
-        Text(
-            text = "Compare your accounting book balance with " +
-                "the closing balance shown on your bank statement.",
-            style = MaterialTheme.typography.bodyMedium
+        FinanceScreenHero(
+            eyebrow = "BANKING • ACCOUNT CONTROL",
+            title = "Bank Reconciliation",
+            description = "Compare your personal bank ledger balance with the closing balance on your statement and review unmatched movements."
         )
 
         BankTransactionMatchingScreen(

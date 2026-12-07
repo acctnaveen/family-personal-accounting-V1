@@ -46,11 +46,12 @@ class BankLedgerBalanceCalculatorTest {
     }
 
     @Test
-    fun inactiveOrNonAssetLedgerIsNotTreatedAsBankBalance() {
-        assertNull(
+    fun inactiveAssetLedgerRetainsHistoricalBalanceButNonAssetDoesNot() {
+        assertEquals(
+            25_000L,
             BankLedgerBalanceCalculator.calculate(
                 bankLedger.copy(isActive = false),
-                emptyList()
+                listOf(line("inactive-history", debit = 25_000L, credit = 0L))
             )
         )
         assertNull(

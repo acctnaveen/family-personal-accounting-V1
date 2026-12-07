@@ -45,7 +45,7 @@ private val reportLinks = listOf(
     ReportLink("Trial Balance", "Accounts", "Debit and credit balances used to verify the books.", ReportDestination.TRIAL_BALANCE),
     ReportLink("Detailed Ledger Balances", "Accounts", "Ledger-wise balance detail and debit/credit position.", ReportDestination.TRIAL_BALANCE),
     ReportLink("Ledger Book", "Accounts", "Select any ledger to inspect its opening, debit, credit and running balance.", ReportDestination.LEDGER_BOOK),
-    ReportLink("Income & Spending Analysis", "Spending", "Income and expense movement with category drill-down.", ReportDestination.SPENDING),
+    ReportLink("Detailed Profit & Loss", "Financial Statements", "Detailed income, expense, ledger and source breakdown with voucher drill-down.", ReportDestination.SPENDING),
     ReportLink("Expense Analysis", "Spending", "Date-filtered expense and paid-to-merchant details with Excel export.", ReportDestination.EXPENSE_ANALYSIS),
     ReportLink("Budget vs Actual", "Planning", "Compare budget amounts with recorded spending.", ReportDestination.BUDGETS),
     ReportLink("Family Member Spending", "Family", "Review expenses explicitly allocated to each family member.", ReportDestination.FAMILY_SPENDING),
@@ -61,7 +61,7 @@ private val reportLinks = listOf(
 )
 
 @Composable
-fun ReportsHubScreen(refreshKey: Int = 0, professionalMode: Boolean = false) {
+fun ReportsHubScreen(refreshKey: Int = 0) {
     var destination by rememberSaveable { mutableStateOf(ReportDestination.CATALOGUE) }
     var searchText by rememberSaveable { mutableStateOf("") }
     var selectedCategory by rememberSaveable { mutableStateOf("All") }
@@ -76,12 +76,8 @@ fun ReportsHubScreen(refreshKey: Int = 0, professionalMode: Boolean = false) {
         if (destination == ReportDestination.CATALOGUE) {
             FinanceScreenHero(
                 eyebrow = "Insights • Statements • Analysis",
-                title = if (professionalMode) "Professional Reports Centre" else "Reports Centre",
-                description = if (professionalMode) {
-                    "Search financial statements, ledger reports and transaction analysis. All reports remain available in both modes."
-                } else {
-                    "Explore your financial position, spending and account activity. Open any report to inspect its supporting transactions."
-                },
+                title = "Professional Reports Centre",
+                description = "Search financial statements, ledger reports and transaction analysis. Every report is backed by validated posted journal data and can be opened for its supporting detail.",
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
             OutlinedTextField(
@@ -123,30 +119,8 @@ fun ReportsHubScreen(refreshKey: Int = 0, professionalMode: Boolean = false) {
                 Text("Some reports are grouped in the Financial Statements screen. Their individual sections and date filters are available there.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
                 TextButton(onClick = { destination = ReportDestination.CATALOGUE }) { Text("← All Reports") }
-                Text(
-                    when (destination) {
-                        ReportDestination.FINANCIAL_STATEMENTS -> if (selectedFinancialReport == "All Reports") "Financial Reports" else selectedFinancialReport
-                        ReportDestination.TRIAL_BALANCE -> "Trial Balance"
-                        ReportDestination.SPENDING -> "Income & Spending"
-                        ReportDestination.BUDGETS -> "Budget vs Actual"
-                        ReportDestination.FAMILY_SPENDING -> "Family Member Spending"
-                        ReportDestination.MERCHANT_SPENDING -> "Merchant-wise Spending"
-                        ReportDestination.RECURRING_PATTERNS -> "Recurring Payment Patterns"
-                        ReportDestination.VOUCHER_REGISTER -> "Voucher Register"
-                        ReportDestination.LEDGER_STATEMENT -> "Ledger Statement"
-                        ReportDestination.BANK_RECONCILIATION -> "Bank Reconciliation"
-                        ReportDestination.ASSET_REGISTER -> "Asset Register"
-                        ReportDestination.LOAN_REGISTER -> "Loan Register"
-                        ReportDestination.EXPENSE_ANALYSIS -> "Expense Analysis"
-                        ReportDestination.CASH_BOOK -> "Cash Book"
-                        ReportDestination.BANK_BOOK -> "Bank Book"
-                        ReportDestination.LEDGER_BOOK -> "Ledger Book"
-                        ReportDestination.CATALOGUE -> "Reports"
-                    },
-                    style = MaterialTheme.typography.titleMedium
-                )
             }
             when (destination) {
                 ReportDestination.FINANCIAL_STATEMENTS -> ReportsScreen(externalRefreshKey = refreshKey, initialReport = selectedFinancialReport)

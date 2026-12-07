@@ -1,5 +1,7 @@
 package com.acctnaveen.familyaccounting.feature.reports
 
+import com.acctnaveen.familyaccounting.core.ui.components.FinanceScreenHero
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -74,11 +76,10 @@ fun FamilySpendingReportScreen(refreshKey: Int = 0) {
         modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Family spending allocation", style = MaterialTheme.typography.headlineSmall)
-        Text(
-            "Financial year ${period.label}. This report totals only expenses explicitly allocated to family members; it does not assume that every household expense has been allocated.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+        FinanceScreenHero(
+            eyebrow = "FAMILY FINANCE • ${period.label}",
+            title = "Family Spending Allocation",
+            description = "Only expenses explicitly allocated to family members are included; unallocated household spending is not assumed."
         )
         if (loading) {
             CircularProgressIndicator()

@@ -67,11 +67,10 @@ class CreditCardStatementRepository(
         val ledgers = database.ledgerDao().getAll()
         val parentIds = ledgers.mapNotNull { it.parentLedgerId }.toSet()
         ledgers.filter { ledger ->
-            ledger.isActive &&
-                ledger.accountType.equals("LIABILITY", ignoreCase = true) &&
+            ledger.accountType.equals("LIABILITY", ignoreCase = true) &&
                 ledger.ledgerId !in parentIds &&
                 isCreditCardLedger(ledger)
-        }.sortedBy { it.ledgerName.lowercase() }
+        }.sortedWith(compareBy<LedgerEntity> { !it.isActive }.thenBy { it.ledgerName.lowercase() })
     }
 
     suspend fun getStatements(cardLedgerId: String): List<CreditCardStatementSummary> =

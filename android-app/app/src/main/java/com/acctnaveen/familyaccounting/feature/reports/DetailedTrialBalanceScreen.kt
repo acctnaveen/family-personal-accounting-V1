@@ -1,6 +1,6 @@
-
 package com.acctnaveen.familyaccounting.feature.reports
 
+import com.acctnaveen.familyaccounting.core.ui.components.FinanceScreenHero
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -177,14 +177,10 @@ fun DetailedTrialBalanceScreen(externalRefreshKey: Int = 0) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
 
-        Text(
-            text = "Detailed Trial Balance",
-            style = MaterialTheme.typography.headlineMedium
-        )
-
-        Text(
-            text = "Ledger-wise closing debit and credit balances.",
-            style = MaterialTheme.typography.bodyMedium
+        FinanceScreenHero(
+            eyebrow = "FINANCIAL STATEMENT • ALL LEDGERS",
+            title = "Detailed Trial Balance",
+            description = "Review closing debit and credit balances for every posting ledger and verify that total debits equal total credits."
         )
 
         if (integrityIssues.isNotEmpty()) {

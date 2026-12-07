@@ -13,7 +13,7 @@ object BankLedgerBalanceCalculator {
         ledger: LedgerEntity,
         journalLines: List<JournalLineEntity>
     ): Long? {
-        if (!ledger.isActive || !ledger.accountType.equals("ASSET", ignoreCase = true)) {
+        if (!ledger.accountType.equals("ASSET", ignoreCase = true)) {
             return null
         }
 

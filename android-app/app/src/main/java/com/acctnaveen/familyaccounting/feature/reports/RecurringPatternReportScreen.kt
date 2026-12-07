@@ -1,5 +1,7 @@
 package com.acctnaveen.familyaccounting.feature.reports
 
+import com.acctnaveen.familyaccounting.core.ui.components.FinanceScreenHero
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,14 +22,45 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+import com.acctnaveen.familyaccounting.domain.accounting.IndianDateTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
 import java.util.Locale
+
+internal fun recurringPatternDateRange(nowEpochMillis: Long): LongRange {
+    val today = Instant.ofEpochMilli(nowEpochMillis).atZone(IndianDateTime.zone).toLocalDate()
+    return IndianDateTime.startOfDay(today.minusMonths(6))..IndianDateTime.endOfDay(today)
+}
+
+internal fun recurringPatternDate(epochMillis: Long): LocalDate =
+    Instant.ofEpochMilli(epochMillis).atZone(IndianDateTime.zone).toLocalDate()
+
+internal fun isRecurringPatternCandidate(
+    draft: com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
+): Boolean {
+    val purpose = draft.confirmedPurpose.orEmpty().uppercase(Locale.ROOT)
+    val eventKind = draft.eventKind.uppercase(Locale.ROOT)
+    return draft.status == "POSTED" &&
+        draft.sourceType == "SMS" &&
+        draft.amountPaise > 0L &&
+        draft.currencyCode.equals("INR", ignoreCase = true) &&
+        draft.direction.uppercase(Locale.ROOT) in setOf("DEBIT", "CREDIT") &&
+        !draft.merchantOrParty.isNullOrBlank() &&
+        eventKind !in setOf(
+            "REFUND", "REVERSAL", "FAILED_TRANSACTION", "UPCOMING_REMINDER",
+            "BALANCE_INFORMATION", "MANDATE_INFORMATION", "NON_FINANCIAL"
+        ) &&
+        purpose !in setOf(
+            "LOAN_GIVEN", "LOAN_RECEIVED", "LOAN_REPAYMENT",
+            "LOAN_RECOVERY", "OWN_ACCOUNT_TRANSFER",
+            "CASH_WITHDRAWAL", "CASH_DEPOSIT", "CARD_BILL_SETTLEMENT",
+            "REFUND", "REVERSAL"
+        )
+}
 
 private data class RecurringPatternRow(
     val counterparty: String,
@@ -51,25 +84,10 @@ fun RecurringPatternReportScreen(refreshKey: Int = 0) {
         error = ""
         try {
             rows = withContext(Dispatchers.IO) {
-                val today = LocalDate.now()
-                val cutoff = today.minusMonths(6)
-                    .atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-                val endOfToday = today.plusDays(1).atStartOfDay(ZoneId.systemDefault())
-                    .toInstant().toEpochMilli() - 1L
+                val dateRange = recurringPatternDateRange(System.currentTimeMillis())
                 val drafts = DatabaseProvider.getDatabase(context.applicationContext)
                     .draftTransactionDao().getAll().first()
-                    .filter {
-                        it.status == "POSTED" &&
-                            it.sourceType == "SMS" &&
-                            it.transactionDate in cutoff..endOfToday &&
-                            !it.merchantOrParty.isNullOrBlank() &&
-                            it.confirmedPurpose !in setOf(
-                                "LOAN_GIVEN", "LOAN_RECEIVED", "LOAN_REPAYMENT",
-                                "LOAN_RECOVERY", "OWN_ACCOUNT_TRANSFER",
-                                "CASH_WITHDRAWAL", "CASH_DEPOSIT", "CARD_BILL_SETTLEMENT",
-                                "REFUND"
-                            )
-                    }
+                    .filter { it.transactionDate in dateRange && isRecurringPatternCandidate(it) }
                 drafts.groupBy {
                     listOf(
                         it.merchantOrParty!!.trim().lowercase(Locale.ROOT),
@@ -78,7 +96,7 @@ fun RecurringPatternReportScreen(refreshKey: Int = 0) {
                     ).joinToString("|")
                 }.mapNotNull { (_, transactions) ->
                     val months = transactions.map {
-                        Instant.ofEpochMilli(it.transactionDate).atZone(ZoneId.systemDefault())
+                        Instant.ofEpochMilli(it.transactionDate).atZone(IndianDateTime.zone)
                             .toLocalDate().let { date -> date.year * 100 + date.monthValue }
                     }.distinct()
                     if (months.size < 3) return@mapNotNull null
@@ -108,11 +126,10 @@ fun RecurringPatternReportScreen(refreshKey: Int = 0) {
         modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Potential recurring payments and income", style = MaterialTheme.typography.headlineSmall)
-        Text(
-            "Pattern detection from your posted SMS-originated records over the last six months. These are suggestions only, not confirmed mandates or scheduled transactions. No automatic voucher is created.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+        FinanceScreenHero(
+            eyebrow = "PERSONAL FINANCIAL AUTOMATION • LAST SIX MONTHS",
+            title = "Recurring Payment Patterns",
+            description = "Suggestions from posted SMS-originated records only. These are not confirmed mandates and never create vouchers automatically."
         )
         if (loading) {
             CircularProgressIndicator()
@@ -139,7 +156,7 @@ fun RecurringPatternReportScreen(refreshKey: Int = 0) {
                         row.monthsSeen.toString(),
                         row.transactionCount.toString(),
                         BigDecimal.valueOf(row.averageAmountPaise, 2).toPlainString(),
-                        Instant.ofEpochMilli(row.latestDate).atZone(ZoneId.systemDefault()).toLocalDate().toString()
+                        recurringPatternDate(row.latestDate).toString()
                     )
                 },
                 numericColumns = setOf(3, 4),
@@ -162,7 +179,7 @@ fun RecurringPatternReportScreen(refreshKey: Int = 0) {
                             style = MaterialTheme.typography.bodySmall
                         )
                         Text(
-                            "Latest: ${Instant.ofEpochMilli(row.latestDate).atZone(ZoneId.systemDefault()).toLocalDate()}",
+                            "Latest: ${recurringPatternDate(row.latestDate)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

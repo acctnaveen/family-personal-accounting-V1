@@ -503,6 +503,41 @@ class DraftTransactionPostingServiceTest {
     }
 
     @Test
+    fun cardPurchasePostsEditedAmountPartyAndNarration() = runBlocking {
+        database.draftTransactionDao().insert(
+            draft("card-purchase-edited", "DEBIT").copy(
+                amountPaise = 12_500L,
+                eventKind = "ACTUAL_DEBIT",
+                suggestedPurpose = "CARD_PURCHASE",
+                merchantOrParty = "Original merchant",
+                narration = "Original card SMS"
+            )
+        )
+
+        val result = service.postCardPurchaseDraft(
+            context = context,
+            draftId = "card-purchase-edited",
+            cardLiabilityLedgerId = CARD_LIABILITY_LEDGER,
+            expenseLedgerId = EXPENSE_LEDGER,
+            editedAmountPaise = 15_750L,
+            editedParty = "Corrected merchant",
+            editedNarration = "Corrected purchase details"
+        )
+
+        assertTrue(result.message, result.success)
+        val postedDraft = database.draftTransactionDao().getById("card-purchase-edited")!!
+        assertEquals(15_750L, postedDraft.amountPaise)
+        assertEquals("Corrected merchant", postedDraft.merchantOrParty)
+        assertEquals("Corrected purchase details", postedDraft.narration)
+        val voucher = database.voucherDao().getAll().single()
+        assertTrue(voucher.narration.contains("Corrected merchant"))
+        assertTrue(voucher.narration.contains("Corrected purchase details"))
+        assertEquals(15_750L, database.journalLineDao().getAll().sumOf { it.debitAmountPaise })
+        assertEquals(15_750L, database.journalLineDao().getAll().sumOf { it.creditAmountPaise })
+        assertAllPostedEntriesHaveFinancialYearMetadata()
+    }
+
+    @Test
     fun emiPostingSplitsPrincipalInterestAndChargesAndReducesLoanRegister() = runBlocking {
         database.personalLoanAccountDao().insert(
             PersonalLoanAccountEntity(
@@ -551,6 +586,58 @@ class DraftTransactionPostingServiceTest {
         assertAllPostedEntriesHaveFinancialYearMetadata()
     }
 
+
+    @Test
+    fun emiPostingUsesCorrectedSmsAmountPartyAndNarration() = runBlocking {
+        database.personalLoanAccountDao().insert(
+            PersonalLoanAccountEntity(
+                loanId = "home-loan-edited",
+                partyName = "HDFC Home Loan",
+                loanDirection = "TAKEN",
+                principalPaise = 100_000L,
+                outstandingPaise = 80_000L,
+                startDate = 1_700_000_000_000L,
+                linkedLedgerId = LOAN_LIABILITY_LEDGER
+            )
+        )
+        database.draftTransactionDao().insert(
+            draft("emi-edited", "DEBIT").copy(
+                amountPaise = 25_000L,
+                eventKind = "ACTUAL_DEBIT",
+                suggestedPurpose = "EMI_PAYMENT",
+                confirmedPurpose = "EMI_PAYMENT",
+                requiresPurposeConfirmation = true,
+                merchantOrParty = "Original lender",
+                narration = "Original EMI SMS"
+            )
+        )
+
+        val result = service.postEmiDraft(
+            context = context,
+            draftId = "emi-edited",
+            bankLedgerId = BANK_LEDGER,
+            loanLiabilityLedgerId = LOAN_LIABILITY_LEDGER,
+            interestExpenseLedgerId = EXPENSE_LEDGER,
+            chargesExpenseLedgerId = CHARGES_LEDGER,
+            principalPaise = 18_000L,
+            interestPaise = 7_000L,
+            chargesPaise = 1_000L,
+            editedAmountPaise = 26_000L,
+            editedParty = "HDFC Home Loan",
+            editedNarration = "Corrected EMI details"
+        )
+
+        assertTrue(result.message, result.success)
+        val postedDraft = database.draftTransactionDao().getById("emi-edited")!!
+        assertEquals(26_000L, postedDraft.amountPaise)
+        assertEquals("HDFC Home Loan", postedDraft.merchantOrParty)
+        assertEquals("Corrected EMI details", postedDraft.narration)
+        val voucher = database.voucherDao().getAll().single()
+        assertTrue(voucher.narration.contains("HDFC Home Loan"))
+        assertTrue(voucher.narration.contains("Corrected EMI details"))
+        assertEquals(62_000L, database.personalLoanAccountDao().getById("home-loan-edited")?.outstandingPaise)
+        assertAllPostedEntriesHaveFinancialYearMetadata()
+    }
 
     @Test
     fun emiPostingRequiresPartyWhenMultipleLoansShareOneLiabilityLedger() = runBlocking {
@@ -718,6 +805,101 @@ class DraftTransactionPostingServiceTest {
         assertTrue(result.message, result.success)
         assertEquals("MATCHED", statementRow?.status)
         assertEquals(entry.entryId, statementRow?.matchedJournalEntryId)
+    }
+
+    @Test
+    fun manualMappingCanPostCompletedRefundOrReversalToAnyActiveLeafLedgers() = runBlocking {
+        listOf("REFUND", "REVERSAL").forEach { eventKind ->
+            val draftId = "manual-$eventKind"
+            database.draftTransactionDao().insert(
+                draft(draftId, "CREDIT").copy(
+                    eventKind = eventKind,
+                    suggestedPurpose = "REFUND"
+                )
+            )
+
+            // Deliberately use unrelated ledger groups and ignore the SMS direction:
+            // the user-selected first ledger is Dr and the second is Cr.
+            val result = service.postDraft(
+                context,
+                draftId,
+                LOAN_LIABILITY_LEDGER,
+                EXPENSE_LEDGER,
+                allowManualLedgerMapping = true
+            )
+
+            assertTrue(result.message, result.success)
+            val postedDraft = database.draftTransactionDao().getById(draftId)!!
+            val voucher = database.voucherDao().getAll().single { it.voucherId == postedDraft.postedVoucherId }
+            assertEquals("JOURNAL", voucher.voucherType)
+            assertTrue(voucher.narration.contains("Manual GL Mapping"))
+            val entry = database.journalEntryDao().getByVoucherId(voucher.voucherId).single()
+            val lines = database.journalLineDao().getByEntryIds(listOf(entry.entryId)).associateBy { it.ledgerId }
+            assertEquals(25_000L, lines.getValue(LOAN_LIABILITY_LEDGER).debitAmountPaise)
+            assertEquals(0L, lines.getValue(LOAN_LIABILITY_LEDGER).creditAmountPaise)
+            assertEquals(0L, lines.getValue(EXPENSE_LEDGER).debitAmountPaise)
+            assertEquals(25_000L, lines.getValue(EXPENSE_LEDGER).creditAmountPaise)
+        }
+    }
+
+    @Test
+    fun manualMappingPostsEditedAmountPartyAndNarrationWithoutSeparateDraftSave() = runBlocking {
+        database.draftTransactionDao().insert(
+            draft("manual-edited-values", "UNKNOWN").copy(
+                amountPaise = 25_000L,
+                eventKind = "UNKNOWN",
+                narration = "Original extracted narration",
+                merchantOrParty = "Original party"
+            )
+        )
+
+        val result = service.postDraft(
+            context = context,
+            draftId = "manual-edited-values",
+            bankLedgerId = LOAN_LIABILITY_LEDGER,
+            categoryLedgerId = EXPENSE_LEDGER,
+            allowManualLedgerMapping = true,
+            editedAmountPaise = 31_275L,
+            editedParty = "Corrected party",
+            editedNarration = "User corrected SMS details"
+        )
+
+        assertTrue(result.message, result.success)
+        val postedDraft = database.draftTransactionDao().getById("manual-edited-values")!!
+        assertEquals(31_275L, postedDraft.amountPaise)
+        assertEquals("Corrected party", postedDraft.merchantOrParty)
+        assertEquals("User corrected SMS details", postedDraft.narration)
+        val voucher = database.voucherDao().getAll().single()
+        assertTrue(voucher.narration.contains("Corrected party"))
+        assertTrue(voucher.narration.contains("User corrected SMS details"))
+        val entry = database.journalEntryDao().getByVoucherId(voucher.voucherId).single()
+        val lines = database.journalLineDao().getByEntryIds(listOf(entry.entryId)).associateBy { it.ledgerId }
+        assertEquals(31_275L, lines.getValue(LOAN_LIABILITY_LEDGER).debitAmountPaise)
+        assertEquals(31_275L, lines.getValue(EXPENSE_LEDGER).creditAmountPaise)
+        assertEquals(31_275L, lines.values.sumOf { it.debitAmountPaise })
+        assertEquals(31_275L, lines.values.sumOf { it.creditAmountPaise })
+    }
+
+    @Test
+    fun manualMappingStillRejectsRemindersAndFailedOrInformationalMessages() = runBlocking {
+        listOf("UPCOMING_REMINDER", "FAILED_TRANSACTION", "BALANCE_INFORMATION", "MANDATE_INFORMATION", "NON_FINANCIAL")
+            .forEachIndexed { index, eventKind ->
+                val draftId = "manual-blocked-$index"
+                database.draftTransactionDao().insert(
+                    draft(draftId, "DEBIT").copy(eventKind = eventKind)
+                )
+
+                val result = service.postDraft(
+                    context,
+                    draftId,
+                    LOAN_LIABILITY_LEDGER,
+                    EXPENSE_LEDGER,
+                    allowManualLedgerMapping = true
+                )
+
+                assertFalse("$eventKind must remain non-postable", result.success)
+            }
+        assertTrue(database.voucherDao().getAll().isEmpty())
     }
 
     @Test

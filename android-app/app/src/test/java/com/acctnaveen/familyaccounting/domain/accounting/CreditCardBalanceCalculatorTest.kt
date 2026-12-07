@@ -51,7 +51,7 @@ class CreditCardBalanceCalculatorTest {
     }
 
     @Test
-    fun includesOnlyActiveLiabilityLeafLedgersRecognisedAsCards() {
+    fun includesActiveAndInactiveLiabilityLeafLedgersRecognisedAsCards() {
         val ledgers = listOf(
             LedgerEntity("card", "CC001", "HDFC", "LIABILITY"),
             LedgerEntity("named-card", "2002", "SBI Credit Card", "LIABILITY"),
@@ -63,7 +63,7 @@ class CreditCardBalanceCalculatorTest {
 
         val result = CreditCardBalanceCalculator().calculate(ledgers, emptyList())
 
-        assertEquals(listOf("HDFC", "SBI Credit Card"), result.map { it.ledgerName })
+        assertEquals(listOf("HDFC", "Inactive Card", "SBI Credit Card"), result.map { it.ledgerName })
     }
 
     @Test

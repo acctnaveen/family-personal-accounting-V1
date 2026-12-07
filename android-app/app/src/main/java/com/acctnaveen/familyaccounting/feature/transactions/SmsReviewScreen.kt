@@ -41,6 +41,9 @@ import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.core.ui.components.FinanceScreenHero
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
+import com.acctnaveen.familyaccounting.domain.accounting.FinancialScheduleMatch
+import com.acctnaveen.familyaccounting.domain.accounting.FinancialScheduleMatcher
+import com.acctnaveen.familyaccounting.domain.accounting.FinancialScheduleOccurrenceCalculator
 import com.acctnaveen.familyaccounting.domain.accounting.DraftTransactionPostingService
 import com.acctnaveen.familyaccounting.domain.accounting.SmsBankAccountSetupService
 import com.acctnaveen.familyaccounting.domain.accounting.SmsCrossChannelDuplicateMatcher
@@ -87,6 +90,12 @@ fun SmsReviewScreen() {
     val pendingDrafts by draftDao.getPendingForReview().collectAsState(
         initial = emptyList()
     )
+    val schedules by database.financialScheduleDao().observeAll().collectAsState(initial = emptyList())
+    val scheduleMatchesByDraft = remember(pendingDrafts, schedules) {
+        pendingDrafts.associate { draft ->
+            draft.draftId to FinancialScheduleMatcher.suggest(draft, schedules)
+        }
+    }
     val allDrafts by draftDao.getAll().collectAsState(initial = emptyList())
     val crossChannelDuplicateCandidates = remember(allDrafts) {
         SmsCrossChannelDuplicateMatcher().suggest(allDrafts)
@@ -132,6 +141,40 @@ fun SmsReviewScreen() {
 
     val selectedCategoryLedgers = remember {
         mutableStateMapOf<String, String>()
+    }
+    val selectedScheduleIds = remember {
+        mutableStateMapOf<String, String>()
+    }
+
+    suspend fun advanceSelectedSchedule(draftId: String, transactionDate: Long): String? {
+        val scheduleId = selectedScheduleIds[draftId] ?: return null
+        return try {
+            val dao = database.financialScheduleDao()
+            val schedule = dao.getById(scheduleId)
+            if (schedule == null || !schedule.isActive) {
+                selectedScheduleIds.remove(draftId)
+                null
+            } else {
+                val advance = FinancialScheduleOccurrenceCalculator.afterPostedTransaction(
+                    schedule, transactionDate
+                )
+                if (advance.shouldDeactivate || advance.nextDueDate == null) {
+                    dao.deactivate(scheduleId)
+                    selectedScheduleIds.remove(draftId)
+                    " • Linked schedule completed."
+                } else {
+                    dao.updateNextDueDate(scheduleId, advance.nextDueDate)
+                    selectedScheduleIds.remove(draftId)
+                    " • Next scheduled date: " + Instant.ofEpochMilli(advance.nextDueDate)
+                        .atZone(com.acctnaveen.familyaccounting.domain.accounting.IndianDateTime.zone)
+                        .format(DateTimeFormatter.ofPattern("dd MMM yyyy", Locale("en", "IN"))) + "."
+                }
+            }
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: Exception) {
+            " • Voucher posted, but schedule could not advance: ${exception.message ?: "review schedule"}."
+        }
     }
 
     val actionMessages = remember {
@@ -430,6 +473,12 @@ fun SmsReviewScreen() {
                                     )
                                     if (result.success) {
                                         posted++
+                                        val scheduleMessage = advanceSelectedSchedule(
+                                            draft.draftId, currentDraft.transactionDate
+                                        )
+                                        if (!scheduleMessage.isNullOrBlank()) {
+                                            actionMessages[draft.draftId] = result.message + scheduleMessage
+                                        }
                                         selectedSimilarDraftIds.remove(draft.draftId)
                                     } else failures.add((draft.merchantOrParty ?: draft.narration) + ": " + result.message)
                                 }
@@ -879,8 +928,58 @@ fun SmsReviewScreen() {
                 isProcessing = isProcessing,
                 actionMessage = actionMessages[draft.draftId].orEmpty(),
                 selectedPurpose = draft.confirmedPurpose.orEmpty(),
+                scheduleMatches = scheduleMatchesByDraft[draft.draftId].orEmpty(),
+                selectedScheduleId = selectedScheduleIds[draft.draftId].orEmpty(),
+                suggestedInterestLedgerId = selectedScheduleIds[draft.draftId]
+                    ?.let { id -> schedules.firstOrNull { it.scheduleId == id }?.categoryLedgerId },
+                onScheduleSelected = { scheduleId ->
+                    val schedule = schedules.firstOrNull { it.scheduleId == scheduleId }
+                    if (schedule == null) {
+                        actionMessages[draft.draftId] = "This schedule is no longer available."
+                    } else {
+                        selectedScheduleIds[draft.draftId] = scheduleId
+                        schedule.bankLedgerId?.takeIf { id -> ledgers.any { it.ledgerId == id && it.isActive } }
+                            ?.let { selectedBankLedgers[draft.draftId] = it }
+                        when (schedule.scheduleType.uppercase(Locale.ROOT)) {
+                            "EMI" -> {
+                                schedule.linkedLedgerId?.takeIf { id -> ledgers.any { it.ledgerId == id && it.isActive } }
+                                    ?.let { selectedCategoryLedgers[draft.draftId] = it }
+                                scope.launch {
+                                    val current = draftDao.getById(draft.draftId)
+                                    if (current != null && current.status != "POSTED") {
+                                        draftDao.update(current.copy(
+                                            confirmedPurpose = "EMI_PAYMENT",
+                                            requiresPurposeConfirmation = false,
+                                            updatedAt = System.currentTimeMillis()
+                                        ))
+                                    }
+                                }
+                            }
+                            "CREDIT_CARD" -> {
+                                schedule.linkedLedgerId?.takeIf { id -> ledgers.any { it.ledgerId == id && it.isActive } }
+                                    ?.let { selectedCategoryLedgers[draft.draftId] = it }
+                                scope.launch {
+                                    val current = draftDao.getById(draft.draftId)
+                                    if (current != null && current.status != "POSTED") {
+                                        draftDao.update(current.copy(
+                                            confirmedPurpose = "CARD_BILL_SETTLEMENT",
+                                            requiresPurposeConfirmation = false,
+                                            updatedAt = System.currentTimeMillis()
+                                        ))
+                                    }
+                                }
+                            }
+                            else -> schedule.categoryLedgerId
+                                ?.takeIf { id -> ledgers.any { it.ledgerId == id && it.isActive } }
+                                ?.let { selectedCategoryLedgers[draft.draftId] = it }
+                        }
+                        actionMessages[draft.draftId] =
+                            "Applied schedule: ${schedule.title}. Review the suggested bank and category ledgers before posting."
+                    }
+                },
                 onPurposeSelected = { purpose ->
                     selectedCategoryLedgers.remove(draft.draftId)
+                    selectedScheduleIds.remove(draft.draftId)
                     scope.launch {
                         try {
                             val current = draftDao.getById(draft.draftId)
@@ -995,7 +1094,7 @@ fun SmsReviewScreen() {
                         }
                     }
                 },
-                onPostCardPurchase = { expenseLedgerId ->
+                onPostCardPurchase = { expenseLedgerId, amountPaise, party, narration ->
                     if (selectedCategory.isBlank()) {
                         actionMessages[draft.draftId] = "Select the credit-card liability ledger first."
                     } else if (expenseLedgerId.isBlank()) {
@@ -1008,9 +1107,15 @@ fun SmsReviewScreen() {
                                     context = context,
                                     draftId = draft.draftId,
                                     cardLiabilityLedgerId = selectedCategory,
-                                    expenseLedgerId = expenseLedgerId
+                                    expenseLedgerId = expenseLedgerId,
+                                    editedAmountPaise = amountPaise,
+                                    editedParty = party,
+                                    editedNarration = narration
                                 )
-                                actionMessages[draft.draftId] = result.message
+                                val scheduleMessage = if (result.success) {
+                                    advanceSelectedSchedule(draft.draftId, draft.transactionDate)
+                                } else null
+                                actionMessages[draft.draftId] = result.message + scheduleMessage.orEmpty()
                             } catch (exception: CancellationException) {
                                 throw exception
                             } catch (exception: Exception) {
@@ -1021,7 +1126,7 @@ fun SmsReviewScreen() {
                         }
                     }
                 },
-                onPostEmi = { principal, interest, charges, interestLedgerId, chargesLedgerId ->
+                onPostEmi = { principal, interest, charges, interestLedgerId, chargesLedgerId, amountPaise, party, narration ->
                     if (selectedBank.isBlank()) {
                         actionMessages[draft.draftId] = "Select or link the bank account first."
                     } else if (selectedCategory.isBlank()) {
@@ -1039,9 +1144,15 @@ fun SmsReviewScreen() {
                                     chargesExpenseLedgerId = chargesLedgerId.ifBlank { null },
                                     principalPaise = principal,
                                     interestPaise = interest,
-                                    chargesPaise = charges
+                                    chargesPaise = charges,
+                                    editedAmountPaise = amountPaise,
+                                    editedParty = party,
+                                    editedNarration = narration
                                 )
-                                actionMessages[draft.draftId] = result.message
+                                val scheduleMessage = if (result.success) {
+                                    advanceSelectedSchedule(draft.draftId, draft.transactionDate)
+                                } else null
+                                actionMessages[draft.draftId] = result.message + scheduleMessage.orEmpty()
                             } catch (exception: CancellationException) {
                                 throw exception
                             } catch (exception: Exception) {
@@ -1052,7 +1163,7 @@ fun SmsReviewScreen() {
                         }
                     }
                 },
-                onPostManual = { debitLedgerId, creditLedgerId ->
+                onPostManual = { debitLedgerId, creditLedgerId, amountPaise, party, narration ->
                     processingDrafts[draft.draftId] = true
                     scope.launch {
                         try {
@@ -1061,9 +1172,15 @@ fun SmsReviewScreen() {
                                 draftId = draft.draftId,
                                 bankLedgerId = debitLedgerId,
                                 categoryLedgerId = creditLedgerId,
-                                allowManualLedgerMapping = true
+                                allowManualLedgerMapping = true,
+                                editedAmountPaise = amountPaise,
+                                editedParty = party,
+                                editedNarration = narration
                             )
-                            actionMessages[draft.draftId] = result.message
+                            val scheduleMessage = if (result.success) {
+                                advanceSelectedSchedule(draft.draftId, draft.transactionDate)
+                            } else null
+                            actionMessages[draft.draftId] = result.message + scheduleMessage.orEmpty()
                         } catch (exception: CancellationException) {
                             throw exception
                         } catch (exception: Exception) {
@@ -1073,7 +1190,7 @@ fun SmsReviewScreen() {
                         }
                     }
                 },
-                onPost = {
+                onPost = { amountPaise, party, narration ->
                     if ((draft.confirmedPurpose ?: draft.suggestedPurpose) == "EMI_PAYMENT") {
                         actionMessages[draft.draftId] = "Use the EMI split panel to confirm principal, interest and charges."
                         return@SmsDraftCard
@@ -1085,26 +1202,60 @@ fun SmsReviewScreen() {
                     if (selectedBank.isBlank()) { actionMessages[draft.draftId] = "Please select or create the bank account first."; return@SmsDraftCard }
                     if (selectedCategory.isBlank()) { actionMessages[draft.draftId] = "Please select an income or expense category."; return@SmsDraftCard }
                     if (direction != "DEBIT" && direction != "CREDIT") { actionMessages[draft.draftId] = "This transaction type requires manual accounting review."; return@SmsDraftCard }
-                    val group = com.acctnaveen.familyaccounting.domain.accounting.SmsTransactionGrouping
-                        .findSimilarPendingDrafts(draft, pendingDrafts)
-                    similarDraftIds = group.map { it.draftId }.distinct()
-                    similarConfirmedPurpose = (draft.confirmedPurpose ?: draft.suggestedPurpose)
-                        .trim().uppercase(Locale.ROOT)
-                    selectedSimilarDraftIds.clear()
-                    group.forEach { candidate ->
-                        val id = candidate.draftId
-                        // A selected unconfirmed draft inherits the anchor's
-                        // purpose and therefore must also inherit its matching
-                        // category ledger, not a generic expense/income guess.
-                        if (candidate.confirmedPurpose.isNullOrBlank()) {
-                            selectedCategoryLedgers[id] = selectedCategory
-                        } else if (selectedCategoryLedgers[id].isNullOrBlank()) {
-                            selectedCategoryLedgers[id] = selectedCategory
-                        }
-                        if (selectedBankLedgers[id].orEmpty().isNotBlank() && selectedCategoryLedgers[id].orEmpty().isNotBlank() &&
-                            (candidate.direction.equals("DEBIT", true) || candidate.direction.equals("CREDIT", true))) selectedSimilarDraftIds[id] = true
+                    if (amountPaise <= 0L || narration.isBlank()) {
+                        actionMessages[draft.draftId] = "Enter a valid corrected amount and narration before posting."
+                        return@SmsDraftCard
                     }
-                    showSimilarTransactionsDialog = true
+                    processingDrafts[draft.draftId] = true
+                    scope.launch {
+                        try {
+                            val current = draftDao.getById(draft.draftId)
+                            if (current == null || current.status in setOf("POSTED", "IGNORED", "DUPLICATE")) {
+                                actionMessages[draft.draftId] = "This draft can no longer be posted. Refresh and review again."
+                            } else {
+                                val corrected = current.copy(
+                                    amountPaise = amountPaise,
+                                    merchantOrParty = party.trim().ifBlank { null },
+                                    narration = narration.trim(),
+                                    updatedAt = System.currentTimeMillis()
+                                )
+                                draftDao.update(corrected)
+                                val group = com.acctnaveen.familyaccounting.domain.accounting.SmsTransactionGrouping
+                                    .findSimilarPendingDrafts(
+                                        corrected,
+                                        pendingDrafts.map { if (it.draftId == corrected.draftId) corrected else it }
+                                    )
+                                similarDraftIds = group.map { it.draftId }.distinct()
+                                similarConfirmedPurpose = (corrected.confirmedPurpose ?: corrected.suggestedPurpose)
+                                    .trim().uppercase(Locale.ROOT)
+                                selectedSimilarDraftIds.clear()
+                                group.forEach { candidate ->
+                                    val id = candidate.draftId
+                                    if (candidate.confirmedPurpose.isNullOrBlank() ||
+                                        selectedCategoryLedgers[id].isNullOrBlank()
+                                    ) {
+                                        selectedCategoryLedgers[id] = selectedCategory
+                                    }
+                                    if (selectedBankLedgers[id].orEmpty().isNotBlank() &&
+                                        selectedCategoryLedgers[id].orEmpty().isNotBlank() &&
+                                        (candidate.direction.equals("DEBIT", true) ||
+                                            candidate.direction.equals("CREDIT", true))
+                                    ) {
+                                        selectedSimilarDraftIds[id] = true
+                                    }
+                                }
+                                actionMessages[draft.draftId] = "Your corrected details are saved. Review the selected drafts before posting."
+                                showSimilarTransactionsDialog = true
+                            }
+                        } catch (exception: CancellationException) {
+                            throw exception
+                        } catch (exception: Exception) {
+                            actionMessages[draft.draftId] = exception.message
+                                ?: "Unable to save corrected SMS details before posting."
+                        } finally {
+                            processingDrafts[draft.draftId] = false
+                        }
+                    }
                 },
                 onIgnore = {
                     processingDrafts[draft.draftId] = true
@@ -1148,16 +1299,20 @@ private fun SmsDraftCard(
     isProcessing: Boolean,
     actionMessage: String,
     selectedPurpose: String,
+    scheduleMatches: List<FinancialScheduleMatch>,
+    selectedScheduleId: String,
+    suggestedInterestLedgerId: String?,
+    onScheduleSelected: (String) -> Unit,
     onPurposeSelected: (String) -> Unit,
     onSaveDraft: (Long, String, String) -> Unit,
     onBankSelected: (String) -> Unit,
     onCategorySelected: (String) -> Unit,
     onSaveCategoryRule: () -> Unit,
     onCreateBankAccount: (String) -> Unit,
-    onPostEmi: (Long, Long, Long, String, String) -> Unit,
-    onPostCardPurchase: (String) -> Unit,
-    onPostManual: (String, String) -> Unit,
-    onPost: () -> Unit,
+    onPostEmi: (Long, Long, Long, String, String, Long, String, String) -> Unit,
+    onPostCardPurchase: (String, Long, String, String) -> Unit,
+    onPostManual: (String, String, Long, String, String) -> Unit,
+    onPost: (Long, String, String) -> Unit,
     onIgnore: () -> Unit
 ) {
 
@@ -1227,7 +1382,9 @@ private fun SmsDraftCard(
     var emiPrincipalText by remember(draft.draftId) { mutableStateOf("") }
     var emiInterestText by remember(draft.draftId) { mutableStateOf("") }
     var emiChargesText by remember(draft.draftId) { mutableStateOf("0.00") }
-    var emiInterestLedgerId by remember(draft.draftId) { mutableStateOf("") }
+    var emiInterestLedgerId by remember(draft.draftId, suggestedInterestLedgerId) {
+        mutableStateOf(suggestedInterestLedgerId.orEmpty())
+    }
     var emiChargesLedgerId by remember(draft.draftId) { mutableStateOf("") }
     var manualMappingEnabled by remember(draft.draftId) { mutableStateOf(false) }
     var manualDebitLedgerId by remember(draft.draftId) { mutableStateOf("") }
@@ -1305,6 +1462,47 @@ private fun SmsDraftCard(
                 label = "Payment Mode",
                 value = draft.sourceType
             )
+
+            if (scheduleMatches.isNotEmpty()) {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("Possible saved schedule matches", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "Apply a schedule to prefill its linked ledgers. This does not post automatically.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        scheduleMatches.forEach { match ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(match.schedule.title, style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        "${match.confidencePercent}% • ${match.matchReason}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        "Due ${Instant.ofEpochMilli(match.schedule.nextDueDate).atZone(ZoneId.of("Asia/Kolkata")).format(DateTimeFormatter.ofPattern("dd MMM yyyy", Locale("en", "IN")))}",
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
+                                Button(
+                                    enabled = !isProcessing && selectedScheduleId != match.schedule.scheduleId,
+                                    onClick = { onScheduleSelected(match.schedule.scheduleId) }
+                                ) {
+                                    Text(if (selectedScheduleId == match.schedule.scheduleId) "Applied" else "Apply")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
 
             if (!draft.classificationReason.isNullOrBlank()) {
                 Text(
@@ -1526,7 +1724,7 @@ private fun SmsDraftCard(
                 )
                 DraftDetailRow(
                     label = "Bank SMS total",
-                    value = "₹" + BigDecimal.valueOf(draft.amountPaise, 2).toPlainString()
+                    value = "₹" + BigDecimal.valueOf(editedAmountPaise ?: draft.amountPaise, 2).toPlainString()
                 )
                 Text("Loan liability ledger", style = MaterialTheme.typography.labelLarge)
                 LedgerDropdown(
@@ -1571,7 +1769,7 @@ private fun SmsDraftCard(
                     placeholder = "Select charges expense ledger (if charges > 0)",
                     onSelected = { emiChargesLedgerId = it }
                 )
-                val splitMatches = emiSplitTotal == draft.amountPaise && (emiPrincipalPaise ?: 0L) > 0L &&
+                val splitMatches = emiSplitTotal == editedAmountPaise && (emiPrincipalPaise ?: 0L) > 0L &&
                     (emiInterestPaise ?: -1L) >= 0L && (emiChargesPaise ?: -1L) >= 0L &&
                     ((emiInterestPaise ?: 0L) == 0L || emiInterestLedgerId.isNotBlank()) &&
                     ((emiChargesPaise ?: 0L) == 0L || emiChargesLedgerId.isNotBlank())
@@ -1586,13 +1784,14 @@ private fun SmsDraftCard(
                     Text("Dr Loan Liability  ₹" + BigDecimal.valueOf(emiPrincipalPaise!!, 2).toPlainString())
                     if (emiInterestPaise!! > 0L) Text("Dr Interest Expense  ₹" + BigDecimal.valueOf(emiInterestPaise, 2).toPlainString())
                     if (emiChargesPaise!! > 0L) Text("Dr Charges Expense  ₹" + BigDecimal.valueOf(emiChargesPaise, 2).toPlainString())
-                    Text("Cr Bank  ₹" + BigDecimal.valueOf(draft.amountPaise, 2).toPlainString())
+                    Text("Cr Bank  ₹" + BigDecimal.valueOf(editedAmountPaise ?: draft.amountPaise, 2).toPlainString())
                 }
                 Button(
                     onClick = {
                         onPostEmi(
                             emiPrincipalPaise!!, emiInterestPaise!!, emiChargesPaise!!,
-                            emiInterestLedgerId, emiChargesLedgerId
+                            emiInterestLedgerId, emiChargesLedgerId,
+                            editedAmountPaise ?: 0L, editedParty, editedNarration
                         )
                     },
                     enabled = !isProcessing && splitMatches &&
@@ -1625,13 +1824,16 @@ private fun SmsDraftCard(
                     onSelected = { selectedCardExpenseLedgerId = it }
                 )
                 if (selectedCategoryLedgerId.isNotBlank() && selectedCardExpenseLedgerId.isNotBlank()) {
-                    Text("Dr Expense  ₹" + amount)
-                    Text("Cr Credit Card Liability  ₹" + amount)
+                    Text("Dr Expense  ₹" + BigDecimal.valueOf(editedAmountPaise ?: draft.amountPaise, 2).toPlainString())
+                    Text("Cr Credit Card Liability  ₹" + BigDecimal.valueOf(editedAmountPaise ?: draft.amountPaise, 2).toPlainString())
                 }
                 Button(
-                    onClick = { onPostCardPurchase(selectedCardExpenseLedgerId) },
+                    onClick = {
+                        val amountPaise = editedAmountPaise ?: return@Button
+                        onPostCardPurchase(selectedCardExpenseLedgerId, amountPaise, editedParty, editedNarration)
+                    },
                     enabled = !isProcessing && selectedCategoryLedgerId.isNotBlank() &&
-                        selectedCardExpenseLedgerId.isNotBlank() && draft.amountPaise > 0L,
+                        selectedCardExpenseLedgerId.isNotBlank() && editedAmountPaise != null && editedAmountPaise > 0L && editedNarration.isNotBlank(),
                     modifier = Modifier.fillMaxWidth()
                 ) { Text(if (isProcessing) "Posting card purchase..." else "Confirm and post card purchase") }
             }
@@ -1683,7 +1885,7 @@ private fun SmsDraftCard(
                             Text("Dr  ${debitLedger.ledgerName}", color = MaterialTheme.colorScheme.primary)
                             Text("Cr  ${creditLedger.ledgerName}", color = MaterialTheme.colorScheme.tertiary)
                             Text(
-                                "₹" + BigDecimal.valueOf(draft.amountPaise, 2).toPlainString(),
+                                "₹" + BigDecimal.valueOf(editedAmountPaise ?: draft.amountPaise, 2).toPlainString(),
                                 style = MaterialTheme.typography.bodyMedium
                             )
                             Text(
@@ -1724,8 +1926,15 @@ private fun SmsDraftCard(
                 )
                 Column {
                     Text("Manual debit / credit mapping", style = MaterialTheme.typography.titleSmall)
-                    Text("Choose any two active posting ledgers. SMS direction will not decide Dr or Cr.", style = MaterialTheme.typography.bodySmall)
+                    Text("Choose any two active posting ledgers. Your selection defines Dr and Cr, regardless of SMS direction or suggested purpose. Reminders, failed payments and informational messages remain non-postable.", style = MaterialTheme.typography.bodySmall)
                 }
+            }
+            if (manualMappingEnabled && draft.eventKind in setOf("REFUND", "REVERSAL")) {
+                Text(
+                    "This creates a user-mapped Journal entry. It is not a linked reversal of the original voucher; match the original separately if you need a formal reversal.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.tertiary
+                )
             }
             if (manualMappingEnabled) {
                 Text("Debit ledger (Dr)", style = MaterialTheme.typography.labelLarge)
@@ -1739,16 +1948,20 @@ private fun SmsDraftCard(
                         Column(modifier = Modifier.padding(12.dp)) {
                             Text("Dr  $drName")
                             Text("Cr  $crName")
-                            Text("₹$amount")
+                            Text("₹" + BigDecimal.valueOf(editedAmountPaise ?: 0L, 2).toPlainString())
+                            Text("Narration: " + editedNarration, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
                 Button(
-                    onClick = { onPostManual(manualDebitLedgerId, manualCreditLedgerId) },
+                    onClick = {
+                        val amountPaise = editedAmountPaise ?: return@Button
+                        onPostManual(manualDebitLedgerId, manualCreditLedgerId, amountPaise, editedParty, editedNarration)
+                    },
                     enabled = !isProcessing && manualDebitLedgerId.isNotBlank() &&
                         manualCreditLedgerId.isNotBlank() && manualDebitLedgerId != manualCreditLedgerId &&
-                        draft.amountPaise > 0L &&
-                        draft.eventKind !in setOf("UPCOMING_REMINDER", "FAILED_TRANSACTION", "BALANCE_INFORMATION", "MANDATE_INFORMATION", "NON_FINANCIAL", "REFUND", "REVERSAL"),
+                        editedAmountPaise != null && editedAmountPaise > 0L && editedNarration.isNotBlank() &&
+                        draft.eventKind !in setOf("UPCOMING_REMINDER", "FAILED_TRANSACTION", "BALANCE_INFORMATION", "MANDATE_INFORMATION", "NON_FINANCIAL"),
                     modifier = Modifier.fillMaxWidth()
                 ) { Text(if (isProcessing) "Posting..." else "Post with selected Dr / Cr ledgers") }
             }
@@ -1807,11 +2020,14 @@ private fun SmsDraftCard(
                         accountLast4Input = draft.accountLast4.orEmpty()
                         showCreateBankDialog = true
                     } else {
-                        onPost()
+                        val amountPaise = editedAmountPaise ?: return@Button
+                        onPost(amountPaise, editedParty, editedNarration)
                     }
                 },
                 enabled = !isProcessing &&
                     canPost &&
+                    editedAmountPaise != null && editedAmountPaise > 0L &&
+                    editedNarration.isNotBlank() &&
                     bankLedgers.isNotEmpty() &&
                     categoryLedgers.isNotEmpty() &&
                     (selectedBankLedgerId.isNotBlank() || !draft.bankName.isNullOrBlank()) &&

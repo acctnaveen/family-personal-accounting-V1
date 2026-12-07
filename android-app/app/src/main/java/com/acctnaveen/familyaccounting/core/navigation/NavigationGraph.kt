@@ -17,7 +17,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.acctnaveen.familyaccounting.core.security.AppLockStore
 import com.acctnaveen.familyaccounting.core.security.AppLockScreen
 
-import android.content.Context
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -32,7 +31,6 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -99,15 +97,7 @@ fun NavigationGraph(
             }
         }
     }
-    val preferences = remember(context) {
-        context.getSharedPreferences("family_accounting_preferences", Context.MODE_PRIVATE)
-    }
-    var professionalMode by remember {
-        mutableStateOf(preferences.getBoolean("professional_mode_enabled", false))
-    }
-    LaunchedEffect(professionalMode) {
-        preferences.edit().putBoolean("professional_mode_enabled", professionalMode).apply()
-    }
+    // One consistent personal-accounting workspace; there is no Simple/Pro mode split.
     var appLockEnabled by remember { mutableStateOf(AppLockStore.isEnabled(context)) }
     var appUnlocked by remember { mutableStateOf(!AppLockStore.isEnabled(context)) }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -145,10 +135,10 @@ fun NavigationGraph(
 
     val pageTitle = when (currentRoute) {
         NavRoute.Dashboard.route -> "Overview"
-        NavRoute.Transactions.route -> "Transactions"
-        NavRoute.Accounts.route -> "Manage your money"
+        NavRoute.Transactions.route -> "Activity"
+        NavRoute.Accounts.route -> "Accounts"
         NavRoute.Reports.route -> "Reports Centre"
-        NavRoute.Settings.route -> "Preferences"
+        NavRoute.Settings.route -> "Settings"
         NavRoute.ContactUs.route -> "Contact Us"
         else -> "Overview"
     }
@@ -158,7 +148,7 @@ fun NavigationGraph(
             TopAppBar(
                 title = {
                     Column {
-                        Text("Family Accounting", style = MaterialTheme.typography.titleLarge)
+                        Text("Family & Personal", style = MaterialTheme.typography.titleLarge)
                         Text(
                             pageTitle,
                             style = MaterialTheme.typography.labelMedium,
@@ -173,26 +163,21 @@ fun NavigationGraph(
                         tint = MaterialTheme.colorScheme.primary
                     )
                 },
-                actions = {
-                    TextButton(onClick = { professionalMode = !professionalMode }) {
-                        Text(if (professionalMode) "Switch to Simple" else "Switch to Pro")
-                    }
-                },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                 )
             )
         },
         bottomBar = {
             NavigationBar(
-                containerColor = MaterialTheme.colorScheme.surface,
-                tonalElevation = 3.dp
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                tonalElevation = 2.dp
             ) {
                 val navigationItems = BottomNavItem.items.map { item ->
                     when (item.route) {
-                        NavRoute.Transactions.route -> item.copy(label = if (professionalMode) "Vouchers" else "Activity")
-                        NavRoute.Accounts.route -> item.copy(label = if (professionalMode) "Ledgers" else "Accounts")
-                        NavRoute.Settings.route -> item.copy(label = "More")
+                        NavRoute.Transactions.route -> item.copy(label = "Activity")
+                        NavRoute.Accounts.route -> item.copy(label = "Accounts")
+                        NavRoute.Settings.route -> item.copy(label = "Settings")
                         else -> item
                     }
                 }
@@ -258,11 +243,10 @@ fun NavigationGraph(
             composable(NavRoute.Transactions.route) { TransactionsScreen(
                 externalRefreshKey = transactionsRefreshKey,
                 openSmsReview = openSmsReviewRequested,
-                onSmsReviewOpened = { openSmsReviewRequested = false },
-                professionalMode = professionalMode
+                onSmsReviewOpened = { openSmsReviewRequested = false }
             ) }
-            composable(NavRoute.Accounts.route) { AccountsScreen(externalRefreshKey = accountsRefreshKey, professionalMode = professionalMode) }
-            composable(NavRoute.Reports.route) { ReportsHubScreen(refreshKey = reportsRefreshKey, professionalMode = professionalMode) }
+            composable(NavRoute.Accounts.route) { AccountsScreen(externalRefreshKey = accountsRefreshKey) }
+            composable(NavRoute.Reports.route) { ReportsHubScreen(refreshKey = reportsRefreshKey) }
             composable(NavRoute.Settings.route) {
                 SettingsScreen(
                     isDarkTheme = isDarkTheme,

@@ -1,12 +1,27 @@
 # Master Implementation Tracker — Family & Personal Accounting
 
-Last reviewed: 5 December 2026 (reconciled against PR #110 merge and main CI run #1278)  
+Last reviewed: 7 December 2026 (PR #117 final-overhaul implementation and exact-head CI review)  
 Repository: acctnaveen/family-personal-accounting-V1  
 Source of truth: this tracker + PRODUCT_DIRECTION_2026-12-05.md. Final owner policy: current pre-release test data is disposable; production data preservation becomes mandatory from the first public release onward.
 
 This is the durable checklist for the owner-approved quality-first rebuild. An implementation checkbox is marked complete only when the code is merged to `main` and relevant automated tests pass. Separate acceptance checkboxes remain open until accounting evidence or physical-device validation is recorded; a green CI run alone does not certify device UX or accounting correctness.
 
 This tracker distinguishes **feature implementation** from **acceptance evidence**. A checked implementation item means the code is present on `main`; separate unchecked acceptance items remain open until verified against populated books and/or a physical Android device. Do not re-add implemented modules as new work.
+
+## Latest integration checkpoint — 7 December 2026
+
+- Main HEAD at the start of the final-overhaul branch: `8577cf99831e1be8bf836c1e237cc70b1784d36d`.
+- PR #116 is merged to main; it contains SMS mandate recognition, exact India transaction time and purpose-aware merchant rule updates.
+- Current single integration PR: [#117](https://github.com/acctnaveen/family-personal-accounting-V1/pull/117), branch `feat/personal-accounting-final-overhaul`. Main remains unchanged.
+- Code head `3df39e5cc0ff8ef97f278ed3d0d642399d4b1302` passed exact-head Actions run #47834474751: manifest/resources validation, all `testDebugUnitTest` tests and `assembleDebug`. CI artifacts: debug APK `16066497847`, Room schema `16066587504`. Release signing/AAB was skipped.
+- Scope remains personal/family only. No business accounting modules are approved.
+- Implementation now passes corrected amount/party/narration through normal, manual, card-purchase and EMI posting; explicit manual Dr/Cr mapping remains authoritative across ledger groups; reminders/failed/informational SMS remain blocked.
+- Historical posted entries remain reportable after a ledger is deactivated; inactive ledgers remain blocked for new posting. Day Book and P&L detail rows identify the ledger whose running balance is shown.
+- P&L totals/ledger balances now come from the canonical FinancialReportRepository/FinancialReportCalculator; voucher details reconcile with a visible warning if snapshots differ; detail table and export use the six-column history format.
+- Recurring schedules now expose linked bank/category/loan/card ledgers. SMS Review offers explainable schedule matches and advances a selected schedule only after successful voucher posting; no schedule match posts automatically.
+- The UI uses one unified professional workspace, shared theme/components and consistent navigation; legacy Simple/Pro branches are removed. Key screens were refreshed, but individual nested components still need physical-device review.
+- Exact-head code CI is green; physical-device and populated-book acceptance remain open. A documentation-only update followed the validated code head and requires a fresh PR-head status check.
+- Detailed findings and gates: `docs/PERSONAL_ACCOUNTING_FINAL_OVERHAUL_AUDIT_2026-12-07.md`.
 
 ## Product boundary — fixed
 
@@ -40,7 +55,7 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 
 - [x] Account groups, account types, parent/child hierarchy and normal Dr/Cr balance rules are implemented in AccountingRules/LedgerHierarchyValidator; normal balance and purpose validation have unit tests, and PR #108 validates full descendant depth.
 - [x] Canonical posting prevents posting to inactive or non-postable/group ledgers.
-- [x] Used ledgers are deactivated rather than hard-deleted; posted history remains preserved. LedgerRepository blocks unsafe parent/group changes when historical journal usage exists.
+- [x] Used ledgers are deactivated rather than hard-deleted; historical posted entries remain valid and visible after deactivation. New posting to inactive ledgers is blocked. Regression coverage added in PR #117.
 - [x] Create Ledger and searchable ledger selection are available inline in Quick Entry; newly created ledgers are added to the in-progress selection without clearing voucher data.
 - [x] Make Opening Balances and posted-balance corrections directly discoverable from Accounts → Opening Balances (PR #70).
 - [x] Ledger Statement provides a direct opening-balance shortcut; it preselects the ledger and filters correction history to matching opening-balance batches (PR #103).
@@ -59,6 +74,7 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 - [x] Detailed Trial Balance uses the shared financial-report repository, cumulative as-of date, debit/credit totals and balance status.
 - [ ] Complete independent hand-calculated and populated-device acceptance.
 - [x] Profit & Loss: selected period only; refunds/credits reduce the correct expense; transfers/principal are not income/expense; year-end closing transfers are excluded from P&L but retained in Day Book, Trial Balance and Balance Sheet.
+- [ ] PR #117: align detailed P&L totals/ledger rows with the canonical FinancialReportCalculator and use standard six-column voucher detail/export with a reconciliation warning; implementation is in the open PR and pending merge.
 - [x] Balance Sheet is implemented in the shared Financial Reports calculation.
 - [ ] Complete independent accumulated-profit and as-of-date reconciliation.
 - [x] Cash Flow Statement and operating/investing/financing classification are implemented; compound-voucher gross inflow/outflow handling has regression coverage.
@@ -91,6 +107,8 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 - [x] Merchant/category rules are editable per merchant and direction, validate active expense/income ledgers, and preselect only for future review; posting still requires user approval.
 - [x] Confidence suggestions display confidence percentage and reason text; suggested ledger is verified and user confirms before posting.
 - [x] Similar-transaction bulk posting groups same merchant, direction, bank account and category; each row must be valid and selected, and posting requires explicit confirmation.
+- [ ] PR #117: pass edited SMS amount, party and narration into regular, manual GL, card-purchase and EMI posting while preserving original raw SMS; implementation is in the open PR and pending merge.
+- [ ] PR #117: add explainable saved-schedule matching in SMS Review, optional ledger links for recurring/EMI/card schedules, and schedule advancement only after successful user-confirmed voucher posting; implementation is in the open PR and pending merge.
 - [x] Contra matcher suggests opposite-direction, same-amount, different-account pairs; user confirmation posts one Contra voucher and excludes reminders, failed, refund and reversal events.
 - [ ] Refund/reversal SMS must match the original transaction or enter a dedicated review workflow.
 - [ ] Test sender variations, amount formats, dates, references, partial account numbers, false positives and duplicate clusters.

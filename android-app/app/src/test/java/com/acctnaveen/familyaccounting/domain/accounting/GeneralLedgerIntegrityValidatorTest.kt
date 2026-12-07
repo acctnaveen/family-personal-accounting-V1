@@ -66,7 +66,21 @@ class GeneralLedgerIntegrityValidatorTest {
     }
 
     @Test
-    fun inactiveOrUnknownLedgerQuarantinesAllLinesInEntry() {
+    fun deactivatedLedgerDoesNotInvalidateHistoricalPostedEntry() {
+        val result = validator.validate(
+            listOf(
+                line("l1", "e1", "cash", debit = 500L),
+                line("l2", "e1", "capital", credit = 500L, type = "EQUITY", active = false)
+            )
+        )
+
+        assertTrue(result.isComplete)
+        assertEquals(2, result.validLines.size)
+        assertTrue(result.issues.isEmpty())
+    }
+
+    @Test
+    fun unknownAccountTypeStillQuarantinesAllLinesInEntry() {
         val result = validator.validate(
             listOf(
                 line("l1", "e1", "cash", debit = 500L),
@@ -75,7 +89,6 @@ class GeneralLedgerIntegrityValidatorTest {
         )
 
         assertEquals(0, result.validLines.size)
-        assertTrue(result.issues.any { it.code == "INACTIVE_LEDGER" })
         assertTrue(result.issues.any { it.code == "UNKNOWN_ACCOUNT_TYPE" })
     }
 

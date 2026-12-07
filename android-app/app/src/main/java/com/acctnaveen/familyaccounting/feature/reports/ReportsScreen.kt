@@ -1,6 +1,8 @@
 
 package com.acctnaveen.familyaccounting.feature.reports
 
+import com.acctnaveen.familyaccounting.core.ui.components.FinanceScreenHero
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -237,14 +239,10 @@ fun ReportsScreen(externalRefreshKey: Int = 0, initialReport: String? = null) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text(
-            text = if (selectedReport == "All Reports") "Financial Reports" else selectedReport,
-            style = MaterialTheme.typography.headlineMedium
-        )
-
-        Text(
-            text = "View your accounting reports for any date range.",
-            style = MaterialTheme.typography.bodyMedium
+        FinanceScreenHero(
+            eyebrow = "POSTED GENERAL LEDGER • ${exportPeriodLabel}",
+            title = if (selectedReport == "All Reports") "Financial Reports" else selectedReport,
+            description = "Personal and family accounting • report values come from validated posted journal lines."
         )
 
         reports?.integrityIssues?.takeIf { it.isNotEmpty() }?.let { issues ->
@@ -594,7 +592,7 @@ fun ReportsScreen(externalRefreshKey: Int = 0, initialReport: String? = null) {
                                 id = line.lineId,
                                 date = line.postingDate,
                                 voucherNo = line.voucherNumber,
-                                particulars = listOf(line.particulars, line.narration)
+                                particulars = listOf(line.ledgerName, line.particulars, line.narration)
                                     .filter { it.isNotBlank() }.joinToString(" • ").ifBlank { line.ledgerName },
                                 debitPaise = line.debitAmountPaise,
                                 creditPaise = line.creditAmountPaise,
@@ -611,7 +609,7 @@ fun ReportsScreen(externalRefreshKey: Int = 0, initialReport: String? = null) {
                                     id = line.lineId,
                                     date = line.postingDate,
                                     voucherNo = line.voucherNumber,
-                                    particulars = listOf(line.particulars, line.narration)
+                                    particulars = listOf(line.ledgerName, line.particulars, line.narration)
                                         .filter { it.isNotBlank() }.joinToString(" • ").ifBlank { line.ledgerName },
                                     debitPaise = line.debitAmountPaise,
                                     creditPaise = line.creditAmountPaise,

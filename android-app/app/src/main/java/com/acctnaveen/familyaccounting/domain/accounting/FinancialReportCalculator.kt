@@ -367,7 +367,10 @@ class FinancialReportCalculator {
                         narration = voucher?.narration.orEmpty(),
                         ledgerId = line.ledgerId,
                         ledgerName = ledgerMap[line.ledgerId]?.ledgerName ?: "Unknown ledger",
-                        particulars = otherLedgers.joinToString(", ").ifBlank { "—" },
+                        particulars = listOf(
+                            ledgerMap[line.ledgerId]?.ledgerName ?: "Unknown ledger",
+                            otherLedgers.joinToString(", ")
+                        ).filter { it.isNotBlank() }.joinToString(" • "),
                         debitAmountPaise = line.debitAmountPaise,
                         creditAmountPaise = line.creditAmountPaise,
                         lineId = line.lineId,

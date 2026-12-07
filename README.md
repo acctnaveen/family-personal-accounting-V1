@@ -3,7 +3,7 @@
 An offline-first Android application for Indian personal and household finance, built with Kotlin, Jetpack Compose, Material 3 and Room.
 
 ## Product scope
-Personal income, expenses, transfers, savings, loans, credit cards, assets, family allocations, budgets and financial reports. Not business accounting: sales/purchases, inventory, GST, e-invoicing/e-way bills, suppliers/customers and payroll are intentionally excluded.
+Personal income, expenses, transfers, savings, loans, credit cards, assets, family allocations, budgets and financial reports. One unified workspace with guided entry and professional double-entry accuracy; there are no separate Simple/Professional modes. Not business accounting: sales/purchases, inventory, GST, e-invoicing/e-way bills, suppliers/customers and payroll are intentionally excluded.
 
 ## Accounting safety
 - Posted vouchers must balance; money is stored in integer paise.
@@ -12,7 +12,7 @@ Personal income, expenses, transfers, savings, loans, credit cards, assets, fami
 - Duplicate detection and match suggestions never silently create or post vouchers.
 - Transfers are not income/expenses; loan principal and card settlement are not double-counted as expenses.
 - Balances derive from posted journal lines.
-- Backup/restore and schema upgrades must preserve existing user records.
+- Pre-release test data may be reset. Before the first public release, establish the final schema baseline; every later upgrade and backup/restore must preserve real user records.
 
 ## Android project
 - Project: \`android-app/\`
@@ -22,8 +22,8 @@ Personal income, expenses, transfers, savings, loans, credit cards, assets, fami
 
 ## Build
 \`\`\`bash
-gradle -p android-app testDebugUnitTest
-gradle -p android-app assembleDebug
+./gradlew -p android-app testDebugUnitTest
+./gradlew -p android-app assembleDebug
 \`\`\`
 
 ## V5 programme

@@ -508,7 +508,7 @@ class FinancialReportExportService(
             result.add(
                 "${formatDate(entry.postingDate)} | " +
                     "${entry.voucherNumber} | " +
-                    listOf(entry.particulars, entry.narration).filter { it.isNotBlank() }.joinToString(" • ") + " | " +
+                    listOf(entry.ledgerName, entry.particulars, entry.narration).filter { it.isNotBlank() }.joinToString(" • ") + " | " +
                     "${formatRupees(entry.debitAmountPaise)} | " +
                     "${formatRupees(entry.creditAmountPaise)} | " +
                     formatSignedRupees(entry.runningBalancePaise)
@@ -807,7 +807,7 @@ class FinancialReportExportService(
                 listOf(
                     textCell(formatDate(entry.postingDate)),
                     textCell(entry.voucherNumber),
-                    textCell(listOf(entry.particulars, entry.narration).filter { it.isNotBlank() }.joinToString(" • ")),
+                    textCell(listOf(entry.ledgerName, entry.particulars, entry.narration).filter { it.isNotBlank() }.joinToString(" • ")),
                     moneyCell(entry.debitAmountPaise),
                     moneyCell(entry.creditAmountPaise),
                     moneyCell(entry.runningBalancePaise)

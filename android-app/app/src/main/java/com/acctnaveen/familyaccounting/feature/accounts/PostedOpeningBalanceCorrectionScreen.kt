@@ -1,5 +1,7 @@
 package com.acctnaveen.familyaccounting.feature.accounts
 
+import com.acctnaveen.familyaccounting.core.ui.components.FinanceScreenHero
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -149,8 +151,11 @@ fun PostedOpeningBalanceCorrectionScreen(initialLedgerId: String? = null) {
                             voucherId = voucherId,
                             date = date,
                             voucherNo = line.voucherNumber.orEmpty(),
-                            particulars = listOf(counterpart, line.voucherNarration.orEmpty())
-                                .filter { it.isNotBlank() }.joinToString(" • ")
+                            particulars = listOf(
+                                snapshot.ledgers[line.ledgerId]?.ledgerName.orEmpty(),
+                                counterpart,
+                                line.voucherNarration.orEmpty()
+                            ).filter { it.isNotBlank() }.joinToString(" • ")
                                 .ifBlank { line.voucherType ?: "Opening balance" },
                             debitPaise = line.debitAmountPaise,
                             creditPaise = line.creditAmountPaise,
@@ -202,11 +207,10 @@ fun PostedOpeningBalanceCorrectionScreen(initialLedgerId: String? = null) {
         modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text("Posted Opening Balance", style = MaterialTheme.typography.titleLarge)
-        Text(
-            "Already-posted opening balances are shown here. Corrections create an audit-safe reversal and replacement; the original voucher is never overwritten.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+        FinanceScreenHero(
+            eyebrow = "ACCOUNT SETUP • AUDIT-SAFE CORRECTION",
+            title = "Posted Opening Balances",
+            description = "Review and correct an existing opening-balance batch through a linked reversal and replacement. The original voucher is retained."
         )
 
         if (loading) {

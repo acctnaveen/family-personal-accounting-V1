@@ -1,6 +1,6 @@
-
 package com.acctnaveen.familyaccounting.feature.accounts
 
+import com.acctnaveen.familyaccounting.core.ui.components.FinanceScreenHero
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -236,15 +236,10 @@ fun OpeningBalanceScreen(initialLedgerId: String? = null) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
 
-        Text(
-            text = "Opening Balances",
-            style = MaterialTheme.typography.titleLarge
-        )
-
-        Text(
-            text = "Enter the starting balances of your existing accounts. " +
-                "All entries will be posted together as one balanced voucher.",
-            style = MaterialTheme.typography.bodyMedium
+        FinanceScreenHero(
+            eyebrow = "ACCOUNT SETUP • OPENING JOURNAL",
+            title = "Opening Balances",
+            description = "Enter the starting balances of your personal accounts. All selected ledger balances are posted together as one balanced voucher."
         )
 
         OutlinedButton(

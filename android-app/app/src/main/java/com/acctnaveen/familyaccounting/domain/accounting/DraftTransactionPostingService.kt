@@ -30,7 +30,10 @@ class DraftTransactionPostingService(
         draftId: String,
         bankLedgerId: String,
         categoryLedgerId: String,
-        allowManualLedgerMapping: Boolean = false
+        allowManualLedgerMapping: Boolean = false,
+        editedAmountPaise: Long? = null,
+        editedParty: String? = null,
+        editedNarration: String? = null
     ): DraftPostingResult {
 
         if (draftId.isBlank()) {
@@ -92,6 +95,11 @@ class DraftTransactionPostingService(
                         ?: "UNKNOWN").uppercase()
 
                 val direction = draft.direction.trim().uppercase()
+                val postingAmountPaise = editedAmountPaise ?: draft.amountPaise
+                val postingNarrationText = editedNarration?.trim() ?: draft.narration.trim()
+                val postingPartyName = if (editedParty != null) {
+                    editedParty.trim().ifBlank { null }
+                } else draft.merchantOrParty?.trim()?.ifBlank { null }
 
                 if (!allowManualLedgerMapping && (purpose == "UNKNOWN" || purpose.isBlank())) {
                     return@withTransaction rejected(
@@ -99,14 +107,25 @@ class DraftTransactionPostingService(
                     )
                 }
 
-                if (draft.eventKind in setOf(
-                        "UPCOMING_REMINDER", "FAILED_TRANSACTION",
-                        "BALANCE_INFORMATION", "MANDATE_INFORMATION", "NON_FINANCIAL",
-                        "REFUND", "REVERSAL"
-                    )
-                ) {
+                // A manual GL mapping is an explicit accounting decision by the user.
+                // It may be used for a completed refund/reversal when the user has
+                // selected the exact Dr and Cr ledgers. It must never turn a reminder,
+                // failed payment, balance alert or informational SMS into a voucher.
+                val nonPostableEvidenceKinds = setOf(
+                    "UPCOMING_REMINDER",
+                    "FAILED_TRANSACTION",
+                    "BALANCE_INFORMATION",
+                    "MANDATE_INFORMATION",
+                    "NON_FINANCIAL"
+                )
+                if (draft.eventKind in nonPostableEvidenceKinds) {
                     return@withTransaction rejected(
-                        "This SMS is a reminder, failed transaction, refund or reversal that must be matched before posting."
+                        "This SMS is not evidence of a completed money movement and cannot be posted."
+                    )
+                }
+                if (!allowManualLedgerMapping && draft.eventKind in setOf("REFUND", "REVERSAL")) {
+                    return@withTransaction rejected(
+                        "This refund or reversal must be matched to its original transaction before purpose-based posting. Use explicit manual Dr/Cr mapping only after reviewing the original evidence."
                     )
                 }
 
@@ -135,7 +154,7 @@ class DraftTransactionPostingService(
                     )
                 }
 
-                if (draft.amountPaise <= 0L) {
+                if (postingAmountPaise <= 0L) {
                     return@withTransaction rejected(
                         "Transaction amount must be greater than zero."
                     )
@@ -195,7 +214,11 @@ class DraftTransactionPostingService(
 
                 if (bankLedger == null || !bankLedger.isActive) {
                     return@withTransaction rejected(
-                        "Selected bank ledger is unavailable or inactive."
+                        if (allowManualLedgerMapping) {
+                            "Selected debit ledger is unavailable or inactive."
+                        } else {
+                            "Selected bank ledger is unavailable or inactive."
+                        }
                     )
                 }
 
@@ -230,7 +253,11 @@ class DraftTransactionPostingService(
 
                 if (categoryLedger == null || !categoryLedger.isActive) {
                     return@withTransaction rejected(
-                        "Selected category ledger is unavailable or inactive."
+                        if (allowManualLedgerMapping) {
+                            "Selected credit ledger is unavailable or inactive."
+                        } else {
+                            "Selected category ledger is unavailable or inactive."
+                        }
                     )
                 }
 
@@ -298,17 +325,23 @@ class DraftTransactionPostingService(
                 )
 
                 val narration = buildString {
-                    append(draft.narration.trim())
+                    append(postingNarrationText)
 
-                    if (!draft.merchantOrParty.isNullOrBlank()) {
+                    if (!postingPartyName.isNullOrBlank()) {
                         append(" - ")
-                        append(draft.merchantOrParty.trim())
+                        append(postingPartyName)
                     }
 
-                    append(" [SMS Import]")
+                    append(
+                        if (allowManualLedgerMapping) {
+                            " [SMS Import • Manual GL Mapping]"
+                        } else {
+                            " [SMS Import]"
+                        }
+                    )
                 }
 
-                if (narration.isBlank()) {
+                if (postingNarrationText.isBlank() || narration.isBlank()) {
                     return@withTransaction rejected(
                         "Transaction narration is required."
                     )
@@ -342,7 +375,7 @@ class DraftTransactionPostingService(
                         lineId = UUID.randomUUID().toString(),
                         entryId = entryId,
                         ledgerId = bankLedgerId,
-                        debitAmountPaise = draft.amountPaise,
+                        debitAmountPaise = postingAmountPaise,
                         creditAmountPaise = 0L
                     )
                     categoryLine = JournalLineEntity(
@@ -350,7 +383,7 @@ class DraftTransactionPostingService(
                         entryId = entryId,
                         ledgerId = categoryLedgerId,
                         debitAmountPaise = 0L,
-                        creditAmountPaise = draft.amountPaise
+                        creditAmountPaise = postingAmountPaise
                     )
                 } else if (direction == "DEBIT") {
                     bankLine = JournalLineEntity(
@@ -358,13 +391,13 @@ class DraftTransactionPostingService(
                         entryId = entryId,
                         ledgerId = bankLedgerId,
                         debitAmountPaise = 0L,
-                        creditAmountPaise = draft.amountPaise
+                        creditAmountPaise = postingAmountPaise
                     )
                     categoryLine = JournalLineEntity(
                         lineId = UUID.randomUUID().toString(),
                         entryId = entryId,
                         ledgerId = categoryLedgerId,
-                        debitAmountPaise = draft.amountPaise,
+                        debitAmountPaise = postingAmountPaise,
                         creditAmountPaise = 0L
                     )
                 } else {
@@ -372,7 +405,7 @@ class DraftTransactionPostingService(
                         lineId = UUID.randomUUID().toString(),
                         entryId = entryId,
                         ledgerId = bankLedgerId,
-                        debitAmountPaise = draft.amountPaise,
+                        debitAmountPaise = postingAmountPaise,
                         creditAmountPaise = 0L
                     )
                     categoryLine = JournalLineEntity(
@@ -380,7 +413,7 @@ class DraftTransactionPostingService(
                         entryId = entryId,
                         ledgerId = categoryLedgerId,
                         debitAmountPaise = 0L,
-                        creditAmountPaise = draft.amountPaise
+                        creditAmountPaise = postingAmountPaise
                     )
                 }
 
@@ -418,10 +451,10 @@ class DraftTransactionPostingService(
                             if (loan.loanDirection != "TAKEN") {
                                 return@withTransaction rejected("The selected loan register is not a loan borrowed by you.")
                             }
-                            if (draft.amountPaise > loan.outstandingPaise) {
+                            if (postingAmountPaise > loan.outstandingPaise) {
                                 return@withTransaction rejected("Repayment exceeds the loan register's outstanding principal.")
                             }
-                            val remaining = loan.outstandingPaise - draft.amountPaise
+                            val remaining = loan.outstandingPaise - postingAmountPaise
                             database.personalLoanAccountDao().update(
                                 loan.copy(
                                     outstandingPaise = remaining,
@@ -439,10 +472,10 @@ class DraftTransactionPostingService(
                             if (loan.loanDirection != "GIVEN") {
                                 return@withTransaction rejected("The selected loan register is not a loan you gave.")
                             }
-                            if (draft.amountPaise > loan.outstandingPaise) {
+                            if (postingAmountPaise > loan.outstandingPaise) {
                                 return@withTransaction rejected("Recovery exceeds the loan register's outstanding principal.")
                             }
-                            val remaining = loan.outstandingPaise - draft.amountPaise
+                            val remaining = loan.outstandingPaise - postingAmountPaise
                             database.personalLoanAccountDao().update(
                                 loan.copy(
                                     outstandingPaise = remaining,
@@ -466,6 +499,9 @@ class DraftTransactionPostingService(
                 draftDao.update(
                     draft.copy(
                         status = "POSTED",
+                        amountPaise = postingAmountPaise,
+                        merchantOrParty = postingPartyName,
+                        narration = postingNarrationText,
                         postedVoucherId = voucherId,
                         updatedAt = now
                     )
@@ -500,7 +536,10 @@ class DraftTransactionPostingService(
         context: Context,
         draftId: String,
         cardLiabilityLedgerId: String,
-        expenseLedgerId: String
+        expenseLedgerId: String,
+        editedAmountPaise: Long? = null,
+        editedParty: String? = null,
+        editedNarration: String? = null
     ): DraftPostingResult {
         if (draftId.isBlank() || cardLiabilityLedgerId.isBlank() || expenseLedgerId.isBlank()) {
             return rejected("Select the card liability and expense ledgers.")
@@ -523,7 +562,11 @@ class DraftTransactionPostingService(
                     (draft.confirmedPurpose ?: draft.suggestedPurpose) != "CARD_PURCHASE") {
                     return@withTransaction rejected("Confirm this as a credit-card purchase before posting.")
                 }
-                if (draft.amountPaise <= 0L || draft.transactionDate < 0L ||
+                val postingAmountPaise = editedAmountPaise ?: draft.amountPaise
+                val postingPartyName = if (editedParty != null) editedParty.trim().ifBlank { null }
+                    else draft.merchantOrParty?.trim()?.ifBlank { null }
+                val postingNarrationText = editedNarration?.trim() ?: draft.narration.trim()
+                if (postingAmountPaise <= 0L || postingNarrationText.isBlank() || draft.transactionDate < 0L ||
                     !draft.currencyCode.equals("INR", true)) {
                     return@withTransaction rejected("Enter a valid INR card purchase amount and date.")
                 }
@@ -563,12 +606,12 @@ class DraftTransactionPostingService(
                     JournalLineEntity(
                         lineId = UUID.randomUUID().toString(), entryId = entryId,
                         ledgerId = expenseLedgerId,
-                        debitAmountPaise = draft.amountPaise, creditAmountPaise = 0L
+                        debitAmountPaise = postingAmountPaise, creditAmountPaise = 0L
                     ),
                     JournalLineEntity(
                         lineId = UUID.randomUUID().toString(), entryId = entryId,
                         ledgerId = cardLiabilityLedgerId,
-                        debitAmountPaise = 0L, creditAmountPaise = draft.amountPaise
+                        debitAmountPaise = 0L, creditAmountPaise = postingAmountPaise
                     )
                 )
                 if (!validator.validate(lines)) {
@@ -578,7 +621,7 @@ class DraftTransactionPostingService(
                     voucherId = voucherId, voucherNumber = number,
                     voucherType = voucherType, voucherDate = draft.transactionDate,
                     narration = "Credit-card purchase - " +
-                        (draft.merchantOrParty ?: draft.narration) + " [SMS reviewed]",
+                        listOfNotNull(postingPartyName, postingNarrationText).joinToString(" • ") + " [SMS reviewed]",
                     externalReference = draft.transactionReference
                 )
                 val entry = JournalEntryEntity(
@@ -586,8 +629,10 @@ class DraftTransactionPostingService(
                 )
                 postingService.postVoucherInTransaction(database, voucher, entry, lines)
                 drafts.update(draft.copy(
-                    status = "POSTED", postedVoucherId = voucherId,
-                    confirmedPurpose = "CARD_PURCHASE", updatedAt = System.currentTimeMillis()
+                    status = "POSTED", amountPaise = postingAmountPaise,
+                    merchantOrParty = postingPartyName, narration = postingNarrationText,
+                    postedVoucherId = voucherId, confirmedPurpose = "CARD_PURCHASE",
+                    updatedAt = System.currentTimeMillis()
                 ))
                 DraftPostingResult(true, "Credit-card purchase posted to expense and card liability.", voucherId)
             }
@@ -612,7 +657,10 @@ class DraftTransactionPostingService(
         chargesExpenseLedgerId: String?,
         principalPaise: Long,
         interestPaise: Long,
-        chargesPaise: Long
+        chargesPaise: Long,
+        editedAmountPaise: Long? = null,
+        editedParty: String? = null,
+        editedNarration: String? = null
     ): DraftPostingResult {
         if (draftId.isBlank()) return rejected("Invalid EMI draft.")
         if (bankLedgerId.isBlank() || loanLiabilityLedgerId.isBlank()) {
@@ -652,11 +700,18 @@ class DraftTransactionPostingService(
                 if (draft.requiresPurposeConfirmation && draft.confirmedPurpose != "EMI_PAYMENT") {
                     return@withTransaction rejected("Confirm the EMI purpose before posting.")
                 }
-                if (draft.amountPaise != totalPaise) {
+                val postingAmountPaise = editedAmountPaise ?: draft.amountPaise
+                val postingPartyName = if (editedParty != null) editedParty.trim().ifBlank { null }
+                    else draft.merchantOrParty?.trim()?.ifBlank { null }
+                val postingNarrationText = editedNarration?.trim() ?: draft.narration.trim()
+                if (postingAmountPaise != totalPaise) {
                     return@withTransaction rejected(
-                        "Principal + interest + charges must equal the SMS debit of Rs " +
-                            java.math.BigDecimal.valueOf(draft.amountPaise, 2).toPlainString() + "."
+                        "Principal + interest + charges must equal the corrected SMS amount of Rs " +
+                            java.math.BigDecimal.valueOf(postingAmountPaise, 2).toPlainString() + "."
                     )
+                }
+                if (postingNarrationText.isBlank()) {
+                    return@withTransaction rejected("Enter a narration before posting the EMI.")
                 }
                 if (draft.transactionDate < 0L || !draft.currencyCode.equals("INR", true)) {
                     return@withTransaction rejected("Only valid INR EMI transactions can be posted.")
@@ -710,7 +765,7 @@ class DraftTransactionPostingService(
 
                 val loanDao = database.personalLoanAccountDao()
                 val loanCandidates = loanDao.findAllActiveByLedgerId(loanLiabilityLedgerId)
-                val partyName = draft.merchantOrParty?.trim().orEmpty()
+                val partyName = postingPartyName.orEmpty()
                 val loan = if (partyName.isNotBlank()) {
                     loanDao.findActiveByLedgerIdAndPartyName(loanLiabilityLedgerId, partyName)
                 } else {
@@ -774,7 +829,7 @@ class DraftTransactionPostingService(
                 val voucher = VoucherEntity(
                     voucherId = voucherId, voucherNumber = number,
                     voucherType = voucherType, voucherDate = draft.transactionDate,
-                    narration = "EMI repayment - " + (draft.merchantOrParty ?: loan.partyName) + " [SMS reviewed]",
+                    narration = "EMI repayment - " + listOfNotNull(postingPartyName ?: loan.partyName, postingNarrationText).joinToString(" • ") + " [SMS reviewed]",
                     externalReference = draft.transactionReference
                 )
                 val entry = JournalEntryEntity(
@@ -788,7 +843,9 @@ class DraftTransactionPostingService(
                     updatedAt = now
                 ))
                 drafts.update(draft.copy(
-                    status = "POSTED", postedVoucherId = voucherId, updatedAt = now
+                    status = "POSTED", amountPaise = postingAmountPaise,
+                    merchantOrParty = postingPartyName, narration = postingNarrationText,
+                    postedVoucherId = voucherId, updatedAt = now
                 ))
                 DraftPostingResult(true, "EMI posted with separate principal, interest and charges.", voucherId)
             }

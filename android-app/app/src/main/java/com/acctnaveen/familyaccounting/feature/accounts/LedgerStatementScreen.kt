@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
+import com.acctnaveen.familyaccounting.core.ui.components.FinanceScreenHero
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.domain.accounting.IndianDateTime
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
@@ -106,8 +107,8 @@ fun LedgerStatementScreen(onOpenOpeningBalance: (String) -> Unit = {}) {
                 val db = DatabaseProvider.getDatabase(context.applicationContext)
                 val all = db.ledgerDao().getAll()
                 val parentIds = all.mapNotNull { it.parentLedgerId }.toSet()
-                all.filter { it.isActive && it.ledgerId !in parentIds }
-                    .sortedBy { it.ledgerName.lowercase(Locale.ROOT) }
+                all.filter { it.ledgerId !in parentIds }
+                    .sortedWith(compareBy<LedgerEntity> { !it.isActive }.thenBy { it.ledgerName.lowercase(Locale.ROOT) })
             }
             if (selectedLedgerId.isNotBlank() && ledgers.none { it.ledgerId == selectedLedgerId }) {
                 selectedLedgerId = ""
@@ -188,16 +189,21 @@ fun LedgerStatementScreen(onOpenOpeningBalance: (String) -> Unit = {}) {
 
     val selectedLedger = ledgers.firstOrNull { it.ledgerId == selectedLedgerId }
     Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Ledger Report", style = MaterialTheme.typography.headlineMedium)
-        Text("Account-wise posted transactions with debit-positive running balances.", style = MaterialTheme.typography.bodySmall)
+        FinanceScreenHero(
+            eyebrow = "LEDGER STATEMENT • ${selectedLedger?.accountType ?: "ACCOUNT"}",
+            title = selectedLedger?.ledgerName ?: "Ledger Statement",
+            description = selectedLedger?.let {
+                "Code ${it.ledgerCode} • ${it.accountType}" + (if (it.isActive) "" else " • Inactive — historical postings only") + " • ${appliedFromDate?.let(::formatSelectedDate) ?: "Beginning"} to ${appliedToDate?.let(::formatSelectedDate) ?: "Latest"}"
+            } ?: "Select an account to review its posted transactions and ledger-wise running balance."
+        )
 
         OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), enabled = !loading && ledgers.isNotEmpty()) {
-            Text(selectedLedger?.let { "${it.ledgerName} • ${it.accountType}" } ?: "Select Ledger")
+            Text(selectedLedger?.let { (if (it.isActive) "" else "Inactive • ") + "${it.ledgerName} • ${it.accountType}" } ?: "Select Ledger")
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             ledgers.forEach { ledger ->
                 DropdownMenuItem(
-                    text = { Text("${ledger.ledgerName} • ${ledger.accountType}") },
+                    text = { Text((if (ledger.isActive) "" else "Inactive • ") + "${ledger.ledgerName} • ${ledger.accountType}") },
                     onClick = { selectedLedgerId = ledger.ledgerId; expanded = false }
                 )
             }
@@ -279,7 +285,7 @@ fun LedgerStatementScreen(onOpenOpeningBalance: (String) -> Unit = {}) {
                         voucherType = row.voucherType,
                         narration = row.narration,
                         ledgerName = selectedLedger.ledgerName,
-                        particulars = listOf(row.ledgerName, row.narration).filter { it.isNotBlank() }.joinToString(" • "),
+                        particulars = listOf(selectedLedger.ledgerName, row.ledgerName, row.narration).filter { it.isNotBlank() }.joinToString(" • "),
                         debitPaise = row.debit,
                         creditPaise = row.credit,
                         runningBalancePaise = row.runningBalance

@@ -20,8 +20,7 @@ class CreditCardBalanceCalculator {
     ): List<CreditCardLedgerBalance> {
         val parentLedgerIds = ledgers.mapNotNull { it.parentLedgerId }.toSet()
         val cardLedgers = ledgers.filter { ledger ->
-            ledger.isActive &&
-                ledger.accountType.equals("LIABILITY", ignoreCase = true) &&
+            ledger.accountType.equals("LIABILITY", ignoreCase = true) &&
                 ledger.ledgerId !in parentLedgerIds &&
                 (ledger.ledgerName.contains("credit card", ignoreCase = true) ||
                     ledger.ledgerCode.startsWith("CC", ignoreCase = true))

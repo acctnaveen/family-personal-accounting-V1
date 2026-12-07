@@ -67,9 +67,9 @@ class GeneralLedgerIntegrityValidator {
             if (entryLines.any { it.ledgerName == null || it.accountType == null }) {
                 reject(entryId, "UNKNOWN_LEDGER", "Journal line refers to a missing ledger.")
             }
-            if (entryLines.any { it.ledgerIsActive == false }) {
-                reject(entryId, "INACTIVE_LEDGER", "Posted journal lines use an inactive ledger.")
-            }
+            // A ledger may be deactivated after it has historical postings.
+            // Inactive status prevents new postings at VoucherPostingService;
+            // it must not invalidate or hide previously committed accounting history.
             if (entryLines.any { !isKnownAccountType(it.accountType) }) {
                 reject(entryId, "UNKNOWN_ACCOUNT_TYPE", "Journal entry uses an unclassified ledger.")
             }
