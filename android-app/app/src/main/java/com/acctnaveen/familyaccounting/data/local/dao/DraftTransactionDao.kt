@@ -101,6 +101,25 @@ interface DraftTransactionDao {
         fingerprint: String
     ): List<DraftTransactionEntity>
 
+    /**
+     * Exact Android inbox-row identity. This remains stable when the user edits
+     * the accounting date, amount, merchant or narration of the imported draft.
+     */
+    @Query("""
+        SELECT * FROM draft_transactions
+        WHERE sourceType = 'SMS'
+          AND sourceInboxMessageId = :sourceInboxMessageId
+          AND sourceInboxReceivedAtMillis = :sourceInboxReceivedAtMillis
+          AND senderAddress IS :senderAddress
+        ORDER BY createdAt ASC, draftId ASC
+        LIMIT 1
+    """)
+    suspend fun findByInboxIdentity(
+        sourceInboxMessageId: Long,
+        sourceInboxReceivedAtMillis: Long,
+        senderAddress: String?
+    ): DraftTransactionEntity?
+
     // Use indexed existence checks during posting instead of loading every
     // draft sharing a fingerprint into memory.
     @Query("""
