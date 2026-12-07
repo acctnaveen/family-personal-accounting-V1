@@ -1,5 +1,7 @@
 package com.acctnaveen.familyaccounting.feature.reports
 
+import com.acctnaveen.familyaccounting.core.ui.components.FinanceScreenHero
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -188,7 +190,12 @@ fun ProfitLossDrilldownScreen(refreshKey: Int = 0) {
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Profit & Loss — detailed view", style = MaterialTheme.typography.titleLarge)
+        FinanceScreenHero(
+            eyebrow = "FINANCIAL STATEMENT • DETAILED",
+            title = "Profit & Loss",
+            description = current?.let { "Financial year \${it.fromDate} to \${it.toDate} • income, expenses, ledger and source breakdown" }
+                ?: "Detailed income and expense analysis from validated posted journal lines."
+        )
         if (loading) {
             CircularProgressIndicator()
         } else if (error.isNotBlank()) {
