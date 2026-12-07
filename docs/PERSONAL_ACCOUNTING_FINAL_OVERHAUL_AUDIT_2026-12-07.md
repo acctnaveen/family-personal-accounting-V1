@@ -40,9 +40,23 @@ The source review confirmed that `LedgerStatementCalculator` and `LedgerBookCalc
 
 A presentation defect remained: Day Book, Ledger Statement and Ledger/Cash/Bank Book rows did not consistently identify the ledger whose running balance was shown. The branch now prefixes the current ledger name to Particulars, while retaining counterpart ledger names and narration. Ledger Statement and Ledger Book headers identify the selected ledger and period.
 
+### Existing voucher automation reviewed
+
+The current SMS workflow already combines:
+- Background/new-message and inbox import with original message retention.
+- Event-kind and transaction-purpose classification.
+- Fingerprint duplicate detection and cross-channel bank-statement matching hints.
+- Bank-account-to-ledger linking.
+- Saved merchant + direction + purpose rules that auto-fill a category only when a unique valid rule exists.
+- Learning from previously posted ledger lines, with ambiguity kept for user review.
+- Similar pending-draft grouping and selected bulk posting.
+- Canonical balanced voucher posting, automatic voucher numbering, financial-year assignment and report refresh.
+
+This branch keeps that review-first approval boundary. It does not silently post failed, reminder or informational SMS. The manual GL option is an explicit user instruction for the selected draft.
+
 ### Profit & Loss and merchant reporting
 
-The main Financial Reports P&L is calculated from posted journal data and supports period-based income, expenses and net result. A separate detailed P&L screen already provides summary totals, ledger-wise breakdown, source-wise breakdown, voucher evidence and drill-down. The catalogue previously surfaced it under the generic "Income & Spending Analysis" label only. The branch adds a dedicated "Detailed Profit & Loss" catalogue entry and makes the report name/period explicit in its header.
+The main Financial Reports P&L is calculated from posted journal data and supports period-based income, expenses and net result. A separate detailed P&L screen already provides summary totals, ledger-wise breakdown, source-wise breakdown, voucher evidence and drill-down. The catalogue previously surfaced it under the generic "Income & Spending Analysis" label only. The branch adds a dedicated "Detailed Profit & Loss" catalogue entry and makes the report name/period explicit in its header. It adds a voucher-wise section with date, voucher number, narration, source and income/expense amounts; selecting a voucher opens all of its original journal lines. Voucher-wise detail is also included in the P&L Excel export.
 
 Merchant spending uses confirmed merchant labels but posted, integrity-validated expense ledger amounts. Its report header now explicitly identifies the all-merchants scope and financial-year basis. Merchant/SMS metadata is not used as the accounting amount source.
 
@@ -52,19 +66,38 @@ The existing application uses Material 3 and shared finance components, but many
 
 ## Changed files in this integration branch
 
-- `DraftTransactionPostingService.kt`
-- `SmsReviewScreen.kt`
-- `DraftTransactionPostingServiceTest.kt`
-- `FinancialReportCalculator.kt`
-- `FinancialReportCalculatorTest.kt`
-- `LedgerStatementScreen.kt`
-- `LedgerBookScreen.kt`
-- `MerchantSpendingReportScreen.kt`
-- `ProfitLossDrilldownScreen.kt`
-- `ReportsHubScreen.kt`
-- `Color.kt`
-- `Theme.kt`
-- `NavigationGraph.kt`
+- `android-app/app/src/main/java/com/acctnaveen/familyaccounting/core/navigation/NavigationGraph.kt`
+- `android-app/app/src/main/java/com/acctnaveen/familyaccounting/core/ui/theme/Color.kt`
+- `android-app/app/src/main/java/com/acctnaveen/familyaccounting/core/ui/theme/Theme.kt`
+- `android-app/app/src/main/java/com/acctnaveen/familyaccounting/domain/accounting/DraftTransactionPostingService.kt`
+- `android-app/app/src/main/java/com/acctnaveen/familyaccounting/domain/accounting/FinancialReportCalculator.kt`
+- `android-app/app/src/main/java/com/acctnaveen/familyaccounting/feature/accounts/AccountsScreen.kt`
+- `android-app/app/src/main/java/com/acctnaveen/familyaccounting/feature/accounts/BankAccountsScreen.kt`
+- `android-app/app/src/main/java/com/acctnaveen/familyaccounting/feature/accounts/BankReconciliationScreen.kt`
+- `android-app/app/src/main/java/com/acctnaveen/familyaccounting/feature/accounts/BankStatementImportScreen.kt`
+- `android-app/app/src/main/java/com/acctnaveen/familyaccounting/feature/accounts/BankTransactionMatchingScreen.kt`
+- `android-app/app/src/main/java/com/acctnaveen/familyaccounting/feature/accounts/CreateLedgerScreen.kt`
+- `android-app/app/src/main/java/com/acctnaveen/familyaccounting/feature/accounts/LedgerStatementScreen.kt`
+- `android-app/app/src/main/java/com/acctnaveen/familyaccounting/feature/accounts/OpeningBalanceScreen.kt`
+- `android-app/app/src/main/java/com/acctnaveen/familyaccounting/feature/accounts/PostedOpeningBalanceCorrectionScreen.kt`
+- `android-app/app/src/main/java/com/acctnaveen/familyaccounting/feature/permissions/PermissionSetupScreen.kt`
+- `android-app/app/src/main/java/com/acctnaveen/familyaccounting/feature/reports/BudgetScreen.kt`
+- `android-app/app/src/main/java/com/acctnaveen/familyaccounting/feature/reports/DetailedTrialBalanceScreen.kt`
+- `android-app/app/src/main/java/com/acctnaveen/familyaccounting/feature/reports/ExpenseAnalysisScreen.kt`
+- `android-app/app/src/main/java/com/acctnaveen/familyaccounting/feature/reports/FamilySpendingReportScreen.kt`
+- `android-app/app/src/main/java/com/acctnaveen/familyaccounting/feature/reports/LedgerBookScreen.kt`
+- `android-app/app/src/main/java/com/acctnaveen/familyaccounting/feature/reports/MerchantSpendingReportScreen.kt`
+- `android-app/app/src/main/java/com/acctnaveen/familyaccounting/feature/reports/ProfitLossDrilldownScreen.kt`
+- `android-app/app/src/main/java/com/acctnaveen/familyaccounting/feature/reports/RecurringPatternReportScreen.kt`
+- `android-app/app/src/main/java/com/acctnaveen/familyaccounting/feature/reports/ReportsHubScreen.kt`
+- `android-app/app/src/main/java/com/acctnaveen/familyaccounting/feature/reports/ReportsScreen.kt`
+- `android-app/app/src/main/java/com/acctnaveen/familyaccounting/feature/transactions/SmsReviewScreen.kt`
+- `android-app/app/src/main/java/com/acctnaveen/familyaccounting/feature/transactions/VoucherHistoryScreen.kt`
+- `android-app/app/src/test/java/com/acctnaveen/familyaccounting/domain/accounting/DraftTransactionPostingServiceTest.kt`
+- `android-app/app/src/test/java/com/acctnaveen/familyaccounting/domain/accounting/FinancialReportCalculatorTest.kt`
+- `docs/CONTINUOUS_PROJECT_HANDOVER.md`
+- `docs/MASTER_IMPLEMENTATION_TRACKER.md`
+- `docs/PERSONAL_ACCOUNTING_FINAL_OVERHAUL_AUDIT_2026-12-07.md`
 
 ## Required acceptance gates before merge
 
