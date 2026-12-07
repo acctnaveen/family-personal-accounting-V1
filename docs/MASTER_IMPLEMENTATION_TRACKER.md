@@ -73,7 +73,8 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 - [ ] Complete hand-calculated totals, large-history and row-level drill-down acceptance for all three.
 - [x] Detailed Trial Balance uses the shared financial-report repository, cumulative as-of date, debit/credit totals and balance status.
 - [ ] Complete independent hand-calculated and populated-device acceptance.
-- [x] Profit & Loss: selected period only; refunds/credits reduce the correct expense; transfers/principal are not income/expense; year-end closing transfers are excluded from P&L but retained in Day Book, Trial Balance and Balance Sheet. PR #117 aligns detailed P&L totals/ledger rows with the canonical FinancialReportCalculator and uses standard six-column voucher detail/export with a reconciliation warning.
+- [x] Profit & Loss: selected period only; refunds/credits reduce the correct expense; transfers/principal are not income/expense; year-end closing transfers are excluded from P&L but retained in Day Book, Trial Balance and Balance Sheet.
+- [ ] PR #117: align detailed P&L totals/ledger rows with the canonical FinancialReportCalculator and use standard six-column voucher detail/export with a reconciliation warning; implementation is in the open PR and pending merge.
 - [x] Balance Sheet is implemented in the shared Financial Reports calculation.
 - [ ] Complete independent accumulated-profit and as-of-date reconciliation.
 - [x] Cash Flow Statement and operating/investing/financing classification are implemented; compound-voucher gross inflow/outflow handling has regression coverage.
@@ -106,8 +107,8 @@ This tracker distinguishes **feature implementation** from **acceptance evidence
 - [x] Merchant/category rules are editable per merchant and direction, validate active expense/income ledgers, and preselect only for future review; posting still requires user approval.
 - [x] Confidence suggestions display confidence percentage and reason text; suggested ledger is verified and user confirms before posting.
 - [x] Similar-transaction bulk posting groups same merchant, direction, bank account and category; each row must be valid and selected, and posting requires explicit confirmation.
-- [x] PR #117 passes edited SMS amount, party and narration into regular, manual GL, card-purchase and EMI posting; original raw SMS remains preserved.
-- [x] PR #117 adds explainable saved-schedule matching in SMS Review, optional ledger links for recurring/EMI/card schedules, and schedule advancement only after successful user-confirmed voucher posting.
+- [ ] PR #117: pass edited SMS amount, party and narration into regular, manual GL, card-purchase and EMI posting while preserving original raw SMS; implementation is in the open PR and pending merge.
+- [ ] PR #117: add explainable saved-schedule matching in SMS Review, optional ledger links for recurring/EMI/card schedules, and schedule advancement only after successful user-confirmed voucher posting; implementation is in the open PR and pending merge.
 - [x] Contra matcher suggests opposite-direction, same-amount, different-account pairs; user confirmation posts one Contra voucher and excludes reminders, failed, refund and reversal events.
 - [ ] Refund/reversal SMS must match the original transaction or enter a dedicated review workflow.
 - [ ] Test sender variations, amount formats, dates, references, partial account numbers, false positives and duplicate clusters.
