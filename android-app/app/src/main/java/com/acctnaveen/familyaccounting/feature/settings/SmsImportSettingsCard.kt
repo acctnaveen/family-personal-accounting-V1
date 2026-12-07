@@ -45,6 +45,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.acctnaveen.familyaccounting.domain.accounting.SmsInboxImportService
+import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.time.ZoneId
@@ -445,13 +451,43 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
                             isImporting = true
                             importSummary = ""
                             importProgress = "Removing unposted SMS drafts..."
-                            try {
-                                val deleted = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                    com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
-                                        .getDatabase(context.applicationContext)
-                                        .draftTransactionDao()
-                                        .deleteUnpostedSmsDrafts()
+                            val database = DatabaseProvider.getDatabase(context.applicationContext)
+                            val draftDao = database.draftTransactionDao()
+                            var previousPendingSms: List<DraftTransactionEntity> = emptyList()
+                            var resetStarted = false
+                            suspend fun restorePreviousQueue() {
+                                if (!resetStarted || previousPendingSms.isEmpty()) return
+                                // Restore only rows that collided with the previous queue. Newly
+                                // received, unrelated SMS drafts are retained if inbox scanning
+                                // partially succeeds before an error or cancellation.
+                                withContext(NonCancellable + Dispatchers.IO) {
+                                    val previousKeys = previousPendingSms.map(::smsDraftRecoveryKey).toSet()
+                                    val currentRows = draftDao.getAll().first()
+                                    currentRows
+                                        .filter { row ->
+                                            row.sourceType.equals("SMS", ignoreCase = true) &&
+                                                row.status != "POSTED" &&
+                                                row.postedVoucherId.isNullOrBlank() &&
+                                                previousPendingSms.none { it.draftId == row.draftId } &&
+                                                smsDraftRecoveryKey(row) in previousKeys
+                                        }
+                                        .forEach { draftDao.deleteById(it.draftId) }
+                                    draftDao.insertAll(previousPendingSms)
                                 }
+                            }
+                            try {
+                                previousPendingSms = withContext(Dispatchers.IO) {
+                                    draftDao.getAll().first().filter { row ->
+                                        row.sourceType.equals("SMS", ignoreCase = true) &&
+                                            row.status != "POSTED" &&
+                                            row.postedVoucherId.isNullOrBlank()
+                                    }
+                                }
+                                val deleted = withContext(Dispatchers.IO) {
+                                    draftDao.deleteUnpostedSmsDrafts()
+                                }
+                                resetStarted = true
+                                importProgress = "Scanning inbox and rebuilding SMS review..."
                                 val result = SmsInboxImportService().importInbox(
                                     context = context,
                                     startDateMillis = selectedStartDate?.let(::startOfSelectedSmsDay),
@@ -459,19 +495,36 @@ fun SmsImportSettingsCard(onOpenReview: () -> Unit = {}) {
                                 ) { scanned ->
                                     importProgress = "Scanned $scanned messages. Rebuilding SMS review..."
                                 }
-                                importSummary = buildString {
-                                    appendLine("Reset complete: $deleted unposted SMS draft(s) removed.")
-                                    appendLine(result.message)
-                                    appendLine("Messages scanned: ${result.scanned}")
-                                    appendLine("Drafts imported: ${result.imported}")
-                                    appendLine("Duplicates skipped: ${result.duplicates}")
-                                    appendLine("Failed: ${result.failed}")
-                                    append("Posted vouchers were preserved.")
+                                val importFailed = result.failed > 0 ||
+                                    result.message.contains("permission is not granted", ignoreCase = true)
+                                if (importFailed) {
+                                    restorePreviousQueue()
+                                    importSummary = buildString {
+                                        appendLine("SMS reset was not completed. Previous unposted SMS review rows were restored.")
+                                        appendLine(result.message)
+                                        appendLine("Messages scanned: ${result.scanned}")
+                                        appendLine("New drafts imported: ${result.imported}")
+                                        appendLine("Failed: ${result.failed}")
+                                        append("Please check SMS access/inbox availability and retry. Posted vouchers were preserved.")
+                                    }
+                                } else {
+                                    importSummary = buildString {
+                                        appendLine("Reset complete: $deleted previous unposted SMS draft(s) removed.")
+                                        appendLine(result.message)
+                                        appendLine("Messages scanned: ${result.scanned}")
+                                        appendLine("Drafts imported: ${result.imported}")
+                                        appendLine("Duplicates skipped: ${result.duplicates}")
+                                        appendLine("Failed: ${result.failed}")
+                                        append("Posted vouchers were preserved.")
+                                    }
                                 }
                             } catch (exception: CancellationException) {
+                                restorePreviousQueue()
                                 throw exception
                             } catch (exception: Exception) {
-                                importSummary = exception.message ?: "Unable to reset and re-import SMS drafts."
+                                restorePreviousQueue()
+                                importSummary = "SMS reset failed. Previous unposted SMS review rows were restored. " +
+                                    (exception.message ?: "Unable to reset and re-import SMS drafts.")
                             } finally {
                                 importProgress = ""
                                 isImporting = false
@@ -760,3 +813,15 @@ private fun endOfSelectedSmsDay(value: Long): Long =
 private fun formatSmsDate(value: Long): String =
     java.time.Instant.ofEpochMilli(value).atZone(ZoneOffset.UTC).toLocalDate()
         .format(DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH))
+
+
+/** Stable identity used only to recover pre-reset SMS review rows after a failed scan. */
+private fun smsDraftRecoveryKey(draft: DraftTransactionEntity): String =
+    draft.sourceFingerprint?.takeIf { it.isNotBlank() }?.let { "FP:$it" }
+        ?: listOf(
+            draft.originalMessage.orEmpty(),
+            draft.senderAddress.orEmpty(),
+            draft.transactionDate.toString(),
+            draft.amountPaise.toString(),
+            draft.direction
+        ).joinToString("|")
