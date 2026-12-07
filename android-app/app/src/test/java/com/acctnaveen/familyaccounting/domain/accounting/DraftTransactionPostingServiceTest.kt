@@ -745,6 +745,7 @@ class DraftTransactionPostingServiceTest {
             val postedDraft = database.draftTransactionDao().getById(draftId)!!
             val voucher = database.voucherDao().getAll().single { it.voucherId == postedDraft.postedVoucherId }
             assertEquals("JOURNAL", voucher.voucherType)
+            assertTrue(voucher.narration.contains("Manual GL Mapping"))
             val entry = database.journalEntryDao().getByVoucherId(voucher.voucherId).single()
             val lines = database.journalLineDao().getByEntryIds(listOf(entry.entryId)).associateBy { it.ledgerId }
             assertEquals(25_000L, lines.getValue(LOAN_LIABILITY_LEDGER).debitAmountPaise)
