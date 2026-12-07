@@ -1082,7 +1082,7 @@ fun SmsReviewScreen() {
                         }
                     }
                 },
-                onPost = {
+                onPost = { amountPaise, party, narration ->
                     if ((draft.confirmedPurpose ?: draft.suggestedPurpose) == "EMI_PAYMENT") {
                         actionMessages[draft.draftId] = "Use the EMI split panel to confirm principal, interest and charges."
                         return@SmsDraftCard
@@ -1094,26 +1094,60 @@ fun SmsReviewScreen() {
                     if (selectedBank.isBlank()) { actionMessages[draft.draftId] = "Please select or create the bank account first."; return@SmsDraftCard }
                     if (selectedCategory.isBlank()) { actionMessages[draft.draftId] = "Please select an income or expense category."; return@SmsDraftCard }
                     if (direction != "DEBIT" && direction != "CREDIT") { actionMessages[draft.draftId] = "This transaction type requires manual accounting review."; return@SmsDraftCard }
-                    val group = com.acctnaveen.familyaccounting.domain.accounting.SmsTransactionGrouping
-                        .findSimilarPendingDrafts(draft, pendingDrafts)
-                    similarDraftIds = group.map { it.draftId }.distinct()
-                    similarConfirmedPurpose = (draft.confirmedPurpose ?: draft.suggestedPurpose)
-                        .trim().uppercase(Locale.ROOT)
-                    selectedSimilarDraftIds.clear()
-                    group.forEach { candidate ->
-                        val id = candidate.draftId
-                        // A selected unconfirmed draft inherits the anchor's
-                        // purpose and therefore must also inherit its matching
-                        // category ledger, not a generic expense/income guess.
-                        if (candidate.confirmedPurpose.isNullOrBlank()) {
-                            selectedCategoryLedgers[id] = selectedCategory
-                        } else if (selectedCategoryLedgers[id].isNullOrBlank()) {
-                            selectedCategoryLedgers[id] = selectedCategory
-                        }
-                        if (selectedBankLedgers[id].orEmpty().isNotBlank() && selectedCategoryLedgers[id].orEmpty().isNotBlank() &&
-                            (candidate.direction.equals("DEBIT", true) || candidate.direction.equals("CREDIT", true))) selectedSimilarDraftIds[id] = true
+                    if (amountPaise <= 0L || narration.isBlank()) {
+                        actionMessages[draft.draftId] = "Enter a valid corrected amount and narration before posting."
+                        return@SmsDraftCard
                     }
-                    showSimilarTransactionsDialog = true
+                    processingDrafts[draft.draftId] = true
+                    scope.launch {
+                        try {
+                            val current = draftDao.getById(draft.draftId)
+                            if (current == null || current.status in setOf("POSTED", "IGNORED", "DUPLICATE")) {
+                                actionMessages[draft.draftId] = "This draft can no longer be posted. Refresh and review again."
+                            } else {
+                                val corrected = current.copy(
+                                    amountPaise = amountPaise,
+                                    merchantOrParty = party.trim().ifBlank { null },
+                                    narration = narration.trim(),
+                                    updatedAt = System.currentTimeMillis()
+                                )
+                                draftDao.update(corrected)
+                                val group = com.acctnaveen.familyaccounting.domain.accounting.SmsTransactionGrouping
+                                    .findSimilarPendingDrafts(
+                                        corrected,
+                                        pendingDrafts.map { if (it.draftId == corrected.draftId) corrected else it }
+                                    )
+                                similarDraftIds = group.map { it.draftId }.distinct()
+                                similarConfirmedPurpose = (corrected.confirmedPurpose ?: corrected.suggestedPurpose)
+                                    .trim().uppercase(Locale.ROOT)
+                                selectedSimilarDraftIds.clear()
+                                group.forEach { candidate ->
+                                    val id = candidate.draftId
+                                    if (candidate.confirmedPurpose.isNullOrBlank() ||
+                                        selectedCategoryLedgers[id].isNullOrBlank()
+                                    ) {
+                                        selectedCategoryLedgers[id] = selectedCategory
+                                    }
+                                    if (selectedBankLedgers[id].orEmpty().isNotBlank() &&
+                                        selectedCategoryLedgers[id].orEmpty().isNotBlank() &&
+                                        (candidate.direction.equals("DEBIT", true) ||
+                                            candidate.direction.equals("CREDIT", true))
+                                    ) {
+                                        selectedSimilarDraftIds[id] = true
+                                    }
+                                }
+                                actionMessages[draft.draftId] = "Your corrected details are saved. Review the selected drafts before posting."
+                                showSimilarTransactionsDialog = true
+                            }
+                        } catch (exception: CancellationException) {
+                            throw exception
+                        } catch (exception: Exception) {
+                            actionMessages[draft.draftId] = exception.message
+                                ?: "Unable to save corrected SMS details before posting."
+                        } finally {
+                            processingDrafts[draft.draftId] = false
+                        }
+                    }
                 },
                 onIgnore = {
                     processingDrafts[draft.draftId] = true
