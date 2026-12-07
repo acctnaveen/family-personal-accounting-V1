@@ -206,7 +206,11 @@ class DraftTransactionPostingService(
 
                 if (bankLedger == null || !bankLedger.isActive) {
                     return@withTransaction rejected(
-                        "Selected bank ledger is unavailable or inactive."
+                        if (allowManualLedgerMapping) {
+                            "Selected debit ledger is unavailable or inactive."
+                        } else {
+                            "Selected bank ledger is unavailable or inactive."
+                        }
                     )
                 }
 
@@ -241,7 +245,11 @@ class DraftTransactionPostingService(
 
                 if (categoryLedger == null || !categoryLedger.isActive) {
                     return@withTransaction rejected(
-                        "Selected category ledger is unavailable or inactive."
+                        if (allowManualLedgerMapping) {
+                            "Selected credit ledger is unavailable or inactive."
+                        } else {
+                            "Selected category ledger is unavailable or inactive."
+                        }
                     )
                 }
 
