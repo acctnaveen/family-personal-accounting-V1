@@ -199,6 +199,7 @@ fun ProfitLossDrilldownScreen(refreshKey: Int = 0) {
                 ledgers = ledgerSummaries,
                 sources = sourceSummaries,
                 vouchers = details.sortedByDescending { it.voucher.voucherDate },
+                rows = profitLossRows,
                 integrityIssueCount = financialReports.integrityIssues.size,
                 reconciliationWarning = reconciliationWarning
             )
