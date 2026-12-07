@@ -243,8 +243,7 @@ fun NavigationGraph(
             composable(NavRoute.Transactions.route) { TransactionsScreen(
                 externalRefreshKey = transactionsRefreshKey,
                 openSmsReview = openSmsReviewRequested,
-                onSmsReviewOpened = { openSmsReviewRequested = false },
-                professionalMode = professionalMode
+                onSmsReviewOpened = { openSmsReviewRequested = false }
             ) }
             composable(NavRoute.Accounts.route) { AccountsScreen(externalRefreshKey = accountsRefreshKey) }
             composable(NavRoute.Reports.route) { ReportsHubScreen(refreshKey = reportsRefreshKey) }
