@@ -33,9 +33,9 @@ import com.acctnaveen.familyaccounting.feature.family.FamilyMembersScreen
 import com.acctnaveen.familyaccounting.feature.loans.LoansScreen
 
 @Composable
-fun AccountsScreen(externalRefreshKey: Int = 0, professionalMode: Boolean = true) {
+fun AccountsScreen(externalRefreshKey: Int = 0) {
     val accountSections = listOf("Overview", "Opening Balances", "Chart of Accounts", "Banking", "Assets", "Family", "Loans & Cards")
-    var selectedSection by rememberSaveable(professionalMode) { mutableIntStateOf(0) }
+    var selectedSection by rememberSaveable { mutableIntStateOf(0) }
     var openingBalanceFocusLedgerId by rememberSaveable { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
