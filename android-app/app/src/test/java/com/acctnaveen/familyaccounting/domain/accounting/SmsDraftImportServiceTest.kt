@@ -141,13 +141,13 @@ class SmsDraftImportServiceTest {
     fun resetAndRefetchOfTenSmsKeepsEightPostedAndRecreatesOnlyTwoUnpostedInSelectedRange() = runBlocking {
         val dao = database.draftTransactionDao()
         val messages = (1..10).associateWith { index ->
-            "Rs. \${index * 10}.00 debited from A/c XX1234 on 15-04-2026 to SHOP\${index}. UPI Ref No 123456789\${index.toString().padStart(3, '0')}."
+            "Rs. ${index * 10}.00 debited from A/c XX1234 on 15-04-2026 to SHOP${index}. UPI Ref No 123456789${index.toString().padStart(3, '0')}."
         }
         messages.forEach { (index, sms) ->
             val parsed = requireNotNull(SmsTransactionParser.parse(sms, "HDFCBK", receivedAt))
             dao.insert(
                 com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity(
-                    draftId = "sms-\${index}",
+                    draftId = "sms-${index}",
                     sourceType = "SMS",
                     sourceFingerprint = parsed.sourceFingerprint,
                     sourceInboxMessageId = 5_000L + index,
@@ -160,7 +160,7 @@ class SmsDraftImportServiceTest {
                     merchantOrParty = parsed.merchantOrParty,
                     narration = parsed.narration,
                     status = if (index <= 8) "POSTED" else "PENDING_REVIEW",
-                    postedVoucherId = if (index <= 8) "VOUCHER-\${index}" else null
+                    postedVoucherId = if (index <= 8) "VOUCHER-${index}" else null
                 )
             )
         }
@@ -209,8 +209,8 @@ class SmsDraftImportServiceTest {
         assertEquals(2, imported)
         assertEquals(8, duplicates)
         (1..8).forEach { index ->
-            assertEquals("POSTED", dao.getById("sms-\${index}")?.status)
-            assertEquals("VOUCHER-\${index}", dao.getById("sms-\${index}")?.postedVoucherId)
+            assertEquals("POSTED", dao.getById("sms-${index}")?.status)
+            assertEquals("VOUCHER-${index}", dao.getById("sms-${index}")?.postedVoucherId)
         }
         (9..10).forEach { index ->
             val parsed = requireNotNull(SmsTransactionParser.parse(messages.getValue(index), "HDFCBK", receivedAt))
