@@ -17,7 +17,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.acctnaveen.familyaccounting.core.security.AppLockStore
 import com.acctnaveen.familyaccounting.core.security.AppLockScreen
 
-import android.content.Context
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -99,15 +98,9 @@ fun NavigationGraph(
             }
         }
     }
-    val preferences = remember(context) {
-        context.getSharedPreferences("family_accounting_preferences", Context.MODE_PRIVATE)
-    }
-    var professionalMode by remember {
-        mutableStateOf(preferences.getBoolean("professional_mode_enabled", false))
-    }
-    LaunchedEffect(professionalMode) {
-        preferences.edit().putBoolean("professional_mode_enabled", professionalMode).apply()
-    }
+    // Keep one consistent accountant-grade workspace. The former Simple/Pro
+    // switch split navigation and feature availability across two UI modes.
+    val professionalMode = true
     var appLockEnabled by remember { mutableStateOf(AppLockStore.isEnabled(context)) }
     var appUnlocked by remember { mutableStateOf(!AppLockStore.isEnabled(context)) }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -172,11 +165,6 @@ fun NavigationGraph(
                         contentDescription = "Family Ledger",
                         tint = MaterialTheme.colorScheme.primary
                     )
-                },
-                actions = {
-                    TextButton(onClick = { professionalMode = !professionalMode }) {
-                        Text(if (professionalMode) "Switch to Simple" else "Switch to Pro")
-                    }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow
