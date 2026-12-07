@@ -75,7 +75,7 @@ fun MerchantSpendingReportScreen(refreshKey: Int = 0) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         FinanceScreenHero(
-            eyebrow = "SPENDING ANALYSIS • \${period.label}",
+            eyebrow = "SPENDING ANALYSIS • ${period.label}",
             title = "Merchant-wise Spending",
             description = "All confirmed merchants and payees • posted expense-ledger amounts only • refunds reduce net spending."
         )
