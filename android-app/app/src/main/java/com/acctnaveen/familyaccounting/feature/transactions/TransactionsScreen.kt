@@ -69,7 +69,7 @@ fun TransactionsScreen(
     externalRefreshKey: Int = 0,
     openSmsReview: Boolean = false,
     onSmsReviewOpened: () -> Unit = {},
-    professionalMode: Boolean = false
+    professionalMode: Boolean = true
 ) {
     var selectedTab by remember { mutableStateOf(0) }
     var childRefreshKey by remember { mutableStateOf(0) }
