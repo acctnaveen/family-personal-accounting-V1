@@ -23,7 +23,7 @@ class FinancialScheduleMatcherTest {
         amountPaise = amountPaise,
         direction = direction,
         merchantOrParty = party,
-        narration = "Payment confirmed to Muthoot Finance",
+        narration = "Payment confirmed to $party",
         eventKind = eventKind
     )
 
