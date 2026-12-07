@@ -979,6 +979,7 @@ fun SmsReviewScreen() {
                 },
                 onPurposeSelected = { purpose ->
                     selectedCategoryLedgers.remove(draft.draftId)
+                    selectedScheduleIds.remove(draft.draftId)
                     scope.launch {
                         try {
                             val current = draftDao.getById(draft.draftId)
@@ -1148,7 +1149,10 @@ fun SmsReviewScreen() {
                                     editedParty = party,
                                     editedNarration = narration
                                 )
-                                actionMessages[draft.draftId] = result.message
+                                val scheduleMessage = if (result.success) {
+                                    advanceSelectedSchedule(draft.draftId, draft.transactionDate)
+                                } else null
+                                actionMessages[draft.draftId] = result.message + scheduleMessage.orEmpty()
                             } catch (exception: CancellationException) {
                                 throw exception
                             } catch (exception: Exception) {
