@@ -11,7 +11,8 @@ import androidx.room.PrimaryKey
     indices = [
         Index(value = ["sourceFingerprint"]),
         Index(value = ["status"]),
-        Index(value = ["transactionDate"])
+        Index(value = ["transactionDate"]),
+        Index(value = ["sourceInboxMessageId", "senderAddress", "sourceInboxReceivedAtMillis"])
     ]
 )
 data class DraftTransactionEntity(
@@ -24,6 +25,11 @@ data class DraftTransactionEntity(
 
     // Used to identify repeated transactions
     val sourceFingerprint: String? = null,
+
+    // Android inbox identity is immutable even when the user edits the draft date/amount.
+    // The received timestamp and sender prevent collisions after device restore or ID reuse.
+    val sourceInboxMessageId: Long? = null,
+    val sourceInboxReceivedAtMillis: Long? = null,
 
     // Preserve the original SMS for review before posting
     val originalMessage: String? = null,
