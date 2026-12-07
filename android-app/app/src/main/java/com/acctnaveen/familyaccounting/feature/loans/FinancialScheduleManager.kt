@@ -7,11 +7,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,6 +29,9 @@ import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.domain.accounting.IndianDateTime
 import com.acctnaveen.familyaccounting.data.local.entity.FinancialScheduleEntity
+import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
+import com.acctnaveen.familyaccounting.domain.accounting.FinancialScheduleOccurrenceCalculator
+import com.acctnaveen.familyaccounting.core.ui.components.FinanceSectionHeader
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -43,6 +49,13 @@ fun FinancialScheduleManager() {
     val dao = remember(database) { database.financialScheduleDao() }
     val schedules by dao.observeAll().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
+    var ledgers by remember { mutableStateOf(emptyList<LedgerEntity>()) }
+    LaunchedEffect(database) {
+        val all = database.ledgerDao().getAll()
+        val parentIds = all.mapNotNull { it.parentLedgerId }.toSet()
+        ledgers = all.filter { it.isActive && it.ledgerId !in parentIds }
+            .sortedBy { it.ledgerName.lowercase(Locale.ROOT) }
+    }
 
     var type by remember { mutableStateOf("RECURRING") }
     var direction by remember { mutableStateOf("EXPENSE") }
@@ -54,6 +67,10 @@ fun FinancialScheduleManager() {
     var rate by remember { mutableStateOf("") }
     var statementDay by remember { mutableStateOf("") }
     var minimumDue by remember { mutableStateOf("") }
+    var notes by remember { mutableStateOf("") }
+    var linkedLedgerId by remember { mutableStateOf("") }
+    var categoryLedgerId by remember { mutableStateOf("") }
+    var bankLedgerId by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
 
@@ -61,9 +78,12 @@ fun FinancialScheduleManager() {
         modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text("Recurring payments and due dates", style = MaterialTheme.typography.titleLarge)
+        FinanceSectionHeader(
+            title = "Recurring payments and due dates",
+            subtitle = "Create personal schedules and link ledgers so SMS Review can suggest the right posting accounts."
+        )
         Text(
-            "Create reminders for recurring income/expenses, loan EMIs and credit-card bills. These schedules never post vouchers automatically.",
+            "Schedule matches are suggestions only. A voucher is posted only after you review and confirm the SMS entry.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -149,6 +169,63 @@ fun FinancialScheduleManager() {
             )
         }
 
+        if (type == "RECURRING") {
+            val categoryOptions = ledgers.filter {
+                it.accountType.equals(direction, ignoreCase = true)
+            }
+            ScheduleLedgerPicker(
+                label = if (direction == "INCOME") "Income ledger (optional)" else "Expense ledger (optional)",
+                options = categoryOptions,
+                selectedId = categoryLedgerId,
+                onSelected = { categoryLedgerId = it }
+            )
+        } else if (type == "EMI") {
+            ScheduleLedgerPicker(
+                label = "Loan liability ledger (optional)",
+                options = ledgers.filter { it.accountType.equals("LIABILITY", true) },
+                selectedId = linkedLedgerId,
+                onSelected = { linkedLedgerId = it }
+            )
+            ScheduleLedgerPicker(
+                label = "Interest expense ledger (optional)",
+                options = ledgers.filter { it.accountType.equals("EXPENSE", true) },
+                selectedId = categoryLedgerId,
+                onSelected = { categoryLedgerId = it }
+            )
+        } else {
+            ScheduleLedgerPicker(
+                label = "Credit-card liability ledger (optional)",
+                options = ledgers.filter {
+                    it.accountType.equals("LIABILITY", true) &&
+                        (it.accountSubType.equals("CREDIT_CARD", true) ||
+                            it.ledgerName.contains("card", true))
+                },
+                selectedId = linkedLedgerId,
+                onSelected = { linkedLedgerId = it }
+            )
+        }
+        ScheduleLedgerPicker(
+            label = "Payment bank / cash ledger (optional)",
+            options = ledgers.filter {
+                it.accountType.equals("ASSET", true) &&
+                    (it.accountSubType.equals("BANK", true) ||
+                        it.accountSubType.equals("CASH", true) ||
+                        it.ledgerName.contains("bank", true) ||
+                        it.ledgerName.contains("cash", true))
+            },
+            selectedId = bankLedgerId,
+            onSelected = { bankLedgerId = it }
+        )
+        OutlinedTextField(
+            value = notes,
+            onValueChange = { notes = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Merchant / SMS aliases (optional)") },
+            supportingText = { Text("Add alternate names found in bank SMS to improve schedule matching.") },
+            singleLine = false,
+            maxLines = 2
+        )
+
         if (type == "EMI") {
             OutlinedTextField(
                 value = outstanding,
@@ -210,6 +287,10 @@ fun FinancialScheduleManager() {
                             dueDay = if (type == "CREDIT_CARD") dueDate.dayOfMonth else null,
                             statementDay = if (type == "CREDIT_CARD") statementDayValue else null,
                             minimumDuePaise = if (type == "CREDIT_CARD") minimumDuePaise else null,
+                            linkedLedgerId = linkedLedgerId.takeIf { it.isNotBlank() },
+                            categoryLedgerId = categoryLedgerId.takeIf { it.isNotBlank() },
+                            bankLedgerId = bankLedgerId.takeIf { it.isNotBlank() },
+                            notes = notes.trim().takeIf { it.isNotBlank() },
                             createdAt = now,
                             updatedAt = now
                         )
@@ -220,7 +301,11 @@ fun FinancialScheduleManager() {
                         rate = ""
                         statementDay = ""
                         minimumDue = ""
-                        message = "Schedule saved. Existing accounting vouchers were not changed."
+                        notes = ""
+                        linkedLedgerId = ""
+                        categoryLedgerId = ""
+                        bankLedgerId = ""
+                        message = "Schedule saved. SMS Review can now suggest its linked ledgers after a matching transaction is confirmed."
                     } catch (error: Exception) {
                         message = error.message ?: "Unable to save schedule. Check the entered values."
                     } finally {
@@ -237,7 +322,7 @@ fun FinancialScheduleManager() {
         Text("Saved schedules", style = MaterialTheme.typography.titleMedium)
         ReportTableExcelExportActions(
             reportTitle = "Financial Schedules",
-            headers = listOf("Title", "Type", "Direction", "Frequency", "Amount", "Next Due", "Outstanding Principal", "Interest Rate BPS", "Statement Day", "Minimum Due"),
+            headers = listOf("Title", "Type", "Direction", "Frequency", "Amount", "Next Due", "Linked Ledger", "Category / Interest Ledger", "Bank Ledger", "Merchant Aliases", "Outstanding Principal", "Interest Rate BPS", "Statement Day", "Minimum Due"),
             rows = schedules.map { item ->
                 listOf(
                     item.title,
@@ -246,14 +331,18 @@ fun FinancialScheduleManager() {
                     item.frequency,
                     BigDecimal.valueOf(item.amountPaise, 2).toPlainString(),
                     formatScheduleDate(item.nextDueDate),
+                    ledgers.firstOrNull { it.ledgerId == item.linkedLedgerId }?.ledgerName.orEmpty(),
+                    ledgers.firstOrNull { it.ledgerId == item.categoryLedgerId }?.ledgerName.orEmpty(),
+                    ledgers.firstOrNull { it.ledgerId == item.bankLedgerId }?.ledgerName.orEmpty(),
+                    item.notes.orEmpty(),
                     item.principalOutstandingPaise?.let { BigDecimal.valueOf(it, 2).toPlainString() }.orEmpty(),
                     item.annualInterestRateBps?.toString().orEmpty(),
                     item.statementDay?.toString().orEmpty(),
                     item.minimumDuePaise?.let { BigDecimal.valueOf(it, 2).toPlainString() }.orEmpty()
                 )
             },
-            currencyColumns = setOf(4, 6, 9),
-            numericColumns = setOf(7, 8)
+            currencyColumns = setOf(4, 10, 13),
+            numericColumns = setOf(11, 12)
         )
         if (schedules.isEmpty()) {
             Text("No recurring or due-date schedules saved yet.", style = MaterialTheme.typography.bodySmall)
@@ -271,6 +360,13 @@ fun FinancialScheduleManager() {
                                 (item.dueDay?.let { " • Due day $it" } ?: ""),
                             style = MaterialTheme.typography.bodySmall
                         )
+                        val linkedNames = listOfNotNull(
+                            item.linkedLedgerId?.let { id -> ledgers.firstOrNull { it.ledgerId == id }?.ledgerName },
+                            item.categoryLedgerId?.let { id -> ledgers.firstOrNull { it.ledgerId == id }?.ledgerName },
+                            item.bankLedgerId?.let { id -> ledgers.firstOrNull { it.ledgerId == id }?.ledgerName }
+                        )
+                        if (linkedNames.isNotEmpty()) Text("Linked ledgers: " + linkedNames.joinToString(" • "), style = MaterialTheme.typography.bodySmall)
+                        if (!item.notes.isNullOrBlank()) Text("SMS aliases: ${item.notes}", style = MaterialTheme.typography.bodySmall)
                         if (item.principalOutstandingPaise != null) {
                             Text("Outstanding principal: ₹${BigDecimal.valueOf(item.principalOutstandingPaise, 2).toPlainString()}", style = MaterialTheme.typography.bodySmall)
                         }
@@ -285,19 +381,16 @@ fun FinancialScheduleManager() {
                             OutlinedButton(onClick = {
                                 scope.launch {
                                     try {
-                                        if (item.frequency == "ONE_TIME") {
+                                        val advance = FinancialScheduleOccurrenceCalculator.afterPostedTransaction(
+                                            item, System.currentTimeMillis()
+                                        )
+                                        if (advance.shouldDeactivate || advance.nextDueDate == null) {
                                             dao.deactivate(item.scheduleId)
+                                            message = "Schedule completed and paused."
                                         } else {
-                                            val date = Instant.ofEpochMilli(item.nextDueDate).atZone(IndianDateTime.zone).toLocalDate()
-                                            val next = when (item.frequency) {
-                                                "WEEKLY" -> date.plusWeeks(1)
-                                                "QUARTERLY" -> date.plusMonths(3)
-                                                "YEARLY" -> date.plusYears(1)
-                                                else -> date.plusMonths(1)
-                                            }
-                                            dao.updateNextDueDate(item.scheduleId, IndianDateTime.startOfDay(next))
+                                            dao.updateNextDueDate(item.scheduleId, advance.nextDueDate)
+                                            message = "Reminder advanced to ${formatScheduleDate(advance.nextDueDate)}."
                                         }
-                                        message = "Schedule advanced. Remember to record the actual voucher separately."
                                     } catch (error: Exception) {
                                         message = error.message ?: "Unable to advance schedule."
                                     }
@@ -307,6 +400,35 @@ fun FinancialScheduleManager() {
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScheduleLedgerPicker(
+    label: String,
+    options: List<LedgerEntity>,
+    selectedId: String,
+    onSelected: (String) -> Unit
+) {
+    var expanded by remember(label) { mutableStateOf(false) }
+    val selected = options.firstOrNull { it.ledgerId == selectedId }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(label, style = MaterialTheme.typography.labelLarge)
+        OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+            Text(selected?.ledgerName ?: "Choose ledger (optional)")
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(
+                text = { Text("Not linked") },
+                onClick = { onSelected(""); expanded = false }
+            )
+            options.forEach { ledger ->
+                DropdownMenuItem(
+                    text = { Text("${ledger.ledgerName} • ${ledger.accountType}") },
+                    onClick = { onSelected(ledger.ledgerId); expanded = false }
+                )
             }
         }
     }
