@@ -1,12 +1,24 @@
 # Master Implementation Tracker — Family & Personal Accounting
 
-Last reviewed: 5 December 2026 (reconciled against PR #110 merge and main CI run #1278)  
+Last reviewed: 7 December 2026 (reconciled against main after PR #116 merge; final-overhaul integration branch in progress)  
 Repository: acctnaveen/family-personal-accounting-V1  
 Source of truth: this tracker + PRODUCT_DIRECTION_2026-12-05.md. Final owner policy: current pre-release test data is disposable; production data preservation becomes mandatory from the first public release onward.
 
 This is the durable checklist for the owner-approved quality-first rebuild. An implementation checkbox is marked complete only when the code is merged to `main` and relevant automated tests pass. Separate acceptance checkboxes remain open until accounting evidence or physical-device validation is recorded; a green CI run alone does not certify device UX or accounting correctness.
 
 This tracker distinguishes **feature implementation** from **acceptance evidence**. A checked implementation item means the code is present on `main`; separate unchecked acceptance items remain open until verified against populated books and/or a physical Android device. Do not re-add implemented modules as new work.
+
+## Latest integration checkpoint — 7 December 2026
+
+- Main HEAD at the start of the final-overhaul branch: `8577cf99831e1be8bf836c1e237cc70b1784d36d`.
+- PR #116 is merged to main; it contains SMS mandate recognition, exact India transaction time and purpose-aware merchant rule updates.
+- Latest observed main Actions run: #47620649286, job `Test and Build Android App`, passed.
+- No open PRs existed when the integration branch was created.
+- Current single integration branch: `feat/personal-accounting-final-overhaul`.
+- Scope remains personal/family only. No business accounting modules are approved.
+- This branch fixes manual SMS GL mapping for reviewed completed refund/reversal evidence while preserving non-postable reminder/failed/informational message safeguards; adds regression tests; identifies the ledger behind Day Book and ledger-book running balances; improves ledger/merchant/P&L report headers; and refreshes the shared theme and app shell.
+- The branch's CI and physical-device acceptance are pending. Do not mark these items complete until the exact branch run and acceptance evidence pass.
+- Detailed findings and gates: `docs/PERSONAL_ACCOUNTING_FINAL_OVERHAUL_AUDIT_2026-12-07.md`.
 
 ## Product boundary — fixed
 
