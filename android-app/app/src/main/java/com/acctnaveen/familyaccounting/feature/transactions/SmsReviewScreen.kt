@@ -1865,11 +1865,14 @@ private fun SmsDraftCard(
                         accountLast4Input = draft.accountLast4.orEmpty()
                         showCreateBankDialog = true
                     } else {
-                        onPost()
+                        val amountPaise = editedAmountPaise ?: return@Button
+                        onPost(amountPaise, editedParty, editedNarration)
                     }
                 },
                 enabled = !isProcessing &&
                     canPost &&
+                    editedAmountPaise != null && editedAmountPaise > 0L &&
+                    editedNarration.isNotBlank() &&
                     bankLedgers.isNotEmpty() &&
                     categoryLedgers.isNotEmpty() &&
                     (selectedBankLedgerId.isNotBlank() || !draft.bankName.isNullOrBlank()) &&
