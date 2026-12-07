@@ -1,4 +1,6 @@
 
+
+import com.acctnaveen.familyaccounting.core.ui.components.FinanceScreenHero
 package com.acctnaveen.familyaccounting.feature.accounts
 
 import androidx.compose.foundation.layout.Arrangement
@@ -120,9 +122,10 @@ fun CreateLedgerScreen() {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
 
-        Text(
-            text = if (editingLedgerId == null) "Create Ledger" else "Edit Ledger",
-            style = MaterialTheme.typography.titleLarge
+        FinanceScreenHero(
+            eyebrow = "CHART OF ACCOUNTS • PERSONAL BOOK",
+            title = if (editingLedgerId == null) "Create Ledger" else "Edit Ledger",
+            description = "Organize assets, liabilities, equity, income and expenses into a clear hierarchy with automatic ledger codes."
         )
 
         OutlinedTextField(
