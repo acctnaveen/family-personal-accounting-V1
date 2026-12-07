@@ -105,7 +105,8 @@ The existing application uses Material 3 and shared finance components, but many
 
 - Current PR: [#117 — Personal Accounting Final Overhaul](https://github.com/acctnaveen/family-personal-accounting-V1/pull/117), open against `main`; 47 files changed at the verified checkpoint. Main has not been modified by this branch.
 - Verified head: `3df39e5cc0ff8ef97f278ed3d0d642399d4b1302`.
-- Exact-head GitHub Actions run #47834474751 passed manifest/resource validation, `testDebugUnitTest`, and `assembleDebug`. Release signing and Play Store AAB steps were skipped because permanent release signing is not configured.
+- Code head `3df39e5cc0ff8ef97f278ed3d0d642399d4b1302` passed exact-head GitHub Actions run #47834474751: manifest/resource validation, `testDebugUnitTest`, and `assembleDebug`. Release signing and Play Store AAB steps were skipped because permanent release signing is not configured.
+- Subsequent commits update only README and project documentation. Latest documentation head: `f226970b572583a82a2bee9123d6d2c6d6afc2fd`; Actions run #47835478630 is pending and must pass before merge.
 - Uploaded CI artifacts: debug APK artifact `16066497847`; Room schema artifact `16066587504`. Run: https://github.com/acctnaveen/family-personal-accounting-V1/actions/runs/47834474751
 - Additional accounting defect found and fixed: deactivating a ledger after historical postings caused GeneralLedgerIntegrityValidator to quarantine those historical entries. Historical inactive ledgers now remain valid for reports; inactive ledgers remain blocked for new posting. Ledger Statement, Ledger/Cash/Bank Book and credit-card historical balances/statements include inactive ledgers where history is relevant.
 - Day Book visible rows, Day Book PDF/XLSX exports and P&L detail rows now identify the current ledger in Particulars, so the running-balance owner is clear.
@@ -121,6 +122,17 @@ The existing application uses Material 3 and shared finance components, but many
 3. Compare visible rows and Excel rows for every report destination, then open/share workbooks in Android spreadsheet apps.
 4. Complete accessibility, large-text, small-screen, backup/restore and real-data upgrade acceptance.
 5. Review the final PR diff and merge only after the owner accepts these remaining device/data checks.
+
+
+### Complete PR #117 changed-file inventory (49 files)
+
+- Product/docs: `README.md`, `docs/CONTINUOUS_PROJECT_HANDOVER.md`, `docs/MASTER_IMPLEMENTATION_TRACKER.md`, `docs/PERSONAL_ACCOUNTING_FINAL_OVERHAUL_AUDIT_2026-12-07.md`, `docs/PRODUCT_DIRECTION_2026-12-05.md`.
+- Core UI/navigation: `core/navigation/NavigationGraph.kt`, `core/ui/theme/Color.kt`, `core/ui/theme/Theme.kt`.
+- Data/accounting: `data/repository/CreditCardStatementRepository.kt`, `domain/accounting/BankLedgerBalanceCalculator.kt`, `CreditCardBalanceCalculator.kt`, `DraftTransactionPostingService.kt`, `FinancialReportCalculator.kt`, `FinancialScheduleMatcher.kt`, `FinancialScheduleOccurrenceCalculator.kt`, `GeneralLedgerIntegrityValidator.kt`.
+- Account/loan screens: `AccountsScreen.kt`, `BankAccountsScreen.kt`, `BankReconciliationScreen.kt`, `BankStatementImportScreen.kt`, `BankTransactionMatchingScreen.kt`, `CreateLedgerScreen.kt`, `LedgerStatementScreen.kt`, `OpeningBalanceScreen.kt`, `PostedOpeningBalanceCorrectionScreen.kt`, `FinancialScheduleManager.kt`, `PermissionSetupScreen.kt`.
+- Reports: `BudgetScreen.kt`, `DetailedTrialBalanceScreen.kt`, `ExpenseAnalysisScreen.kt`, `FamilySpendingReportScreen.kt`, `FinancialReportExportService.kt`, `LedgerBookScreen.kt`, `MerchantSpendingReportScreen.kt`, `ProfitLossDrilldownScreen.kt`, `RecurringPatternReportScreen.kt`, `ReportsHubScreen.kt`, `ReportsScreen.kt`.
+- Transactions: `SmsReviewScreen.kt`, `TransactionsScreen.kt`, `VoucherHistoryScreen.kt`.
+- Regression tests: `CreditCardStatementRepositoryTest.kt`, `BankLedgerBalanceCalculatorTest.kt`, `CreditCardBalanceCalculatorTest.kt`, `DraftTransactionPostingServiceTest.kt`, `FinancialReportCalculatorTest.kt`, `FinancialScheduleMatcherTest.kt`, `FinancialScheduleOccurrenceCalculatorTest.kt`, `GeneralLedgerIntegrityValidatorTest.kt`.
 
 ## Required acceptance gates before merge
 
