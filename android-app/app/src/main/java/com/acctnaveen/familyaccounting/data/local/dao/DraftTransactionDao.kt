@@ -111,13 +111,15 @@ interface DraftTransactionDao {
           AND sourceInboxMessageId = :sourceInboxMessageId
           AND sourceInboxReceivedAtMillis = :sourceInboxReceivedAtMillis
           AND senderAddress IS :senderAddress
+          AND originalMessage = :originalMessage
         ORDER BY createdAt ASC, draftId ASC
         LIMIT 1
     """)
     suspend fun findByInboxIdentity(
         sourceInboxMessageId: Long,
         sourceInboxReceivedAtMillis: Long,
-        senderAddress: String?
+        senderAddress: String?,
+        originalMessage: String
     ): DraftTransactionEntity?
 
     @Query("""
