@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
+import com.acctnaveen.familyaccounting.data.repository.FinancialReportRepository
 import com.acctnaveen.familyaccounting.data.repository.ValidatedReportSnapshotRepository
 import com.acctnaveen.familyaccounting.domain.accounting.AccountingVoucherClassification
 import java.math.BigDecimal
@@ -73,7 +74,8 @@ private data class ProfitLossDrilldownData(
     val ledgers: List<ProfitLossLedgerSummary>,
     val sources: List<ProfitLossSourceSummary>,
     val vouchers: List<ProfitLossVoucherDetail>,
-    val integrityIssueCount: Int
+    val integrityIssueCount: Int,
+    val reconciliationWarning: String?
 )
 
 @Composable
@@ -97,6 +99,10 @@ fun ProfitLossDrilldownScreen(refreshKey: Int = 0) {
             val to = from.plusYears(1).minusDays(1)
             val startMillis = from.atStartOfDay(zone).toInstant().toEpochMilli()
             val endMillis = to.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1L
+            // Use the canonical FinancialReportCalculator for the statement totals and
+            // period ledger balances. The validated snapshot supplies voucher/source drill-downs.
+            val financialReports = FinancialReportRepository(context.applicationContext)
+                .getReports(startMillis, endMillis)
             val snapshot = ValidatedReportSnapshotRepository(context).load(startMillis, endMillis)
             val ledgers = snapshot.ledgers
             val vouchers = snapshot.vouchers
@@ -146,21 +152,21 @@ fun ProfitLossDrilldownScreen(refreshKey: Int = 0) {
                 )
             }
 
-            val ledgerSummaries = lines.groupBy { it.ledgerId }.mapNotNull { (ledgerId, ledgerLines) ->
-                val ledger = ledgers[ledgerId] ?: return@mapNotNull null
-                val type = normalizeProfitLossAccountType(ledger.accountType)
+            val ledgerSummaries = financialReports.profitLossLedgerRows.mapNotNull { row ->
+                val type = normalizeProfitLossAccountType(row.accountType)
                 if (type != "INCOME" && type != "EXPENSE") return@mapNotNull null
                 val amount = if (type == "INCOME") {
-                    ledgerLines.fold(0L) { total, line ->
-                        Math.addExact(total, Math.subtractExact(line.creditAmountPaise, line.debitAmountPaise))
-                    }
+                    Math.subtractExact(row.totalCreditPaise, row.totalDebitPaise)
                 } else {
-                    ledgerLines.fold(0L) { total, line ->
-                        Math.addExact(total, Math.subtractExact(line.debitAmountPaise, line.creditAmountPaise))
-                    }
+                    Math.subtractExact(row.totalDebitPaise, row.totalCreditPaise)
                 }
-                if (amount == 0L) null else ProfitLossLedgerSummary(ledgerId, ledger.ledgerName, type, amount)
-            }.sortedWith(compareBy<ProfitLossLedgerSummary> { it.accountType }.thenByDescending { it.amountPaise })
+                if (amount == 0L) null else ProfitLossLedgerSummary(
+                    row.ledgerId, row.ledgerName, type, amount
+                )
+            }.sortedWith(
+                compareBy<ProfitLossLedgerSummary> { if (it.accountType == "INCOME") 0 else 1 }
+                    .thenByDescending { it.amountPaise }
+            )
 
             val sourceSummaries = details.groupBy { it.source }.map { (source, rows) ->
                 ProfitLossSourceSummary(
@@ -170,15 +176,26 @@ fun ProfitLossDrilldownScreen(refreshKey: Int = 0) {
                 )
             }.sortedBy { it.source }
 
+            val voucherIncome = details.fold(0L) { total, row -> Math.addExact(total, row.incomePaise) }
+            val voucherExpense = details.fold(0L) { total, row -> Math.addExact(total, row.expensePaise) }
+            val canonicalIncome = financialReports.profitLoss.totalIncomePaise
+            val canonicalExpense = financialReports.profitLoss.totalExpensePaise
+            val reconciliationWarning = if (
+                voucherIncome != canonicalIncome || voucherExpense != canonicalExpense
+            ) {
+                "Voucher detail does not reconcile to the canonical Profit & Loss totals. Refresh the report and review Accounting Data Integrity before relying on this breakdown."
+            } else null
+
             report = ProfitLossDrilldownData(
                 fromDate = from,
                 toDate = to,
-                incomePaise = details.fold(0L) { total, row -> Math.addExact(total, row.incomePaise) },
-                expensePaise = details.fold(0L) { total, row -> Math.addExact(total, row.expensePaise) },
+                incomePaise = canonicalIncome,
+                expensePaise = canonicalExpense,
                 ledgers = ledgerSummaries,
                 sources = sourceSummaries,
                 vouchers = details.sortedByDescending { it.voucher.voucherDate },
-                integrityIssueCount = snapshot.integrityIssues.size
+                integrityIssueCount = financialReports.integrityIssues.size,
+                reconciliationWarning = reconciliationWarning
             )
         } catch (exception: Exception) {
             error = exception.message ?: "Unable to load Profit & Loss details."
@@ -204,6 +221,9 @@ fun ProfitLossDrilldownScreen(refreshKey: Int = 0) {
             Text(error, color = MaterialTheme.colorScheme.error)
         } else if (current != null) {
             Text("Financial year: ${current.fromDate} to ${current.toDate}", style = MaterialTheme.typography.bodySmall)
+            current.reconciliationWarning?.let { warning ->
+                Text(warning, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
             if (current.integrityIssueCount > 0) {
                 Text(
                     "${current.integrityIssueCount} invalid or incomplete journal record(s) were excluded from this report. Review Accounting Data Integrity in Settings.",
