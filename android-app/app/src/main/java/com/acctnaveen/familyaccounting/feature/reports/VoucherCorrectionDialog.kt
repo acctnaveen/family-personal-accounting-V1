@@ -124,14 +124,14 @@ fun VoucherCorrectionDialog(
                     Text("The original voucher remains in history. Saving creates a linked reversal and corrected replacement.", style = MaterialTheme.typography.bodySmall)
                     OutlinedTextField(
                         value = voucherDate,
-                        onValueChange = { voucherDate = it },
+                        onValueChange = { voucherDate = it; error = "" },
                         label = { Text("Correct transaction date (YYYY-MM-DD)") },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
                     )
                     OutlinedTextField(
                         value = narration,
-                        onValueChange = { narration = it },
+                        onValueChange = { narration = it; error = "" },
                         label = { Text("Particulars / narration") },
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -142,19 +142,19 @@ fun VoucherCorrectionDialog(
                             CorrectionLedgerPicker(
                                 selected = ledgers.firstOrNull { it.ledgerId == line.ledgerId }?.ledgerName ?: "Select ledger",
                                 ledgers = ledgers,
-                                onSelect = { selected -> lines[index] = line.copy(ledgerId = selected.ledgerId) }
+                                onSelect = { selected -> lines[index] = line.copy(ledgerId = selected.ledgerId); error = "" }
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedTextField(
                                     value = line.debit,
-                                    onValueChange = { value -> lines[index] = line.copy(debit = value, credit = if (value.isNotBlank()) "" else line.credit) },
+                                    onValueChange = { value -> lines[index] = line.copy(debit = value, credit = if (value.isNotBlank()) "" else line.credit); error = "" },
                                     label = { Text("Dr (₹)") },
                                     modifier = Modifier.weight(1f),
                                     singleLine = true
                                 )
                                 OutlinedTextField(
                                     value = line.credit,
-                                    onValueChange = { value -> lines[index] = line.copy(credit = value, debit = if (value.isNotBlank()) "" else line.debit) },
+                                    onValueChange = { value -> lines[index] = line.copy(credit = value, debit = if (value.isNotBlank()) "" else line.debit); error = "" },
                                     label = { Text("Cr (₹)") },
                                     modifier = Modifier.weight(1f),
                                     singleLine = true
@@ -168,7 +168,7 @@ fun VoucherCorrectionDialog(
         },
         confirmButton = {
             Button(
-                enabled = loaded && !loading && !saving && error.isBlank(),
+                enabled = loaded && !loading && !saving,
                 onClick = {
                     val parsedDate = runCatching { LocalDate.parse(voucherDate.trim()) }.getOrNull()
                     if (parsedDate == null) {
