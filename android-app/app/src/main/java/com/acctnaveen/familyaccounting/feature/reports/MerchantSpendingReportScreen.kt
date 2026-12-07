@@ -1,5 +1,7 @@
 package com.acctnaveen.familyaccounting.feature.reports
 
+import com.acctnaveen.familyaccounting.core.ui.components.FinanceScreenHero
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -72,11 +74,10 @@ fun MerchantSpendingReportScreen(refreshKey: Int = 0) {
         modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Spending by merchant / payee", style = MaterialTheme.typography.headlineSmall)
-        Text(
-            "Financial year ${period.label}. Merchant names come from confirmed SMS review; amounts come only from integrity-validated posted expense ledgers. Refunds reduce net spending.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+        FinanceScreenHero(
+            eyebrow = "SPENDING ANALYSIS • \${period.label}",
+            title = "Merchant-wise Spending",
+            description = "All confirmed merchants and payees • posted expense-ledger amounts only • refunds reduce net spending."
         )
         if (loading) {
             CircularProgressIndicator()
