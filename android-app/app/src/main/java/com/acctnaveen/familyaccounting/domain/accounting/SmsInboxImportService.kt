@@ -58,6 +58,7 @@ class SmsInboxImportService {
 
         try {
             val projection = arrayOf(
+                Telephony.Sms._ID,
                 Telephony.Sms.ADDRESS,
                 Telephony.Sms.BODY,
                 Telephony.Sms.DATE
@@ -106,6 +107,7 @@ class SmsInboxImportService {
             }
 
             cursor.use { smsCursor ->
+                val idIndex = smsCursor.getColumnIndexOrThrow(Telephony.Sms._ID)
                 val addressIndex =
                     smsCursor.getColumnIndexOrThrow(
                         Telephony.Sms.ADDRESS
@@ -131,6 +133,7 @@ class SmsInboxImportService {
                         withContext(Dispatchers.Main.immediate) { onProgress(scanned) }
                     }
 
+                    val sourceInboxMessageId = smsCursor.getLong(idIndex)
                     val senderAddress =
                         smsCursor.getString(addressIndex)
 
@@ -150,7 +153,8 @@ class SmsInboxImportService {
                             context = appContext,
                             message = message,
                             senderAddress = senderAddress,
-                            receivedAtMillis = receivedAtMillis
+                            receivedAtMillis = receivedAtMillis,
+                            sourceInboxMessageId = sourceInboxMessageId
                         )
 
                         when {
