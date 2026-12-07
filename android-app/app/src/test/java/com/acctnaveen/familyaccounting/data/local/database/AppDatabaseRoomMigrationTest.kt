@@ -70,13 +70,16 @@ class AppDatabaseRoomMigrationTest {
         )
         initial.close()
 
-        // Reconstruct the two schema changes after version 17:
-        // remove the version-18 journal indexes and the version-19 voucher column.
+        // Reconstruct the schema at version 17 from the current version-21 database:
+        // first remove version-21 inbox identity, then reverse versions 20, 19 and 18.
         val raw = SQLiteDatabase.openDatabase(
             context.getDatabasePath(TEST_DATABASE_NAME).absolutePath,
             null,
             SQLiteDatabase.OPEN_READWRITE
         )
+        raw.execSQL("DROP INDEX IF EXISTS index_draft_transactions_sourceInboxMessageId_senderAddress_sourceInboxReceivedAtMillis")
+        raw.execSQL("ALTER TABLE draft_transactions DROP COLUMN sourceInboxReceivedAtMillis")
+        raw.execSQL("ALTER TABLE draft_transactions DROP COLUMN sourceInboxMessageId")
         raw.execSQL("DROP INDEX IF EXISTS index_journal_lines_entryId")
         raw.execSQL("DROP INDEX IF EXISTS index_journal_lines_ledgerId")
         raw.execSQL("ALTER TABLE vouchers RENAME TO vouchers_v19")
