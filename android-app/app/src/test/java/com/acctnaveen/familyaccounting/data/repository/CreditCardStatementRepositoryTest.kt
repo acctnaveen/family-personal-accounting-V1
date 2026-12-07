@@ -197,6 +197,32 @@ class CreditCardStatementRepositoryTest {
     }
 
     @Test
+    fun inactiveCreditCardLedgerRemainsAvailableForHistoricalStatements() = runBlocking {
+        database.ledgerDao().insert(
+            LedgerEntity(
+                ledgerId = "CARD-CLOSED",
+                ledgerCode = "CC-CLOSED",
+                ledgerName = "Closed Credit Card",
+                accountType = "LIABILITY",
+                isActive = false,
+                accountSubType = "CREDIT_CARD",
+                normalBalance = "CREDIT"
+            )
+        )
+
+        assertTrue(repository.getCardLedgers().any { it.ledgerId == "CARD-CLOSED" })
+        val statement = repository.createStatement(
+            cardLedgerId = "CARD-CLOSED",
+            statementDate = statementDate,
+            dueDate = dueDate,
+            totalDuePaise = 4_500L,
+            minimumDuePaise = null,
+            notes = "Final statement for closed card"
+        )
+        assertEquals("CARD-CLOSED", statement.cardLedgerId)
+    }
+
+    @Test
     fun explicitCreditCardSubtypeIsAcceptedWithoutNameOrCodeHeuristic() = runBlocking {
         database.ledgerDao().insert(
             LedgerEntity(
