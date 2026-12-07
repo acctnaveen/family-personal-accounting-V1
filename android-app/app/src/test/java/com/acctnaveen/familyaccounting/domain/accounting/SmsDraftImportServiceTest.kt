@@ -137,6 +137,34 @@ class SmsDraftImportServiceTest {
     }
 
 
+
+    @Test
+    fun legacyPostedSmsIsNotRecreatedWhenFingerprintChangesButReferenceMatches() = runBlocking {
+        val parsed = requireNotNull(SmsTransactionParser.parse(message, "HDFCBK", receivedAt))
+        database.draftTransactionDao().insert(
+            com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity(
+                draftId = "legacy-posted-sms",
+                sourceType = "SMS",
+                sourceFingerprint = "fingerprint-from-older-parser-version",
+                transactionReference = parsed.transactionReference,
+                originalMessage = message,
+                senderAddress = "HDFCBK",
+                transactionDate = parsed.transactionDate - 86_400_000L,
+                amountPaise = parsed.amountPaise,
+                direction = parsed.direction,
+                narration = "Edited after posting",
+                status = "POSTED",
+                postedVoucherId = "LEGACY-VOUCHER-001"
+            )
+        )
+
+        val result = service.importSms(context, message, "HDFCBK", receivedAt)
+
+        assertFalse(result.imported)
+        assertTrue(result.duplicate)
+        assertEquals("legacy-posted-sms", result.draftId)
+    }
+
     @Test
     fun resetAndRefetchOfTenSmsKeepsEightPostedAndRecreatesOnlyTwoUnpostedInSelectedRange() = runBlocking {
         val dao = database.draftTransactionDao()
