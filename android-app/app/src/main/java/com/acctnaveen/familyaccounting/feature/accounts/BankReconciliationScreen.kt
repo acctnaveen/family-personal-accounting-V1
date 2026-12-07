@@ -283,8 +283,12 @@ fun BankReconciliationScreen() {
         OutlinedTextField(
             value = statementBalanceText,
             onValueChange = {
-                statementBalanceText = it.filter { char ->
-                    char.isDigit() || char == '.'
+                statementBalanceText = buildString {
+                    it.forEachIndexed { index, char ->
+                        if (char.isDigit() || char == '.' || (char == '-' && index == 0)) {
+                            append(char)
+                        }
+                    }
                 }
                 result = null
                 errorMessage = ""
@@ -322,11 +326,6 @@ fun BankReconciliationScreen() {
                     amountPaise == null -> {
                         errorMessage =
                             "Enter a valid statement balance with up to 2 decimal places."
-                    }
-
-                    amountPaise < 0L -> {
-                        errorMessage =
-                            "Statement balance cannot be negative."
                     }
 
                     else -> {
