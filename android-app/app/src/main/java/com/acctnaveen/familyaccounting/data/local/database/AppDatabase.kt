@@ -63,7 +63,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
         CreditCardStatementEntity::class,
         CreditCardPaymentAllocationEntity::class
     ],
-    version = 20,
+    version = 21,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -393,6 +393,19 @@ abstract class AppDatabase : RoomDatabase() {
                 )
                 database.execSQL(
                     "CREATE INDEX IF NOT EXISTS index_journal_lines_ledgerId ON journal_lines(ledgerId)"
+                )
+            }
+        }
+
+        val MIGRATION_20_21 = object : Migration(20, 21) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                // Keep the provider's immutable inbox row identity separate from
+                // editable accounting fields and legacy content fingerprints.
+                database.execSQL("ALTER TABLE draft_transactions ADD COLUMN sourceInboxMessageId INTEGER")
+                database.execSQL("ALTER TABLE draft_transactions ADD COLUMN sourceInboxReceivedAtMillis INTEGER")
+                database.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_draft_transactions_sourceInboxMessageId_senderAddress_sourceInboxReceivedAtMillis " +
+                        "ON draft_transactions (sourceInboxMessageId, senderAddress, sourceInboxReceivedAtMillis)"
                 )
             }
         }
