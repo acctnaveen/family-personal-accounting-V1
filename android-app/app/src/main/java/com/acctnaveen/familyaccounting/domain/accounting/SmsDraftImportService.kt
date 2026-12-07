@@ -6,7 +6,6 @@ import androidx.room.withTransaction
 import kotlinx.coroutines.CancellationException
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.database.AppDatabase
-import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
 import java.util.UUID
 import java.util.Locale
@@ -42,54 +41,11 @@ class SmsDraftImportService(
         )
 
         if (parsed == null) {
-            val balanceAlert = SmsTransactionParser.parseBalanceAlert(
-                message = message,
-                senderAddress = senderAddress
-            ) ?: return SmsDraftImportResult(
+            return SmsDraftImportResult(
                 imported = false,
                 duplicate = false,
-                message = "Non-transaction notification ignored."
+                message = "Bank balance and non-transaction SMS are not used for reconciliation. Only transaction SMS can create review drafts."
             )
-
-            val database = databaseProvider(context.applicationContext)
-            return try {
-                val account = database.bankAccountDao().findByBankAndLast4(
-                    bankName = balanceAlert.bankName,
-                    accountLast4 = balanceAlert.accountLast4
-                )
-                if (account == null) {
-                    SmsDraftImportResult(
-                        imported = false,
-                        duplicate = false,
-                        message = "Recognised bank balance alert, but no saved account matches these last four digits."
-                    )
-                } else {
-                    val updated = database.bankAccountDao().updateSmsBalance(
-                        accountId = account.accountId,
-                        balancePaise = balanceAlert.balancePaise,
-                        balanceDate = receivedAtMillis
-                    )
-                    SmsDraftImportResult(
-                        imported = false,
-                        duplicate = false,
-                        message = if (updated > 0) {
-                            "Bank balance updated from a balance-only SMS. No voucher draft created."
-                        } else {
-                            "Older bank balance alert ignored; a newer balance is already saved."
-                        },
-                        balanceUpdated = updated > 0
-                    )
-                }
-            } catch (exception: CancellationException) {
-                throw exception
-            } catch (exception: Exception) {
-                SmsDraftImportResult(
-                    imported = false,
-                    duplicate = false,
-                    message = exception.message ?: "Unable to update bank balance from SMS.",
-                    failed = true
-                )
-            }
         }
 
         val classification = SmsFinancialEventClassifier.classify(parsed.originalMessage)
@@ -100,77 +56,12 @@ class SmsDraftImportService(
             database.withTransaction {
 
                 val draftDao = database.draftTransactionDao()
-                val bankAccountDao = database.bankAccountDao()
-
                 val now = System.currentTimeMillis()
 
-                val bankName = parsed.bankName
-                    ?.trim()
-                    ?.takeIf { it.isNotEmpty() }
-
-                val accountLast4 = parsed.accountLast4
-                    ?.filter { it.isDigit() }
-                    ?.takeIf { it.length == 4 }
-
-                /*
-                 * Find or create the bank account only when
-                 * bank name and exactly four account digits exist.
-                 */
-                var bankAccountId: String? = null
-
-                // Credit-card suffixes are not bank-account suffixes. Do not
-                // create or update a deposit-account mapping from card SMS.
-                val isCreditCardPurchase =
-                    classification.suggestedPurpose == SmsFinancialPurpose.CARD_PURCHASE
-                if (bankName != null && accountLast4 != null && !isCreditCardPurchase) {
-
-                    val newAccount = BankAccountEntity(
-                        accountId = UUID.randomUUID().toString(),
-                        bankName = bankName,
-                        accountLast4 = accountLast4,
-                        createdAt = now,
-                        updatedAt = now
-                    )
-
-                    bankAccountDao.insertIfNotExists(newAccount)
-
-                    val savedAccount =
-                        bankAccountDao.findByBankAndLast4(
-                            bankName = bankName,
-                            accountLast4 = accountLast4
-                        )
-
-                    bankAccountId = savedAccount?.accountId
-
-                    /*
-                     * Extract and save the explicitly labelled
-                     * balance from the original bank SMS.
-                     *
-                     * DAO date condition prevents an older SMS
-                     * from overwriting a newer balance.
-                     */
-                    val reportedBalance =
-                        BankSmsBalanceParser.extractBalancePaise(message)
-
-                    if (
-                        bankAccountId != null &&
-                        reportedBalance != null
-                    ) {
-                        bankAccountDao.updateSmsBalance(
-                            accountId = bankAccountId,
-                            balancePaise = reportedBalance,
-                            balanceDate = receivedAtMillis,
-                            updatedAt = now
-                        )
-                    }
-                }
-
-                /*
-                 * Check duplicate only after processing the
-                 * bank balance. This allows a newer received
-                 * copy to update the balance without creating
-                 * another transaction.
-                 */
+                // SMS is transaction evidence only. It never creates bank
+                // masters, changes bank balances, or performs reconciliation.
+                // Bank identity and last-four digits remain draft metadata.
+                /* Check duplicate transaction evidence before creating a draft. */
                 val existing = draftDao.findByFingerprint(
                     parsed.sourceFingerprint
                 ).firstOrNull()
@@ -179,7 +70,7 @@ class SmsDraftImportService(
                     return@withTransaction SmsDraftImportResult(
                         imported = false,
                         duplicate = true,
-                        message = "Duplicate SMS. Bank balance checked; no new transaction created.",
+                        message = "Duplicate transaction SMS. No new draft created.",
                         draftId = existing.draftId
                     )
                 }
@@ -272,11 +163,7 @@ class SmsDraftImportService(
                 SmsDraftImportResult(
                     imported = true,
                     duplicate = false,
-                    message = if (bankAccountId != null) {
-                        "SMS saved for review. Bank account and reported balance checked. No accounting entry was posted."
-                    } else {
-                        "SMS saved for review. Bank account could not be identified. No accounting entry was posted."
-                    },
+                    message = "Transaction SMS saved for review. No bank account or balance was changed, and no accounting entry was posted.",
                     draftId = draftId
                 )
             }

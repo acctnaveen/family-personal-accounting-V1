@@ -30,7 +30,6 @@ import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.data.local.database.AppDatabase
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
-import com.acctnaveen.familyaccounting.domain.accounting.BankAccountBalanceCalculator
 import com.acctnaveen.familyaccounting.domain.accounting.BankLedgerBalanceCalculator
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import java.text.NumberFormat
@@ -71,9 +70,11 @@ fun BankAccountsScreen() {
         }
     }
 
-    val accounts by database.bankAccountDao()
-        .getActiveAccounts()
+    val allAccounts by database.bankAccountDao()
+        .getAll()
         .collectAsState(initial = emptyList())
+    val accounts = allAccounts.filter { it.isActive }
+    val archivedAccounts = allAccounts.filterNot { it.isActive }
 
     // This screen is embedded inside AccountsScreen's parent LazyColumn.
     // Keep this content non-lazy so it cannot be measured with unbounded
@@ -88,7 +89,7 @@ fun BankAccountsScreen() {
             FinanceScreenHero(
                 eyebrow = "PERSONAL FINANCE • BANKING",
                 title = "Bank Accounts",
-                description = "Link each personal bank account to its ledger. Only the last four account digits are stored."
+                description = "Manage verified bank accounts. SMS transactions never reconcile balances or create bank accounts."
             )
             if (ledgerLoadError.isNotBlank()) {
                 Text(
@@ -106,7 +107,7 @@ fun BankAccountsScreen() {
             ) {
                 Text("Add Bank Account Manually", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "You can add HDFC, PNB or another bank even when SMS access is unavailable. Enter only the last four digits.",
+                    "Add only verified personal bank accounts here. SMS import will not create accounts or update balances.",
                     style = MaterialTheme.typography.bodySmall
                 )
                 OutlinedTextField(
@@ -183,10 +184,7 @@ fun BankAccountsScreen() {
                         style = MaterialTheme.typography.titleMedium
                     )
                     Text(
-                        text = "Import existing bank SMS from Settings. " +
-                            "An account will appear here when the SMS " +
-                            "contains both a recognised bank name and " +
-                            "the last four account digits.",
+                        text = "Add a verified bank account manually above. SMS import only creates transaction drafts and never creates bank accounts.",
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }
@@ -196,8 +194,46 @@ fun BankAccountsScreen() {
                 BankAccountCard(
                     account = account,
                     database = database,
-                    assetLedgers = assetLedgers
+                    assetLedgers = assetLedgers,
+                    onArchive = {
+                        scope.launch {
+                            database.bankAccountDao().setActive(account.accountId, false)
+                        }
+                    }
                 )
+            }
+        }
+
+        if (archivedAccounts.isNotEmpty()) {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text("Archived bank accounts", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Archived accounts are hidden from the dashboard. Their ledgers, vouchers and reports are preserved.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    archivedAccounts.forEach { account ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(account.bankName, style = MaterialTheme.typography.bodyMedium)
+                                Text("Account ending ${account.accountLast4}", style = MaterialTheme.typography.bodySmall)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    scope.launch {
+                                        database.bankAccountDao().setActive(account.accountId, true)
+                                    }
+                                }
+                            ) { Text("Restore") }
+                        }
+                    }
+                }
             }
         }
     }
@@ -207,7 +243,8 @@ fun BankAccountsScreen() {
 private fun BankAccountCard(
     account: BankAccountEntity,
     database: AppDatabase,
-    assetLedgers: List<LedgerEntity>
+    assetLedgers: List<LedgerEntity>,
+    onArchive: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
     var selectedLedgerId by remember(account.accountId) {
@@ -217,21 +254,8 @@ private fun BankAccountCard(
     var isSavingLink by remember { mutableStateOf(false) }
     var linkMessage by remember { mutableStateOf("") }
 
-    val transactions by database.draftTransactionDao()
-        .getByBankAccount(
-            bankName = account.bankName,
-            accountLast4 = account.accountLast4
-        )
-        .collectAsState(initial = emptyList())
-
-    val result = BankAccountBalanceCalculator.calculate(
-        account = account,
-        transactions = transactions
-    )
-
-    // The posted accounting ledger is the source for the book balance. Keep it
-    // separate from the SMS-derived estimate so imported/unposted drafts cannot
-    // silently change the accounting balance shown to the user.
+    // Bank balances on this screen come only from posted accounting vouchers.
+    // SMS amounts and SMS-reported balances are deliberately excluded.
     val bookBalancePaise by produceState<Long?>(initialValue = null, account.ledgerId) {
         value = try {
             val ledgerId = account.ledgerId
@@ -253,90 +277,29 @@ private fun BankAccountCard(
             containerColor = MaterialTheme.colorScheme.surface
         )
     ) {
-
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-
+            Text(account.bankName, style = MaterialTheme.typography.titleMedium)
+            Text("Account ending ${account.accountLast4}", style = MaterialTheme.typography.bodySmall)
             Text(
-                text = account.bankName,
-                style = MaterialTheme.typography.titleMedium
+                "SMS-based balance reconciliation is disabled. Only posted vouchers affect the book balance shown here.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-
+            Text("Book balance (posted vouchers)", style = MaterialTheme.typography.labelLarge)
             Text(
-                text = "Account ending ${account.accountLast4}",
-                style = MaterialTheme.typography.bodySmall
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text("Transactions")
-                Text(result.includedTransactionCount.toString())
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text("Total credits")
-                Text(formatRupees(result.creditTotalPaise))
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text("Total debits")
-                Text(formatRupees(result.debitTotalPaise))
-            }
-
-            androidx.compose.material3.HorizontalDivider()
-
-            Text(
-                text = "SMS-based estimated balance",
-                style = MaterialTheme.typography.labelLarge
-            )
-
-            Text(
-                text = result.calculatedBalancePaise?.let {
-                    formatRupees(it)
-                } ?: "Not available",
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.primary
-            )
-
-            Text(
-                text = "Book balance (posted vouchers)",
-                style = MaterialTheme.typography.labelLarge
-            )
-            Text(
-                text = if (account.ledgerId.isNullOrBlank()) {
+                if (account.ledgerId.isNullOrBlank()) {
                     "Link an accounting ledger to view the book balance."
                 } else {
                     bookBalancePaise?.let(::formatRupees) ?: "Not available — check the linked ledger."
                 },
                 style = MaterialTheme.typography.titleMedium
             )
-
-            Text(
-                text = result.message + " This estimate is separate from the posted book balance.",
-                style = MaterialTheme.typography.bodySmall
-            )
-
-            account.lastSmsBalancePaise?.let { balance ->
-                Text(
-                    text = "Last bank SMS balance: ${formatRupees(balance)}",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
-
             if (account.openingBalancePaise == null) {
                 Text(
-                    text = "Opening balance not entered. " +
-                        "Enter it before relying on the calculated balance.",
+                    "Opening balance not entered. Add the verified opening balance before relying on the book balance.",
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall
                 )
@@ -378,13 +341,15 @@ private fun BankAccountCard(
                                     .getAllForLookup()
                                     .any { it.accountId != account.accountId && it.isActive && it.ledgerId == selectedLedgerId }
                                 if (otherAccountUsesLedger) {
-                                    throw IllegalArgumentException("This accounting ledger is already linked to another active bank account. Select a separate bank ledger.")
+                                    throw IllegalArgumentException(
+                                        "This accounting ledger is already linked to another active bank account. Select a separate bank ledger."
+                                    )
                                 }
                                 database.bankAccountDao().linkLedger(
                                     accountId = account.accountId,
                                     ledgerId = selectedLedgerId
                                 )
-                                linkMessage = "Bank account linked successfully. SMS drafts can now select this ledger automatically."
+                                linkMessage = "Bank account linked successfully. SMS drafts may suggest this existing ledger; verify it before posting."
                             } catch (exception: CancellationException) {
                                 throw exception
                             } catch (exception: Exception) {
@@ -402,6 +367,12 @@ private fun BankAccountCard(
             }
             if (linkMessage.isNotBlank()) {
                 Text(linkMessage, style = MaterialTheme.typography.bodySmall)
+            }
+            OutlinedButton(
+                onClick = onArchive,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Hide from dashboard (archive; keep accounting history)")
             }
         }
     }
