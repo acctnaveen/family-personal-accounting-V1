@@ -107,8 +107,8 @@ fun LedgerStatementScreen(onOpenOpeningBalance: (String) -> Unit = {}) {
                 val db = DatabaseProvider.getDatabase(context.applicationContext)
                 val all = db.ledgerDao().getAll()
                 val parentIds = all.mapNotNull { it.parentLedgerId }.toSet()
-                all.filter { it.isActive && it.ledgerId !in parentIds }
-                    .sortedBy { it.ledgerName.lowercase(Locale.ROOT) }
+                all.filter { it.ledgerId !in parentIds }
+                    .sortedWith(compareBy<LedgerEntity> { !it.isActive }.thenBy { it.ledgerName.lowercase(Locale.ROOT) })
             }
             if (selectedLedgerId.isNotBlank() && ledgers.none { it.ledgerId == selectedLedgerId }) {
                 selectedLedgerId = ""
@@ -193,17 +193,17 @@ fun LedgerStatementScreen(onOpenOpeningBalance: (String) -> Unit = {}) {
             eyebrow = "LEDGER STATEMENT • ${selectedLedger?.accountType ?: "ACCOUNT"}",
             title = selectedLedger?.ledgerName ?: "Ledger Statement",
             description = selectedLedger?.let {
-                "Code ${it.ledgerCode} • ${it.accountType} • ${appliedFromDate?.let(::formatSelectedDate) ?: "Beginning"} to ${appliedToDate?.let(::formatSelectedDate) ?: "Latest"}"
+                "Code ${it.ledgerCode} • ${it.accountType}" + (if (it.isActive) "" else " • Inactive — historical postings only") + " • ${appliedFromDate?.let(::formatSelectedDate) ?: "Beginning"} to ${appliedToDate?.let(::formatSelectedDate) ?: "Latest"}"
             } ?: "Select an account to review its posted transactions and ledger-wise running balance."
         )
 
         OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), enabled = !loading && ledgers.isNotEmpty()) {
-            Text(selectedLedger?.let { "${it.ledgerName} • ${it.accountType}" } ?: "Select Ledger")
+            Text(selectedLedger?.let { (if (it.isActive) "" else "Inactive • ") + "${it.ledgerName} • ${it.accountType}" } ?: "Select Ledger")
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             ledgers.forEach { ledger ->
                 DropdownMenuItem(
-                    text = { Text("${ledger.ledgerName} • ${ledger.accountType}") },
+                    text = { Text((if (ledger.isActive) "" else "Inactive • ") + "${ledger.ledgerName} • ${ledger.accountType}") },
                     onClick = { selectedLedgerId = ledger.ledgerId; expanded = false }
                 )
             }
