@@ -67,7 +67,7 @@ fun LedgerBookScreen(bookType: String, externalRefreshKey: Int = 0) {
         try {
             val loaded = withContext(Dispatchers.IO) {
                 val db = DatabaseProvider.getDatabase(context.applicationContext)
-                val allLedgers = db.ledgerDao().getAll().filter { it.isActive }
+                val allLedgers = db.ledgerDao().getAll()
                 val matches = allLedgers.filter {
                     val subtype = AccountingRules.subTypeOf(it)
                     if (bookType.equals("Cash", true)) {
@@ -83,9 +83,9 @@ fun LedgerBookScreen(bookType: String, externalRefreshKey: Int = 0) {
                 val ledger = candidates.firstOrNull { it.ledgerId == ledgerId }
                     ?: candidates.firstOrNull()
                     ?: throw IllegalStateException(
-                        if (bookType.equals("Cash", true)) "No active Cash ledger was found. Create or activate a cash ledger first."
-                        else if (bookType.equals("Bank", true)) "No active Bank ledger was found. Create or activate a bank ledger first."
-                        else "No active ledgers are available."
+                        if (bookType.equals("Cash", true)) "No Cash ledger was found. Create a Cash ledger first."
+                        else if (bookType.equals("Bank", true)) "No Bank ledger was found. Create a Bank ledger first."
+                        else "No ledgers are available."
                     )
                 val from = IndianDateTime.startOfDay(LocalDate.parse(appliedFrom))
                 val to = IndianDateTime.endOfDay(LocalDate.parse(appliedTo))
@@ -176,7 +176,7 @@ fun LedgerBookScreen(bookType: String, externalRefreshKey: Int = 0) {
         FinanceScreenHero(
             eyebrow = "PERSONAL ACCOUNT • $bookType BOOK",
             title = report?.ledger?.ledgerName ?: "$bookType Book",
-            description = report?.let { "Code ${it.ledger.ledgerCode} • ${it.ledger.accountType} • $appliedFrom to $appliedTo • Opening, movement and ledger-wise running balance" }
+            description = report?.let { "Code ${it.ledger.ledgerCode} • ${it.ledger.accountType}" + (if (it.ledger.isActive) "" else " • Inactive — historical postings only") + " • $appliedFrom to $appliedTo • Opening, movement and ledger-wise running balance" }
                 ?: "Choose a ledger to review its posted activity and running balance."
         )
         OutlinedButton(onClick = { menu = true }, modifier = Modifier.fillMaxWidth()) {
