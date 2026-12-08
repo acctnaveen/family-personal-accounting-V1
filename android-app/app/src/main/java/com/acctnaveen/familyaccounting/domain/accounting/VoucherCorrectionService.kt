@@ -175,7 +175,13 @@ class VoucherCorrectionService(
                     voucherNumber = replacementNumber,
                     voucherType = original.voucherType,
                     voucherDate = replacementDate,
-                    narration = "Corrected from ${original.voucherNumber} | ${correctedNarration.trim()}"
+                    narration = "Corrected from ${original.voucherNumber} | ${correctedNarration.trim()}",
+                    externalReference = correctedExternalReference ?: original.externalReference,
+                    referenceDate = correctedReferenceDate ?: original.referenceDate,
+                    voucherMode = correctedVoucherMode ?: original.voucherMode,
+                    bookName = correctedBookName ?: original.bookName,
+                    preparedBy = correctedPreparedBy ?: original.preparedBy,
+                    approvedBy = correctedApprovedBy ?: original.approvedBy
                 )
                 val replacementEntry = JournalEntryEntity(
                     entryId = replacementEntryId,
