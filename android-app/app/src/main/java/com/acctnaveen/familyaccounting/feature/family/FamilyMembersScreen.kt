@@ -71,7 +71,7 @@ fun FamilyMembersScreen() {
         loading = true
         try {
             members = database.familyMemberDao().getAll()
-            allocations = database.expenseAllocationDao().getAll()
+            allocations = database.expenseAllocationDao().getAllActive()
             val vouchers = database.voucherDao().getAll()
             val entriesByVoucher = database.journalEntryDao().getAll().groupBy { it.voucherId }
             val lines = database.journalLineDao().getAll()
