@@ -1936,13 +1936,21 @@ private fun SmsDraftCard(
                     onLedgerCreated = { created ->
                         availableLedgers = (availableLedgers + created).distinctBy { it.ledgerId }
                         onCategorySelected(created.ledgerId)
+                        val expectedType = when (chosenPurpose) {
+                            "LOAN_GIVEN", "LOAN_RECOVERY", "CASH_WITHDRAWAL", "CASH_DEPOSIT" -> "ASSET"
+                            "LOAN_RECEIVED", "LOAN_REPAYMENT", "CARD_BILL_SETTLEMENT" -> "LIABILITY"
+                            else -> if (direction == "DEBIT") "EXPENSE" else "INCOME"
+                        }
+                        if (!created.accountType.equals(expectedType, ignoreCase = true)) {
+                            manualMappingEnabled = true
+                        }
                     }
                 )
 
-                val previewBankLedger = bankLedgers.firstOrNull {
+                val previewBankLedger = availableLedgers.firstOrNull {
                     it.ledgerId == selectedBankLedgerId
                 }
-                val previewCategoryLedger = categoryLedgers.firstOrNull {
+                val previewCategoryLedger = availableLedgers.firstOrNull {
                     it.ledgerId == selectedCategoryLedgerId
                 }
                 if (previewBankLedger != null && previewCategoryLedger != null) {
