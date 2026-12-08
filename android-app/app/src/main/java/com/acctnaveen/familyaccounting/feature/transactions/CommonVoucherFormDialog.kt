@@ -68,13 +68,13 @@ private data class CommonVoucherLineState(
 /**
  * Voucher posting and edit form.
  *
- * Mobile layout: a full-screen, Tally-inspired voucher page. Voucher
- * identity, date and narration come first; journal lines follow as ledger
- * rows with Debit and Credit fields. Secondary voucher metadata is grouped
- * under Additional details, while bill/cost-centre fields remain per line.
+ * Mobile layout: a full-screen voucher page. Cancel and Save are both in the
+ * header bar, so the primary action is always visible at the top of the screen,
+ * regardless of keyboard or bottom-inset behaviour. The footer keeps the
+ * totals, the balance status and a second Save button.
  *
  * Accounting validation, journal mapping and the save/post callback contract
- * are intentionally unchanged by this presentation-only layout.
+ * are unchanged by this presentation-only fix.
  */
 @Composable
 fun CommonVoucherFormDialog(
@@ -142,27 +142,84 @@ fun CommonVoucherFormDialog(
     val canSave = balanced && validDates && narration.isNotBlank() &&
         lines.all { it.ledgerId.isNotBlank() }
 
+    // Single save path, used by both the header and the footer buttons.
+    val trySave: () -> Unit = {
+        try {
+            val dateMillis = IndianDateTime.startOfDay(LocalDate.parse(voucherDate))
+            val referenceDateMillis = referenceDate.trim().takeIf { it.isNotBlank() }
+                ?.let { IndianDateTime.startOfDay(LocalDate.parse(it)) }
+            val updatedVoucher = voucher.copy(
+                voucherNumber = voucherNumber.trim(),
+                voucherDate = dateMillis,
+                narration = narration.trim(),
+                voucherMode = voucherMode,
+                externalReference = externalReference.trim().ifBlank { null },
+                referenceNumber = referenceNumber.trim().ifBlank { null },
+                referenceDate = referenceDateMillis,
+                bookName = bookName.trim().ifBlank { null },
+                preparedBy = preparedBy.trim().ifBlank { null },
+                approvedBy = approvedBy.trim().ifBlank { null }
+            )
+            val updatedEntry = entry.copy(postingDate = dateMillis)
+            val updatedLines = lines.map { line ->
+                val debit = parseVoucherAmountPaise(line.debit)
+                    ?: throw IllegalArgumentException("Enter a valid debit amount.")
+                val credit = parseVoucherAmountPaise(line.credit)
+                    ?: throw IllegalArgumentException("Enter a valid credit amount.")
+                require(hasValidVoucherLineAmounts(line.debit, line.credit)) {
+                    "Each line must have exactly one positive debit or credit amount, with up to 2 decimal places."
+                }
+                JournalLineEntity(
+                    lineId = line.lineId.ifBlank { UUID.randomUUID().toString() },
+                    entryId = entry.entryId,
+                    ledgerId = line.ledgerId,
+                    debitAmountPaise = debit,
+                    creditAmountPaise = credit,
+                    billReferenceType = line.billReferenceType.trim().ifBlank { null },
+                    billReference = line.billReference.trim().ifBlank { null },
+                    costCentre = line.costCentre.trim().ifBlank { null }
+                )
+            }
+            onSave(updatedVoucher, updatedEntry, updatedLines)
+        } catch (exception: Exception) {
+            error = exception.message ?: "Please check the voucher details."
+        }
+    }
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(modifier = Modifier.fillMaxSize().imePadding()) {
+            Column(modifier = Modifier.fillMaxSize()) {
 
-                // Header
+                // Header: Cancel and Save always visible at the top.
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    TextButton(onClick = onDismiss, enabled = !isSaving) { Text("Cancel") }
+                    Column(modifier = Modifier.weight(1f).padding(horizontal = 4.dp)) {
+                        Text(
+                            title,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                         Text(
                             "Voucher type: ${voucher.voucherType.replace('_', ' ')}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                    TextButton(onClick = onDismiss, enabled = !isSaving) { Text("Cancel") }
+                    Button(
+                        enabled = canSave && !isSaving,
+                        onClick = trySave
+                    ) {
+                        Text(if (isSaving) "Saving..." else "Save")
+                    }
                 }
                 Separator()
 
@@ -170,11 +227,11 @@ fun CommonVoucherFormDialog(
                 Column(
                     modifier = Modifier
                         .weight(1f)
+                        .imePadding()
                         .verticalScroll(rememberScrollState())
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    // Classic voucher header: essential identity and narration first.
                     SectionTitle("Voucher details")
                     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                         if (maxWidth < 480.dp) {
@@ -219,7 +276,6 @@ fun CommonVoucherFormDialog(
                         ) { Text("+ Add ledger line") }
                     }
 
-                    // Keep secondary voucher metadata available without crowding the mobile entry flow.
                     OutlinedButton(
                         onClick = { additionalDetailsOpen = !additionalDetailsOpen },
                         modifier = Modifier.fillMaxWidth()
@@ -282,7 +338,7 @@ fun CommonVoucherFormDialog(
 
                 Separator()
 
-                // Footer: totals, status and the primary action
+                // Footer: totals, status and a second Save button
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -317,48 +373,7 @@ fun CommonVoucherFormDialog(
                     Button(
                         enabled = canSave && !isSaving,
                         modifier = Modifier.fillMaxWidth(),
-                        onClick = {
-                            try {
-                                val dateMillis = IndianDateTime.startOfDay(LocalDate.parse(voucherDate))
-                                val referenceDateMillis = referenceDate.trim().takeIf { it.isNotBlank() }
-                                    ?.let { IndianDateTime.startOfDay(LocalDate.parse(it)) }
-                                val updatedVoucher = voucher.copy(
-                                    voucherNumber = voucherNumber.trim(),
-                                    voucherDate = dateMillis,
-                                    narration = narration.trim(),
-                                    voucherMode = voucherMode,
-                                    externalReference = externalReference.trim().ifBlank { null },
-                                    referenceNumber = referenceNumber.trim().ifBlank { null },
-                                    referenceDate = referenceDateMillis,
-                                    bookName = bookName.trim().ifBlank { null },
-                                    preparedBy = preparedBy.trim().ifBlank { null },
-                                    approvedBy = approvedBy.trim().ifBlank { null }
-                                )
-                                val updatedEntry = entry.copy(postingDate = dateMillis)
-                                val updatedLines = lines.map { line ->
-                                    val debit = parseVoucherAmountPaise(line.debit)
-                                        ?: throw IllegalArgumentException("Enter a valid debit amount.")
-                                    val credit = parseVoucherAmountPaise(line.credit)
-                                        ?: throw IllegalArgumentException("Enter a valid credit amount.")
-                                    require(hasValidVoucherLineAmounts(line.debit, line.credit)) {
-                                        "Each line must have exactly one positive debit or credit amount, with up to 2 decimal places."
-                                    }
-                                    JournalLineEntity(
-                                        lineId = line.lineId.ifBlank { UUID.randomUUID().toString() },
-                                        entryId = entry.entryId,
-                                        ledgerId = line.ledgerId,
-                                        debitAmountPaise = debit,
-                                        creditAmountPaise = credit,
-                                        billReferenceType = line.billReferenceType.trim().ifBlank { null },
-                                        billReference = line.billReference.trim().ifBlank { null },
-                                        costCentre = line.costCentre.trim().ifBlank { null }
-                                    )
-                                }
-                                onSave(updatedVoucher, updatedEntry, updatedLines)
-                            } catch (exception: Exception) {
-                                error = exception.message ?: "Please check the voucher details."
-                            }
-                        }
+                        onClick = trySave
                     ) {
                         Text(if (isSaving) "Saving..." else confirmLabel)
                     }
@@ -411,7 +426,6 @@ private fun LineCard(
                 }
             }
 
-            // Ledger on its own row, full width. Tapping opens the searchable picker.
             OutlinedButton(onClick = onPickLedger, modifier = Modifier.fillMaxWidth()) {
                 Text(
                     ledgerName ?: "Select ledger",
@@ -422,7 +436,6 @@ private fun LineCard(
                 )
             }
 
-            // Debit and credit side by side, with a decimal keyboard.
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 OutlinedTextField(
                     value = line.debit,
