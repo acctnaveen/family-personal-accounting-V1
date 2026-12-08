@@ -308,7 +308,8 @@ fun FamilyMembersScreen() {
                                             )
                                         }
                                         database.withTransaction {
-                                            database.expenseAllocationDao().deleteByVoucher(selectedExpense.voucher.voucherId)
+                                            database.expenseAllocationDao()
+                                                .deactivateActiveAllocationsByVoucher(selectedExpense.voucher.voucherId)
                                             database.expenseAllocationDao().insertAll(records)
                                         }
                                         message = "Expense allocation saved. Accounting balances were not changed."
