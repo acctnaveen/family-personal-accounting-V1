@@ -304,14 +304,14 @@ class DraftTransactionPostingServiceTest {
                 com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity(
                     lineId = "common-form-dr",
                     entryId = "common-form-entry",
-                    ledgerId = LOAN_RECEIVABLE_LEDGER,
+                    ledgerId = BANK_LEDGER,
                     debitAmountPaise = 25_000L,
                     creditAmountPaise = 0L
                 ),
                 com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity(
                     lineId = "common-form-cr",
                     entryId = "common-form-entry",
-                    ledgerId = BANK_LEDGER,
+                    ledgerId = LOAN_RECEIVABLE_LEDGER,
                     debitAmountPaise = 0L,
                     creditAmountPaise = 25_000L
                 )
