@@ -31,6 +31,7 @@ private data class PostedVoucherDetailState(
     val narration: String,
     val bookName: String?,
     val externalReference: String?,
+    val referenceNumber: String?,
     val referenceDate: Long?,
     val voucherMode: String,
     val preparedBy: String?,
@@ -94,6 +95,7 @@ fun PostedVoucherDetailDialog(
                     narration = voucherRow.voucher.narration,
                     bookName = voucherRow.voucher.bookName,
                     externalReference = voucherRow.voucher.externalReference,
+                    referenceNumber = voucherRow.voucher.referenceNumber,
                     referenceDate = voucherRow.voucher.referenceDate,
                     voucherMode = voucherRow.voucher.voucherMode,
                     preparedBy = voucherRow.voucher.preparedBy,
@@ -146,7 +148,8 @@ fun PostedVoucherDetailDialog(
                         Text(voucher.narration, style = MaterialTheme.typography.bodyMedium)
                         voucher.bookName?.takeIf { it.isNotBlank() }?.let { Text("Book: $it", style = MaterialTheme.typography.bodySmall) }
                         Text("Mode: ${voucher.voucherMode.replace('_', ' ')}", style = MaterialTheme.typography.bodySmall)
-                        voucher.externalReference?.takeIf { it.isNotBlank() }?.let { Text("Reference: $it", style = MaterialTheme.typography.bodySmall) }
+                        voucher.referenceNumber?.takeIf { it.isNotBlank() }?.let { Text("Document reference: $it", style = MaterialTheme.typography.bodySmall) }
+                        voucher.externalReference?.takeIf { it.isNotBlank() }?.let { Text("Bank / UTR reference: $it", style = MaterialTheme.typography.bodySmall) }
                         voucher.referenceDate?.let {
                             Text("Reference date: ${historyDate(it)}", style = MaterialTheme.typography.bodySmall)
                         }
