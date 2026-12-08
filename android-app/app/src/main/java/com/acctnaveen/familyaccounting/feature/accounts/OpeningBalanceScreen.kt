@@ -726,7 +726,8 @@ fun OpeningBalanceScreen(initialLedgerId: String? = null) {
                                     referenceDate = updatedVoucher.referenceDate,
                                     bookName = updatedVoucher.bookName,
                                     preparedBy = updatedVoucher.preparedBy,
-                                    approvedBy = updatedVoucher.approvedBy
+                                    approvedBy = updatedVoucher.approvedBy,
+                                    voucherNumber = updatedVoucher.voucherNumber
                                 )
                             }
                             message = result.message
