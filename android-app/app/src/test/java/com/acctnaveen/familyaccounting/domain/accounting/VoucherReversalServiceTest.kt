@@ -246,7 +246,6 @@ class VoucherReversalServiceTest {
                 transactionDate = 1_700_000_000_000L,
                 amountPaise = 25_000L,
                 direction = "DEBIT",
-                merchantOrParty = "ABC Finance",
                 narration = "EMI repayment",
                 status = "POSTED",
                 postedVoucherId = "original",
