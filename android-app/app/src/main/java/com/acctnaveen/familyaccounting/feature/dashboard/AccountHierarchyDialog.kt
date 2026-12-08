@@ -24,8 +24,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
+import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
+import com.acctnaveen.familyaccounting.data.repository.GeneralLedgerRepository
+import com.acctnaveen.familyaccounting.domain.accounting.AccountHierarchyBalanceCalculator
+import com.acctnaveen.familyaccounting.domain.accounting.AccountingRules
+import com.acctnaveen.familyaccounting.domain.accounting.NormalBalance
 import com.acctnaveen.familyaccounting.feature.reports.ReportDrillDownRequest
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import java.math.BigDecimal
+import java.text.NumberFormat
+import java.util.Locale
 import kotlinx.coroutines.withContext
 
 /**
@@ -58,19 +67,52 @@ fun AccountHierarchyDialog(
     val context = LocalContext.current
     var ledgers by remember(request) { mutableStateOf<List<LedgerEntity>>(emptyList()) }
     var loading by remember(request) { mutableStateOf(true) }
+    var loadError by remember(request) { mutableStateOf<String?>(null) }
+    var balances by remember(request) { mutableStateOf<Map<String, Long?>>(emptyMap()) }
     // Each entry is an opened node (ledgerId). Empty list = top level of the request.
     var path by remember(request) { mutableStateOf<List<String>>(emptyList()) }
 
     LaunchedEffect(request) {
         loading = true
-        val all = withContext(Dispatchers.IO) {
-            DatabaseProvider.getDatabase(context.applicationContext)
-                .ledgerDao()
-                .getAll()
-        }.filter { it.isActive }
-        ledgers = all
-        path = request.startLedgerId?.let { ancestorPath(it, all) } ?: emptyList()
-        loading = false
+        loadError = null
+        try {
+            val loaded = withContext(Dispatchers.IO) {
+                val all = DatabaseProvider.getDatabase(context.applicationContext)
+                    .ledgerDao()
+                    .getAll()
+                    .filter { it.isActive }
+                // Income/expense branches show month-to-date movement; assets and
+                // liabilities show cumulative closing balances as at today.
+                val isPeriodActivity = request.rootAccountTypes.isNotEmpty() &&
+                    request.rootAccountTypes.all {
+                        it.equals("INCOME", true) || it.equals("EXPENSE", true)
+                    }
+                val integrity = GeneralLedgerRepository(context.applicationContext)
+                    .getValidatedPostedLines(
+                        fromDateInclusive = if (isPeriodActivity) request.fromDateInclusive else null,
+                        toDateInclusive = System.currentTimeMillis()
+                    )
+                val lines = integrity.validLines.map { line ->
+                    JournalLineEntity(
+                        lineId = line.lineId,
+                        entryId = line.entryId,
+                        ledgerId = line.ledgerId,
+                        debitAmountPaise = line.debitAmountPaise,
+                        creditAmountPaise = line.creditAmountPaise
+                    )
+                }
+                all to AccountHierarchyBalanceCalculator.calculate(all, lines)
+            }
+            ledgers = loaded.first
+            balances = loaded.second
+            path = request.startLedgerId?.let { ancestorPath(it, loaded.first) } ?: emptyList()
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: Exception) {
+            loadError = exception.message ?: "Unable to load account balances."
+        } finally {
+            loading = false
+        }
     }
 
     val byId = ledgers.associateBy { it.ledgerId }
@@ -120,7 +162,8 @@ fun AccountHierarchyDialog(
                     }
                 }
                 when {
-                    loading -> Text("Loading accounts...")
+                    loading -> Text("Loading accounts and balances...")
+                    loadError != null -> Text(loadError.orEmpty(), color = MaterialTheme.colorScheme.error)
                     items.isEmpty() && scopeIds.isEmpty() -> Text("No accounts found.")
                     else -> {
                         if (scopeIds.isNotEmpty()) {
@@ -139,7 +182,18 @@ fun AccountHierarchyDialog(
                                     .padding(vertical = 10.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("All transactions here", style = MaterialTheme.typography.titleSmall)
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text("All transactions here", style = MaterialTheme.typography.titleSmall)
+                                    currentParentId?.let { parentId ->
+                                        byId[parentId]?.let { parent ->
+                                            Text(
+                                                "Group total: ${formatHierarchyBalance(balances[parentId], parent)}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
                                 Text("View  ›", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                             }
                             HorizontalDivider()
@@ -165,15 +219,25 @@ fun AccountHierarchyDialog(
                                     .padding(vertical = 12.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
                                     Text(item.ledgerName, style = MaterialTheme.typography.titleSmall)
                                     Text(item.ledgerCode, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                Text(
-                                    if (hasChildren) "›" else "View  ›",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
+                                Column(horizontalAlignment = androidx.compose.ui.Alignment.End) {
+                                    Text(
+                                        formatHierarchyBalance(balances[item.ledgerId], item),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        if (hasChildren) "Open  ›" else "View vouchers  ›",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
                             }
                             HorizontalDivider()
                         }
@@ -224,4 +288,19 @@ private fun descendantIds(
         }
     }
     return result
+}
+
+
+private fun formatHierarchyBalance(balancePaise: Long?, ledger: LedgerEntity): String {
+    if (balancePaise == null) return "Balance unavailable"
+    val amount = NumberFormat.getCurrencyInstance(Locale("en", "IN"))
+        .format(BigDecimal.valueOf(balancePaise).abs().movePointLeft(2))
+    if (balancePaise == 0L) return amount
+    val normalSide = when (AccountingRules.normalBalanceOf(ledger)) {
+        NormalBalance.DEBIT -> "Dr"
+        NormalBalance.CREDIT -> "Cr"
+        NormalBalance.UNKNOWN -> return "Balance unavailable"
+    }
+    val side = if (balancePaise > 0L) normalSide else if (normalSide == "Dr") "Cr" else "Dr"
+    return "$amount $side"
 }
