@@ -48,7 +48,7 @@ fun VoucherCorrectionDialog(
             val loaded = withContext(Dispatchers.IO) {
                 val db = DatabaseProvider.getDatabase(context.applicationContext)
                 val originalVoucher = db.voucherDao().getById(voucherId)
-                    ?: error("Voucher not found.")
+                    ?: kotlin.error("Voucher not found.")
                 require(
                     !originalVoucher.voucherType.equals("REVERSAL", true) &&
                         !originalVoucher.voucherType.equals("YEAR_END_CLOSE", true)
