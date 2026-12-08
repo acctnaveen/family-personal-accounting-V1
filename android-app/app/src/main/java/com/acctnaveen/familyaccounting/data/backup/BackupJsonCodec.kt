@@ -26,8 +26,8 @@ import java.util.Locale
 
 object BackupJsonCodec {
 
-    private const val CURRENT_BACKUP_FORMAT_VERSION = 4
-    private const val CURRENT_DATABASE_VERSION = 22
+    private const val CURRENT_BACKUP_FORMAT_VERSION = 5
+    private const val CURRENT_DATABASE_VERSION = 23
 
     fun toJson(model: BackupFileModel): String {
         validateModel(model)
@@ -63,6 +63,7 @@ object BackupJsonCodec {
                     put("narration", voucher.narration)
                     put("externalReference", voucher.externalReference)
                     put("referenceDate", voucher.referenceDate ?: JSONObject.NULL)
+                    put("referenceNumber", voucher.referenceNumber)
                     put("voucherMode", voucher.voucherMode)
                     put("bookName", voucher.bookName)
                     put("preparedBy", voucher.preparedBy)
@@ -728,6 +729,7 @@ object BackupJsonCodec {
                         ?.replace(" ", "")
                         ?.uppercase(Locale.ROOT),
                     referenceDate = if (item.isNull("referenceDate")) null else item.optLong("referenceDate"),
+                    referenceNumber = item.optString("referenceNumber").takeIf { it.isNotBlank() && it != "null" },
                     voucherMode = item.optString("voucherMode", "ACCOUNTING"),
                     bookName = item.optString("bookName").takeIf { it.isNotBlank() && it != "null" },
                     preparedBy = item.optString("preparedBy").takeIf { it.isNotBlank() && it != "null" },
