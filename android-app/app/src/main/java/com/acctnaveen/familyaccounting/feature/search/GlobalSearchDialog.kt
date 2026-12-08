@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.lazy.LazyColumn
@@ -83,7 +84,11 @@ fun GlobalSearchDialog(
                     }
                     val amount = NumberFormat.getNumberInstance(Locale("en", "IN")).format(d.amountPaise / 100.0)
                     add(SearchRow(d.merchantOrParty?.takeIf { it.isNotBlank() } ?: d.narration.take(72),
-                        "${d.direction} • ₹$amount • ${d.bankName.orEmpty()}", state) { onOpenDraft(d.draftId) })
+                        "${d.direction} • ₹$amount • ${d.bankName.orEmpty()}", state) {
+                            if (d.status.equals("POSTED", true) && !d.postedVoucherId.isNullOrBlank()) {
+                                onOpenVoucher(d.postedVoucherId)
+                            } else onOpenDraft(d.draftId)
+                        })
                 }
         }.distinctBy { "${it.status}|${it.title}|${it.subtitle}" }.take(80)
     }
@@ -99,7 +104,10 @@ fun GlobalSearchDialog(
                     loading -> Text("Loading your accounting records…")
                     term.isBlank() -> Text("Search posted vouchers, ledger names/codes and SMS drafts.")
                     rows.isEmpty() -> Text("No matching records found.")
-                    else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    else -> LazyColumn(
+                        modifier = Modifier.heightIn(max = 420.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         items(rows) { row ->
                             Column(
                                 modifier = Modifier.fillMaxWidth().clickable(onClick = row.onOpen).padding(vertical = 8.dp),
