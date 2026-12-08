@@ -363,35 +363,21 @@ fun VoucherCorrectionDialog(
                     scope.launch {
                         try {
                             val result = withContext(Dispatchers.IO) {
-                                val correctionArgs = mapOf(
-                                    "voucherId" to voucherId,
-                                    "narration" to narration.trim(),
-                                    "lines" to correctedLines,
-                                    "correctionDate" to System.currentTimeMillis(),
-                                    "voucherDate" to correctionMillis,
-                                    "externalReference" to bankReference.trim().ifBlank { null },
-                                    "referenceNumber" to referenceNo.trim().ifBlank { null },
-                                    "referenceDate" to parsedReferenceDate,
-                                    "voucherMode" to voucherMode.trim().ifBlank { "ACCOUNTING" },
-                                    "bookName" to bookName.trim().ifBlank { null },
-                                    "preparedBy" to preparedBy.trim().ifBlank { null },
-                                    "approvedBy" to approvedBy.trim().ifBlank { null }
-                                )
                                 if (originalVoucherType.equals("OPENING_BALANCE", true)) {
                                     OpeningBalanceCorrectionService().correct(
                                         context = context,
-                                        originalVoucherId = correctionArgs["voucherId"] as String,
-                                        correctedNarration = correctionArgs["narration"] as String,
-                                        correctedLines = correctionArgs["lines"] as List<JournalLineEntity>,
-                                        correctionDate = correctionArgs["correctionDate"] as Long,
-                                        correctedVoucherDate = correctionArgs["voucherDate"] as Long,
-                                        correctedExternalReference = correctionArgs["externalReference"] as String?,
-                                        correctedReferenceNumber = correctionArgs["referenceNumber"] as String?,
-                                        correctedReferenceDate = correctionArgs["referenceDate"] as Long?,
-                                        correctedVoucherMode = correctionArgs["voucherMode"] as String,
-                                        correctedBookName = correctionArgs["bookName"] as String?,
-                                        correctedPreparedBy = correctionArgs["preparedBy"] as String?,
-                                        correctedApprovedBy = correctionArgs["approvedBy"] as String?
+                                        originalVoucherId = voucherId,
+                                        correctedNarration = narration.trim(),
+                                        correctedLines = correctedLines,
+                                        correctionDate = System.currentTimeMillis(),
+                                        correctedVoucherDate = correctionMillis,
+                                        correctedExternalReference = bankReference.trim().ifBlank { null },
+                                        correctedReferenceNumber = referenceNo.trim().ifBlank { null },
+                                        correctedReferenceDate = parsedReferenceDate,
+                                        correctedVoucherMode = voucherMode.trim().ifBlank { "ACCOUNTING" },
+                                        correctedBookName = bookName.trim().ifBlank { null },
+                                        correctedPreparedBy = preparedBy.trim().ifBlank { null },
+                                        correctedApprovedBy = approvedBy.trim().ifBlank { null }
                                     )
                                 } else {
                                     VoucherCorrectionService().correctVoucher(
