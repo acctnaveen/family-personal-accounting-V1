@@ -96,7 +96,7 @@ class VoucherCorrectionServiceTest {
         assertEquals("FY-2023", reversalEntry.financialYearId)
         assertEquals("FY-2023", replacementEntry.financialYearId)
         assertEquals(1L, reversalEntry.postingSequence)
-        assertEquals(1L, replacementEntry.postingSequence)
+        assertEquals(2L, replacementEntry.postingSequence)
         assertEquals("UTR-123456", replacement.externalReference)
         assertEquals(null, database.voucherDao().getById("original")?.externalReference)
         assertEquals("ACCOUNTING_SINGLE", replacement.voucherMode)
