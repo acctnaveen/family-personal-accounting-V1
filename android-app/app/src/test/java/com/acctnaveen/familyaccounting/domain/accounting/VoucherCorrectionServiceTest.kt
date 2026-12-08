@@ -8,6 +8,8 @@ import com.acctnaveen.familyaccounting.data.local.entity.CreditCardPaymentAlloca
 import com.acctnaveen.familyaccounting.data.local.entity.CreditCardStatementEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
+import com.acctnaveen.familyaccounting.data.local.entity.ExpenseAllocationEntity
+import com.acctnaveen.familyaccounting.data.local.entity.FamilyMemberEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.data.local.entity.PersonalLoanAccountEntity
@@ -256,6 +258,45 @@ class VoucherCorrectionServiceTest {
             it.voucherId != "original" && it.voucherType == "PAYMENT"
         }
         val allocation = database.creditCardStatementDao().getAllAllocations().single()
+        assertTrue(allocation.isActive)
+        assertEquals(replacement.voucherId, allocation.voucherId)
+    }
+
+    @Test
+    fun correctionRelinksFamilyExpenseAllocationsToReplacementVoucher() = runBlocking {
+        insertOriginalVoucher()
+        database.familyMemberDao().insert(
+            FamilyMemberEntity(
+                memberId = "member-1",
+                displayName = "Naveen",
+                relationship = "Self"
+            )
+        )
+        database.expenseAllocationDao().insert(
+            ExpenseAllocationEntity(
+                allocationId = "family-allocation",
+                voucherId = "original",
+                memberId = "member-1",
+                allocatedAmountPaise = 15_000L
+            )
+        )
+
+        val result = service.correctVoucher(
+            context = context,
+            originalVoucherId = "original",
+            correctedNarration = "Corrected grocery purchase",
+            correctedLines = listOf(
+                JournalLineEntity("new-bank", "preview", "bank", 0L, 15_000L),
+                JournalLineEntity("new-expense", "preview", "expense", 15_000L, 0L)
+            ),
+            correctionDate = 1_800_000_000_000L
+        )
+
+        assertTrue(result.message, result.success)
+        val replacement = database.voucherDao().getAll().single {
+            it.voucherId != "original" && it.voucherType == "PAYMENT"
+        }
+        val allocation = database.expenseAllocationDao().getAll().single()
         assertTrue(allocation.isActive)
         assertEquals(replacement.voucherId, allocation.voucherId)
     }
