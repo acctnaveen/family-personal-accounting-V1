@@ -237,7 +237,8 @@ class VoucherCorrectionService(
                         draftId = draftId,
                         loanId = effect.loanId,
                         draftAmountPaise = effect.draftAmountPaise,
-                        effectAmountPaise = effect.effectAmountPaise
+                        effectAmountPaise = effect.effectAmountPaise,
+                        previousStatus = effect.previousStatus
                     )
                 }
 
