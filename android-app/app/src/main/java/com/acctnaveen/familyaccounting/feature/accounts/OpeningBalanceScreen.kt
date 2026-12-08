@@ -52,7 +52,10 @@ private data class OpeningBalanceRow(
     val ledgerId: String,
     val ledgerName: String,
     val amountPaise: Long,
-    val isDebitBalance: Boolean
+    val isDebitBalance: Boolean,
+    val billReferenceType: String? = null,
+    val billReference: String? = null,
+    val costCentre: String? = null
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -92,6 +95,9 @@ fun OpeningBalanceScreen(initialLedgerId: String? = null) {
     var amountText by remember {
         mutableStateOf("")
     }
+    var billReferenceType by remember { mutableStateOf("") }
+    var billReference by remember { mutableStateOf("") }
+    var costCentre by remember { mutableStateOf("") }
     var bookName by remember { mutableStateOf("Family Personal Accounts") }
     var referenceNo by remember { mutableStateOf("") }
     var bankReference by remember { mutableStateOf("") }
@@ -367,6 +373,10 @@ fun OpeningBalanceScreen(initialLedgerId: String? = null) {
                     }
                 }
 
+                OutlinedTextField(value = billReferenceType, onValueChange = { billReferenceType = it }, label = { Text("Bill Reference Type (New Ref / Agst Ref)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(value = billReference, onValueChange = { billReference = it }, label = { Text("Bill / Invoice Reference") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(value = costCentre, onValueChange = { costCentre = it }, label = { Text("Cost Centre (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+
                 Button(
                     onClick = {
 
@@ -409,12 +419,18 @@ fun OpeningBalanceScreen(initialLedgerId: String? = null) {
                                         ledgerId = selected.ledgerId,
                                         ledgerName = selected.ledgerName,
                                         amountPaise = amount,
-                                        isDebitBalance = isDebit
+                                        isDebitBalance = isDebit,
+                                        billReferenceType = billReferenceType.trim().ifBlank { null },
+                                        billReference = billReference.trim().ifBlank { null },
+                                        costCentre = costCentre.trim().ifBlank { null }
                                     )
                                 )
 
                                 selectedLedgerId = ""
                                 amountText = ""
+                                billReferenceType = ""
+                                billReference = ""
+                                costCentre = ""
                                 message = "Balance added."
                                 isError = false
                             }
@@ -570,7 +586,10 @@ fun OpeningBalanceScreen(initialLedgerId: String? = null) {
                             OpeningBalanceInput(
                                 ledgerId = it.ledgerId,
                                 amountPaise = it.amountPaise,
-                                isDebitBalance = it.isDebitBalance
+                                isDebitBalance = it.isDebitBalance,
+                                billReferenceType = it.billReferenceType,
+                                billReference = it.billReference,
+                                costCentre = it.costCentre
                             )
                         }
 
