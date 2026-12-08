@@ -61,7 +61,10 @@ private data class VoucherLineInput(
     val rowId: String = UUID.randomUUID().toString(),
     val ledgerId: String = "",
     val debit: String = "",
-    val credit: String = ""
+    val credit: String = "",
+    val billReferenceType: String = "",
+    val billReference: String = "",
+    val costCentre: String = ""
 )
 
 @Composable
@@ -459,6 +462,27 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
                                 Text("", modifier = Modifier.weight(0.06f))
                             }
                         }
+                        OutlinedTextField(
+                            value = line.billReferenceType,
+                            onValueChange = { lines[index] = line.copy(billReferenceType = it); resultMessage = "" },
+                            label = { Text("Bill Reference Type (New Ref / Agst Ref)") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
+                        )
+                        OutlinedTextField(
+                            value = line.billReference,
+                            onValueChange = { lines[index] = line.copy(billReference = it); resultMessage = "" },
+                            label = { Text("Bill / Invoice Reference") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
+                        )
+                        OutlinedTextField(
+                            value = line.costCentre,
+                            onValueChange = { lines[index] = line.copy(costCentre = it); resultMessage = "" },
+                            label = { Text("Cost Centre (optional)") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
+                        )
                     }
                 }
             }
@@ -488,6 +512,9 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
                             OutlinedTextField(value = line.debit, onValueChange = { value -> lines[index] = line.copy(debit = value, credit = if (value.isNotBlank()) "" else line.credit) }, label = { Text("Debit ₹") }, modifier = Modifier.weight(1f), singleLine = true)
                             OutlinedTextField(value = line.credit, onValueChange = { value -> lines[index] = line.copy(credit = value, debit = if (value.isNotBlank()) "" else line.debit) }, label = { Text("Credit ₹") }, modifier = Modifier.weight(1f), singleLine = true)
                         }
+                        OutlinedTextField(value = line.billReferenceType, onValueChange = { lines[index] = line.copy(billReferenceType = it) }, label = { Text("Bill Reference Type (New Ref / Agst Ref)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        OutlinedTextField(value = line.billReference, onValueChange = { lines[index] = line.copy(billReference = it) }, label = { Text("Bill / Invoice Reference") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        OutlinedTextField(value = line.costCentre, onValueChange = { lines[index] = line.copy(costCentre = it) }, label = { Text("Cost Centre (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                     }
                 }
             }
@@ -595,7 +622,10 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
                                     entryId = entryId,
                                     ledgerId = line.ledgerId,
                                     debitAmountPaise = if (selectedType == VoucherType.PAYMENT.name) amount else 0L,
-                                    creditAmountPaise = if (selectedType == VoucherType.PAYMENT.name) 0L else amount
+                                    creditAmountPaise = if (selectedType == VoucherType.PAYMENT.name) 0L else amount,
+                                    billReferenceType = line.billReferenceType.trim().ifBlank { null },
+                                    billReference = line.billReference.trim().ifBlank { null },
+                                    costCentre = line.costCentre.trim().ifBlank { null }
                                 )
                             }
                             val total = particulars.fold(0L) { sum, item -> Math.addExact(sum, Math.addExact(item.debitAmountPaise, item.creditAmountPaise)) }
@@ -615,7 +645,10 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
                                     entryId = entryId,
                                     ledgerId = line.ledgerId,
                                     debitAmountPaise = parseAmountPaise(line.debit),
-                                    creditAmountPaise = parseAmountPaise(line.credit)
+                                    creditAmountPaise = parseAmountPaise(line.credit),
+                                    billReferenceType = line.billReferenceType.trim().ifBlank { null },
+                                    billReference = line.billReference.trim().ifBlank { null },
+                                    costCentre = line.costCentre.trim().ifBlank { null }
                                 )
                             }
                         }
