@@ -245,12 +245,15 @@ fun CommonVoucherFormDialog(
                     }
                     Text(
                         when {
-                            balanced -> "Debit and credit are balanced."
                             !validLines -> "Enter exactly one positive Debit or Credit amount per line (maximum 2 decimal places)."
-                            else -> "Total Debit and Credit must match."
+                            debitPaise <= 0L || debitPaise != creditPaise -> "Total Debit and Credit must match."
+                            !validDates -> "Enter valid dates in YYYY-MM-DD format."
+                            narration.isBlank() -> "Narration is required."
+                            lines.any { it.ledgerId.isBlank() } -> "Select a ledger for every line."
+                            else -> "Debit and credit are balanced. Ready to save."
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (balanced) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                        color = if (canSave) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
                     )
                     if (error.isNotBlank()) {
                         Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
