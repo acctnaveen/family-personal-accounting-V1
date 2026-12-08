@@ -63,6 +63,7 @@ fun PostedOpeningBalanceCorrectionScreen(initialLedgerId: String? = null) {
     var voucher by remember { mutableStateOf<VoucherEntity?>(null) }
     var voucherDate by remember { mutableStateOf("") }
     var referenceNo by remember { mutableStateOf("") }
+    var bankReference by remember { mutableStateOf("") }
     var referenceDate by remember { mutableStateOf("") }
     var voucherMode by remember { mutableStateOf("ACCOUNTING_DOUBLE") }
     var bookName by remember { mutableStateOf("") }
@@ -81,7 +82,8 @@ fun PostedOpeningBalanceCorrectionScreen(initialLedgerId: String? = null) {
             voucher = openingVoucher
             voucherDate = Instant.ofEpochMilli(openingVoucher.voucherDate)
                 .atZone(IndianDateTime.zone).toLocalDate().toString()
-            referenceNo = openingVoucher.externalReference.orEmpty()
+            referenceNo = openingVoucher.referenceNumber.orEmpty()
+            bankReference = openingVoucher.externalReference.orEmpty()
             referenceDate = openingVoucher.referenceDate?.let {
                 Instant.ofEpochMilli(it).atZone(IndianDateTime.zone).toLocalDate().toString()
             }.orEmpty()
@@ -273,7 +275,8 @@ fun PostedOpeningBalanceCorrectionScreen(initialLedgerId: String? = null) {
                         Text("Edit the voucher header and balances below, then review the debit/credit totals before confirming.")
                         OutlinedTextField(value = voucherDate, onValueChange = { voucherDate = it }, label = { Text("Opening Voucher Date (YYYY-MM-DD)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                         OutlinedTextField(value = referenceNo, onValueChange = { referenceNo = it }, label = { Text("Reference / Document No.") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                        OutlinedTextField(value = referenceDate, onValueChange = { referenceDate = it }, label = { Text("Reference Date (YYYY-MM-DD)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        OutlinedTextField(value = bankReference, onValueChange = { bankReference = it }, label = { Text("Bank / UTR Reference") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(value = referenceDate, onValueChange = { referenceDate = it }, label = { Text("Reference Date (YYYY-MM-DD)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                         OutlinedTextField(value = voucherMode, onValueChange = { voucherMode = it }, label = { Text("Voucher Mode") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                         OutlinedTextField(value = bookName, onValueChange = { bookName = it }, label = { Text("Book / Family Name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                         OutlinedTextField(value = preparedBy, onValueChange = { preparedBy = it }, label = { Text("Prepared By") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
@@ -382,7 +385,8 @@ fun PostedOpeningBalanceCorrectionScreen(initialLedgerId: String? = null) {
                                     correctedNarration = "Opening balance correction",
                                     correctedLines = corrected,
                                     correctedVoucherDate = correctedDateMillis,
-                                    correctedExternalReference = referenceNo.trim().ifBlank { null },
+                                    correctedExternalReference = bankReference.trim().ifBlank { null },
+                                    correctedReferenceNumber = referenceNo.trim().ifBlank { null },
                                     correctedReferenceDate = correctedReferenceDateMillis,
                                     correctedVoucherMode = voucherMode.trim().ifBlank { "ACCOUNTING_DOUBLE" },
                                     correctedBookName = bookName.trim().ifBlank { null },
