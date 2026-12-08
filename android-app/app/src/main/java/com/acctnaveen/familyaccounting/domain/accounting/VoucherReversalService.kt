@@ -124,6 +124,15 @@ class VoucherReversalService(
                     database, reversalVoucher, reversalEntry, reversalLines
                 )
 
+                // Reverse subsidiary-register effects and release every linked
+                // bank/card allocation inside the same transaction as the GL reversal.
+                VoucherLinkedSideEffectCoordinator.reverse(
+                    database = database,
+                    originalVoucherId = originalVoucherId,
+                    originalEntryIds = originalEntries.map { it.entryId },
+                    originalLines = originalLines
+                )
+
                 VoucherReversalResult(
                     success = true,
                     message = "Voucher ${original.voucherNumber} reversed by ${reversalNumber}.",
