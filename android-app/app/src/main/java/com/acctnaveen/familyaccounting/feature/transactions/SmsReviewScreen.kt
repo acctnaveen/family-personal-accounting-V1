@@ -43,6 +43,9 @@ import com.acctnaveen.familyaccounting.core.ui.components.FinanceScreenHero
 import com.acctnaveen.familyaccounting.feature.accounts.LedgerPickerWithCreate
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
+import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
+import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
+import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialScheduleMatch
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialScheduleMatcher
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialScheduleOccurrenceCalculator
@@ -64,6 +67,14 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.UUID
+
+private data class SmsCommonLineSpec(
+    val role: String,
+    val ledgerId: String,
+    val debitPaise: Long,
+    val creditPaise: Long
+)
 
 @Composable
 fun SmsReviewScreen() {
@@ -1430,6 +1441,55 @@ private fun SmsDraftCard(
     var manualMappingEnabled by remember(draft.draftId) { mutableStateOf(false) }
     var manualDebitLedgerId by remember(draft.draftId) { mutableStateOf("") }
     var manualCreditLedgerId by remember(draft.draftId) { mutableStateOf("") }
+    var pendingCommonVoucher by remember(draft.draftId) {
+        mutableStateOf<Triple<VoucherEntity, JournalEntryEntity, List<JournalLineEntity>>?>(null)
+    }
+    var pendingCommonWorkflow by remember(draft.draftId) { mutableStateOf("") }
+    var pendingCommonLineRoles by remember(draft.draftId) { mutableStateOf<Map<String, String>>(emptyMap()) }
+
+    fun openCommonSmsForm(
+        voucherType: String,
+        dateMillis: Long,
+        narrationText: String,
+        specs: List<SmsCommonLineSpec>,
+        workflow: String
+    ) {
+        val voucherId = UUID.randomUUID().toString()
+        val entryId = UUID.randomUUID().toString()
+        val roles = mutableMapOf<String, String>()
+        val journalLines = specs.map { spec ->
+            val lineId = UUID.randomUUID().toString()
+            roles[spec.role] = lineId
+            JournalLineEntity(
+                lineId = lineId,
+                entryId = entryId,
+                ledgerId = spec.ledgerId,
+                debitAmountPaise = spec.debitPaise,
+                creditAmountPaise = spec.creditPaise
+            )
+        }
+        val voucher = VoucherEntity(
+            voucherId = voucherId,
+            voucherNumber = "",
+            voucherType = voucherType,
+            voucherDate = dateMillis,
+            narration = narrationText,
+            externalReference = smsVoucherMetadata.bankReference ?: draft.transactionReference,
+            referenceDate = smsVoucherMetadata.referenceDate,
+            referenceNumber = smsVoucherMetadata.referenceNumber,
+            bookName = smsVoucherMetadata.bookName,
+            preparedBy = smsVoucherMetadata.preparedBy,
+            approvedBy = smsVoucherMetadata.approvedBy
+        )
+        val entry = JournalEntryEntity(
+            entryId = entryId,
+            voucherId = voucherId,
+            postingDate = dateMillis
+        )
+        pendingCommonWorkflow = workflow
+        pendingCommonLineRoles = roles
+        pendingCommonVoucher = Triple(voucher, entry, journalLines)
+    }
 
     fun parseEmiAmount(value: String): Long? = runCatching {
         BigDecimal(value.trim()).setScale(2, java.math.RoundingMode.UNNECESSARY)
