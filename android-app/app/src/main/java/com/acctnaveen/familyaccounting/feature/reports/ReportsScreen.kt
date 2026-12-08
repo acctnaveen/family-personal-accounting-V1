@@ -822,14 +822,24 @@ private fun DayBookHeaderCell(label: String, cellWidth: Dp, rightAligned: Boolea
 
 @Composable
 private fun DayBookAmountCell(value: String, cellWidth: Dp, emphasized: Boolean = false) {
-    Text(text = value, modifier = Modifier.width(cellWidth), textAlign = TextAlign.End, style = if (emphasized) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodySmall, color = if (emphasized) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+    Text(
+        text = value,
+        modifier = Modifier.width(cellWidth),
+        textAlign = TextAlign.End,
+        style = if (emphasized) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodySmall,
+        color = when {
+            value.trimStart().startsWith("-") || value.trimStart().startsWith("−") -> MaterialTheme.colorScheme.error
+            emphasized -> MaterialTheme.colorScheme.primary
+            else -> MaterialTheme.colorScheme.onSurface
+        }
+    )
 }
 
 private fun formatSignedBalance(amountPaise: Long): String {
     if (amountPaise == 0L) return "₹0.00"
     val side = if (amountPaise > 0L) "Dr" else "Cr"
     val absolute = if (amountPaise == Long.MIN_VALUE) throw ArithmeticException("Balance amount is too large.") else kotlin.math.abs(amountPaise)
-    return "${formatAmount(absolute)} $side"
+    return (if (amountPaise < 0L) "-" else "") + "${formatAmount(absolute)} $side"
 }
 @Composable
 private fun CashFlowCategorySection(
