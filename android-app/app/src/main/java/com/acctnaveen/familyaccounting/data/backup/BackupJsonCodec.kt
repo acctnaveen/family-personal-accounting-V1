@@ -764,7 +764,7 @@ object BackupJsonCodec {
     }
 
     private fun validateModel(model: BackupFileModel) {
-        require(model.backupFormatVersion == CURRENT_BACKUP_FORMAT_VERSION) {
+        require(model.backupFormatVersion in 1..CURRENT_BACKUP_FORMAT_VERSION) {
             "Unsupported backup format version."
         }
 
