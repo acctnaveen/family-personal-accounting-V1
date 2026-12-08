@@ -13,7 +13,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.PersonalLoanAccountEnti
  */
 internal object VoucherLinkedSideEffectCoordinator {
 
-    private val loanPurposes = setOf("LOAN_REPAYMENT", "LOAN_RECOVERY")
+    private val loanPurposes = setOf("LOAN_REPAYMENT", "LOAN_RECOVERY", "EMI_PAYMENT")
 
     suspend fun reverse(
         database: AppDatabase,
@@ -104,9 +104,7 @@ internal object VoucherLinkedSideEffectCoordinator {
                 ?: throw IllegalStateException("The linked personal-loan register no longer exists.")
             validateLoanLink(loan, lines, partyName, purpose)
             val postedAmount = amountOnLoanLedger(lines, loan.linkedLedgerId!!, purpose)
-            check(postedAmount == draft.loanRegisterEffectAmountPaise &&
-                postedAmount == draft.amountPaise
-            ) {
+            check(postedAmount == draft.loanRegisterEffectAmountPaise) {
                 "Loan register link for voucher $voucherId does not match its posted amount. Reconcile the loan entry before reversing."
             }
             restoreLoan(loan, postedAmount, database)
@@ -146,9 +144,7 @@ internal object VoucherLinkedSideEffectCoordinator {
                 originalLoan.linkedLedgerId!!,
                 purpose
             )
-            check(originalAmount == draft.loanRegisterEffectAmountPaise &&
-                originalAmount == draft.amountPaise
-            ) {
+            check(originalAmount == draft.loanRegisterEffectAmountPaise) {
                 "Loan register link for voucher $originalVoucherId does not match its posted amount. Reconcile the loan entry before correcting it."
             }
 
@@ -169,9 +165,13 @@ internal object VoucherLinkedSideEffectCoordinator {
                 .getById(replacementEffect.loan.loanId)
                 ?: throw IllegalStateException("The replacement personal-loan register no longer exists.")
             applyLoanMovement(currentReplacementLoan, replacementAmount, database)
+            val correctedDraftAmount = replacementLines.fold(0L) { total, line ->
+                Math.addExact(total, line.debitAmountPaise)
+            }
             correctedDraftAmounts[draft.draftId] = LoanEffectUpdate(
                 loanId = replacementEffect.loan.loanId,
-                amountPaise = replacementAmount
+                draftAmountPaise = correctedDraftAmount,
+                effectAmountPaise = replacementAmount
             )
         }
         return correctedDraftAmounts
@@ -184,7 +184,7 @@ internal object VoucherLinkedSideEffectCoordinator {
         purpose: String
     ): LoanEffect? {
         val loanDao = database.personalLoanAccountDao()
-        val expectedDirection = if (purpose == "LOAN_REPAYMENT") "TAKEN" else "GIVEN"
+        val expectedDirection = if (purpose in setOf("LOAN_REPAYMENT", "EMI_PAYMENT")) "TAKEN" else "GIVEN"
         val candidates = lines.map { it.ledgerId }.distinct().flatMap { ledgerId ->
             loanDao.findAllByLedgerIdAndPartyName(ledgerId, partyName)
         }.filter { it.loanDirection.equals(expectedDirection, ignoreCase = true) }
@@ -205,7 +205,7 @@ internal object VoucherLinkedSideEffectCoordinator {
         partyName: String,
         purpose: String
     ) {
-        val expectedDirection = if (purpose == "LOAN_REPAYMENT") "TAKEN" else "GIVEN"
+        val expectedDirection = if (purpose in setOf("LOAN_REPAYMENT", "EMI_PAYMENT")) "TAKEN" else "GIVEN"
         check(loan.loanDirection.equals(expectedDirection, ignoreCase = true) &&
             loan.partyName.trim().equals(partyName.trim(), ignoreCase = true) &&
             loan.linkedLedgerId?.let { linkedLedgerId ->
@@ -228,7 +228,7 @@ internal object VoucherLinkedSideEffectCoordinator {
         val credit = linkedLines.fold(0L) { total, line ->
             Math.addExact(total, line.creditAmountPaise)
         }
-        val amount = if (purpose == "LOAN_REPAYMENT") {
+        val amount = if (purpose in setOf("LOAN_REPAYMENT", "EMI_PAYMENT")) {
             check(debit > 0L && credit == 0L) {
                 "Loan repayment must debit its linked loan liability ledger."
             }
@@ -334,5 +334,5 @@ internal object VoucherLinkedSideEffectCoordinator {
     }
 
     private data class LoanEffect(val loan: PersonalLoanAccountEntity)
-    data class LoanEffectUpdate(val loanId: String, val amountPaise: Long)
+    data class LoanEffectUpdate(val loanId: String, val draftAmountPaise: Long, val effectAmountPaise: Long)
 }
