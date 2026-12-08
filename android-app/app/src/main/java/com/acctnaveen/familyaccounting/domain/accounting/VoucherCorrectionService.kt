@@ -232,10 +232,11 @@ class VoucherCorrectionService(
                     originalVoucherId = originalVoucherId,
                     replacementVoucherId = replacementVoucherId
                 )
-                correctedLoanAmounts.forEach { (draftId, amountPaise) ->
-                    database.draftTransactionDao().updatePostedDraftAmount(
+                correctedLoanAmounts.forEach { (draftId, effect) ->
+                    database.draftTransactionDao().updatePostedDraftLoanEffect(
                         draftId = draftId,
-                        amountPaise = amountPaise
+                        loanId = effect.loanId,
+                        amountPaise = effect.amountPaise
                     )
                 }
 
