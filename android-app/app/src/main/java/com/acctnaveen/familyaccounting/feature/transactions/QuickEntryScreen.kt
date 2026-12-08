@@ -154,8 +154,6 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
             description = "Enter the details once. The app prepares the corresponding accounting voucher for your review."
         )
 
-        QuickLoanTransactionSection()
-
         Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             FilterChip(
                 selected = kind == QuickEntryKind.EXPENSE,
