@@ -179,7 +179,11 @@ class VoucherReversalServiceTest {
                 narration = "Loan repayment",
                 status = "POSTED",
                 postedVoucherId = "original",
-                confirmedPurpose = "LOAN_REPAYMENT"
+                confirmedPurpose = "LOAN_REPAYMENT",
+                loanRegisterEffectChecked = true,
+                loanRegisterEffectApplied = true,
+                loanRegisterEffectLoanId = "loan-register",
+                loanRegisterEffectAmountPaise = 15_000L
             )
         )
 
