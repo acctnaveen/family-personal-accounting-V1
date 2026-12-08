@@ -36,6 +36,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -76,6 +77,7 @@ private data class CommonVoucherLineState(
  * Accounting validation, journal mapping and the save/post callback contract
  * are intentionally unchanged by this presentation-only layout.
  */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun CommonVoucherFormDialog(
     voucher: VoucherEntity,
