@@ -29,7 +29,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
-import com.acctnaveen.familyaccounting.domain.accounting.BankStatementImportService
+import com.acctnaveen.familyaccounting.data.repository.BankStatementImportService
 import com.acctnaveen.familyaccounting.domain.accounting.BankStatementColumnMapping
 import com.acctnaveen.familyaccounting.domain.accounting.BankStatementCsv
 import com.acctnaveen.familyaccounting.domain.accounting.BankStatementCsvParser

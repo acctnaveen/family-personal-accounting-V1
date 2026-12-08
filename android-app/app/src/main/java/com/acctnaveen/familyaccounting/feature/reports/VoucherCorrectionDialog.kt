@@ -32,7 +32,7 @@ import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.domain.accounting.IndianDateTime
-import com.acctnaveen.familyaccounting.domain.accounting.VoucherCorrectionService
+import com.acctnaveen.familyaccounting.data.repository.VoucherCorrectionService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
