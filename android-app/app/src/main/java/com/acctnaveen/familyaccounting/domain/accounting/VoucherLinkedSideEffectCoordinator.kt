@@ -60,7 +60,7 @@ internal object VoucherLinkedSideEffectCoordinator {
         replacementVoucherId: String,
         replacementVoucherType: String,
         replacementLines: List<JournalLineEntity>
-    ): Map<String, Long> {
+    ): Map<String, LoanEffectUpdate> {
         val correctedDraftAmounts = restoreAndApplyLoanRegisterEffects(
             database = database,
             originalVoucherId = originalVoucherId,
