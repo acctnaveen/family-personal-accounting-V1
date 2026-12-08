@@ -239,7 +239,8 @@ class AppDatabaseMigrationTest {
                     "loanRegisterEffectChecked",
                     "loanRegisterEffectApplied",
                     "loanRegisterEffectLoanId",
-                    "loanRegisterEffectAmountPaise"
+                    "loanRegisterEffectAmountPaise",
+                    "loanRegisterPreviousStatus"
                 )))
                 assertTrue(columns(upgraded, "expense_allocations").containsAll(setOf("isActive", "removedAt")))
             } finally {
