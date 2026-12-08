@@ -164,6 +164,7 @@ class AppDatabaseMigrationTest {
                     assertEquals("OPEN", cursor.getString(1))
                 }
                 assertEquals(5000L, scalarLong(upgraded, "SELECT debitAmountPaise FROM journal_lines WHERE lineId='J1'"))
+                assertTrue(columns(upgraded, "journal_lines").containsAll(setOf("billReferenceType", "billReference", "costCentre")))
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='index_journal_lines_entryId'"))
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='index_journal_lines_ledgerId'"))
                 assertTrue(columns(upgraded, "vouchers").containsAll(setOf(
