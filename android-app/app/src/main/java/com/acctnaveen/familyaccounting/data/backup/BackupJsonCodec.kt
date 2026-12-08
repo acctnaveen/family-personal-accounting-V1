@@ -1203,7 +1203,10 @@ object BackupJsonCodec {
                 }
             voucher.voucherId to netExpense
         }
-        model.expenseAllocations.groupBy { it.voucherId }.forEach { (voucherId, records) ->
+        // Inactive allocations are retained as audit history after reversal/correction;
+        // only active allocations must reconcile to the current posted expense balance.
+        model.expenseAllocations.filter { it.isActive }
+            .groupBy { it.voucherId }.forEach { (voucherId, records) ->
             FamilyExpenseAllocationValidator.validate(
                 expenseAmountPaise = expenseTotalsByVoucher[voucherId] ?: 0L,
                 shares = records.map { record ->
