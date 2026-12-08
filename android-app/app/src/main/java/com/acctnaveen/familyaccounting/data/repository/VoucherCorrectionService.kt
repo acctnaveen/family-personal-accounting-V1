@@ -1,0 +1,246 @@
+package com.acctnaveen.familyaccounting.data.repository
+
+import com.acctnaveen.familyaccounting.domain.accounting.*
+
+import android.content.Context
+import androidx.room.withTransaction
+import com.acctnaveen.familyaccounting.data.local.database.AppDatabase
+import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+import com.acctnaveen.familyaccounting.data.repository.VoucherSideEffectReconciler
+import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
+import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
+import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
+import java.util.UUID
+
+data class VoucherCorrectionResult(
+    val success: Boolean,
+    val message: String,
+    val reversalVoucherNumber: String? = null,
+    val replacementVoucherNumber: String? = null
+)
+
+/**
+ * Atomically corrects a posted voucher without mutating its history:
+ * one reversal and one corrected replacement are committed in the same
+ * Room transaction. If either posting fails, neither is saved.
+ */
+class VoucherCorrectionService(
+    private val databaseProvider: (Context) -> AppDatabase = {
+        DatabaseProvider.getDatabase(it.applicationContext)
+    }
+) {
+    private val validator = AccountingValidator()
+    private val postingService = VoucherPostingService()
+
+    suspend fun correctVoucher(
+        context: Context,
+        originalVoucherId: String,
+        correctedNarration: String,
+        correctedLines: List<JournalLineEntity>,
+        correctionDate: Long = System.currentTimeMillis(),
+        allowOpeningBalance: Boolean = false,
+        correctedVoucherDate: Long? = null,
+        correctedExternalReference: String? = null,
+        correctedReferenceNumber: String? = null,
+        correctedReferenceDate: Long? = null,
+        correctedVoucherMode: String? = null,
+        correctedBookName: String? = null,
+        correctedPreparedBy: String? = null,
+        correctedApprovedBy: String? = null
+    ): VoucherCorrectionResult {
+        if (originalVoucherId.isBlank()) return failure("Original voucher is required.")
+        if (correctedNarration.isBlank()) return failure("Narration is required.")
+        if (correctionDate < 0L) return failure("Invalid correction date.")
+        if (correctedVoucherDate != null && correctedVoucherDate < 0L) return failure("Invalid corrected transaction date.")
+        if (correctedLines.isEmpty()) return failure("At least two balanced journal lines are required.")
+
+        val database = databaseProvider(context.applicationContext)
+        return try {
+            database.withTransaction {
+                val voucherDao = database.voucherDao()
+                val original = voucherDao.getById(originalVoucherId)
+                    ?: return@withTransaction failure("Original voucher was not found.")
+
+                if (original.voucherType.equals("REVERSAL", true)) {
+                    return@withTransaction failure("A reversal voucher cannot be edited.")
+                }
+                if (original.voucherType.equals("YEAR_END_CLOSE", true)) {
+                    return@withTransaction failure(
+                        "Year-end close vouchers are system-generated. Reopen the financial year and run the close workflow again."
+                    )
+                }
+                if (original.voucherType.equals("OPENING_BALANCE", true) && !allowOpeningBalance) {
+                    return@withTransaction failure("Use the dedicated opening-balance correction workflow.")
+                }
+                val reversalMarker = "Reversal of ${original.voucherNumber} |"
+                if (voucherDao.getReversalForOriginalVoucherId(originalVoucherId) != null ||
+                    voucherDao.getReversalForOriginalVoucher(reversalMarker) != null) {
+                    return@withTransaction failure("This voucher has already been corrected or reversed.")
+                }
+
+                val originalEntries = database.journalEntryDao().getByVoucherId(originalVoucherId)
+                if (originalEntries.isEmpty()) {
+                    return@withTransaction failure("No journal entry exists for this voucher.")
+                }
+
+                val originalPostingDates = originalEntries.map { it.postingDate }.distinct()
+                if (originalPostingDates.size != 1) {
+                    return@withTransaction failure(
+                        "This voucher has multiple journal posting dates. Reconcile its original posting history before correcting it."
+                    )
+                }
+                val originalPostingDate = originalPostingDates.single()
+                val replacementDate = correctedVoucherDate ?: correctionDate
+                val replacementFinancialYear = database.financialYearDao()
+                    .findContaining(replacementDate)
+                if (replacementFinancialYear?.status == "CLOSED") {
+                    return@withTransaction failure(
+                        "The corrected transaction date falls in a closed financial year. Reopen that year through the approved workflow before changing the date."
+                    )
+                }
+                val originalFinancialYear = database.financialYearDao()
+                    .findContaining(originalPostingDate)
+                if (originalFinancialYear?.status == "CLOSED") {
+                    return@withTransaction failure(
+                        "This voucher belongs to a closed financial year. Reopen that year through an approved year-reopen workflow before correcting it; no entries were changed."
+                    )
+                }
+                val originalLines = database.journalLineDao()
+                    .getByEntryIds(originalEntries.map { it.entryId })
+                if (!validator.validate(originalLines)) {
+                    return@withTransaction failure("Original voucher is not balanced; correction cancelled.")
+                }
+
+                val allLedgers = database.ledgerDao().getAll()
+                val parentIds = allLedgers.mapNotNull { it.parentLedgerId }.toSet()
+                val activeLeafIds = allLedgers
+                    .filter { it.isActive && it.ledgerId !in parentIds }
+                    .map { it.ledgerId }
+                    .toSet()
+                if (originalLines.any { it.ledgerId !in activeLeafIds }) {
+                    return@withTransaction failure("An original account is inactive or unavailable; reactivate it before correcting this voucher.")
+                }
+
+                val replacementEntryId = UUID.randomUUID().toString()
+                val replacementLines = correctedLines.map { line ->
+                    line.copy(
+                        lineId = UUID.randomUUID().toString(),
+                        entryId = replacementEntryId
+                    )
+                }
+                if (!validator.validate(replacementLines)) {
+                    return@withTransaction failure("Corrected debit and credit totals must be equal and non-zero.")
+                }
+                val invalidLedgerIds = replacementLines.map { it.ledgerId }.distinct()
+                    .filter { it !in activeLeafIds }
+                if (invalidLedgerIds.isNotEmpty()) {
+                    return@withTransaction failure("Select active postable ledgers only; group accounts cannot receive entries.")
+                }
+
+                val reversalVoucherId = UUID.randomUUID().toString()
+                val reversalEntryId = UUID.randomUUID().toString()
+                // Reverse on the original effective date so historical balances
+                // remain correct when the replacement date is moved earlier/later.
+                val reversalDate = originalPostingDate
+                val reversalStem = VoucherNumberGenerator.numberStem("REVERSAL", reversalDate)
+                val reversalNumber = VoucherNumberGenerator.nextNumber(
+                    "REVERSAL",
+                    reversalDate,
+                    voucherDao.getByVoucherNumberPrefix(reversalStem)
+                )
+                val reversalVoucher = VoucherEntity(
+                    voucherId = reversalVoucherId,
+                    voucherNumber = reversalNumber,
+                    voucherType = "REVERSAL",
+                    voucherDate = reversalDate,
+                    narration = "Reversal of ${original.voucherNumber} | ${original.narration}"
+                )
+                val reversalEntry = JournalEntryEntity(
+                    entryId = reversalEntryId,
+                    voucherId = reversalVoucherId,
+                    postingDate = reversalDate,
+                    reversalOfVoucherId = originalVoucherId
+                )
+                val reversalLines = originalLines.map { line ->
+                    JournalLineEntity(
+                        lineId = UUID.randomUUID().toString(),
+                        entryId = reversalEntryId,
+                        ledgerId = line.ledgerId,
+                        debitAmountPaise = line.creditAmountPaise,
+                        creditAmountPaise = line.debitAmountPaise
+                    )
+                }
+                if (!validator.validate(reversalLines)) {
+                    return@withTransaction failure("Reversal failed accounting validation.")
+                }
+
+                val replacementVoucherId = UUID.randomUUID().toString()
+                val replacementStem = VoucherNumberGenerator.numberStem(original.voucherType, replacementDate)
+                val replacementNumber = VoucherNumberGenerator.nextNumber(
+                    original.voucherType,
+                    replacementDate,
+                    voucherDao.getByVoucherNumberPrefix(replacementStem)
+                )
+                val replacementVoucher = VoucherEntity(
+                    voucherId = replacementVoucherId,
+                    voucherNumber = replacementNumber,
+                    voucherType = original.voucherType,
+                    voucherDate = replacementDate,
+                    narration = "Corrected from ${original.voucherNumber} | ${correctedNarration.trim()}",
+                    externalReference = correctedExternalReference ?: original.externalReference,
+                    referenceNumber = correctedReferenceNumber ?: original.referenceNumber,
+                    referenceDate = correctedReferenceDate ?: original.referenceDate,
+                    voucherMode = correctedVoucherMode ?: original.voucherMode,
+                    bookName = correctedBookName ?: original.bookName,
+                    preparedBy = correctedPreparedBy ?: original.preparedBy,
+                    approvedBy = correctedApprovedBy ?: original.approvedBy
+                )
+                val replacementEntry = JournalEntryEntity(
+                    entryId = replacementEntryId,
+                    voucherId = replacementVoucherId,
+                    postingDate = replacementDate,
+                    correctsVoucherId = originalVoucherId
+                )
+
+                // Both records use the canonical validated posting boundary.
+                // The enclosing transaction rolls back the reversal if the
+                // corrected replacement cannot be posted.
+                if (!original.externalReference.isNullOrBlank()) {
+                    voucherDao.clearExternalReference(originalVoucherId)
+                }
+                postingService.postVoucherInTransaction(
+                    database, reversalVoucher, reversalEntry, reversalLines
+                )
+                // Free original statement matches before the replacement posting invokes
+                // the strict auto-matcher with its new journal entry ID.
+                database.bankStatementTransactionDao()
+                    .unmatchForReversedEntries(originalEntries.map { it.entryId })
+                postingService.postVoucherInTransaction(
+                    database, replacementVoucher, replacementEntry, replacementLines
+                )
+                // Keep all linked non-GL records attached to the corrected replacement.
+                VoucherSideEffectReconciler.relinkLinkedEffectsAfterCorrection(
+                    database = database,
+                    originalVoucherId = originalVoucherId,
+                    replacementVoucherId = replacementVoucherId,
+                    originalJournalEntryIds = originalEntries.map { it.entryId },
+                    affectedLedgerIds = (originalLines + replacementLines).map { it.ledgerId }.toSet(),
+                    effectiveAt = correctionDate
+                )
+
+                VoucherCorrectionResult(
+                    success = true,
+                    message = "Voucher ${original.voucherNumber} corrected. Reversal ${reversalNumber}; replacement ${replacementNumber}.",
+                    reversalVoucherNumber = reversalNumber,
+                    replacementVoucherNumber = replacementNumber
+                )
+            }
+        } catch (exception: kotlinx.coroutines.CancellationException) {
+            throw exception
+        } catch (exception: Exception) {
+            failure(exception.message ?: "Correction failed. Original voucher was not changed.")
+        }
+    }
+
+    private fun failure(message: String) = VoucherCorrectionResult(false, message)
+}
