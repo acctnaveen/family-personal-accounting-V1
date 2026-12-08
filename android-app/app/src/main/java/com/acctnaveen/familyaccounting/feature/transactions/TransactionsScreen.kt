@@ -152,6 +152,7 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
     var narration by remember { mutableStateOf("") }
     var bookName by remember { mutableStateOf("Family Personal Accounts") }
     var referenceNo by remember { mutableStateOf("") }
+    var bankReference by remember { mutableStateOf("") }
     var referenceDate by remember { mutableStateOf("") }
     var preparedBy by remember { mutableStateOf("") }
     var approvedBy by remember { mutableStateOf("") }
@@ -326,6 +327,13 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
                     value = referenceNo,
                     onValueChange = { referenceNo = it; resultMessage = "" },
                     label = { Text("Reference / Invoice / Cheque / UTR No.") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = bankReference,
+                    onValueChange = { bankReference = it; resultMessage = "" },
+                    label = { Text("Bank / UTR Reference (optional)") },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
@@ -659,7 +667,8 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
                             voucherType = selectedType,
                             voucherDate = dateMillis,
                             narration = narration.trim(),
-                            externalReference = referenceNo.trim().ifBlank { null },
+                            externalReference = bankReference.trim().ifBlank { null },
+                            referenceNumber = referenceNo.trim().ifBlank { null },
                             referenceDate = parsedReferenceDate,
                             voucherMode = if (invoiceMode) {
                                 if (singleEntryMode) "INVOICE_SINGLE" else "INVOICE_DOUBLE"
