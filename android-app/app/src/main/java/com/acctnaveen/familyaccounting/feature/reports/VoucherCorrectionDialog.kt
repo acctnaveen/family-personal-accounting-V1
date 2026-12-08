@@ -1,5 +1,7 @@
 package com.acctnaveen.familyaccounting.feature.reports
 
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
@@ -11,7 +13,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
@@ -25,6 +30,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/**
+ * Edit a posted voucher.
+ *
+ * - The form stays open for the whole edit. A failed save shows its message
+ *   inside the form (as `saveError`) and keeps every field the user typed.
+ *   Previously a save error replaced the form with an alert, which discarded
+ *   the user's edits and hid the Save button.
+ * - Only load failures replace the form, and they use a separate `loadError`.
+ * - The loading dialog lays out spinner and text in a Row, so they no longer overlap.
+ */
 @Composable
 fun VoucherCorrectionDialog(
     voucherId: String,
@@ -39,11 +54,12 @@ fun VoucherCorrectionDialog(
     var ledgers by remember(voucherId) { mutableStateOf<List<LedgerEntity>>(emptyList()) }
     var loading by remember(voucherId) { mutableStateOf(true) }
     var saving by remember(voucherId) { mutableStateOf(false) }
-    var error by remember(voucherId) { mutableStateOf("") }
+    var loadError by remember(voucherId) { mutableStateOf("") }
+    var saveError by remember(voucherId) { mutableStateOf("") }
 
     LaunchedEffect(voucherId) {
         loading = true
-        error = ""
+        loadError = ""
         try {
             val loaded = withContext(Dispatchers.IO) {
                 val db = DatabaseProvider.getDatabase(context.applicationContext)
@@ -88,7 +104,7 @@ fun VoucherCorrectionDialog(
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: Exception) {
-            error = exception.message ?: "Unable to load voucher for correction."
+            loadError = exception.message ?: "Unable to load voucher for correction."
         } finally {
             loading = false
         }
@@ -96,7 +112,9 @@ fun VoucherCorrectionDialog(
 
     val loadedVoucher = voucher
     val loadedEntry = entry
-    if (loadedVoucher != null && loadedEntry != null && error.isBlank()) {
+
+    // The form stays mounted once loaded, so typed edits survive a failed save.
+    if (loadedVoucher != null && loadedEntry != null) {
         CommonVoucherFormDialog(
             voucher = loadedVoucher,
             entry = loadedEntry,
@@ -108,12 +126,12 @@ fun VoucherCorrectionDialog(
             allowVoucherModeEdit = true,
             voucherNumberEditable = false,
             isSaving = saving,
-            saveError = error,
+            saveError = saveError,
             onDismiss = { if (!saving) onDismiss() },
             onSave = { updatedVoucher, _, updatedLines ->
                 if (!saving) {
                     saving = true
-                    error = ""
+                    saveError = ""
                     scope.launch {
                         try {
                             val result = withContext(Dispatchers.IO) {
@@ -154,12 +172,13 @@ fun VoucherCorrectionDialog(
                             if (result.success) {
                                 onCorrected(result.message)
                             } else {
-                                error = result.message
+                                // Keep the form open; the message is shown inside it.
+                                saveError = result.message.ifBlank { "Unable to save correction." }
                             }
                         } catch (exception: CancellationException) {
                             throw exception
                         } catch (exception: Exception) {
-                            error = exception.message ?: "Unable to correct voucher."
+                            saveError = exception.message ?: "Unable to correct voucher."
                         } finally {
                             saving = false
                         }
@@ -167,22 +186,30 @@ fun VoucherCorrectionDialog(
                 }
             }
         )
-    } else if (loading || error.isNotBlank()) {
+    } else if (loading) {
         AlertDialog(
-            onDismissRequest = { if (!loading && !saving) onDismiss() },
-            title = { Text(if (loading) "Loading voucher" else "Unable to edit voucher") },
+            onDismissRequest = { },
+            title = { Text("Loading voucher") },
             text = {
-                if (loading) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator()
-                    Text("Loading original posted journal lines...")
-                } else {
-                    Text(error)
+                    Text(
+                        "Loading original posted journal lines...",
+                        modifier = Modifier.padding(start = 12.dp)
+                    )
                 }
             },
             confirmButton = {
-                TextButton(onClick = onDismiss, enabled = !loading && !saving) {
-                    Text("Close")
-                }
+                TextButton(onClick = onDismiss, enabled = false) { Text("Close") }
+            }
+        )
+    } else if (loadError.isNotBlank()) {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text("Unable to edit voucher") },
+            text = { Text(loadError) },
+            confirmButton = {
+                TextButton(onClick = onDismiss) { Text("Close") }
             }
         )
     }
