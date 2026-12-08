@@ -31,11 +31,6 @@ import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 import com.acctnaveen.familyaccounting.domain.accounting.OpeningBalanceCorrectionPreview
 import com.acctnaveen.familyaccounting.domain.accounting.OpeningBalanceCorrectionService
-import com.acctnaveen.familyaccounting.data.repository.ValidatedReportSnapshotRepository
-import com.acctnaveen.familyaccounting.data.local.projection.PostedGlLine
-import com.acctnaveen.familyaccounting.feature.reports.StandardLedgerHistoryRow
-import com.acctnaveen.familyaccounting.feature.reports.StandardLedgerHistoryTable
-import com.acctnaveen.familyaccounting.feature.reports.StandardHistoryExcelExportActions
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -61,7 +56,6 @@ fun PostedOpeningBalanceCorrectionScreen(initialLedgerId: String? = null, onBack
     val correctionService = remember { OpeningBalanceCorrectionService() }
     val rows = remember { mutableStateListOf<EditableOpeningLine>() }
     val openingVouchers = remember { mutableStateListOf<VoucherEntity>() }
-    var historyRows by remember { mutableStateOf<List<StandardLedgerHistoryRow>>(emptyList()) }
 
     var voucher by remember { mutableStateOf<VoucherEntity?>(null) }
     var voucherDate by remember { mutableStateOf("") }
@@ -151,49 +145,6 @@ fun PostedOpeningBalanceCorrectionScreen(initialLedgerId: String? = null, onBack
                 }
                 openingVouchers.clear()
                 openingVouchers.addAll(batches)
-                val snapshot = ValidatedReportSnapshotRepository(context.applicationContext).load()
-                val allowedVoucherIds = batches.map { it.voucherId }.toSet()
-                val linesByEntry = snapshot.lines.groupBy { it.entryId }
-                val runningByLedger = mutableMapOf<String, Long>()
-                val balanceByLine = mutableMapOf<String, Long>()
-                snapshot.lines.sortedWith(
-                    compareBy<PostedGlLine> { it.postingDate ?: Long.MIN_VALUE }
-                        .thenBy { it.postingSequence ?: Long.MAX_VALUE }
-                        .thenBy { it.entryId }
-                        .thenBy { it.lineId }
-                ).forEach { line ->
-                    val movement = Math.subtractExact(line.debitAmountPaise, line.creditAmountPaise)
-                    val balance = Math.addExact(runningByLedger[line.ledgerId] ?: 0L, movement)
-                    runningByLedger[line.ledgerId] = balance
-                    balanceByLine[line.lineId] = balance
-                }
-                historyRows = snapshot.lines.filter { it.voucherId != null && it.voucherId in allowedVoucherIds }
-                    .mapNotNull { line ->
-                        val voucherId = line.voucherId ?: return@mapNotNull null
-                        val date = line.postingDate ?: return@mapNotNull null
-                        val counterpart = linesByEntry[line.entryId].orEmpty()
-                            .filter { it.ledgerId != line.ledgerId }
-                            .mapNotNull { snapshot.ledgers[it.ledgerId]?.ledgerName }
-                            .distinct()
-                            .joinToString(", ")
-                        StandardLedgerHistoryRow(
-                            id = line.lineId,
-                            voucherId = voucherId,
-                            date = date,
-                            voucherNo = line.voucherNumber.orEmpty(),
-                            particulars = listOf(
-                                snapshot.ledgers[line.ledgerId]?.ledgerName.orEmpty(),
-                                counterpart,
-                                line.voucherNarration.orEmpty()
-                            ).filter { it.isNotBlank() }.joinToString(" • ")
-                                .ifBlank { line.voucherType ?: "Opening balance" },
-                            debitPaise = line.debitAmountPaise,
-                            creditPaise = line.creditAmountPaise,
-                            runningBalancePaise = balanceByLine[line.lineId] ?: 0L,
-                            postingSequence = line.postingSequence ?: Long.MIN_VALUE
-                        )
-                    }
-                    .sortedWith(compareByDescending<StandardLedgerHistoryRow> { it.date }.thenByDescending { it.postingSequence }.thenByDescending { it.id })
                 voucher = null
                 rows.clear()
                 alreadyCorrected = false
