@@ -44,7 +44,10 @@ import java.time.LocalDate
 private data class EditableVoucherLine(
     val ledgerId: String,
     val debit: String,
-    val credit: String
+    val credit: String,
+    val billReferenceType: String,
+    val billReference: String,
+    val costCentre: String
 )
 
 @Composable
@@ -104,7 +107,10 @@ fun VoucherCorrectionDialog(
                     EditableVoucherLine(
                         ledgerId = it.ledgerId,
                         debit = if (it.debitAmountPaise == 0L) "" else BigDecimal.valueOf(it.debitAmountPaise, 2).toPlainString(),
-                        credit = if (it.creditAmountPaise == 0L) "" else BigDecimal.valueOf(it.creditAmountPaise, 2).toPlainString()
+                        credit = if (it.creditAmountPaise == 0L) "" else BigDecimal.valueOf(it.creditAmountPaise, 2).toPlainString(),
+                        billReferenceType = it.billReferenceType.orEmpty(),
+                        billReference = it.billReference.orEmpty(),
+                        costCentre = it.costCentre.orEmpty()
                     )
                 })
                 val parentIds = data.third.mapNotNull { it.parentLedgerId }.toSet()
@@ -200,6 +206,27 @@ fun VoucherCorrectionDialog(
                                 ledgers = ledgers,
                                 onSelect = { selected -> lines[index] = line.copy(ledgerId = selected.ledgerId); error = "" }
                             )
+                            OutlinedTextField(
+                                value = line.billReferenceType,
+                                onValueChange = { value -> lines[index] = line.copy(billReferenceType = value); error = "" },
+                                label = { Text("Bill Reference Type (New Ref / Agst Ref)") },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true
+                            )
+                            OutlinedTextField(
+                                value = line.billReference,
+                                onValueChange = { value -> lines[index] = line.copy(billReference = value); error = "" },
+                                label = { Text("Bill / Invoice Reference") },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true
+                            )
+                            OutlinedTextField(
+                                value = line.costCentre,
+                                onValueChange = { value -> lines[index] = line.copy(costCentre = value); error = "" },
+                                label = { Text("Cost Centre (optional)") },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true
+                            )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedTextField(
                                     value = line.debit,
@@ -244,7 +271,10 @@ fun VoucherCorrectionDialog(
                                 entryId = "preview",
                                 ledgerId = line.ledgerId,
                                 debitAmountPaise = debit,
-                                creditAmountPaise = credit
+                                creditAmountPaise = credit,
+                                billReferenceType = line.billReferenceType.trim().ifBlank { null },
+                                billReference = line.billReference.trim().ifBlank { null },
+                                costCentre = line.costCentre.trim().ifBlank { null }
                             )
                         }
                     }.getOrElse {
