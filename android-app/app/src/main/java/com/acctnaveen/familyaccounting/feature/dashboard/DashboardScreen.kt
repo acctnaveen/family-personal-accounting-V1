@@ -21,6 +21,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -97,22 +98,22 @@ private data class DashboardBankAccount(
 private data class DashboardData(
     val activeLedgers: Int = 0,
     val totalVouchers: Int = 0,
-    val monthlyIncomePaise: Long = 0L,
-    val monthlyExpensePaise: Long = 0L,
+    val periodIncomePaise: Long = 0L,
+    val periodExpensePaise: Long = 0L,
     val totalAssetsPaise: Long = 0L,
     val totalLiabilitiesPaise: Long = 0L,
     val assetRegisterValuePaise: Long = 0L,
     val assetRegisterCount: Int = 0,
     val isBalanceSheetBalanced: Boolean = true,
     val integrityIssueCount: Int = 0,
-    val hasTransactionsThisMonth: Boolean = false,
+    val hasTransactionsInSelectedRange: Boolean = false,
     val draftsAwaitingReview: Int = 0,
     val possibleDuplicateDrafts: Int = 0,
     val bankAccounts: List<DashboardBankAccount> = emptyList(),
     val recentActivities: List<DashboardActivity> = emptyList()
 ) {
-    val monthlySurplusPaise: Long
-        get() = monthlyIncomePaise - monthlyExpensePaise
+    val periodSurplusPaise: Long
+        get() = periodIncomePaise - periodExpensePaise
 
     val netWorthPaise: Long
         get() = totalAssetsPaise - totalLiabilitiesPaise
@@ -142,8 +143,11 @@ fun DashboardScreen(
     // Hierarchical Home-tab navigation: head -> sub-head -> account -> vouchers.
     var accountDrill by remember { mutableStateOf<AccountDrillRequest?>(null) }
     var showBalances by remember { mutableStateOf(true) }
-    var selectedStatusDateMillis by rememberSaveable { mutableStateOf<Long?>(null) }
-    var showStatusDatePicker by rememberSaveable { mutableStateOf(false) }
+    var dateFilterMode by rememberSaveable { mutableStateOf("TODAY") }
+    var selectedFromDateMillis by rememberSaveable { mutableStateOf<Long?>(null) }
+    var selectedToDateMillis by rememberSaveable { mutableStateOf<Long?>(null) }
+    var showFromDatePicker by rememberSaveable { mutableStateOf(false) }
+    var showToDatePicker by rememberSaveable { mutableStateOf(false) }
     var currentHour by remember { mutableStateOf(LocalTime.now(ZoneId.of("Asia/Kolkata")).hour) }
 
     LaunchedEffect(Unit) {
@@ -153,7 +157,7 @@ fun DashboardScreen(
         }
     }
 
-    LaunchedEffect(refreshKey, selectedStatusDateMillis) {
+    LaunchedEffect(refreshKey, dateFilterMode, selectedFromDateMillis, selectedToDateMillis) {
         val database = withContext(Dispatchers.IO) {
             DatabaseProvider.getDatabase(context.applicationContext)
         }
@@ -190,20 +194,22 @@ fun DashboardScreen(
                 try {
                     val result = withContext(Dispatchers.IO) {
                         val indiaZone = ZoneId.of("Asia/Kolkata")
-                        val selectedDate = selectedStatusDateMillis?.let {
-                            Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()
-                        } ?: LocalDate.now(indiaZone)
-                        val monthStart = selectedDate.withDayOfMonth(1)
-                            .atStartOfDay(indiaZone)
-                            .toInstant()
-                            .toEpochMilli()
-                        val asOfDate = selectedDate.plusDays(1)
-                            .atStartOfDay(indiaZone)
-                            .toInstant()
-                            .toEpochMilli() - 1L
+                        val dateRange = resolveDashboardDateRange(
+                            mode = dateFilterMode,
+                            today = LocalDate.now(indiaZone),
+                            fromDate = selectedFromDateMillis?.let {
+                                Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()
+                            },
+                            toDate = selectedToDateMillis?.let {
+                                Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()
+                            },
+                            zone = indiaZone
+                        )
+                        val rangeStartMillis = dateRange.startInclusiveMillis
+                        val asOfDate = dateRange.endInclusiveMillis
 
                         val reports = FinancialReportRepository(context.applicationContext)
-                            .getReports(monthStart, asOfDate)
+                            .getReports(rangeStartMillis, asOfDate)
 
                         val ledgers = database.ledgerDao().getAll()
                         val registeredAssets = database.assetDao().getActive()
@@ -211,7 +217,10 @@ fun DashboardScreen(
                         val integrity = ledgerRepository.getValidatedPostedLines(toDateInclusive = asOfDate)
                         // Keep the full validated snapshot for lifetime bank balances and
                         // integrity counts, but fetch recent activity as a bounded entry slice.
-                        val recentActivityLines = integrity.validLines.filter { (it.postingDate ?: Long.MAX_VALUE) <= asOfDate }
+                        val recentActivityLines = integrity.validLines.filter {
+                            val postingDate = it.postingDate ?: Long.MAX_VALUE
+                            postingDate in rangeStartMillis..asOfDate
+                        }
                         val postedLines = integrity.validLines
                         // Only integrity-validated posted lines may drive dashboard
                         // balances, bank comparisons and recent transaction amounts.
@@ -306,8 +315,8 @@ fun DashboardScreen(
                         DashboardData(
                             activeLedgers = ledgers.count { it.isActive },
                             totalVouchers = postedLines.mapNotNull { it.voucherId }.distinct().size,
-                            monthlyIncomePaise = reports.profitLoss.totalIncomePaise,
-                            monthlyExpensePaise = reports.profitLoss.totalExpensePaise,
+                            periodIncomePaise = reports.profitLoss.totalIncomePaise,
+                            periodExpensePaise = reports.profitLoss.totalExpensePaise,
                             totalAssetsPaise = reports.balanceSheet.totalAssetsPaise,
                             totalLiabilitiesPaise = reports.balanceSheet.totalLiabilitiesPaise,
                             assetRegisterValuePaise = registeredAssets.fold(0L) { total, asset ->
@@ -316,7 +325,7 @@ fun DashboardScreen(
                             assetRegisterCount = registeredAssets.size,
                             isBalanceSheetBalanced = reports.balanceSheet.isBalanced,
                             integrityIssueCount = integrity.quarantinedEntryIds.size,
-                            hasTransactionsThisMonth = reports.dayBook.isNotEmpty(),
+                            hasTransactionsInSelectedRange = reports.dayBook.isNotEmpty(),
                             draftsAwaitingReview = draftsAwaitingReview,
                             possibleDuplicateDrafts = possibleDuplicateDrafts,
                             bankAccounts = bankAccountSummaries,
@@ -334,32 +343,55 @@ fun DashboardScreen(
             }
     }
 
-    if (showStatusDatePicker) {
+    if (showFromDatePicker) {
         val pickerState = rememberDatePickerState(
-            initialSelectedDateMillis = selectedStatusDateMillis
+            initialSelectedDateMillis = selectedFromDateMillis
                 ?: Instant.now().atZone(ZoneOffset.UTC).toLocalDate()
                     .atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
         )
         DatePickerDialog(
-            onDismissRequest = { showStatusDatePicker = false },
+            onDismissRequest = { showFromDatePicker = false },
             confirmButton = {
                 TextButton(onClick = {
-                    selectedStatusDateMillis = pickerState.selectedDateMillis
-                    showStatusDatePicker = false
-                }) { Text("Apply date") }
+                    pickerState.selectedDateMillis?.let { picked ->
+                        selectedFromDateMillis = picked
+                        val pickedDate = Instant.ofEpochMilli(picked).atZone(ZoneOffset.UTC).toLocalDate()
+                        val currentTo = selectedToDateMillis?.let {
+                            Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()
+                        }
+                        if (currentTo == null || currentTo.isBefore(pickedDate)) selectedToDateMillis = picked
+                    }
+                    showFromDatePicker = false
+                    showToDatePicker = true
+                }) { Text("Next: end date") }
             },
-            dismissButton = {
-                Row {
-                    TextButton(onClick = {
-                        selectedStatusDateMillis = null
-                        showStatusDatePicker = false
-                    }) { Text("Today") }
-                    TextButton(onClick = { showStatusDatePicker = false }) { Text("Cancel") }
-                }
-            }
-        ) {
-            DatePicker(state = pickerState)
-        }
+            dismissButton = { TextButton(onClick = { showFromDatePicker = false }) { Text("Cancel") } }
+        ) { DatePicker(state = pickerState) }
+    }
+
+    if (showToDatePicker) {
+        val pickerState = rememberDatePickerState(
+            initialSelectedDateMillis = selectedToDateMillis ?: selectedFromDateMillis
+                ?: Instant.now().atZone(ZoneOffset.UTC).toLocalDate()
+                    .atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        )
+        DatePickerDialog(
+            onDismissRequest = { showToDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    val picked = pickerState.selectedDateMillis
+                    val from = selectedFromDateMillis
+                    if (picked != null && (from == null ||
+                        !Instant.ofEpochMilli(picked).atZone(ZoneOffset.UTC).toLocalDate()
+                            .isBefore(Instant.ofEpochMilli(from).atZone(ZoneOffset.UTC).toLocalDate()))) {
+                        selectedToDateMillis = picked
+                        dateFilterMode = "CUSTOM"
+                    }
+                    showToDatePicker = false
+                }) { Text("Apply range") }
+            },
+            dismissButton = { TextButton(onClick = { showToDatePicker = false }) { Text("Cancel") } }
+        ) { DatePicker(state = pickerState) }
     }
 
     Column(
@@ -371,12 +403,32 @@ fun DashboardScreen(
     ) {
         val data = dashboardData ?: DashboardData()
         val dashboardZone = ZoneId.of("Asia/Kolkata")
-        val displayedDate = selectedStatusDateMillis?.let {
-            Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()
-        } ?: LocalDate.now(dashboardZone)
-        val monthStart = displayedDate.withDayOfMonth(1)
-            .atStartOfDay(dashboardZone).toInstant().toEpochMilli()
-        val todayLabel = displayedDate.format(DateTimeFormatter.ofPattern("EEE, dd MMM yyyy", Locale("en", "IN")))
+        val dateRange = resolveDashboardDateRange(
+            mode = dateFilterMode,
+            today = LocalDate.now(dashboardZone),
+            fromDate = selectedFromDateMillis?.let {
+                Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()
+            },
+            toDate = selectedToDateMillis?.let {
+                Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()
+            },
+            zone = dashboardZone
+        )
+        val displayedFrom = dateRange.fromDate
+        val displayedTo = dateRange.toDate
+        val rangeStartMillis = dateRange.startInclusiveMillis
+        val asOfDate = dateRange.endInclusiveMillis
+        val dateFormatter = DateTimeFormatter.ofPattern("dd MMM yyyy", Locale("en", "IN"))
+        val statusDateLabel = when (dateFilterMode) {
+            "UP_TO_TODAY" -> "FY ${displayedFrom.year}-${(displayedFrom.year + 1).toString().takeLast(2)} • Up to ${displayedTo.format(dateFormatter)}"
+            "CUSTOM" -> "${displayedFrom.format(dateFormatter)} – ${displayedTo.format(dateFormatter)}"
+            else -> "Today • ${displayedTo.format(dateFormatter)}"
+        }
+        val periodTitle = when (dateFilterMode) {
+            "UP_TO_TODAY" -> "Financial year to date"
+            "CUSTOM" -> "Selected period"
+            else -> "Today's"
+        }
         val greeting = when (currentHour) {
             in 5..11 -> "Good morning"
             in 12..16 -> "Good afternoon"
@@ -392,13 +444,32 @@ fun DashboardScreen(
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("YOUR FAMILY FINANCES", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                 Text(greeting, style = MaterialTheme.typography.headlineMedium)
-                Text("Financial position • $todayLabel", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedButton(onClick = { showStatusDatePicker = true }) {
-                    Text("Change date")
-                }
+                Text("Financial position • $statusDateLabel", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             OutlinedButton(onClick = { showBalances = !showBalances }) {
                 Text(if (showBalances) "Hide amounts" else "Show amounts")
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip(selected = dateFilterMode == "TODAY", onClick = { dateFilterMode = "TODAY" }, label = { Text("Today") })
+            FilterChip(selected = dateFilterMode == "UP_TO_TODAY", onClick = { dateFilterMode = "UP_TO_TODAY" }, label = { Text("Up to today") })
+            FilterChip(selected = dateFilterMode == "CUSTOM", onClick = {
+                dateFilterMode = "CUSTOM"
+                showFromDatePicker = true
+            }, label = { Text("From–To") })
+        }
+        if (dateFilterMode == "CUSTOM") {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { showFromDatePicker = true }, modifier = Modifier.weight(1f)) {
+                    Text("From: ${displayedFrom.format(dateFormatter)}")
+                }
+                OutlinedButton(onClick = { showToDatePicker = true }, modifier = Modifier.weight(1f)) {
+                    Text("To: ${displayedTo.format(dateFormatter)}")
+                }
             }
         }
 
@@ -430,7 +501,8 @@ fun DashboardScreen(
                 modifier = Modifier.fillMaxWidth().clickable {
                     accountDrill = AccountDrillRequest(
                         title = "Net worth",
-                        rootAccountTypes = setOf("ASSET", "LIABILITY")
+                        rootAccountTypes = setOf("ASSET", "LIABILITY"),
+                        toDateInclusive = asOfDate
                     )
                 },
                 shape = RoundedCornerShape(30.dp),
@@ -491,15 +563,19 @@ fun DashboardScreen(
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("This month's cash flow", style = MaterialTheme.typography.titleLarge)
+                        Text("${periodTitle} cash flow", style = MaterialTheme.typography.titleLarge)
                         Text("From posted income and expense ledgers", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Text("MONTH TO DATE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    Text(
+                        when (dateFilterMode) { "UP_TO_TODAY" -> "FY TO DATE"; "CUSTOM" -> "CUSTOM RANGE"; else -> "TODAY" },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                 }
                 Card(shape = RoundedCornerShape(24.dp)) {
                     Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        val totalFlow = (data.monthlyIncomePaise.coerceAtLeast(0L) + data.monthlyExpensePaise.coerceAtLeast(0L)).coerceAtLeast(1L)
-                        val incomeWeight = (data.monthlyIncomePaise.coerceAtLeast(0L).toDouble() / totalFlow).toFloat().coerceIn(0.02f, 0.98f)
+                        val totalFlow = (data.periodIncomePaise.coerceAtLeast(0L) + data.periodExpensePaise.coerceAtLeast(0L)).coerceAtLeast(1L)
+                        val incomeWeight = (data.periodIncomePaise.coerceAtLeast(0L).toDouble() / totalFlow).toFloat().coerceIn(0.02f, 0.98f)
                         val expenseWeight = 1f - incomeWeight
                         Row(Modifier.fillMaxWidth().height(10.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                             androidx.compose.foundation.layout.Box(Modifier.weight(incomeWeight).fillMaxSize().background(CreditColor, RoundedCornerShape(8.dp)))
@@ -508,42 +584,45 @@ fun DashboardScreen(
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Column(Modifier.weight(1f).clickable {
                                 accountDrill = AccountDrillRequest(
-                                    title = "Income this month",
+                                    title = "Income • ${periodTitle}",
                                     rootAccountTypes = setOf("INCOME"),
-                                    fromDateInclusive = monthStart
+                                    fromDateInclusive = rangeStartMillis,
+                                    toDateInclusive = asOfDate
                                 )
                             }) {
                                 Text("INCOME", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(if (showBalances) formatRupees(data.monthlyIncomePaise) else "₹ •••••", style = MaterialTheme.typography.titleMedium, color = CreditColor)
+                                Text(if (showBalances) formatRupees(data.periodIncomePaise) else "₹ •••••", style = MaterialTheme.typography.titleMedium, color = CreditColor)
                             }
                             Column(Modifier.weight(1f).clickable {
                                 accountDrill = AccountDrillRequest(
-                                    title = "Spent this month",
+                                    title = "Spending • ${periodTitle}",
                                     rootAccountTypes = setOf("EXPENSE"),
-                                    fromDateInclusive = monthStart
+                                    fromDateInclusive = rangeStartMillis,
+                                    toDateInclusive = asOfDate
                                 )
                             }) {
                                 Text("SPENT", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(if (showBalances) formatRupees(data.monthlyExpensePaise) else "₹ •••••", style = MaterialTheme.typography.titleMedium, color = DebitColor)
+                                Text(if (showBalances) formatRupees(data.periodExpensePaise) else "₹ •••••", style = MaterialTheme.typography.titleMedium, color = DebitColor)
                             }
                         }
                         androidx.compose.material3.HorizontalDivider()
                         Row(
                             Modifier.fillMaxWidth().clickable {
                                 accountDrill = AccountDrillRequest(
-                                    title = "Income and spending this month",
+                                    title = "Income and spending • ${periodTitle}",
                                     rootAccountTypes = setOf("INCOME", "EXPENSE"),
-                                    fromDateInclusive = monthStart
+                                    fromDateInclusive = rangeStartMillis,
+                                    toDateInclusive = asOfDate
                                 )
                             },
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text("MONTHLY SURPLUS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(if (showBalances) formatRupees(data.monthlySurplusPaise) else "₹ •••••", style = MaterialTheme.typography.headlineSmall)
+                                Text("SURPLUS IN PERIOD", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(if (showBalances) formatRupees(data.periodSurplusPaise) else "₹ •••••", style = MaterialTheme.typography.headlineSmall)
                             }
-                            Text(if (data.monthlySurplusPaise >= 0L) "You are ahead  →" else "Spending is higher  →", style = MaterialTheme.typography.labelMedium, color = if (data.monthlySurplusPaise >= 0L) CreditColor else DebitColor)
+                            Text(if (data.periodSurplusPaise >= 0L) "You are ahead  →" else "Spending is higher  →", style = MaterialTheme.typography.labelMedium, color = if (data.periodSurplusPaise >= 0L) CreditColor else DebitColor)
                         }
                     }
                 }
@@ -578,7 +657,7 @@ fun DashboardScreen(
                                 style = MaterialTheme.typography.headlineMedium,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
-                            Text("Sum of linked bank ledger balances as of $todayLabel", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                            Text("Sum of linked bank ledger balances as of ${displayedTo.format(dateFormatter)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
                         }
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -591,7 +670,8 @@ fun DashboardScreen(
                                         accountDrill = AccountDrillRequest(
                                             title = "Bank accounts",
                                             rootAccountTypes = setOf("ASSET"),
-                                            startLedgerId = id
+                                            startLedgerId = id,
+                                            toDateInclusive = asOfDate
                                         )
                                     }
                                 },
@@ -721,7 +801,7 @@ fun DashboardScreen(
                         when {
                             data.integrityIssueCount > 0 -> "${data.integrityIssueCount} invalid or incomplete journal group(s) were excluded. Review Accounting Data Integrity."
                             !data.isBalanceSheetBalanced -> "The Balance Sheet is not balanced. Open reports and investigate the difference."
-                            data.hasTransactionsThisMonth -> "Figures shown here come from validated posted journal entries. Drafts are excluded."
+                            data.hasTransactionsInSelectedRange -> "Figures for the selected date range come from validated posted journal entries. Drafts are excluded."
                             else -> "Your chart of accounts is ready. Add opening balances and post transactions to build your financial picture."
                         },
                         style = MaterialTheme.typography.bodySmall
@@ -733,7 +813,7 @@ fun DashboardScreen(
                 OutlinedButton(onClick = onOpenReports, modifier = Modifier.weight(1f)) { Text("Financial reports") }
             }
             Text(
-                "Asset register: ${data.assetRegisterCount} item(s)  •  ${if (showBalances) formatRupees(data.assetRegisterValuePaise) else "₹ •••••"}",
+                "Current asset register: ${data.assetRegisterCount} item(s)  •  ${if (showBalances) formatRupees(data.assetRegisterValuePaise) else "₹ •••••"}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
