@@ -121,10 +121,16 @@ class DraftTransactionPostingService(
                         return@withTransaction rejected("The common voucher form must contain one matching debit line and one matching credit line for the SMS amount.")
                     }
                 }
-                val resolvedBankLedgerId = if (editedJournalLines == null) bankLedgerId else
-                    if (direction == "DEBIT") editedCreditLine!!.ledgerId else editedDebitLine!!.ledgerId
-                val resolvedCategoryLedgerId = if (editedJournalLines == null) categoryLedgerId else
-                    if (direction == "DEBIT") editedDebitLine!!.ledgerId else editedCreditLine!!.ledgerId
+                val resolvedBankLedgerId = if (editedJournalLines == null) bankLedgerId else when {
+                    allowManualLedgerMapping -> editedDebitLine!!.ledgerId
+                    direction == "DEBIT" -> editedCreditLine!!.ledgerId
+                    else -> editedDebitLine!!.ledgerId
+                }
+                val resolvedCategoryLedgerId = if (editedJournalLines == null) categoryLedgerId else when {
+                    allowManualLedgerMapping -> editedCreditLine!!.ledgerId
+                    direction == "DEBIT" -> editedDebitLine!!.ledgerId
+                    else -> editedCreditLine!!.ledgerId
+                }
                 val postingNarrationText = editedNarration?.trim() ?: draft.narration.trim()
                 val postingPartyName = if (editedParty != null) {
                     editedParty.trim().ifBlank { null }
