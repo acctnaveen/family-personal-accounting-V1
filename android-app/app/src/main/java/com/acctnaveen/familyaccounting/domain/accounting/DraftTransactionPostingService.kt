@@ -24,7 +24,8 @@ data class SmsVoucherMetadata(
     val referenceDate: Long? = null,
     val referenceDateInvalid: Boolean = false,
     val preparedBy: String? = null,
-    val approvedBy: String? = null
+    val approvedBy: String? = null,
+    val voucherNumber: String? = null
 )
 
 class DraftTransactionPostingService(
@@ -353,11 +354,12 @@ class DraftTransactionPostingService(
                     voucherType = voucherType,
                     voucherDateMillis = draft.transactionDate
                 )
-                val voucherNumber = VoucherNumberGenerator.nextNumber(
-                    voucherType = voucherType,
-                    voucherDateMillis = draft.transactionDate,
-                    existingVouchers = voucherDao.getByVoucherNumberPrefix(numberStem)
-                )
+                val voucherNumber = metadata.voucherNumber?.trim()?.takeIf { it.isNotBlank() }
+                    ?: VoucherNumberGenerator.nextNumber(
+                        voucherType = voucherType,
+                        voucherDateMillis = draft.transactionDate,
+                        existingVouchers = voucherDao.getByVoucherNumberPrefix(numberStem)
+                    )
 
                 val narration = buildString {
                     append(postingNarrationText)
@@ -638,9 +640,10 @@ class DraftTransactionPostingService(
                 val voucherDao = database.voucherDao()
                 val voucherType = VoucherType.JOURNAL.name
                 val stem = VoucherNumberGenerator.numberStem(voucherType, draft.transactionDate)
-                val number = VoucherNumberGenerator.nextNumber(
-                    voucherType, draft.transactionDate, voucherDao.getByVoucherNumberPrefix(stem)
-                )
+                val number = metadata.voucherNumber?.trim()?.takeIf { it.isNotBlank() }
+                    ?: VoucherNumberGenerator.nextNumber(
+                        voucherType, draft.transactionDate, voucherDao.getByVoucherNumberPrefix(stem)
+                    )
                 if (voucherDao.getByVoucherNumber(number) != null) {
                     return@withTransaction rejected("Voucher number already exists. Please retry.")
                 }
@@ -842,9 +845,10 @@ class DraftTransactionPostingService(
                 val voucherDao = database.voucherDao()
                 val voucherType = VoucherType.PAYMENT.name
                 val numberStem = VoucherNumberGenerator.numberStem(voucherType, draft.transactionDate)
-                val number = VoucherNumberGenerator.nextNumber(
-                    voucherType, draft.transactionDate, voucherDao.getByVoucherNumberPrefix(numberStem)
-                )
+                val number = metadata.voucherNumber?.trim()?.takeIf { it.isNotBlank() }
+                    ?: VoucherNumberGenerator.nextNumber(
+                        voucherType, draft.transactionDate, voucherDao.getByVoucherNumberPrefix(numberStem)
+                    )
                 if (voucherDao.getByVoucherNumber(number) != null) {
                     return@withTransaction rejected("Voucher number already exists. Please retry.")
                 }
@@ -1034,9 +1038,10 @@ class DraftTransactionPostingService(
                 val contraPostingDate = editedVoucherDate ?: maxOf(outgoing.transactionDate, incoming.transactionDate)
                 if (contraPostingDate < 0L) return@withTransaction rejected("Contra voucher date is invalid.")
                 val numberStem = VoucherNumberGenerator.numberStem(voucherType, contraPostingDate)
-                val voucherNumber = VoucherNumberGenerator.nextNumber(
-                    voucherType, outgoing.transactionDate, voucherDao.getByVoucherNumberPrefix(numberStem)
-                )
+                val voucherNumber = metadata.voucherNumber?.trim()?.takeIf { it.isNotBlank() }
+                    ?: VoucherNumberGenerator.nextNumber(
+                        voucherType, contraPostingDate, voucherDao.getByVoucherNumberPrefix(numberStem)
+                    )
                 if (voucherDao.getByVoucherNumber(voucherNumber) != null) {
                     return@withTransaction rejected("Contra voucher number already exists. Please retry.")
                 }
