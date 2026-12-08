@@ -8,6 +8,8 @@ import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactio
 import com.acctnaveen.familyaccounting.data.local.entity.CreditCardPaymentAllocationEntity
 import com.acctnaveen.familyaccounting.data.local.entity.CreditCardStatementEntity
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
+import com.acctnaveen.familyaccounting.data.local.entity.ExpenseAllocationEntity
+import com.acctnaveen.familyaccounting.data.local.entity.FamilyMemberEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
@@ -78,6 +80,21 @@ class VoucherReversalServiceTest {
     @Test
     fun reversalReleasesBankStatementMatchAndDeactivatesCardAllocations() = runBlocking {
         insertOriginalVoucher()
+        database.familyMemberDao().insert(
+            FamilyMemberEntity(
+                memberId = "member-1",
+                displayName = "Naveen",
+                relationship = "Self"
+            )
+        )
+        database.expenseAllocationDao().insert(
+            ExpenseAllocationEntity(
+                allocationId = "family-allocation",
+                voucherId = "original",
+                memberId = "member-1",
+                allocatedAmountPaise = 15_000L
+            )
+        )
         database.bankStatementTransactionDao().insert(
             BankStatementTransactionEntity(
                 statementRowId = "statement-row",
@@ -131,6 +148,9 @@ class VoucherReversalServiceTest {
         val allocation = database.creditCardStatementDao().getAllAllocations().single()
         assertFalse(allocation.isActive)
         assertNotNull(allocation.removedAt)
+        val familyAllocation = database.expenseAllocationDao().getAll().single()
+        assertFalse(familyAllocation.isActive)
+        assertNotNull(familyAllocation.removedAt)
     }
 
     @Test
