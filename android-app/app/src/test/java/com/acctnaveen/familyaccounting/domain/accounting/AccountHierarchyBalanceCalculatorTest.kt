@@ -51,6 +51,25 @@ class AccountHierarchyBalanceCalculatorTest {
         assertEquals(30_000L, result["banks"])
     }
 
+
+    @Test
+    fun appliesParentNormalSideAfterRollingUpContraBalanceLedgers() {
+        val contraAsset = LedgerEntity(
+            "contra", "102003", "Contra Asset", "ASSET", "banks",
+            normalBalance = "CREDIT"
+        )
+        val result = AccountHierarchyBalanceCalculator.calculate(
+            ledgers + contraAsset,
+            listOf(
+                line("pnb", "pnb", debit = 20_000L),
+                line("contra", "contra", debit = 10_000L)
+            )
+        )
+        assertEquals(-10_000L, result["contra"])
+        assertEquals(30_000L, result["banks"])
+        assertEquals(30_000L, result["assets"])
+    }
+
     @Test
     fun returnsNullForUnknownNormalSideOrOverflow() {
         val unknown = LedgerEntity("unknown", "9000", "Unknown", "OTHER")
