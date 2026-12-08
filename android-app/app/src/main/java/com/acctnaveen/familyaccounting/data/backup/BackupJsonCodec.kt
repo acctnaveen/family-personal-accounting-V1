@@ -26,8 +26,8 @@ import java.util.Locale
 
 object BackupJsonCodec {
 
-    private const val CURRENT_BACKUP_FORMAT_VERSION = 3
-    private const val CURRENT_DATABASE_VERSION = 21
+    private const val CURRENT_BACKUP_FORMAT_VERSION = 4
+    private const val CURRENT_DATABASE_VERSION = 22
 
     fun toJson(model: BackupFileModel): String {
         validateModel(model)
@@ -110,6 +110,9 @@ object BackupJsonCodec {
                     put("ledgerId", line.ledgerId)
                     put("debitAmountPaise", line.debitAmountPaise)
                     put("creditAmountPaise", line.creditAmountPaise)
+                    put("billReferenceType", line.billReferenceType)
+                    put("billReference", line.billReference)
+                    put("costCentre", line.costCentre)
                 })
             }
         })
@@ -750,7 +753,10 @@ object BackupJsonCodec {
                     entryId = item.requiredString("entryId"),
                     ledgerId = item.requiredString("ledgerId"),
                     debitAmountPaise = item.getLong("debitAmountPaise"),
-                    creditAmountPaise = item.getLong("creditAmountPaise")
+                    creditAmountPaise = item.getLong("creditAmountPaise"),
+                    billReferenceType = item.optString("billReferenceType").takeIf { it.isNotBlank() && it != "null" },
+                    billReference = item.optString("billReference").takeIf { it.isNotBlank() && it != "null" },
+                    costCentre = item.optString("costCentre").takeIf { it.isNotBlank() && it != "null" }
                 )
             },
 
