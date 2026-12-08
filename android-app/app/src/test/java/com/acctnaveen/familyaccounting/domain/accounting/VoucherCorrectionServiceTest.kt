@@ -90,8 +90,8 @@ class VoucherCorrectionServiceTest {
         val replacementEntry = database.journalEntryDao().getByVoucherId(replacement.voucherId).single()
         val reversal = database.voucherDao().getAll().single { it.voucherType == "REVERSAL" }
         val reversalEntry = database.journalEntryDao().getByVoucherId(reversal.voucherId).single()
-        assertEquals(1_700_000_000_000L, reversal.voucherDate)
-        assertEquals(1_700_000_000_000L, reversalEntry.postingDate)
+        assertEquals(1_699_000_000_000L, reversal.voucherDate)
+        assertEquals(1_699_000_000_000L, reversalEntry.postingDate)
         assertEquals(1_690_000_000_000L, replacementEntry.postingDate)
         assertEquals("FY-2023", reversalEntry.financialYearId)
         assertEquals("FY-2023", replacementEntry.financialYearId)
@@ -190,7 +190,8 @@ class VoucherCorrectionServiceTest {
             JournalEntryEntity(
                 entryId = "original-entry",
                 voucherId = "original",
-                postingDate = 1_700_000_000_000L
+                // GL posting date is authoritative for historical balances.
+                postingDate = 1_699_000_000_000L
             )
         )
         database.journalLineDao().insertAll(

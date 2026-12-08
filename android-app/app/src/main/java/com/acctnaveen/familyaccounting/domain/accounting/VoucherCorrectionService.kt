@@ -80,6 +80,13 @@ class VoucherCorrectionService(
                     return@withTransaction failure("No journal entry exists for this voucher.")
                 }
 
+                val originalPostingDates = originalEntries.map { it.postingDate }.distinct()
+                if (originalPostingDates.size != 1) {
+                    return@withTransaction failure(
+                        "This voucher has multiple journal posting dates. Reconcile its original posting history before correcting it."
+                    )
+                }
+                val originalPostingDate = originalPostingDates.single()
                 val replacementDate = correctedVoucherDate ?: correctionDate
                 val replacementFinancialYear = database.financialYearDao()
                     .findContaining(replacementDate)
@@ -89,7 +96,7 @@ class VoucherCorrectionService(
                     )
                 }
                 val originalFinancialYear = database.financialYearDao()
-                    .findContaining(original.voucherDate)
+                    .findContaining(originalPostingDate)
                 if (originalFinancialYear?.status == "CLOSED") {
                     return@withTransaction failure(
                         "This voucher belongs to a closed financial year. Reopen that year through an approved year-reopen workflow before correcting it; no entries were changed."
@@ -131,7 +138,7 @@ class VoucherCorrectionService(
                 val reversalEntryId = UUID.randomUUID().toString()
                 // Reverse on the original effective date so historical balances
                 // remain correct when the replacement date is moved earlier/later.
-                val reversalDate = original.voucherDate
+                val reversalDate = originalPostingDate
                 val reversalStem = VoucherNumberGenerator.numberStem("REVERSAL", reversalDate)
                 val reversalNumber = VoucherNumberGenerator.nextNumber(
                     "REVERSAL",
