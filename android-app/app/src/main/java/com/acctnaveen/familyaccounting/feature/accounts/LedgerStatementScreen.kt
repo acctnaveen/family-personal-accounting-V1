@@ -255,8 +255,8 @@ fun LedgerStatementScreen(onOpenOpeningBalance: (String) -> Unit = {}) {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(selectedLedger.ledgerName, style = MaterialTheme.typography.titleLarge)
-                    Text("Opening Balance  ${formatSignedBalance(data.openingBalance)}")
-                    Text("Closing Balance  ${formatSignedBalance(data.closingBalance)}", style = MaterialTheme.typography.titleMedium)
+                    BalanceSummaryRow("Opening Balance", data.openingBalance)
+                    BalanceSummaryRow("Closing Balance", data.closingBalance)
                     Text("Transactions: ${data.rows.size}", style = MaterialTheme.typography.labelSmall)
                     OutlinedButton(
                         onClick = { onOpenOpeningBalance(selectedLedger.ledgerId) },
@@ -296,7 +296,7 @@ fun LedgerStatementScreen(onOpenOpeningBalance: (String) -> Unit = {}) {
             if (data.rows.isEmpty()) {
                 Text("No posted transactions found for this ledger and date range.")
             } else {
-                Text("Opening Balance  ${formatSignedBalance(data.openingBalance)}", style = MaterialTheme.typography.labelLarge)
+                BalanceSummaryRow("Opening Balance", data.openingBalance)
                 StandardLedgerHistoryTable(
                     rows = data.rows.map { row ->
                         StandardLedgerHistoryRow(
@@ -322,7 +322,7 @@ fun LedgerStatementScreen(onOpenOpeningBalance: (String) -> Unit = {}) {
                         }
                     }
                 )
-                Text("Closing Balance  ${formatSignedBalance(data.closingBalance)}", style = MaterialTheme.typography.labelLarge)
+                BalanceSummaryRow("Closing Balance", data.closingBalance)
                 Text("Select a transaction row to open its original voucher.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -340,7 +340,7 @@ private fun LedgerSummaryRow(label: String, balance: Long) {
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(label, style = MaterialTheme.typography.labelLarge)
-        Text(formatSignedBalance(balance), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        Text(formatSignedBalance(balance), style = MaterialTheme.typography.labelLarge, color = if (balance < 0L) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
     }
 }
 
@@ -377,7 +377,7 @@ private fun formatSignedBalance(balancePaise: Long): String {
     if (balancePaise == 0L) return "₹0.00"
     val side = if (balancePaise > 0L) "Dr" else "Cr"
     val absolute = if (balancePaise == Long.MIN_VALUE) throw ArithmeticException("Balance amount is too large.") else kotlin.math.abs(balancePaise)
-    return "${formatMoney(absolute)} $side"
+    return (if (balancePaise < 0L) "-" else "") + "${formatMoney(absolute)} $side"
 }
 
 private fun formatDate(timestamp: Long): String =
