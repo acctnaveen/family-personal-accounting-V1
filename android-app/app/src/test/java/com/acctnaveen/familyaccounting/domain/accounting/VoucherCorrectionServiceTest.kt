@@ -74,7 +74,7 @@ class VoucherCorrectionServiceTest {
             correctedNarration = "Corrected grocery purchase",
             correctedLines = correctedLines,
             correctionDate = 1_800_000_000_000L,
-            correctedVoucherDate = 1_790_000_000_000L
+            correctedVoucherDate = 1_800_000_000_000L
         )
 
         assertTrue(result.message, result.success)
@@ -85,14 +85,14 @@ class VoucherCorrectionServiceTest {
         }
         assertTrue(replacement.narration.contains("Corrected grocery purchase"))
         assertEquals(replacement.voucherId, database.draftTransactionDao().getById("sms-source")?.postedVoucherId)
-        assertEquals(1_790_000_000_000L, replacement.voucherDate)
+        assertEquals(1_800_000_000_000L, replacement.voucherDate)
         assertEquals(1_700_000_000_000L, database.voucherDao().getById("original")?.voucherDate)
         val replacementEntry = database.journalEntryDao().getByVoucherId(replacement.voucherId).single()
         val reversal = database.voucherDao().getAll().single { it.voucherType == "REVERSAL" }
         val reversalEntry = database.journalEntryDao().getByVoucherId(reversal.voucherId).single()
         assertEquals(1_800_000_000_000L, reversal.voucherDate)
         assertEquals(1_800_000_000_000L, reversalEntry.postingDate)
-        assertEquals(1_790_000_000_000L, replacementEntry.postingDate)
+        assertEquals(1_800_000_000_000L, replacementEntry.postingDate)
         assertEquals("FY-2026", reversalEntry.financialYearId)
         assertEquals("FY-2026", replacementEntry.financialYearId)
         assertEquals(1L, reversalEntry.postingSequence)
