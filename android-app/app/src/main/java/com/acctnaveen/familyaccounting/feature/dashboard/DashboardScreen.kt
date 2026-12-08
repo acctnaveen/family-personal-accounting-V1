@@ -98,22 +98,22 @@ private data class DashboardBankAccount(
 private data class DashboardData(
     val activeLedgers: Int = 0,
     val totalVouchers: Int = 0,
-    val monthlyIncomePaise: Long = 0L,
-    val monthlyExpensePaise: Long = 0L,
+    val periodIncomePaise: Long = 0L,
+    val periodExpensePaise: Long = 0L,
     val totalAssetsPaise: Long = 0L,
     val totalLiabilitiesPaise: Long = 0L,
     val assetRegisterValuePaise: Long = 0L,
     val assetRegisterCount: Int = 0,
     val isBalanceSheetBalanced: Boolean = true,
     val integrityIssueCount: Int = 0,
-    val hasTransactionsThisMonth: Boolean = false,
+    val hasTransactionsInSelectedRange: Boolean = false,
     val draftsAwaitingReview: Int = 0,
     val possibleDuplicateDrafts: Int = 0,
     val bankAccounts: List<DashboardBankAccount> = emptyList(),
     val recentActivities: List<DashboardActivity> = emptyList()
 ) {
-    val monthlySurplusPaise: Long
-        get() = monthlyIncomePaise - monthlyExpensePaise
+    val periodSurplusPaise: Long
+        get() = periodIncomePaise - periodExpensePaise
 
     val netWorthPaise: Long
         get() = totalAssetsPaise - totalLiabilitiesPaise
@@ -315,8 +315,8 @@ fun DashboardScreen(
                         DashboardData(
                             activeLedgers = ledgers.count { it.isActive },
                             totalVouchers = postedLines.mapNotNull { it.voucherId }.distinct().size,
-                            monthlyIncomePaise = reports.profitLoss.totalIncomePaise,
-                            monthlyExpensePaise = reports.profitLoss.totalExpensePaise,
+                            periodIncomePaise = reports.profitLoss.totalIncomePaise,
+                            periodExpensePaise = reports.profitLoss.totalExpensePaise,
                             totalAssetsPaise = reports.balanceSheet.totalAssetsPaise,
                             totalLiabilitiesPaise = reports.balanceSheet.totalLiabilitiesPaise,
                             assetRegisterValuePaise = registeredAssets.fold(0L) { total, asset ->
@@ -325,7 +325,7 @@ fun DashboardScreen(
                             assetRegisterCount = registeredAssets.size,
                             isBalanceSheetBalanced = reports.balanceSheet.isBalanced,
                             integrityIssueCount = integrity.quarantinedEntryIds.size,
-                            hasTransactionsThisMonth = reports.dayBook.isNotEmpty(),
+                            hasTransactionsInSelectedRange = reports.dayBook.isNotEmpty(),
                             draftsAwaitingReview = draftsAwaitingReview,
                             possibleDuplicateDrafts = possibleDuplicateDrafts,
                             bankAccounts = bankAccountSummaries,
@@ -573,8 +573,8 @@ fun DashboardScreen(
                 }
                 Card(shape = RoundedCornerShape(24.dp)) {
                     Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        val totalFlow = (data.monthlyIncomePaise.coerceAtLeast(0L) + data.monthlyExpensePaise.coerceAtLeast(0L)).coerceAtLeast(1L)
-                        val incomeWeight = (data.monthlyIncomePaise.coerceAtLeast(0L).toDouble() / totalFlow).toFloat().coerceIn(0.02f, 0.98f)
+                        val totalFlow = (data.periodIncomePaise.coerceAtLeast(0L) + data.periodExpensePaise.coerceAtLeast(0L)).coerceAtLeast(1L)
+                        val incomeWeight = (data.periodIncomePaise.coerceAtLeast(0L).toDouble() / totalFlow).toFloat().coerceIn(0.02f, 0.98f)
                         val expenseWeight = 1f - incomeWeight
                         Row(Modifier.fillMaxWidth().height(10.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                             androidx.compose.foundation.layout.Box(Modifier.weight(incomeWeight).fillMaxSize().background(CreditColor, RoundedCornerShape(8.dp)))
@@ -590,7 +590,7 @@ fun DashboardScreen(
                                 )
                             }) {
                                 Text("INCOME", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(if (showBalances) formatRupees(data.monthlyIncomePaise) else "₹ •••••", style = MaterialTheme.typography.titleMedium, color = CreditColor)
+                                Text(if (showBalances) formatRupees(data.periodIncomePaise) else "₹ •••••", style = MaterialTheme.typography.titleMedium, color = CreditColor)
                             }
                             Column(Modifier.weight(1f).clickable {
                                 accountDrill = AccountDrillRequest(
@@ -601,7 +601,7 @@ fun DashboardScreen(
                                 )
                             }) {
                                 Text("SPENT", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(if (showBalances) formatRupees(data.monthlyExpensePaise) else "₹ •••••", style = MaterialTheme.typography.titleMedium, color = DebitColor)
+                                Text(if (showBalances) formatRupees(data.periodExpensePaise) else "₹ •••••", style = MaterialTheme.typography.titleMedium, color = DebitColor)
                             }
                         }
                         androidx.compose.material3.HorizontalDivider()
@@ -618,10 +618,10 @@ fun DashboardScreen(
                             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text("MONTHLY SURPLUS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(if (showBalances) formatRupees(data.monthlySurplusPaise) else "₹ •••••", style = MaterialTheme.typography.headlineSmall)
+                                Text("SURPLUS IN PERIOD", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(if (showBalances) formatRupees(data.periodSurplusPaise) else "₹ •••••", style = MaterialTheme.typography.headlineSmall)
                             }
-                            Text(if (data.monthlySurplusPaise >= 0L) "You are ahead  →" else "Spending is higher  →", style = MaterialTheme.typography.labelMedium, color = if (data.monthlySurplusPaise >= 0L) CreditColor else DebitColor)
+                            Text(if (data.periodSurplusPaise >= 0L) "You are ahead  →" else "Spending is higher  →", style = MaterialTheme.typography.labelMedium, color = if (data.periodSurplusPaise >= 0L) CreditColor else DebitColor)
                         }
                     }
                 }
@@ -799,7 +799,7 @@ fun DashboardScreen(
                         when {
                             data.integrityIssueCount > 0 -> "${data.integrityIssueCount} invalid or incomplete journal group(s) were excluded. Review Accounting Data Integrity."
                             !data.isBalanceSheetBalanced -> "The Balance Sheet is not balanced. Open reports and investigate the difference."
-                            data.hasTransactionsThisMonth -> "Figures shown here come from validated posted journal entries. Drafts are excluded."
+                            data.hasTransactionsInSelectedRange -> "Figures for the selected date range come from validated posted journal entries. Drafts are excluded."
                             else -> "Your chart of accounts is ready. Add opening balances and post transactions to build your financial picture."
                         },
                         style = MaterialTheme.typography.bodySmall
