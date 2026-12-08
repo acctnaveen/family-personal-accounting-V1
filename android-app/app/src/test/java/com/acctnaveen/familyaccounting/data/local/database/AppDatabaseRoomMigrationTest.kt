@@ -27,7 +27,7 @@ class AppDatabaseRoomMigrationTest {
     }
 
     @Test
-    fun roomValidatesVersion17To23MigrationAndPreservesPostedRows() = runBlocking {
+    fun roomValidatesVersion17To25MigrationAndPreservesPostedRows() = runBlocking {
         context.deleteDatabase(TEST_DATABASE_NAME)
         val initial = Room.databaseBuilder(
             context,
@@ -111,6 +111,30 @@ class AppDatabaseRoomMigrationTest {
                FROM journal_lines_v23"""
         )
         raw.execSQL("DROP TABLE journal_lines_v23")
+        raw.execSQL("DROP INDEX IF EXISTS index_expense_allocations_voucherId")
+        raw.execSQL("DROP INDEX IF EXISTS index_expense_allocations_memberId")
+        raw.execSQL("ALTER TABLE expense_allocations RENAME TO expense_allocations_v25")
+        raw.execSQL(
+            """CREATE TABLE expense_allocations (
+                allocationId TEXT NOT NULL PRIMARY KEY,
+                voucherId TEXT NOT NULL,
+                memberId TEXT NOT NULL,
+                allocatedAmountPaise INTEGER NOT NULL,
+                allocationType TEXT NOT NULL,
+                notes TEXT,
+                createdAt INTEGER NOT NULL
+            )"""
+        )
+        raw.execSQL(
+            """INSERT INTO expense_allocations
+               (allocationId, voucherId, memberId, allocatedAmountPaise, allocationType, notes, createdAt)
+               SELECT allocationId, voucherId, memberId, allocatedAmountPaise, allocationType, notes, createdAt
+               FROM expense_allocations_v25"""
+        )
+        raw.execSQL("DROP TABLE expense_allocations_v25")
+        raw.execSQL("CREATE INDEX IF NOT EXISTS index_expense_allocations_voucherId ON expense_allocations(voucherId)")
+        raw.execSQL("CREATE INDEX IF NOT EXISTS index_expense_allocations_memberId ON expense_allocations(memberId)")
+
         raw.execSQL("DROP INDEX IF EXISTS index_merchant_category_rules_merchantKey_direction")
         raw.execSQL("ALTER TABLE merchant_category_rules RENAME TO merchant_category_rules_v20")
         raw.execSQL(
@@ -139,7 +163,7 @@ class AppDatabaseRoomMigrationTest {
         raw.version = 17
         raw.close()
 
-        // Room runs migrations through version 20 and validates the generated schema.
+        // Room runs migrations through version 25 and validates the generated schema.
         val migrated = Room.databaseBuilder(
             context,
             AppDatabase::class.java,
@@ -151,7 +175,9 @@ class AppDatabaseRoomMigrationTest {
                 AppDatabase.MIGRATION_19_20,
                 AppDatabase.MIGRATION_20_21,
                 AppDatabase.MIGRATION_21_22,
-                AppDatabase.MIGRATION_22_23
+                AppDatabase.MIGRATION_22_23,
+                AppDatabase.MIGRATION_23_24,
+                AppDatabase.MIGRATION_24_25
             )
             .allowMainThreadQueries()
             .build()
@@ -162,6 +188,11 @@ class AppDatabaseRoomMigrationTest {
         assertNull(voucher.referenceNumber)
         assertEquals("ACCOUNTING", voucher.voucherMode)
         assertEquals(1, migrated.journalEntryDao().getByVoucherId("VOUCHER-17").size)
+        val expenseAllocationColumns = mutableSetOf<String>()
+        migrated.openHelper.readableDatabase.query("PRAGMA table_info('expense_allocations')").use { cursor ->
+            while (cursor.moveToNext()) expenseAllocationColumns += cursor.getString(1)
+        }
+        assertTrue(expenseAllocationColumns.containsAll(setOf("isActive", "removedAt")))
         val migratedLines = migrated.journalLineDao().getByEntryIds(listOf("ENTRY-17"))
         assertEquals(2, migratedLines.size)
         assertNull(migratedLines.first().billReference)
