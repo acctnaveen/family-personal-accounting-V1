@@ -1,0 +1,285 @@
+package com.acctnaveen.familyaccounting.domain.accounting
+
+import com.acctnaveen.familyaccounting.data.local.database.AppDatabase
+import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
+import com.acctnaveen.familyaccounting.data.local.entity.PersonalLoanAccountEntity
+
+/**
+ * Keeps subsidiary records in step with the posted-voucher lifecycle.
+ *
+ * Call only from the caller's existing Room transaction. Any unsafe or
+ * ambiguous loan-register association throws so the complete voucher
+ * reversal/correction is rolled back rather than leaving partial state.
+ */
+internal object VoucherLinkedSideEffectCoordinator {
+
+    private val loanPurposes = setOf("LOAN_REPAYMENT", "LOAN_RECOVERY")
+
+    suspend fun reverse(
+        database: AppDatabase,
+        originalVoucherId: String,
+        originalEntryIds: List<String>,
+        originalLines: List<JournalLineEntity>
+    ) {
+        restoreLoanRegisterEffects(
+            database = database,
+            voucherId = originalVoucherId,
+            lines = originalLines
+        )
+        if (originalEntryIds.isNotEmpty()) {
+            database.bankStatementTransactionDao()
+                .unmatchByJournalEntryIds(originalEntryIds)
+        }
+        database.creditCardStatementDao()
+            .deactivateActiveAllocationsForVoucher(originalVoucherId)
+    }
+
+    suspend fun unmatchBankStatementRows(
+        database: AppDatabase,
+        originalEntryIds: List<String>
+    ) {
+        if (originalEntryIds.isNotEmpty()) {
+            database.bankStatementTransactionDao()
+                .unmatchByJournalEntryIds(originalEntryIds)
+        }
+    }
+
+    /**
+     * Restores the original loan-register effect and applies the replacement
+     * effect using the replacement's actual posted GL line amount. Card
+     * allocations are moved only when the replacement remains a valid payment
+     * against the same card liability; otherwise they are safely deactivated.
+     *
+     * Returns corrected amounts keyed by SMS draft so its posted metadata
+     * continues to describe the replacement voucher.
+     */
+    suspend fun correct(
+        database: AppDatabase,
+        originalVoucherId: String,
+        originalLines: List<JournalLineEntity>,
+        replacementVoucherId: String,
+        replacementVoucherType: String,
+        replacementLines: List<JournalLineEntity>
+    ): Map<String, Long> {
+        val correctedDraftAmounts = restoreAndApplyLoanRegisterEffects(
+            database = database,
+            originalVoucherId = originalVoucherId,
+            originalLines = originalLines,
+            replacementLines = replacementLines
+        )
+        relinkOrDeactivateCardAllocations(
+            database = database,
+            originalVoucherId = originalVoucherId,
+            replacementVoucherId = replacementVoucherId,
+            replacementVoucherType = replacementVoucherType,
+            replacementLines = replacementLines
+        )
+        return correctedDraftAmounts
+    }
+
+    private suspend fun restoreLoanRegisterEffects(
+        database: AppDatabase,
+        voucherId: String,
+        lines: List<JournalLineEntity>
+    ) {
+        val drafts = database.draftTransactionDao().getPostedByVoucherId(voucherId)
+        for (draft in drafts) {
+            val purpose = (draft.confirmedPurpose ?: draft.suggestedPurpose)
+                .trim().uppercase()
+            if (purpose !in loanPurposes) continue
+            val partyName = draft.merchantOrParty?.trim().orEmpty()
+            if (partyName.isBlank()) continue
+
+            val effect = findLoanEffect(database, lines, partyName, purpose) ?: continue
+            val postedAmount = amountOnLoanLedger(lines, effect.loan.linkedLedgerId!!, purpose)
+            check(postedAmount == draft.amountPaise) {
+                "Loan register link for voucher $voucherId does not match its posted amount. Reconcile the loan entry before reversing."
+            }
+            restoreLoan(effect.loan, postedAmount, database)
+        }
+    }
+
+    private suspend fun restoreAndApplyLoanRegisterEffects(
+        database: AppDatabase,
+        originalVoucherId: String,
+        originalLines: List<JournalLineEntity>,
+        replacementLines: List<JournalLineEntity>
+    ): Map<String, Long> {
+        val drafts = database.draftTransactionDao().getPostedByVoucherId(originalVoucherId)
+        val correctedDraftAmounts = linkedMapOf<String, Long>()
+        for (draft in drafts) {
+            val purpose = (draft.confirmedPurpose ?: draft.suggestedPurpose)
+                .trim().uppercase()
+            if (purpose !in loanPurposes) continue
+            val partyName = draft.merchantOrParty?.trim().orEmpty()
+            if (partyName.isBlank()) continue
+
+            val originalEffect = findLoanEffect(database, originalLines, partyName, purpose)
+                ?: continue
+            val originalAmount = amountOnLoanLedger(
+                originalLines,
+                originalEffect.loan.linkedLedgerId!!,
+                purpose
+            )
+            check(originalAmount == draft.amountPaise) {
+                "Loan register link for voucher $originalVoucherId does not match its posted amount. Correct the loan entry through a matching loan ledger."
+            }
+
+            val replacementEffect = findLoanEffect(database, replacementLines, partyName, purpose)
+                ?: throw IllegalStateException(
+                    "The corrected voucher must retain a matching linked loan ledger for $partyName. No changes were saved."
+                )
+            val replacementAmount = amountOnLoanLedger(
+                replacementLines,
+                replacementEffect.loan.linkedLedgerId!!,
+                purpose
+            )
+
+            restoreLoan(originalEffect.loan, originalAmount, database)
+            applyLoanMovement(replacementEffect.loan, replacementAmount, database)
+            correctedDraftAmounts[draft.draftId] = replacementAmount
+        }
+        return correctedDraftAmounts
+    }
+
+    private suspend fun findLoanEffect(
+        database: AppDatabase,
+        lines: List<JournalLineEntity>,
+        partyName: String,
+        purpose: String
+    ): LoanEffect? {
+        val loanDao = database.personalLoanAccountDao()
+        val expectedDirection = if (purpose == "LOAN_REPAYMENT") "TAKEN" else "GIVEN"
+        val candidates = lines.map { it.ledgerId }.distinct().flatMap { ledgerId ->
+            loanDao.findAllByLedgerIdAndPartyName(ledgerId, partyName)
+        }.filter { it.loanDirection.equals(expectedDirection, ignoreCase = true) }
+
+        check(candidates.size <= 1) {
+            "More than one personal-loan register matches $partyName and this voucher. Resolve the duplicate loan-register link before continuing."
+        }
+        val loan = candidates.singleOrNull() ?: return null
+        check(!loan.linkedLedgerId.isNullOrBlank()) {
+            "The matched personal-loan register has no linked ledger."
+        }
+        return LoanEffect(loan)
+    }
+
+    private fun amountOnLoanLedger(
+        lines: List<JournalLineEntity>,
+        ledgerId: String,
+        purpose: String
+    ): Long {
+        val linkedLines = lines.filter { it.ledgerId == ledgerId }
+        val debit = linkedLines.fold(0L) { total, line ->
+            Math.addExact(total, line.debitAmountPaise)
+        }
+        val credit = linkedLines.fold(0L) { total, line ->
+            Math.addExact(total, line.creditAmountPaise)
+        }
+        val amount = if (purpose == "LOAN_REPAYMENT") {
+            check(debit > 0L && credit == 0L) {
+                "Loan repayment must debit its linked loan liability ledger."
+            }
+            debit
+        } else {
+            check(credit > 0L && debit == 0L) {
+                "Loan recovery must credit its linked loan receivable ledger."
+            }
+            credit
+        }
+        check(amount > 0L) { "Loan register movement must be greater than zero." }
+        return amount
+    }
+
+    private suspend fun restoreLoan(
+        loan: PersonalLoanAccountEntity,
+        amountPaise: Long,
+        database: AppDatabase
+    ) {
+        val restored = Math.addExact(loan.outstandingPaise, amountPaise)
+        check(restored <= loan.principalPaise) {
+            "Reversing this voucher would exceed the loan register's original principal. Reconcile the register before continuing."
+        }
+        database.personalLoanAccountDao().update(
+            loan.copy(
+                outstandingPaise = restored,
+                status = if (loan.status.equals("SETTLED", true) && restored > 0L) "ACTIVE" else loan.status,
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+    }
+
+    private suspend fun applyLoanMovement(
+        loan: PersonalLoanAccountEntity,
+        amountPaise: Long,
+        database: AppDatabase
+    ) {
+        check(amountPaise <= loan.outstandingPaise) {
+            "The corrected loan movement exceeds the linked register's outstanding principal."
+        }
+        val remaining = Math.subtractExact(loan.outstandingPaise, amountPaise)
+        database.personalLoanAccountDao().update(
+            loan.copy(
+                outstandingPaise = remaining,
+                status = if (remaining == 0L) "SETTLED" else if (loan.status.equals("SETTLED", true)) "ACTIVE" else loan.status,
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+    }
+
+    private suspend fun relinkOrDeactivateCardAllocations(
+        database: AppDatabase,
+        originalVoucherId: String,
+        replacementVoucherId: String,
+        replacementVoucherType: String,
+        replacementLines: List<JournalLineEntity>
+    ) {
+        val dao = database.creditCardStatementDao()
+        val allocations = dao.getActiveAllocationsForVoucher(originalVoucherId)
+        if (allocations.isEmpty()) return
+
+        val statements = dao.getAllStatements().associateBy { it.statementId }
+        val ledgers = database.ledgerDao().getAll().associateBy { it.ledgerId }
+        val allocationsByCard = allocations.groupBy { allocation ->
+            statements[allocation.statementId]?.cardLedgerId
+        }
+        val validReplacement = replacementVoucherType.equals("PAYMENT", true) &&
+            allocationsByCard.keys.none { it.isNullOrBlank() } &&
+            allocationsByCard.all { (cardLedgerId, cardAllocations) ->
+                val cardId = cardLedgerId ?: return@all false
+                val cardDebit = replacementLines.filter { it.ledgerId == cardId }
+                    .fold(0L) { total, line -> Math.addExact(total, line.debitAmountPaise) }
+                val cardCredit = replacementLines.filter { it.ledgerId == cardId }
+                    .fold(0L) { total, line -> Math.addExact(total, line.creditAmountPaise) }
+                val counterpartLines = replacementLines.filter { it.ledgerId != cardId }
+                val counterpartCredit = counterpartLines.fold(0L) { total, line ->
+                    Math.addExact(total, line.creditAmountPaise)
+                }
+                val counterpartDebit = counterpartLines.fold(0L) { total, line ->
+                    Math.addExact(total, line.debitAmountPaise)
+                }
+                val cashOrBankOnly = counterpartLines.isNotEmpty() && counterpartLines.all { line ->
+                    val ledger = ledgers[line.ledgerId]
+                    line.debitAmountPaise == 0L &&
+                        line.creditAmountPaise > 0L &&
+                        ledger != null &&
+                        AccountingRules.groupOf(ledger) == AccountGroup.ASSET &&
+                        AccountingRules.subTypeOf(ledger) in setOf(AccountSubType.CASH, AccountSubType.BANK)
+                }
+                val allocated = cardAllocations.fold(0L) { total, allocation ->
+                    Math.addExact(total, allocation.allocatedAmountPaise)
+                }
+                cardDebit > 0L && cardCredit == 0L &&
+                    counterpartDebit == 0L && counterpartCredit == cardDebit &&
+                    cashOrBankOnly && allocated <= cardDebit
+            }
+
+        if (validReplacement) {
+            dao.relinkActiveAllocations(originalVoucherId, replacementVoucherId)
+        } else {
+            dao.deactivateActiveAllocationsForVoucher(originalVoucherId)
+        }
+    }
+
+    private data class LoanEffect(val loan: PersonalLoanAccountEntity)
+}
