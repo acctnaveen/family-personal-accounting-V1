@@ -121,7 +121,7 @@ internal object VoucherLinkedSideEffectCoordinator {
             check(postedAmount == draft.loanRegisterEffectAmountPaise) {
                 "Loan register link for voucher $voucherId does not match its posted amount. Reconcile the loan entry before reversing."
             }
-            restoreLoan(loan, postedAmount, database)
+            restoreLoan(loan, postedAmount, draft.loanRegisterPreviousStatus, database)
         }
     }
 
@@ -185,20 +185,27 @@ internal object VoucherLinkedSideEffectCoordinator {
                 purpose
             )
 
-            restoreLoan(originalLoan, originalAmount, database)
+            val originalStatus = draft.loanRegisterPreviousStatus
+            restoreLoan(originalLoan, originalAmount, originalStatus, database)
             // Reload after restoring: the replacement may point to the same loan
             // account, in which case the pre-restore snapshot is stale.
             val currentReplacementLoan = database.personalLoanAccountDao()
                 .getById(replacementEffect.loan.loanId)
                 ?: throw IllegalStateException("The replacement personal-loan register no longer exists.")
-            applyLoanMovement(currentReplacementLoan, replacementAmount, database)
+            val replacementPreviousStatus = if (currentReplacementLoan.loanId == originalLoan.loanId) {
+                originalStatus
+            } else {
+                currentReplacementLoan.status
+            }
+            applyLoanMovement(currentReplacementLoan, replacementAmount, replacementPreviousStatus, database)
             val correctedDraftAmount = replacementLines.fold(0L) { total, line ->
                 Math.addExact(total, line.debitAmountPaise)
             }
             correctedDraftAmounts[draft.draftId] = LoanEffectUpdate(
                 loanId = replacementEffect.loan.loanId,
                 draftAmountPaise = correctedDraftAmount,
-                effectAmountPaise = replacementAmount
+                effectAmountPaise = replacementAmount,
+                previousStatus = replacementPreviousStatus
             )
         }
         return correctedDraftAmounts
@@ -283,6 +290,7 @@ internal object VoucherLinkedSideEffectCoordinator {
     private suspend fun restoreLoan(
         loan: PersonalLoanAccountEntity,
         amountPaise: Long,
+        previousStatus: String?,
         database: AppDatabase
     ) {
         val restored = Math.addExact(loan.outstandingPaise, amountPaise)
@@ -292,7 +300,7 @@ internal object VoucherLinkedSideEffectCoordinator {
         database.personalLoanAccountDao().update(
             loan.copy(
                 outstandingPaise = restored,
-                status = if (loan.status.equals("SETTLED", true) && restored > 0L) "ACTIVE" else loan.status,
+                status = previousStatus ?: if (loan.status.equals("SETTLED", true) && restored > 0L) "ACTIVE" else loan.status,
                 updatedAt = System.currentTimeMillis()
             )
         )
@@ -301,6 +309,7 @@ internal object VoucherLinkedSideEffectCoordinator {
     private suspend fun applyLoanMovement(
         loan: PersonalLoanAccountEntity,
         amountPaise: Long,
+        previousStatus: String?,
         database: AppDatabase
     ) {
         check(amountPaise <= loan.outstandingPaise) {
@@ -310,7 +319,7 @@ internal object VoucherLinkedSideEffectCoordinator {
         database.personalLoanAccountDao().update(
             loan.copy(
                 outstandingPaise = remaining,
-                status = if (remaining == 0L) "SETTLED" else if (loan.status.equals("SETTLED", true)) "ACTIVE" else loan.status,
+                status = if (remaining == 0L) "SETTLED" else previousStatus?.takeUnless { it.equals("SETTLED", true) } ?: if (loan.status.equals("SETTLED", true)) "ACTIVE" else loan.status,
                 updatedAt = System.currentTimeMillis()
             )
         )
@@ -407,5 +416,10 @@ internal object VoucherLinkedSideEffectCoordinator {
     }
 
     private data class LoanEffect(val loan: PersonalLoanAccountEntity)
-    data class LoanEffectUpdate(val loanId: String, val draftAmountPaise: Long, val effectAmountPaise: Long)
+    data class LoanEffectUpdate(
+        val loanId: String,
+        val draftAmountPaise: Long,
+        val effectAmountPaise: Long,
+        val previousStatus: String?
+    )
 }
