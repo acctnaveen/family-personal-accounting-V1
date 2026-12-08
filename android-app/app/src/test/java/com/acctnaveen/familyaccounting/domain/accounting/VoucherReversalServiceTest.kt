@@ -4,9 +4,14 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.acctnaveen.familyaccounting.data.local.database.AppDatabase
+import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactionEntity
+import com.acctnaveen.familyaccounting.data.local.entity.CreditCardPaymentAllocationEntity
+import com.acctnaveen.familyaccounting.data.local.entity.CreditCardStatementEntity
+import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
+import com.acctnaveen.familyaccounting.data.local.entity.PersonalLoanAccountEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -35,7 +40,7 @@ class VoucherReversalServiceTest {
         service = VoucherReversalService { database }
 
         database.ledgerDao().insert(
-            LedgerEntity(ledgerId = "bank", ledgerCode = "BANK1", ledgerName = "Bank", accountType = "ASSET")
+            LedgerEntity(ledgerId = "bank", ledgerCode = "BANK1", ledgerName = "Bank", accountType = "ASSET", accountSubType = "BANK", normalBalance = "DEBIT")
         )
         database.ledgerDao().insert(
             LedgerEntity(ledgerId = "expense", ledgerCode = "EXP1", ledgerName = "Expense", accountType = "EXPENSE")
@@ -68,6 +73,122 @@ class VoucherReversalServiceTest {
         assertEquals(15_000L, reversalLines.single { it.ledgerId == "bank" }.debitAmountPaise)
         assertEquals(15_000L, reversalLines.single { it.ledgerId == "expense" }.creditAmountPaise)
         assertEquals("PAYMENT", database.voucherDao().getById("original")?.voucherType)
+    }
+
+    @Test
+    fun reversalReleasesBankStatementMatchAndDeactivatesCardAllocations() = runBlocking {
+        insertOriginalVoucher()
+        database.bankStatementTransactionDao().insert(
+            BankStatementTransactionEntity(
+                statementRowId = "statement-row",
+                importBatchId = "batch-1",
+                sourceFileName = "statement.csv",
+                bankLedgerId = "bank",
+                transactionDate = 1_700_000_000_000L,
+                narration = "Original payment",
+                direction = "DEBIT",
+                amountPaise = 15_000L,
+                sourceRowNumber = 2,
+                sourceFingerprint = "fingerprint-1",
+                status = "MATCHED",
+                matchedJournalEntryId = "original-entry"
+            )
+        )
+        database.ledgerDao().insert(
+            LedgerEntity(
+                ledgerId = "card",
+                ledgerCode = "CC01",
+                ledgerName = "Family Card",
+                accountType = "LIABILITY",
+                accountSubType = "CREDIT_CARD",
+                normalBalance = "CREDIT"
+            )
+        )
+        database.creditCardStatementDao().insertStatement(
+            CreditCardStatementEntity(
+                statementId = "card-statement",
+                cardLedgerId = "card",
+                statementDate = 1_700_000_000_000L,
+                dueDate = 1_702_000_000_000L,
+                totalDuePaise = 15_000L
+            )
+        )
+        database.creditCardStatementDao().insertAllocation(
+            CreditCardPaymentAllocationEntity(
+                allocationId = "card-allocation",
+                statementId = "card-statement",
+                voucherId = "original",
+                allocatedAmountPaise = 15_000L
+            )
+        )
+
+        val result = service.reverseVoucher(context, "original", 1_800_000_000_000L)
+
+        assertTrue(result.message, result.success)
+        val statementRow = database.bankStatementTransactionDao().getById("statement-row")!!
+        assertEquals("IMPORTED", statementRow.status)
+        assertEquals(null, statementRow.matchedJournalEntryId)
+        val allocation = database.creditCardStatementDao().getAllAllocations().single()
+        assertFalse(allocation.isActive)
+        assertNotNull(allocation.removedAt)
+    }
+
+    @Test
+    fun reversalRestoresLinkedPersonalLoanOutstanding() = runBlocking {
+        database.ledgerDao().insert(
+            LedgerEntity(
+                ledgerId = "loan",
+                ledgerCode = "LOAN01",
+                ledgerName = "ABC Finance Loan",
+                accountType = "LIABILITY",
+                accountSubType = "LOAN",
+                normalBalance = "CREDIT"
+            )
+        )
+        database.personalLoanAccountDao().insert(
+            PersonalLoanAccountEntity(
+                loanId = "loan-register",
+                partyName = "ABC Finance",
+                loanDirection = "TAKEN",
+                principalPaise = 100_000L,
+                outstandingPaise = 85_000L,
+                startDate = 1_690_000_000_000L,
+                linkedLedgerId = "loan"
+            )
+        )
+        database.voucherDao().insert(
+            VoucherEntity("original", "PV-LOAN-1", "PAYMENT", 1_700_000_000_000L, "Loan repayment")
+        )
+        database.journalEntryDao().insert(
+            JournalEntryEntity("original-entry", "original", 1_700_000_000_000L)
+        )
+        database.journalLineDao().insertAll(
+            listOf(
+                JournalLineEntity("bank-line", "original-entry", "bank", 0L, 15_000L),
+                JournalLineEntity("loan-line", "original-entry", "loan", 15_000L, 0L)
+            )
+        )
+        database.draftTransactionDao().insert(
+            DraftTransactionEntity(
+                draftId = "loan-sms",
+                sourceType = "SMS",
+                transactionDate = 1_700_000_000_000L,
+                amountPaise = 15_000L,
+                direction = "DEBIT",
+                merchantOrParty = "ABC Finance",
+                narration = "Loan repayment",
+                status = "POSTED",
+                postedVoucherId = "original",
+                confirmedPurpose = "LOAN_REPAYMENT"
+            )
+        )
+
+        val result = service.reverseVoucher(context, "original", 1_800_000_000_000L)
+
+        assertTrue(result.message, result.success)
+        val loan = database.personalLoanAccountDao().getById("loan-register")!!
+        assertEquals(100_000L, loan.outstandingPaise)
+        assertEquals("ACTIVE", loan.status)
     }
 
     @Test
