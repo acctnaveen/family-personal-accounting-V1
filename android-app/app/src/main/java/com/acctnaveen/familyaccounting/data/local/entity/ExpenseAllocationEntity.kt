@@ -19,5 +19,7 @@ data class ExpenseAllocationEntity(
     val allocatedAmountPaise: Long,
     val allocationType: String = "INDIVIDUAL",
     val notes: String? = null,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val isActive: Boolean = true,
+    val removedAt: Long? = null
 )

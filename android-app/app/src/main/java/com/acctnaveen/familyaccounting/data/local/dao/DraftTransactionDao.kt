@@ -249,13 +249,26 @@ interface DraftTransactionDao {
     @Query("""
         UPDATE draft_transactions
         SET postedVoucherId = :replacementVoucherId,
+            status = 'POSTED',
             updatedAt = :updatedAt
         WHERE postedVoucherId = :originalVoucherId
-          AND status = 'POSTED'
+          AND status IN ('POSTED', 'REVERSED')
     """)
     suspend fun relinkPostedVoucherAfterCorrection(
         originalVoucherId: String,
         replacementVoucherId: String,
+        updatedAt: Long = System.currentTimeMillis()
+    ): Int
+
+    @Query("""
+        UPDATE draft_transactions
+        SET status = 'REVERSED',
+            updatedAt = :updatedAt
+        WHERE postedVoucherId = :voucherId
+          AND status = 'POSTED'
+    """)
+    suspend fun markPostedVoucherReversed(
+        voucherId: String,
         updatedAt: Long = System.currentTimeMillis()
     ): Int
 

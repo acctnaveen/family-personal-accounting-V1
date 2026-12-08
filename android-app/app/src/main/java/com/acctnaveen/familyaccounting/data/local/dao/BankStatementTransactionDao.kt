@@ -319,6 +319,15 @@ interface BankStatementTransactionDao {
     suspend fun unmatchIfMatched(rowId: String): Int
 
     @Query("""
+        UPDATE bank_statement_transactions
+        SET status = 'IMPORTED',
+            matchedJournalEntryId = NULL
+        WHERE status = 'MATCHED'
+          AND matchedJournalEntryId IN (:journalEntryIds)
+    """)
+    suspend fun unmatchForReversedEntries(journalEntryIds: List<String>): Int
+
+    @Query("""
         DELETE FROM bank_statement_transactions
         WHERE importBatchId = :batchId
     """)

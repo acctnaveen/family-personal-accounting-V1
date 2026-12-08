@@ -53,6 +53,12 @@ interface CreditCardStatementDao {
     @Query("UPDATE credit_card_payment_allocations SET isActive = 0, removedAt = :removedAt WHERE allocationId = :allocationId AND isActive = 1")
     suspend fun deactivateAllocation(allocationId: String, removedAt: Long = System.currentTimeMillis()): Int
 
+    @Query("UPDATE credit_card_payment_allocations SET isActive = 0, removedAt = :removedAt WHERE voucherId = :voucherId AND isActive = 1")
+    suspend fun deactivateAllocationsForVoucher(voucherId: String, removedAt: Long = System.currentTimeMillis()): Int
+
+    @Query("UPDATE credit_card_payment_allocations SET voucherId = :replacementVoucherId WHERE voucherId = :originalVoucherId AND isActive = 1")
+    suspend fun relinkActiveAllocationsForCorrection(originalVoucherId: String, replacementVoucherId: String): Int
+
     @Query("DELETE FROM credit_card_payment_allocations")
     suspend fun clearAllAllocations()
 

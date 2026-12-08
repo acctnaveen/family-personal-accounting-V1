@@ -45,6 +45,9 @@ interface PersonalLoanAccountDao {
         partyName: String
     ): PersonalLoanAccountEntity?
 
+    @Query("SELECT * FROM personal_loan_accounts")
+    suspend fun getAllSnapshot(): List<PersonalLoanAccountEntity>
+
     @Query("SELECT * FROM personal_loan_accounts WHERE status = 'ACTIVE' ORDER BY nextDueDate ASC")
     fun observeActive(): Flow<List<PersonalLoanAccountEntity>>
 }
