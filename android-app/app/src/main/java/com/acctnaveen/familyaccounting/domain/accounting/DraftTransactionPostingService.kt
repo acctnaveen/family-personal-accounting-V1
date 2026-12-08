@@ -486,6 +486,7 @@ class DraftTransactionPostingService(
 
                 var loanRegisterEffectLoanId: String? = null
                 var loanRegisterEffectApplied = false
+                var loanRegisterPreviousStatus: String? = null
 
                 // If a personal loan register is linked to this ledger and counterparty,
                 // keep principal outstanding in step with repayments/recoveries.
@@ -511,6 +512,7 @@ class DraftTransactionPostingService(
                             )
                             loanRegisterEffectLoanId = loan.loanId
                             loanRegisterEffectApplied = true
+                            loanRegisterPreviousStatus = loan.status
                         }
                     }
                     "LOAN_RECOVERY" -> {
@@ -559,6 +561,7 @@ class DraftTransactionPostingService(
                         loanRegisterEffectApplied = loanRegisterEffectApplied,
                         loanRegisterEffectLoanId = loanRegisterEffectLoanId,
                         loanRegisterEffectAmountPaise = if (loanRegisterEffectApplied) postingAmountPaise else 0L,
+                        loanRegisterPreviousStatus = loanRegisterPreviousStatus,
                         updatedAt = now
                     )
                 )
@@ -922,6 +925,7 @@ class DraftTransactionPostingService(
                     loanRegisterEffectApplied = true,
                     loanRegisterEffectLoanId = loan.loanId,
                     loanRegisterEffectAmountPaise = principalPaise,
+                    loanRegisterPreviousStatus = loan.status,
                     updatedAt = now
                 ))
                 DraftPostingResult(true, "EMI posted with separate principal, interest and charges.", voucherId)
