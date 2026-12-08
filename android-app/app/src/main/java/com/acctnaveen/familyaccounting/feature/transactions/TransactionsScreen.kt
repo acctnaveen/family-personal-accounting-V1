@@ -143,6 +143,7 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
     var ledgerError by remember { mutableStateOf("") }
 
     var voucherNumberPreview by remember { mutableStateOf("") }
+    var manualVoucherNumber by remember { mutableStateOf("") }
     var previewRefreshKey by remember { mutableStateOf(0) }
 
     var voucherDate by remember {
@@ -663,7 +664,7 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
 
                         val voucher = VoucherEntity(
                             voucherId = voucherId,
-                            voucherNumber = "",
+                            voucherNumber = manualVoucherNumber.trim(),
                             voucherType = selectedType,
                             voucherDate = dateMillis,
                             narration = narration.trim(),
@@ -699,6 +700,7 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
                         if (result.success) {
                             previewRefreshKey += 1
                             narration = ""
+                            manualVoucherNumber = ""
                             selectedAccountId = ""
                             lines.clear()
                             lines.add(VoucherLineInput())
