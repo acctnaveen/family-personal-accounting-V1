@@ -31,6 +31,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
@@ -1390,12 +1391,12 @@ private fun SmsDraftCard(
     var editedNarration by remember(draft.draftId) {
         mutableStateOf(draft.narration)
     }
-    var metadataBookName by remember(draft.draftId) { mutableStateOf("") }
-    var metadataReferenceNumber by remember(draft.draftId) { mutableStateOf("") }
-    var metadataBankReference by remember(draft.draftId) { mutableStateOf(draft.transactionReference.orEmpty()) }
-    var metadataReferenceDate by remember(draft.draftId) { mutableStateOf("") }
-    var metadataPreparedBy by remember(draft.draftId) { mutableStateOf("") }
-    var metadataApprovedBy by remember(draft.draftId) { mutableStateOf("") }
+    var metadataBookName by rememberSaveable(draft.draftId) { mutableStateOf("") }
+    var metadataReferenceNumber by rememberSaveable(draft.draftId) { mutableStateOf("") }
+    var metadataBankReference by rememberSaveable(draft.draftId) { mutableStateOf(draft.transactionReference.orEmpty()) }
+    var metadataReferenceDate by rememberSaveable(draft.draftId) { mutableStateOf("") }
+    var metadataPreparedBy by rememberSaveable(draft.draftId) { mutableStateOf("") }
+    var metadataApprovedBy by rememberSaveable(draft.draftId) { mutableStateOf("") }
     val smsVoucherMetadata = remember(metadataBookName, metadataReferenceNumber, metadataBankReference, metadataReferenceDate, metadataPreparedBy, metadataApprovedBy) {
         SmsVoucherMetadata(
             bookName = metadataBookName.trim().ifBlank { null },
