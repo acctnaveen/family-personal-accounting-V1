@@ -484,6 +484,9 @@ class DraftTransactionPostingService(
                     )
                 }
 
+                var loanRegisterEffectLoanId: String? = null
+                var loanRegisterEffectApplied = false
+
                 // If a personal loan register is linked to this ledger and counterparty,
                 // keep principal outstanding in step with repayments/recoveries.
                 if (!allowManualLedgerMapping) when (purpose) {
@@ -506,6 +509,8 @@ class DraftTransactionPostingService(
                                     updatedAt = now
                                 )
                             )
+                            loanRegisterEffectLoanId = loan.loanId
+                            loanRegisterEffectApplied = true
                         }
                     }
                     "LOAN_RECOVERY" -> {
@@ -527,6 +532,8 @@ class DraftTransactionPostingService(
                                     updatedAt = now
                                 )
                             )
+                            loanRegisterEffectLoanId = loan.loanId
+                            loanRegisterEffectApplied = true
                         }
                     }
                 }
@@ -547,6 +554,11 @@ class DraftTransactionPostingService(
                         merchantOrParty = postingPartyName,
                         narration = postingNarrationText,
                         postedVoucherId = voucherId,
+                        loanRegisterEffectChecked = allowManualLedgerMapping ||
+                            purpose in setOf("LOAN_REPAYMENT", "LOAN_RECOVERY"),
+                        loanRegisterEffectApplied = loanRegisterEffectApplied,
+                        loanRegisterEffectLoanId = loanRegisterEffectLoanId,
+                        loanRegisterEffectAmountPaise = if (loanRegisterEffectApplied) postingAmountPaise else 0L,
                         updatedAt = now
                     )
                 )
