@@ -1072,7 +1072,6 @@ class DraftTransactionPostingService(
         draftId: String
     ): DraftPostingResult {
 
-        if (metadata.referenceDateInvalid) return rejected("Enter the reference date as YYYY-MM-DD, or leave it blank.")
         if (draftId.isBlank()) {
             return rejected("Invalid SMS draft.")
         }
