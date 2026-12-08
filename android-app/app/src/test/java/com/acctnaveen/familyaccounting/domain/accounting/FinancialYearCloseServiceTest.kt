@@ -199,6 +199,39 @@ class FinancialYearCloseServiceTest {
     }
 
     @Test
+    fun postedActivityInNextYearBlocksCarryForwardUntilReconciled() = runBlocking {
+        val year = createYear(2026)
+        createLedgers()
+        createEntry(
+            "OPENING_BALANCE",
+            year.startDate,
+            year.financialYearId,
+            "Initial opening",
+            listOf(line("cash", debit = 100_000L), line("capital", credit = 100_000L))
+        )
+        val nextYear = FinancialYearResolver.entityFor(
+            FinancialYearCalculator.forStartYear(2027),
+            ist
+        )
+        database.financialYearDao().insert(nextYear)
+        createEntry(
+            "JOURNAL",
+            millis(2027, 5, 1),
+            nextYear.financialYearId,
+            "Already posted next-year transaction",
+            listOf(line("expense", debit = 5_000L), line("cash", credit = 5_000L))
+        )
+
+        val result = service.closeFinancialYear(year.financialYearId, "retained")
+
+        assertTrue(!result.success)
+        assertTrue(result.message.contains("next financial year", ignoreCase = true))
+        assertEquals("OPEN", database.financialYearDao().getById(year.financialYearId)!!.status)
+        assertEquals("OPEN", database.financialYearDao().getById("FY-2027")!!.status)
+        assertEquals(2, database.journalEntryDao().getAll().size)
+    }
+
+    @Test
     fun invalidHistoryBlocksCloseWithoutCreatingNextYear() = runBlocking {
         val year = createYear(2026)
         createLedgers()
