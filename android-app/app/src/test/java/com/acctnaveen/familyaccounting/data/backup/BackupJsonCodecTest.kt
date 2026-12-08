@@ -357,7 +357,8 @@ class BackupJsonCodecTest {
             loanRegisterEffectChecked = true,
             loanRegisterEffectApplied = true,
             loanRegisterEffectLoanId = "LOAN-001",
-            loanRegisterEffectAmountPaise = 125_000L
+            loanRegisterEffectAmountPaise = 125_000L,
+            loanRegisterPreviousStatus = "OVERDUE"
         )
         val original = sampleModel().copy(draftTransactions = listOf(draft))
 
