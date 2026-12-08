@@ -120,7 +120,7 @@ private data class DashboardData(
         get() = runCatching {
             bankAccounts.distinctBy { it.ledgerId ?: "${it.bankName}:${it.accountLast4}" }
                 .mapNotNull { it.ledgerBalancePaise }
-                .fold(0L, Math::addExact)
+                .fold(0L) { total, balance -> Math.addExact(total, balance) }
         }.getOrNull()
 }
 
