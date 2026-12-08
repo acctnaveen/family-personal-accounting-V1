@@ -1969,13 +1969,15 @@ private fun SmsDraftCard(
                 }
                 Button(
                     onClick = {
-                        onPostEmi(
-                            emiPrincipalPaise!!, emiInterestPaise!!, emiChargesPaise!!,
-                            emiInterestLedgerId, emiChargesLedgerId,
-                            editedAmountPaise ?: 0L, editedParty, editedNarration,
-                            editedTransactionDateMillis ?: draft.transactionDate,
-                            smsVoucherMetadata
-                        )
+                        val amountPaise = editedAmountPaise ?: return@Button
+                        val specs = buildList {
+                            add(SmsCommonLineSpec("loan", selectedCategoryLedgerId, emiPrincipalPaise!!, 0L))
+                            if (emiInterestPaise!! > 0L) add(SmsCommonLineSpec("interest", emiInterestLedgerId, emiInterestPaise, 0L))
+                            if (emiChargesPaise!! > 0L) add(SmsCommonLineSpec("charges", emiChargesLedgerId, emiChargesPaise, 0L))
+                            add(SmsCommonLineSpec("bank", selectedBankLedgerId, 0L, amountPaise))
+                        }
+                        openCommonSmsForm("JOURNAL", editedTransactionDateMillis ?: draft.transactionDate,
+                            editedNarration, specs, "EMI")
                     },
                     enabled = !isProcessing && splitMatches &&
                         selectedBankLedgerId.isNotBlank() && selectedCategoryLedgerId.isNotBlank() &&
@@ -2027,7 +2029,13 @@ private fun SmsDraftCard(
                 Button(
                     onClick = {
                         val amountPaise = editedAmountPaise ?: return@Button
-                        onPostCardPurchase(selectedCardExpenseLedgerId, amountPaise, editedParty, editedNarration, editedTransactionDateMillis ?: draft.transactionDate, smsVoucherMetadata)
+                        openCommonSmsForm(
+                            "JOURNAL", editedTransactionDateMillis ?: draft.transactionDate, editedNarration,
+                            listOf(
+                                SmsCommonLineSpec("expense", selectedCardExpenseLedgerId, amountPaise, 0L),
+                                SmsCommonLineSpec("card", selectedCategoryLedgerId, 0L, amountPaise)
+                            ), "CARD"
+                        )
                     },
                     enabled = !isProcessing && selectedCategoryLedgerId.isNotBlank() &&
                         selectedCardExpenseLedgerId.isNotBlank() && editedAmountPaise != null && editedAmountPaise > 0L && editedNarration.isNotBlank(),
@@ -2204,7 +2212,13 @@ private fun SmsDraftCard(
                 Button(
                     onClick = {
                         val amountPaise = editedAmountPaise ?: return@Button
-                        onPostManual(manualDebitLedgerId, manualCreditLedgerId, amountPaise, editedParty, editedNarration, editedTransactionDateMillis ?: draft.transactionDate, smsVoucherMetadata)
+                        openCommonSmsForm(
+                            "JOURNAL", editedTransactionDateMillis ?: draft.transactionDate, editedNarration,
+                            listOf(
+                                SmsCommonLineSpec("debit", manualDebitLedgerId, amountPaise, 0L),
+                                SmsCommonLineSpec("credit", manualCreditLedgerId, 0L, amountPaise)
+                            ), "MANUAL"
+                        )
                     },
                     enabled = !isProcessing && manualDebitLedgerId.isNotBlank() &&
                         manualCreditLedgerId.isNotBlank() && manualDebitLedgerId != manualCreditLedgerId &&
@@ -2265,7 +2279,24 @@ private fun SmsDraftCard(
             Button(
                 onClick = {
                     val amountPaise = editedAmountPaise ?: return@Button
-                    onPost(amountPaise, editedParty, editedNarration, editedTransactionDateMillis ?: draft.transactionDate, smsVoucherMetadata)
+                    val specs = if (direction == "DEBIT") {
+                        listOf(
+                            SmsCommonLineSpec("category", selectedCategoryLedgerId, amountPaise, 0L),
+                            SmsCommonLineSpec("bank", selectedBankLedgerId, 0L, amountPaise)
+                        )
+                    } else {
+                        listOf(
+                            SmsCommonLineSpec("bank", selectedBankLedgerId, amountPaise, 0L),
+                            SmsCommonLineSpec("category", selectedCategoryLedgerId, 0L, amountPaise)
+                        )
+                    }
+                    openCommonSmsForm(
+                        if (direction == "DEBIT") "PAYMENT" else "RECEIPT",
+                        editedTransactionDateMillis ?: draft.transactionDate,
+                        editedNarration,
+                        specs,
+                        "NORMAL"
+                    )
                 },
                 enabled = !isProcessing &&
                     canPost &&
