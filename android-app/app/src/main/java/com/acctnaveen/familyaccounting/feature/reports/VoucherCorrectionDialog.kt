@@ -63,6 +63,7 @@ fun VoucherCorrectionDialog(
     var narration by remember(voucherId) { mutableStateOf("") }
     var voucherDate by remember(voucherId) { mutableStateOf("") }
     var referenceNo by remember(voucherId) { mutableStateOf("") }
+    var bankReference by remember(voucherId) { mutableStateOf("") }
     var referenceDate by remember(voucherId) { mutableStateOf("") }
     var voucherMode by remember(voucherId) { mutableStateOf("ACCOUNTING") }
     var bookName by remember(voucherId) { mutableStateOf("") }
@@ -94,7 +95,8 @@ fun VoucherCorrectionDialog(
                 narration = data.first.narration.substringAfter(" | ", data.first.narration)
                 voucherDate = Instant.ofEpochMilli(data.first.voucherDate)
                     .atZone(IndianDateTime.zone).toLocalDate().toString()
-                referenceNo = data.first.externalReference.orEmpty()
+                referenceNo = data.first.referenceNumber.orEmpty()
+                bankReference = data.first.externalReference.orEmpty()
                 referenceDate = data.first.referenceDate?.let {
                     Instant.ofEpochMilli(it).atZone(IndianDateTime.zone).toLocalDate().toString()
                 }.orEmpty()
@@ -153,6 +155,13 @@ fun VoucherCorrectionDialog(
                         value = referenceNo,
                         onValueChange = { referenceNo = it; error = "" },
                         label = { Text("Reference / Invoice / Cheque / UTR No.") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = bankReference,
+                        onValueChange = { bankReference = it; error = "" },
+                        label = { Text("Bank / UTR Reference (optional)") },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
                     )
@@ -302,7 +311,8 @@ fun VoucherCorrectionDialog(
                                     correctedLines = correctedLines,
                                     correctionDate = System.currentTimeMillis(),
                                     correctedVoucherDate = correctionMillis,
-                                    correctedExternalReference = referenceNo.trim().ifBlank { null },
+                                    correctedExternalReference = bankReference.trim().ifBlank { null },
+                                    correctedReferenceNumber = referenceNo.trim().ifBlank { null },
                                     correctedReferenceDate = parsedReferenceDate,
                                     correctedVoucherMode = voucherMode.trim().ifBlank { "ACCOUNTING" },
                                     correctedBookName = bookName.trim().ifBlank { null },
