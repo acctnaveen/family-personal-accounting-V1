@@ -55,7 +55,7 @@ fun GlobalSearchDialog(
     }
 
     val term = query.trim().lowercase(Locale.ROOT)
-    val rows = remember(term, vouchers, ledgers, drafts) {
+    val rows = remember(term, vouchers, ledgers, drafts, onOpenVoucher, onOpenLedger, onOpenDraft) {
         if (term.isBlank()) emptyList() else buildList {
             vouchers.asSequence()
                 .filter { it.voucherNumber.contains(term, true) || it.narration.contains(term, true) ||

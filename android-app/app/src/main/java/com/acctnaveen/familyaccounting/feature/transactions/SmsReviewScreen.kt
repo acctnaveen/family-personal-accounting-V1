@@ -1396,7 +1396,7 @@ private fun SmsDraftCard(
     var metadataReferenceDate by remember(draft.draftId) { mutableStateOf("") }
     var metadataPreparedBy by remember(draft.draftId) { mutableStateOf("") }
     var metadataApprovedBy by remember(draft.draftId) { mutableStateOf("") }
-    val smsVoucherMetadata = remember(metadataBookName, metadataReferenceNumber, metadataReferenceDate, metadataPreparedBy, metadataApprovedBy) {
+    val smsVoucherMetadata = remember(metadataBookName, metadataReferenceNumber, metadataBankReference, metadataReferenceDate, metadataPreparedBy, metadataApprovedBy) {
         SmsVoucherMetadata(
             bookName = metadataBookName.trim().ifBlank { null },
             referenceNumber = metadataReferenceNumber.trim().ifBlank { null },
