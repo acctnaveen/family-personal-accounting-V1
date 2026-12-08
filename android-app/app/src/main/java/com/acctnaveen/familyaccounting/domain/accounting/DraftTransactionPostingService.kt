@@ -919,7 +919,10 @@ class DraftTransactionPostingService(
         outgoingBankLedgerId: String,
         incomingBankLedgerId: String,
         userConfirmed: Boolean,
-        metadata: SmsVoucherMetadata = SmsVoucherMetadata()
+        metadata: SmsVoucherMetadata = SmsVoucherMetadata(),
+        editedAmountPaise: Long? = null,
+        editedVoucherDate: Long? = null,
+        editedNarration: String? = null
     ): DraftPostingResult {
         if (metadata.referenceDateInvalid) return rejected("Enter the reference date as YYYY-MM-DD, or leave it blank.")
         if (!userConfirmed) return rejected("Please confirm the proposed own-account transfer before posting.")
@@ -1021,12 +1024,15 @@ class DraftTransactionPostingService(
                 }
 
                 val now = System.currentTimeMillis()
+                val postingAmountPaise = editedAmountPaise ?: outgoing.amountPaise
+                if (postingAmountPaise <= 0L) return@withTransaction rejected("Contra amount must be greater than zero.")
                 val voucherId = UUID.randomUUID().toString()
                 val entryId = UUID.randomUUID().toString()
                 val voucherDao = database.voucherDao()
                 val voucherType = VoucherType.CONTRA.name
                 // Both records use one canonical date: the later bank movement date.
-                val contraPostingDate = maxOf(outgoing.transactionDate, incoming.transactionDate)
+                val contraPostingDate = editedVoucherDate ?: maxOf(outgoing.transactionDate, incoming.transactionDate)
+                if (contraPostingDate < 0L) return@withTransaction rejected("Contra voucher date is invalid.")
                 val numberStem = VoucherNumberGenerator.numberStem(voucherType, contraPostingDate)
                 val voucherNumber = VoucherNumberGenerator.nextNumber(
                     voucherType, outgoing.transactionDate, voucherDao.getByVoucherNumberPrefix(numberStem)
@@ -1039,7 +1045,8 @@ class DraftTransactionPostingService(
                     voucherNumber = voucherNumber,
                     voucherType = voucherType,
                     voucherDate = contraPostingDate,
-                    narration = "Own account transfer: ${outgoing.bankName} XXXX${outgoing.accountLast4} to ${incoming.bankName} XXXX${incoming.accountLast4} [SMS pair]",
+                    narration = editedNarration?.trim()?.takeIf { it.isNotBlank() }
+                        ?: "Own account transfer: ${outgoing.bankName} XXXX${outgoing.accountLast4} to ${incoming.bankName} XXXX${incoming.accountLast4} [SMS pair]",
                     externalReference = metadata.bankReference?.trim()?.ifBlank { null }
                         ?: outgoing.transactionReference ?: incoming.transactionReference,
                     referenceDate = metadata.referenceDate,
@@ -1058,7 +1065,7 @@ class DraftTransactionPostingService(
                         lineId = UUID.randomUUID().toString(),
                         entryId = entryId,
                         ledgerId = incomingBankLedgerId,
-                        debitAmountPaise = outgoing.amountPaise,
+                        debitAmountPaise = postingAmountPaise,
                         creditAmountPaise = 0L
                     ),
                     JournalLineEntity(
@@ -1066,7 +1073,7 @@ class DraftTransactionPostingService(
                         entryId = entryId,
                         ledgerId = outgoingBankLedgerId,
                         debitAmountPaise = 0L,
-                        creditAmountPaise = outgoing.amountPaise
+                        creditAmountPaise = postingAmountPaise
                     )
                 )
                 if (!validator.validate(lines)) {
@@ -1074,8 +1081,8 @@ class DraftTransactionPostingService(
                 }
 
                 postingService.postVoucherInTransaction(database, voucher, entry, lines)
-                draftDao.update(outgoing.copy(status = "POSTED", postedVoucherId = voucherId, updatedAt = now))
-                draftDao.update(incoming.copy(status = "POSTED", postedVoucherId = voucherId, updatedAt = now))
+                draftDao.update(outgoing.copy(status = "POSTED", amountPaise = postingAmountPaise, postedVoucherId = voucherId, updatedAt = now))
+                draftDao.update(incoming.copy(status = "POSTED", amountPaise = postingAmountPaise, postedVoucherId = voucherId, updatedAt = now))
 
                 DraftPostingResult(
                     success = true,
