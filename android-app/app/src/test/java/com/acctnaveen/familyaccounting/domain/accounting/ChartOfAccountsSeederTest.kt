@@ -52,6 +52,22 @@ class ChartOfAccountsSeederTest {
     }
 
     @Test
+    fun defaultChartAssignsStableCashFlowSubtypesByLedgerCode() {
+        val byCode = ChartOfAccountsSeeder.defaultChart.associateBy { it.code }
+        assertEquals(AccountSubType.CASH, byCode["1010"]?.accountSubType)
+        assertEquals(AccountSubType.BANK, byCode["1020"]?.accountSubType)
+        assertEquals(AccountSubType.WALLET, byCode["1040"]?.accountSubType)
+        assertEquals(AccountSubType.INVESTMENT, byCode["1050"]?.accountSubType)
+        assertEquals(AccountSubType.INVESTMENT, byCode["1060"]?.accountSubType)
+        assertEquals(AccountSubType.INVESTMENT, byCode["1070"]?.accountSubType)
+        assertEquals(AccountSubType.INVESTMENT, byCode["1080"]?.accountSubType)
+        assertEquals(AccountSubType.INVESTMENT, byCode["1090"]?.accountSubType)
+        assertEquals(AccountSubType.INVESTMENT, byCode["1100"]?.accountSubType)
+        assertEquals(AccountSubType.BORROWING, byCode["2060"]?.accountSubType)
+        assertEquals(AccountSubType.CAPITAL, byCode["3010"]?.accountSubType)
+    }
+
+    @Test
     fun chartContainsUsefulPersonalFinanceLedgers() {
         val names = ChartOfAccountsSeeder.defaultChart.map { it.name }.toSet()
 
