@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.core.ui.components.FinanceScreenHero
+import com.acctnaveen.familyaccounting.feature.accounts.LedgerPickerWithCreate
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialScheduleMatch
@@ -1802,10 +1803,16 @@ private fun SmsDraftCard(
             }
 
             if (!manualMappingEnabled && (direction == "DEBIT" || direction == "CREDIT") && !specialWorkflowRequired && !isEmiWorkflow && !isCardPurchaseWorkflow) {
-                LedgerDropdown(
+                LedgerPickerWithCreate(
                     ledgers = categoryLedgers,
                     selectedLedgerId = selectedCategoryLedgerId,
-                    placeholder = "Select category",
+                    enabled = !isProcessing,
+                    initialAccountType = when (chosenPurpose) {
+                        "LOAN_GIVEN", "LOAN_RECOVERY", "CASH_WITHDRAWAL", "CASH_DEPOSIT" -> "ASSET"
+                        "LOAN_RECEIVED", "LOAN_REPAYMENT", "CARD_BILL_SETTLEMENT" -> "LIABILITY"
+                        else -> if (direction == "DEBIT") "EXPENSE" else "INCOME"
+                    },
+                    placeholder = "Select or create the correct account",
                     onSelected = { ledgerId ->
                         onCategorySelected(ledgerId)
                         val selectedLedger = allPostableLedgers.firstOrNull { it.ledgerId == ledgerId }
@@ -1816,9 +1823,10 @@ private fun SmsDraftCard(
                         }
                         if (selectedLedger != null &&
                             !selectedLedger.accountType.equals(expectedType, ignoreCase = true)
-                        ) {
-                            manualMappingEnabled = true
-                        }
+                        ) manualMappingEnabled = true
+                    },
+                    onLedgerCreated = { created ->
+                        onCategorySelected(created.ledgerId)
                     }
                 )
 
@@ -1893,9 +1901,25 @@ private fun SmsDraftCard(
             }
             if (manualMappingEnabled) {
                 Text("Debit ledger (Dr)", style = MaterialTheme.typography.labelLarge)
-                LedgerDropdown(allPostableLedgers, manualDebitLedgerId, "Select any debit ledger") { manualDebitLedgerId = it }
+                LedgerPickerWithCreate(
+                    ledgers = allPostableLedgers,
+                    selectedLedgerId = manualDebitLedgerId,
+                    enabled = !isProcessing,
+                    initialAccountType = "ASSET",
+                    placeholder = "Select or create any debit ledger",
+                    onSelected = { manualDebitLedgerId = it },
+                    onLedgerCreated = { created -> manualDebitLedgerId = created.ledgerId }
+                )
                 Text("Credit ledger (Cr)", style = MaterialTheme.typography.labelLarge)
-                LedgerDropdown(allPostableLedgers, manualCreditLedgerId, "Select any credit ledger") { manualCreditLedgerId = it }
+                LedgerPickerWithCreate(
+                    ledgers = allPostableLedgers,
+                    selectedLedgerId = manualCreditLedgerId,
+                    enabled = !isProcessing,
+                    initialAccountType = "INCOME",
+                    placeholder = "Select or create any credit ledger",
+                    onSelected = { manualCreditLedgerId = it },
+                    onLedgerCreated = { created -> manualCreditLedgerId = created.ledgerId }
+                )
                 val drName = allPostableLedgers.firstOrNull { it.ledgerId == manualDebitLedgerId }?.ledgerName
                 val crName = allPostableLedgers.firstOrNull { it.ledgerId == manualCreditLedgerId }?.ledgerName
                 if (drName != null && crName != null) {
