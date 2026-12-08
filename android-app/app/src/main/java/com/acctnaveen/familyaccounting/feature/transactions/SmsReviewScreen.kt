@@ -687,7 +687,8 @@ fun SmsReviewScreen() {
                     bankReference = updatedVoucher.externalReference,
                     referenceDate = updatedVoucher.referenceDate,
                     preparedBy = updatedVoucher.preparedBy,
-                    approvedBy = updatedVoucher.approvedBy
+                    approvedBy = updatedVoucher.approvedBy,
+                    voucherNumber = updatedVoucher.voucherNumber
                 )
                 contraPosting = true
                 scope.launch {
