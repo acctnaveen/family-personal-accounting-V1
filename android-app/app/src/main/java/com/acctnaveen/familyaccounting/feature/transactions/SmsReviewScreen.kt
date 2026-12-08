@@ -1331,8 +1331,8 @@ private fun SmsDraftCard(
     val editedTransactionDateMillis = runCatching {
         LocalDate.parse(editedTransactionDate.trim()).atStartOfDay(IndianDateTime.zone).toInstant().toEpochMilli()
     }.getOrNull()
-    var availablePostableLedgers by remember(draft.draftId, allPostableLedgers) {
-        mutableStateOf(allPostableLedgers)
+    var availableLedgers by remember(draft.draftId, categoryLedgers) {
+        mutableStateOf(categoryLedgers)
     }
     var editedAmount by remember(draft.draftId) {
         mutableStateOf(BigDecimal.valueOf(draft.amountPaise, 2).toPlainString())
@@ -1667,7 +1667,7 @@ private fun SmsDraftCard(
                 )
                 Text("Loan liability ledger", style = MaterialTheme.typography.labelLarge)
                 LedgerDropdown(
-                    ledgers = categoryLedgers,
+                    ledgers = availableLedgers,
                     selectedLedgerId = selectedCategoryLedgerId,
                     placeholder = "Select the linked loan payable ledger",
                     onSelected = onCategorySelected
@@ -1812,7 +1812,7 @@ private fun SmsDraftCard(
                     placeholder = "Select or create the correct account",
                     onSelected = { ledgerId ->
                         onCategorySelected(ledgerId)
-                        val selectedLedger = categoryLedgers.firstOrNull { it.ledgerId == ledgerId }
+                        val selectedLedger = availableLedgers.firstOrNull { it.ledgerId == ledgerId }
                         val expectedType = when (chosenPurpose) {
                             "LOAN_GIVEN", "LOAN_RECOVERY", "CASH_WITHDRAWAL", "CASH_DEPOSIT" -> "ASSET"
                             "LOAN_RECEIVED", "LOAN_REPAYMENT", "CARD_BILL_SETTLEMENT" -> "LIABILITY"
@@ -1823,7 +1823,7 @@ private fun SmsDraftCard(
                         ) manualMappingEnabled = true
                     },
                     onLedgerCreated = { created ->
-                        availablePostableLedgers = (availablePostableLedgers + created).distinctBy { it.ledgerId }
+                        availableLedgers = (availableLedgers + created).distinctBy { it.ledgerId }
                         onCategorySelected(created.ledgerId)
                     }
                 )
@@ -1900,7 +1900,7 @@ private fun SmsDraftCard(
             if (manualMappingEnabled) {
                 Text("Debit ledger (Dr)", style = MaterialTheme.typography.labelLarge)
                 LedgerPickerWithCreate(
-                    ledgers = categoryLedgers,
+                    ledgers = availableLedgers,
                     selectedLedgerId = manualDebitLedgerId,
                     enabled = !isProcessing,
                     initialAccountType = "ASSET",
@@ -1913,7 +1913,7 @@ private fun SmsDraftCard(
                 )
                 Text("Credit ledger (Cr)", style = MaterialTheme.typography.labelLarge)
                 LedgerPickerWithCreate(
-                    ledgers = categoryLedgers,
+                    ledgers = availableLedgers,
                     selectedLedgerId = manualCreditLedgerId,
                     enabled = !isProcessing,
                     initialAccountType = "INCOME",
