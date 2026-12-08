@@ -46,6 +46,7 @@ import com.acctnaveen.familyaccounting.domain.accounting.FinancialScheduleMatch
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialScheduleMatcher
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialScheduleOccurrenceCalculator
 import com.acctnaveen.familyaccounting.domain.accounting.DraftTransactionPostingService
+import com.acctnaveen.familyaccounting.domain.accounting.SmsBankAccountSetupService
 import com.acctnaveen.familyaccounting.domain.accounting.IndianDateTime
 import com.acctnaveen.familyaccounting.domain.accounting.SmsCrossChannelDuplicateMatcher
 import com.acctnaveen.familyaccounting.domain.accounting.SmsDuplicateResolutionService
@@ -1334,6 +1335,12 @@ private fun SmsDraftCard(
     var availableLedgers by remember(draft.draftId, categoryLedgers) {
         mutableStateOf(categoryLedgers)
     }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var showBankSetupDialog by remember(draft.draftId) { mutableStateOf(false) }
+    var bankLast4 by remember(draft.draftId) { mutableStateOf(draft.accountLast4.orEmpty()) }
+    var bankSetupInProgress by remember(draft.draftId) { mutableStateOf(false) }
+    var bankSetupError by remember(draft.draftId) { mutableStateOf("") }
     var editedAmount by remember(draft.draftId) {
         mutableStateOf(BigDecimal.valueOf(draft.amountPaise, 2).toPlainString())
     }
@@ -1378,6 +1385,57 @@ private fun SmsDraftCard(
         draft.amountPaise,
         2
     ).toPlainString()
+
+    if (showBankSetupDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!bankSetupInProgress) showBankSetupDialog = false },
+            title = { Text("Add detected bank account") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Bank: ${draft.bankName.orEmpty()}")
+                    OutlinedTextField(
+                        value = bankLast4,
+                        onValueChange = { bankLast4 = it.filter(Char::isDigit).take(4); bankSetupError = "" },
+                        label = { Text("Account last 4 digits") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text("Only the last four digits are stored. The full account number is never requested.", style = MaterialTheme.typography.bodySmall)
+                    if (bankSetupError.isNotBlank()) Text(bankSetupError, color = MaterialTheme.colorScheme.error)
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !bankSetupInProgress && bankLast4.length == 4,
+                    onClick = {
+                        bankSetupInProgress = true
+                        bankSetupError = ""
+                        scope.launch {
+                            try {
+                                val result = SmsBankAccountSetupService().createOrLink(
+                                    DatabaseProvider.getDatabase(context.applicationContext),
+                                    draft.bankName.orEmpty(),
+                                    bankLast4
+                                )
+                                availableLedgers = (availableLedgers + result.ledger).distinctBy { it.ledgerId }
+                                onBankSelected(result.ledger.ledgerId)
+                                showBankSetupDialog = false
+                            } catch (exception: CancellationException) {
+                                throw exception
+                            } catch (exception: Exception) {
+                                bankSetupError = exception.message ?: "Unable to add this bank account."
+                            } finally {
+                                bankSetupInProgress = false
+                            }
+                        }
+                    }
+                ) { Text(if (bankSetupInProgress) "Adding..." else "Create and link bank") }
+            },
+            dismissButton = {
+                TextButton(enabled = !bankSetupInProgress, onClick = { showBankSetupDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
 
     Card(
         modifier = Modifier.fillMaxWidth()
@@ -1638,17 +1696,35 @@ private fun SmsDraftCard(
                     text = "Select Bank Account",
                     style = MaterialTheme.typography.titleSmall
                 )
-                LedgerDropdown(
-                    ledgers = bankLedgers,
+                LedgerPickerWithCreate(
+                    ledgers = availableLedgers,
                     selectedLedgerId = selectedBankLedgerId,
-                    placeholder = "Select bank / cash account",
-                    onSelected = onBankSelected
+                    enabled = !isProcessing,
+                    requiredAccountType = "ASSET",
+                    initialAccountType = "ASSET",
+                    placeholder = "Select or create bank / cash ledger",
+                    onSelected = onBankSelected,
+                    onLedgerCreated = { created ->
+                        availableLedgers = (availableLedgers + created).distinctBy { it.ledgerId }
+                        onBankSelected(created.ledgerId)
+                    }
                 )
+                if (!draft.bankName.isNullOrBlank()) {
+                    OutlinedButton(
+                        onClick = {
+                            bankLast4 = draft.accountLast4.orEmpty()
+                            bankSetupError = ""
+                            showBankSetupDialog = true
+                        },
+                        enabled = !isProcessing && !bankSetupInProgress,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("＋ Add ${draft.bankName} to Bank Accounts") }
+                }
             }
 
             if (!isCardPurchaseWorkflow && !manualMappingEnabled) {
                 Text(
-                    "SMS bank details are only a hint. Select an existing verified bank ledger; SMS cannot create or reconcile bank accounts.",
+                    "Unmapped bank accounts can be added here. Confirm the last four digits; the app creates and links a bank ledger under Assets → Current Assets → Bank Accounts.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
