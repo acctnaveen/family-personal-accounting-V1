@@ -26,8 +26,8 @@ import java.util.Locale
 
 object BackupJsonCodec {
 
-    private const val CURRENT_BACKUP_FORMAT_VERSION = 2
-    private const val CURRENT_DATABASE_VERSION = 20
+    private const val CURRENT_BACKUP_FORMAT_VERSION = 3
+    private const val CURRENT_DATABASE_VERSION = 21
 
     fun toJson(model: BackupFileModel): String {
         validateModel(model)
@@ -62,6 +62,11 @@ object BackupJsonCodec {
                     put("voucherDate", voucher.voucherDate)
                     put("narration", voucher.narration)
                     put("externalReference", voucher.externalReference)
+                    put("referenceDate", voucher.referenceDate ?: JSONObject.NULL)
+                    put("voucherMode", voucher.voucherMode)
+                    put("bookName", voucher.bookName)
+                    put("preparedBy", voucher.preparedBy)
+                    put("approvedBy", voucher.approvedBy)
                 })
             }
         })
@@ -718,7 +723,12 @@ object BackupJsonCodec {
                         .takeIf { it.isNotBlank() && it != "null" }
                         ?.trim()
                         ?.replace(" ", "")
-                        ?.uppercase(Locale.ROOT)
+                        ?.uppercase(Locale.ROOT),
+                    referenceDate = if (item.isNull("referenceDate")) null else item.optLong("referenceDate"),
+                    voucherMode = item.optString("voucherMode", "ACCOUNTING"),
+                    bookName = item.optString("bookName").takeIf { it.isNotBlank() && it != "null" },
+                    preparedBy = item.optString("preparedBy").takeIf { it.isNotBlank() && it != "null" },
+                    approvedBy = item.optString("approvedBy").takeIf { it.isNotBlank() && it != "null" }
                 )
             },
 
