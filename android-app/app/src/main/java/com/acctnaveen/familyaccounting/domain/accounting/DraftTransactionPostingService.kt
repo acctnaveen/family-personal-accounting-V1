@@ -20,6 +20,7 @@ data class DraftPostingResult(
 data class SmsVoucherMetadata(
     val bookName: String? = null,
     val referenceNumber: String? = null,
+    val bankReference: String? = null,
     val referenceDate: Long? = null,
     val preparedBy: String? = null,
     val approvedBy: String? = null
@@ -363,7 +364,7 @@ class DraftTransactionPostingService(
                     voucherType = voucherType,
                     voucherDate = draft.transactionDate,
                     narration = narration,
-                    externalReference = draft.transactionReference,
+                    externalReference = metadata.bankReference?.trim()?.ifBlank { null } ?: draft.transactionReference,
                     referenceDate = metadata.referenceDate,
                     referenceNumber = metadata.referenceNumber,
                     bookName = metadata.bookName,
@@ -638,7 +639,7 @@ class DraftTransactionPostingService(
                     voucherType = voucherType, voucherDate = draft.transactionDate,
                     narration = "Credit-card purchase - " +
                         listOfNotNull(postingPartyName, postingNarrationText).joinToString(" • ") + " [SMS reviewed]",
-                    externalReference = draft.transactionReference,
+                    externalReference = metadata.bankReference?.trim()?.ifBlank { null } ?: draft.transactionReference,
                     referenceDate = metadata.referenceDate,
                     referenceNumber = metadata.referenceNumber,
                     bookName = metadata.bookName,
@@ -852,7 +853,7 @@ class DraftTransactionPostingService(
                     voucherId = voucherId, voucherNumber = number,
                     voucherType = voucherType, voucherDate = draft.transactionDate,
                     narration = "EMI repayment - " + listOfNotNull(postingPartyName ?: loan.partyName, postingNarrationText).joinToString(" • ") + " [SMS reviewed]",
-                    externalReference = draft.transactionReference,
+                    externalReference = metadata.bankReference?.trim()?.ifBlank { null } ?: draft.transactionReference,
                     referenceDate = metadata.referenceDate,
                     referenceNumber = metadata.referenceNumber,
                     bookName = metadata.bookName,
@@ -1010,7 +1011,8 @@ class DraftTransactionPostingService(
                     voucherType = voucherType,
                     voucherDate = contraPostingDate,
                     narration = "Own account transfer: ${outgoing.bankName} XXXX${outgoing.accountLast4} to ${incoming.bankName} XXXX${incoming.accountLast4} [SMS pair]",
-                    externalReference = outgoing.transactionReference ?: incoming.transactionReference,
+                    externalReference = metadata.bankReference?.trim()?.ifBlank { null }
+                        ?: outgoing.transactionReference ?: incoming.transactionReference,
                     referenceDate = metadata.referenceDate,
                     referenceNumber = metadata.referenceNumber,
                     bookName = metadata.bookName,

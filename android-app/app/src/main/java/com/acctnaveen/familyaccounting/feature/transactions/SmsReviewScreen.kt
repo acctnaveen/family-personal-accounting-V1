@@ -125,6 +125,7 @@ fun SmsReviewScreen() {
     var contraMessage by remember { mutableStateOf("") }
     var contraBookName by remember { mutableStateOf("") }
     var contraReferenceNumber by remember { mutableStateOf("") }
+    var contraBankReference by remember { mutableStateOf("") }
     var contraReferenceDate by remember { mutableStateOf("") }
     var contraPreparedBy by remember { mutableStateOf("") }
     var contraApprovedBy by remember { mutableStateOf("") }
@@ -540,8 +541,8 @@ fun SmsReviewScreen() {
                         onReferenceNumberChange = { contraReferenceNumber = it },
                         referenceDate = contraReferenceDate,
                         onReferenceDateChange = { contraReferenceDate = it },
-                        bankReference = outgoing?.transactionReference.orEmpty(),
-                        onBankReferenceChange = {},
+                        bankReference = contraBankReference,
+                        onBankReferenceChange = { contraBankReference = it },
                         preparedBy = contraPreparedBy,
                         onPreparedByChange = { contraPreparedBy = it },
                         approvedBy = contraApprovedBy,
@@ -588,6 +589,7 @@ fun SmsReviewScreen() {
                                         metadata = SmsVoucherMetadata(
                                             bookName = contraBookName.trim().ifBlank { null },
                                             referenceNumber = contraReferenceNumber.trim().ifBlank { null },
+                                            bankReference = contraBankReference.trim().ifBlank { null },
                                             referenceDate = contraReferenceDate.trim().takeIf { it.isNotBlank() }?.let { value ->
                                                 runCatching { LocalDate.parse(value).atStartOfDay(IndianDateTime.zone).toInstant().toEpochMilli() }.getOrNull()
                                             },
@@ -1390,6 +1392,7 @@ private fun SmsDraftCard(
     }
     var metadataBookName by remember(draft.draftId) { mutableStateOf("") }
     var metadataReferenceNumber by remember(draft.draftId) { mutableStateOf("") }
+    var metadataBankReference by remember(draft.draftId) { mutableStateOf(draft.transactionReference.orEmpty()) }
     var metadataReferenceDate by remember(draft.draftId) { mutableStateOf("") }
     var metadataPreparedBy by remember(draft.draftId) { mutableStateOf("") }
     var metadataApprovedBy by remember(draft.draftId) { mutableStateOf("") }
@@ -1397,6 +1400,7 @@ private fun SmsDraftCard(
         SmsVoucherMetadata(
             bookName = metadataBookName.trim().ifBlank { null },
             referenceNumber = metadataReferenceNumber.trim().ifBlank { null },
+            bankReference = metadataBankReference.trim().ifBlank { null },
             referenceDate = metadataReferenceDate.trim().takeIf { it.isNotBlank() }?.let { value ->
                 runCatching { LocalDate.parse(value).atStartOfDay(IndianDateTime.zone).toInstant().toEpochMilli() }.getOrNull()
             },
@@ -1498,8 +1502,8 @@ private fun SmsDraftCard(
         onReferenceNumberChange = { metadataReferenceNumber = it },
         referenceDate = metadataReferenceDate,
         onReferenceDateChange = { metadataReferenceDate = it },
-        bankReference = draft.transactionReference.orEmpty(),
-        onBankReferenceChange = {},
+        bankReference = metadataBankReference,
+        onBankReferenceChange = { metadataBankReference = it },
         preparedBy = metadataPreparedBy,
         onPreparedByChange = { metadataPreparedBy = it },
         approvedBy = metadataApprovedBy,
