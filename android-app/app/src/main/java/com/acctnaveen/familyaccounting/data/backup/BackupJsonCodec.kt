@@ -27,7 +27,7 @@ import java.util.Locale
 object BackupJsonCodec {
 
     private const val CURRENT_BACKUP_FORMAT_VERSION = 5
-    private const val CURRENT_DATABASE_VERSION = 23
+    private const val CURRENT_DATABASE_VERSION = 25
 
     fun toJson(model: BackupFileModel): String {
         validateModel(model)
@@ -250,6 +250,8 @@ object BackupJsonCodec {
                     put("allocationType", allocation.allocationType)
                     putNullable("notes", allocation.notes)
                     put("createdAt", allocation.createdAt)
+                    put("isActive", allocation.isActive)
+                    putNullable("removedAt", allocation.removedAt)
                 })
             }
         })
@@ -545,7 +547,9 @@ object BackupJsonCodec {
                         allocatedAmountPaise = item.getLong("allocatedAmountPaise"),
                         allocationType = item.requiredString("allocationType"),
                         notes = item.nullableString("notes"),
-                        createdAt = item.getLong("createdAt")
+                        createdAt = item.getLong("createdAt"),
+                        isActive = if (item.has("isActive")) item.getBoolean("isActive") else true,
+                        removedAt = if (!item.has("removedAt") || item.isNull("removedAt")) null else item.getLong("removedAt")
                     )
                 }
             } else {

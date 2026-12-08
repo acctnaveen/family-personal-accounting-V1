@@ -77,6 +77,7 @@ fun GlobalSearchDialog(
                 .take(40).forEach { d ->
                     val state = when (d.status.uppercase(Locale.ROOT)) {
                         "POSTED" -> "POSTED SMS"
+                        "REVERSED" -> "REVERSED • audit history"
                         "IGNORED" -> "IGNORED"
                         "DUPLICATE" -> "DUPLICATE"
                         else -> "DRAFT • ${d.status}"
@@ -84,7 +85,7 @@ fun GlobalSearchDialog(
                     val amount = NumberFormat.getNumberInstance(Locale("en", "IN")).format(d.amountPaise / 100.0)
                     add(SearchRow(d.merchantOrParty?.takeIf { it.isNotBlank() } ?: d.narration.take(72),
                         "${d.direction} • ₹$amount • ${d.bankName.orEmpty()}", state) {
-                            if (d.status.equals("POSTED", true) && !d.postedVoucherId.isNullOrBlank()) {
+                            if (d.status.uppercase(Locale.ROOT) in setOf("POSTED", "REVERSED") && !d.postedVoucherId.isNullOrBlank()) {
                                 onOpenVoucher(d.postedVoucherId)
                             } else onOpenDraft(d.draftId)
                         })
