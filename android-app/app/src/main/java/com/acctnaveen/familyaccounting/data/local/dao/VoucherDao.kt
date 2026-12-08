@@ -14,6 +14,9 @@ interface VoucherDao {
     @Query("SELECT * FROM vouchers ORDER BY voucherDate DESC")
     suspend fun getAll(): List<VoucherEntity>
 
+    @Query("UPDATE vouchers SET externalReference = NULL WHERE voucherId = :voucherId")
+    suspend fun clearExternalReference(voucherId: String)
+
     @Query("SELECT * FROM vouchers WHERE voucherId = :voucherId LIMIT 1")
     suspend fun getById(voucherId: String): VoucherEntity?
 
