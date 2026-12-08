@@ -12,6 +12,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -61,6 +62,8 @@ fun VoucherCorrectionDialog(
     val lines = remember(voucherId) { mutableStateListOf<EditableVoucherLine>() }
     var ledgers by remember(voucherId) { mutableStateOf<List<LedgerEntity>>(emptyList()) }
     var narration by remember(voucherId) { mutableStateOf("") }
+    var originalVoucherNumber by remember(voucherId) { mutableStateOf("") }
+    var originalVoucherType by remember(voucherId) { mutableStateOf("") }
     var voucherDate by remember(voucherId) { mutableStateOf("") }
     var referenceNo by remember(voucherId) { mutableStateOf("") }
     var bankReference by remember(voucherId) { mutableStateOf("") }
@@ -92,6 +95,8 @@ fun VoucherCorrectionDialog(
             ) {
                 error = "This system or reversal voucher must use its dedicated correction workflow."
             } else {
+                originalVoucherNumber = data.first.voucherNumber
+                originalVoucherType = data.first.voucherType
                 narration = data.first.narration.substringAfter(" | ", data.first.narration)
                 voucherDate = Instant.ofEpochMilli(data.first.voucherDate)
                     .atZone(IndianDateTime.zone).toLocalDate().toString()
@@ -144,13 +149,50 @@ fun VoucherCorrectionDialog(
                     Text("Loading original journal lines...")
                 } else if (loaded && error.isBlank()) {
                     Text("The original voucher remains in history. Saving creates a linked reversal and corrected replacement.", style = MaterialTheme.typography.bodySmall)
+                    Text("Voucher details", style = MaterialTheme.typography.titleSmall)
+                    Text("Voucher No.: $originalVoucherNumber  •  Type: $originalVoucherType", style = MaterialTheme.typography.bodySmall)
                     OutlinedTextField(
                         value = voucherDate,
                         onValueChange = { voucherDate = it; error = "" },
-                        label = { Text("Correct transaction date (YYYY-MM-DD)") },
+                        label = { Text("Voucher Date — editable (YYYY-MM-DD)") },
+                        supportingText = { Text("Change this date to correct the transaction date. The corrected voucher and its ledger posting will use this date.") },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
                     )
+                    OutlinedTextField(
+                        value = bookName,
+                        onValueChange = { bookName = it; error = "" },
+                        label = { Text("Book / Family Name") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    Text("Voucher Mode", style = MaterialTheme.typography.labelMedium)
+                    val isInvoiceMode = voucherMode.startsWith("INVOICE", ignoreCase = true)
+                    val isSingleMode = !voucherMode.endsWith("_DOUBLE", ignoreCase = true)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = !isInvoiceMode,
+                            onClick = { voucherMode = "ACCOUNTING" + if (isSingleMode) "_SINGLE" else "_DOUBLE"; error = "" },
+                            label = { Text("Accounting Voucher") }
+                        )
+                        FilterChip(
+                            selected = isInvoiceMode,
+                            onClick = { voucherMode = "INVOICE" + if (isSingleMode) "_SINGLE" else "_DOUBLE"; error = "" },
+                            label = { Text("As Invoice") }
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = isSingleMode,
+                            onClick = { voucherMode = (if (isInvoiceMode) "INVOICE" else "ACCOUNTING") + "_SINGLE"; error = "" },
+                            label = { Text("Single Entry") }
+                        )
+                        FilterChip(
+                            selected = !isSingleMode,
+                            onClick = { voucherMode = (if (isInvoiceMode) "INVOICE" else "ACCOUNTING") + "_DOUBLE"; error = "" },
+                            label = { Text("Double Entry") }
+                        )
+                    }
                     OutlinedTextField(
                         value = referenceNo,
                         onValueChange = { referenceNo = it; error = "" },
@@ -168,48 +210,41 @@ fun VoucherCorrectionDialog(
                     OutlinedTextField(
                         value = referenceDate,
                         onValueChange = { referenceDate = it; error = "" },
-                        label = { Text("Reference Date (YYYY-MM-DD)") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
-                    OutlinedTextField(
-                        value = voucherMode,
-                        onValueChange = { voucherMode = it; error = "" },
-                        label = { Text("Voucher Mode") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
-                    OutlinedTextField(
-                        value = bookName,
-                        onValueChange = { bookName = it; error = "" },
-                        label = { Text("Book / Family Name") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
-                    OutlinedTextField(
-                        value = preparedBy,
-                        onValueChange = { preparedBy = it; error = "" },
-                        label = { Text("Prepared By") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
-                    OutlinedTextField(
-                        value = approvedBy,
-                        onValueChange = { approvedBy = it; error = "" },
-                        label = { Text("Approved By") },
+                        label = { Text("Reference Date (YYYY-MM-DD, optional)") },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
                     )
                     OutlinedTextField(
                         value = narration,
                         onValueChange = { narration = it; error = "" },
-                        label = { Text("Particulars / narration") },
-                        modifier = Modifier.fillMaxWidth()
+                        label = { Text("Narration / Particulars") },
+                        placeholder = { Text("What is this voucher for?") },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 2
+                    )
+                    OutlinedTextField(
+                        value = preparedBy,
+                        onValueChange = { preparedBy = it; error = "" },
+                        label = { Text("Prepared By (optional)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = approvedBy,
+                        onValueChange = { approvedBy = it; error = "" },
+                        label = { Text("Approved By (optional)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
                     )
                     Text("Journal lines", style = MaterialTheme.typography.titleSmall)
                     lines.forEachIndexed { index, line ->
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Line ${index + 1}", style = MaterialTheme.typography.labelLarge)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Line ${index + 1}", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                                if (lines.size > 2) {
+                                    TextButton(onClick = { lines.removeAt(index); error = "" }) { Text("Remove") }
+                                }
+                            }
                             CorrectionLedgerPicker(
                                 selected = ledgers.firstOrNull { it.ledgerId == line.ledgerId }?.ledgerName ?: "Select ledger",
                                 ledgers = ledgers,
@@ -254,6 +289,18 @@ fun VoucherCorrectionDialog(
                             }
                         }
                     }
+                    TextButton(
+                        onClick = {
+                            lines.add(EditableVoucherLine("", "", "", "", "", ""))
+                            error = ""
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("＋ Add ledger line") }
+                    Text(
+                        "The corrected voucher receives a new system-generated voucher number. The original posted voucher remains in the audit trail.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
                 if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
             }

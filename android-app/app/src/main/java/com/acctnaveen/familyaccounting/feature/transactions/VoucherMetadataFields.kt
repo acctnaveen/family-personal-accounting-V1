@@ -16,6 +16,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import java.time.LocalDate
 
 /**
  * Optional header metadata shared by Quick Add, personal-loan and other voucher
@@ -39,6 +40,8 @@ fun VoucherMetadataFields(
     modifier: Modifier = Modifier
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
+    val referenceDateValid = referenceDate.isBlank() ||
+        runCatching { LocalDate.parse(referenceDate.trim()) }.isSuccess
 
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(
@@ -73,7 +76,11 @@ fun VoucherMetadataFields(
                         onValueChange = onReferenceDateChange,
                         label = { Text("Reference Date (YYYY-MM-DD)") },
                         modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
+                        singleLine = true,
+                        isError = !referenceDateValid,
+                        supportingText = if (!referenceDateValid) {
+                            { Text("Use YYYY-MM-DD, or leave this field blank.") }
+                        } else null
                     )
                     OutlinedTextField(
                         value = bankReference,
