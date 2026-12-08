@@ -163,7 +163,12 @@ internal object VoucherLinkedSideEffectCoordinator {
             )
 
             restoreLoan(originalLoan, originalAmount, database)
-            applyLoanMovement(replacementEffect.loan, replacementAmount, database)
+            // Reload after restoring: the replacement may point to the same loan
+            // account, in which case the pre-restore snapshot is stale.
+            val currentReplacementLoan = database.personalLoanAccountDao()
+                .getById(replacementEffect.loan.loanId)
+                ?: throw IllegalStateException("The replacement personal-loan register no longer exists.")
+            applyLoanMovement(currentReplacementLoan, replacementAmount, database)
             correctedDraftAmounts[draft.draftId] = LoanEffectUpdate(
                 loanId = replacementEffect.loan.loanId,
                 amountPaise = replacementAmount
@@ -202,8 +207,10 @@ internal object VoucherLinkedSideEffectCoordinator {
     ) {
         val expectedDirection = if (purpose == "LOAN_REPAYMENT") "TAKEN" else "GIVEN"
         check(loan.loanDirection.equals(expectedDirection, ignoreCase = true) &&
-            loan.partyName.equals(partyName, ignoreCase = true) &&
-            loan.linkedLedgerId in lines.map { it.ledgerId }
+            loan.partyName.trim().equals(partyName.trim(), ignoreCase = true) &&
+            loan.linkedLedgerId?.let { linkedLedgerId ->
+                linkedLedgerId in lines.map { it.ledgerId }
+            } == true
         ) {
             "The stored personal-loan register link no longer matches the posted voucher. Reconcile it before continuing."
         }
