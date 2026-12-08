@@ -96,3 +96,42 @@
 ## Scope guard
 
 This remains a personal/family accounting app. Do not add inventory, supplier/customer ERP, GST returns, e-invoicing or business tax-invoice workflows as part of this UI pass.
+
+
+---
+
+## Follow-up regression audit — PR #128
+
+This addendum records the follow-up implementation and source-level regression review. It supersedes the earlier "still incomplete" statements above where explicitly noted.
+
+### SMS metadata parity — implemented in this PR
+
+- A typed `SmsVoucherMetadata` payload is passed into the voucher transaction boundary.
+- Metadata is persisted in the existing `VoucherEntity` columns: book/family name, document reference/date, Prepared By and Approved By. The bank/UTR reference uses the existing unique `externalReference` field; if the user leaves it unchanged, the original SMS reference is retained.
+- The payload is wired through ordinary debit/credit posting (including grouped similar drafts), manual Dr/Cr mapping, card purchase, EMI split and paired own-account Contra.
+- Grouped SMS posting uses a per-draft metadata map so one draft's document number or UTR is not copied onto another draft's voucher.
+- A paired own-account transfer remains one balanced Contra voucher. Its metadata belongs to the combined voucher; both source SMS rows continue to link to that voucher.
+- No Room schema migration was needed because the voucher metadata columns already existed. No journal-line, amount, ledger-selection, duplicate-detection or Contra balancing rules were changed by this metadata work.
+
+### Global search — implemented in this PR
+
+- Added a search action to the app-wide top bar.
+- Searches posted voucher number, narration and references; ledger name/code; and SMS merchant, narration, reference and original message.
+- Results distinguish posted vouchers, posted SMS evidence, pending drafts, ignored drafts and duplicates. A posted SMS result opens its linked posted voucher when available.
+- Search currently loads the local voucher, ledger and draft lists when opened and filters them in memory. It is appropriate for current personal-book scale, but large books will need DAO-backed filtering and paging.
+- Ledger results open Accounts rather than a selected ledger detail. Unposted draft results open SMS Review rather than jumping to one exact draft. Direct result-to-record navigation remains a usability improvement.
+
+### Regression risks and validation boundaries
+
+- A user-edited bank/UTR reference is stored in the unique `externalReference` column. A duplicate reference is therefore rejected by the existing uniqueness rule; the UI should surface that posting error rather than silently overwrite an earlier reference.
+- Reference-date input is optional and uses ISO `YYYY-MM-DD` parsing. Confirm invalid-date feedback in UI testing; do not treat a silently empty parsed date as a valid supplied date.
+- Search is a discovery layer only. It does not change posting status, ledger balances, or report calculations.
+- Source-level review confirms that the SMS metadata change adds voucher header fields without changing Dr/Cr construction. CI is the compile/unit-test gate; physical-device validation remains separate.
+- Still required on a real phone: keyboard/IME reachability, scrolling through multiple SMS cards while retaining metadata, search dialog sizing, large result sets, touch targets and TalkBack.
+
+### Follow-up priorities
+
+1. Add DAO-backed paginated global search and deep links to the exact ledger/draft result.
+2. Add Compose UI tests for metadata disclosure, state retention across SMS list scrolling, search status labels and navigation targets.
+3. Validate the same posted GL rows across Trial Balance, Ledger, P&L, Balance Sheet, Cash Flow and exports after SMS ordinary/manual/card/EMI/Contra posting.
+4. Complete physical-device checks for small-width and large-font layouts.
