@@ -516,17 +516,17 @@ fun DashboardScreen(
                     Text(
                         if (showBalances) formatRupees(data.netWorthPaise) else "₹ ••••••••",
                         style = MaterialTheme.typography.headlineLarge,
-                        color = Color.White
+                        color = if (showBalances && data.netWorthPaise < 0L) Color(0xFFFF8A80) else Color.White
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Column(Modifier.weight(1f)) {
                             Text("ASSETS", style = MaterialTheme.typography.labelSmall, color = Color(0xFFB8C8D9))
-                            Text(if (showBalances) formatRupees(data.totalAssetsPaise) else "₹ •••••", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                            Text(if (showBalances) formatRupees(data.totalAssetsPaise) else "₹ •••••", color = if (showBalances && data.totalAssetsPaise < 0L) Color(0xFFFF8A80) else Color.White, style = MaterialTheme.typography.titleMedium)
                             Text("Normally Debit (Dr) • Credit balance is abnormal", style = MaterialTheme.typography.labelSmall, color = Color(0xFFB8C8D9))
                         }
                         Column(Modifier.weight(1f)) {
                             Text("LIABILITIES", style = MaterialTheme.typography.labelSmall, color = Color(0xFFB8C8D9))
-                            Text(if (showBalances) formatRupees(data.totalLiabilitiesPaise) else "₹ •••••", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                            Text(if (showBalances) formatRupees(data.totalLiabilitiesPaise) else "₹ •••••", color = if (showBalances && data.totalLiabilitiesPaise < 0L) Color(0xFFFF8A80) else Color.White, style = MaterialTheme.typography.titleMedium)
                         }
                     }
                     Text("Based on validated posted journal entries", style = MaterialTheme.typography.labelSmall, color = Color(0xFFB8C8D9))
@@ -591,7 +591,7 @@ fun DashboardScreen(
                                 )
                             }) {
                                 Text("INCOME", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(if (showBalances) formatRupees(data.periodIncomePaise) else "₹ •••••", style = MaterialTheme.typography.titleMedium, color = CreditColor)
+                                Text(if (showBalances) formatRupees(data.periodIncomePaise) else "₹ •••••", style = MaterialTheme.typography.titleMedium, color = if (showBalances && data.periodIncomePaise < 0L) MaterialTheme.colorScheme.error else CreditColor)
                             }
                             Column(Modifier.weight(1f).clickable {
                                 accountDrill = AccountDrillRequest(
@@ -602,7 +602,7 @@ fun DashboardScreen(
                                 )
                             }) {
                                 Text("SPENT", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(if (showBalances) formatRupees(data.periodExpensePaise) else "₹ •••••", style = MaterialTheme.typography.titleMedium, color = DebitColor)
+                                Text(if (showBalances) formatRupees(data.periodExpensePaise) else "₹ •••••", style = MaterialTheme.typography.titleMedium, color = if (showBalances && data.periodExpensePaise < 0L) MaterialTheme.colorScheme.error else DebitColor)
                             }
                         }
                         androidx.compose.material3.HorizontalDivider()
@@ -620,7 +620,7 @@ fun DashboardScreen(
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text("SURPLUS IN PERIOD", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(if (showBalances) formatRupees(data.periodSurplusPaise) else "₹ •••••", style = MaterialTheme.typography.headlineSmall)
+                                Text(if (showBalances) formatRupees(data.periodSurplusPaise) else "₹ •••••", style = MaterialTheme.typography.headlineSmall, color = if (showBalances && data.periodSurplusPaise < 0L) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
                             }
                             Text(if (data.periodSurplusPaise >= 0L) "You are ahead  →" else "Spending is higher  →", style = MaterialTheme.typography.labelMedium, color = if (data.periodSurplusPaise >= 0L) CreditColor else DebitColor)
                         }
@@ -655,7 +655,7 @@ fun DashboardScreen(
                             Text(
                                 if (showBalances) data.totalBankBalancePaise?.let(::formatRupees) ?: "Balance unavailable" else "₹ ••••••••",
                                 style = MaterialTheme.typography.headlineMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                color = if (showBalances && (data.totalBankBalancePaise ?: 0L) < 0L) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onPrimaryContainer
                             )
                             Text("Sum of linked bank ledger balances as of ${displayedTo.format(dateFormatter)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
                         }
@@ -687,14 +687,14 @@ fun DashboardScreen(
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                             Text("BOOK BALANCE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            Text(if (showBalances) account.ledgerBalancePaise?.let(::formatRupees) ?: "Not linked" else "₹ •••••", style = MaterialTheme.typography.titleLarge)
+                                            Text(if (showBalances) account.ledgerBalancePaise?.let(::formatRupees) ?: "Not linked" else "₹ •••••", style = MaterialTheme.typography.titleLarge, color = if (showBalances && (account.ledgerBalancePaise ?: 0L) < 0L) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
                                         }
                                         Text(if (account.ledgerLinked) "View ledger  ↗" else "Link ledger", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                                     }
                                     if (account.lastSmsBalancePaise != null) {
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                             Text("Bank SMS", style = MaterialTheme.typography.bodySmall)
-                                            Text(if (showBalances) formatRupees(account.lastSmsBalancePaise) else "₹ •••••", style = MaterialTheme.typography.bodySmall)
+                                            Text(if (showBalances) formatRupees(account.lastSmsBalancePaise) else "₹ •••••", style = MaterialTheme.typography.bodySmall, color = if (showBalances && account.lastSmsBalancePaise < 0L) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
                                         }
                                         account.lastSmsBalanceDate?.let { Text("Statement message: ${formatActivityDate(it)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                                     } else {
@@ -783,7 +783,7 @@ fun DashboardScreen(
                                 Text(activity.narration.ifBlank { activity.voucherType }, style = MaterialTheme.typography.titleSmall)
                                 Text("${activity.voucherNumber}  •  ${formatActivityDate(activity.dateMillis)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            Text(if (showBalances) formatRupees(activity.amountPaise) else "₹ •••••", style = MaterialTheme.typography.titleSmall)
+                            Text(if (showBalances) formatRupees(activity.amountPaise) else "₹ •••••", style = MaterialTheme.typography.titleSmall, color = if (showBalances && activity.amountPaise < 0L) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
                         }
                         if (index < data.recentActivities.lastIndex) androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
@@ -812,11 +812,18 @@ fun DashboardScreen(
                 OutlinedButton(onClick = onOpenAccounts, modifier = Modifier.weight(1f)) { Text("Accounts") }
                 OutlinedButton(onClick = onOpenReports, modifier = Modifier.weight(1f)) { Text("Financial reports") }
             }
-            Text(
-                "Current asset register: ${data.assetRegisterCount} item(s)  •  ${if (showBalances) formatRupees(data.assetRegisterValuePaise) else "₹ •••••"}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    "Current asset register: ${data.assetRegisterCount} item(s)  •",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    if (showBalances) formatRupees(data.assetRegisterValuePaise) else "₹ •••••",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (showBalances && data.assetRegisterValuePaise < 0L) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
         Spacer(modifier = Modifier.height(10.dp))
     }

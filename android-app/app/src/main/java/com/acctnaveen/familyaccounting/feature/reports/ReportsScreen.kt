@@ -493,8 +493,10 @@ fun ReportsScreen(externalRefreshKey: Int = 0, initialReport: String? = null) {
                         formatAmount(data.balanceSheet.totalAssetsPaise),
                         onClick = { drillDownRequest = ReportDrillDownRequest("Asset transactions", data.ledgerRows.filter {
                             val type = it.accountType.trim().uppercase()
-                            (type in setOf("ASSET", "ASSETS") && it.totalDebitPaise >= it.totalCreditPaise) ||
-                                (type in setOf("LIABILITY", "LIABILITIES") && it.totalDebitPaise > it.totalCreditPaise)
+                            (type in setOf("ASSET", "ASSETS") && it.totalDebitPaise != it.totalCreditPaise) ||
+                                (type in setOf("LIABILITY", "LIABILITIES") &&
+                                    it.normalBalance != "DEBIT" &&
+                                    it.totalDebitPaise > it.totalCreditPaise)
                         }.map { it.ledgerId }.toSet(), toDateInclusive = appliedToDate?.let(::endOfSelectedDay)) }
                     )
                     ReportValue(
@@ -502,8 +504,9 @@ fun ReportsScreen(externalRefreshKey: Int = 0, initialReport: String? = null) {
                         formatAmount(data.balanceSheet.totalLiabilitiesPaise),
                         onClick = { drillDownRequest = ReportDrillDownRequest("Liability transactions", data.ledgerRows.filter {
                             val type = it.accountType.trim().uppercase()
-                            (type in setOf("LIABILITY", "LIABILITIES") && it.totalCreditPaise >= it.totalDebitPaise) ||
-                                (type in setOf("ASSET", "ASSETS") && it.totalCreditPaise > it.totalDebitPaise)
+                            type in setOf("LIABILITY", "LIABILITIES") &&
+                                (it.normalBalance == "DEBIT" || it.totalCreditPaise >= it.totalDebitPaise) &&
+                                it.totalDebitPaise != it.totalCreditPaise
                         }.map { it.ledgerId }.toSet(), toDateInclusive = appliedToDate?.let(::endOfSelectedDay)) }
                     )
                     ReportValue(
@@ -577,6 +580,7 @@ fun ReportsScreen(externalRefreshKey: Int = 0, initialReport: String? = null) {
                                             else -> "Nil"
                                         }
                                         val balanceAmount = maxOf(ledger.closingDebitPaise, ledger.closingCreditPaise)
+                                        val isNegativeBalance = ledger.closingCreditPaise > ledger.closingDebitPaise
                                         val normalSide = ledger.normalBalance.takeIf { it in setOf("DEBIT", "CREDIT") } ?: "UNKNOWN"
                                         val isNormalSide = actualSide == "Nil" ||
                                             (actualSide == "Dr" && normalSide == "DEBIT") ||
@@ -584,9 +588,10 @@ fun ReportsScreen(externalRefreshKey: Int = 0, initialReport: String? = null) {
                                         Text(ledger.ledgerName, modifier = Modifier.width(230.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                                         Text(ledger.accountType, modifier = Modifier.width(110.dp), style = MaterialTheme.typography.bodySmall)
                                         Text(
-                                            if (actualSide == "Nil") "₹0.00" else "${formatAmount(balanceAmount)} $actualSide",
+                                            if (actualSide == "Nil") "₹0.00" else "${if (isNegativeBalance) "-" else ""}${formatAmount(balanceAmount)} $actualSide",
                                             modifier = Modifier.width(170.dp),
                                             style = MaterialTheme.typography.bodyMedium,
+                                            color = if (isNegativeBalance) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                                             textAlign = TextAlign.End
                                         )
                                         Text(
@@ -822,14 +827,24 @@ private fun DayBookHeaderCell(label: String, cellWidth: Dp, rightAligned: Boolea
 
 @Composable
 private fun DayBookAmountCell(value: String, cellWidth: Dp, emphasized: Boolean = false) {
-    Text(text = value, modifier = Modifier.width(cellWidth), textAlign = TextAlign.End, style = if (emphasized) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodySmall, color = if (emphasized) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+    Text(
+        text = value,
+        modifier = Modifier.width(cellWidth),
+        textAlign = TextAlign.End,
+        style = if (emphasized) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodySmall,
+        color = when {
+            value.trimStart().startsWith("-") || value.trimStart().startsWith("−") -> MaterialTheme.colorScheme.error
+            emphasized -> MaterialTheme.colorScheme.primary
+            else -> MaterialTheme.colorScheme.onSurface
+        }
+    )
 }
 
 private fun formatSignedBalance(amountPaise: Long): String {
     if (amountPaise == 0L) return "₹0.00"
     val side = if (amountPaise > 0L) "Dr" else "Cr"
     val absolute = if (amountPaise == Long.MIN_VALUE) throw ArithmeticException("Balance amount is too large.") else kotlin.math.abs(amountPaise)
-    return "${formatAmount(absolute)} $side"
+    return (if (amountPaise < 0L) "-" else "") + "${formatAmount(absolute)} $side"
 }
 @Composable
 private fun CashFlowCategorySection(
@@ -941,7 +956,11 @@ private fun ReportValue(
         Text(
             text = value,
             modifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier,
-            color = if (onClick != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            color = when {
+                value.trimStart().startsWith("-") || value.trimStart().startsWith("−") -> MaterialTheme.colorScheme.error
+                onClick != null -> MaterialTheme.colorScheme.primary
+                else -> MaterialTheme.colorScheme.onSurface
+            },
             style = MaterialTheme.typography.bodyMedium
         )
     }

@@ -56,6 +56,8 @@ As at the selected closing date, use all posted entries from inception through t
 - Accumulated surplus/(deficit) = cumulative income less cumulative expenses through the closing date.
 - Liabilities and equity = liabilities + equity + accumulated surplus/(deficit).
 - Balance check = Assets equals Liabilities and Equity.
+- Preserve signed ASSET balances within Assets: a credit/overdrawn asset remains a negative asset and is not silently moved into liabilities. Do not apply absolute value to statement balances.
+- Continue applying the liability ledger's explicit normal-balance rule: a debit-balance credit-normal liability (such as a recoverable advance) may be presented as an asset; debit-normal contra-liabilities reduce liabilities.
 
 The Balance Sheet must carry prior-period results forward even when the P&L screen is filtered to the current month or financial year. Opening balance equity remains equity; do not count it as income.
 

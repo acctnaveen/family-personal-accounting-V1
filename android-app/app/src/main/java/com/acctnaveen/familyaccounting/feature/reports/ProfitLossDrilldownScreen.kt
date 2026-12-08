@@ -270,7 +270,10 @@ fun ProfitLossDrilldownScreen(refreshKey: Int = 0) {
                             Text(row.ledgerName, style = MaterialTheme.typography.bodyLarge)
                             Text(row.accountType, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Text(money.format(BigDecimal.valueOf(row.amountPaise, 2)))
+                        Text(
+                            money.format(BigDecimal.valueOf(row.amountPaise, 2)),
+                            color = if (row.amountPaise < 0L) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                        )
                     }
                 }
             }
@@ -337,7 +340,11 @@ fun ProfitLossDrilldownScreen(refreshKey: Int = 0) {
 private fun SummaryLine(label: String, value: String) {
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label, style = MaterialTheme.typography.bodyMedium)
-        Text(value, style = MaterialTheme.typography.bodyMedium)
+        Text(
+            value,
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (value.trimStart().startsWith("-") || value.trimStart().startsWith("−")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+        )
     }
 }
 

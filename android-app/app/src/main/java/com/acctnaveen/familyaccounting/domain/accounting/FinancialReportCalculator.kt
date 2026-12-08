@@ -559,18 +559,12 @@ class FinancialReportCalculator {
 
             when (normalAccountType(row.accountType)) {
                 AccountType.ASSET -> {
-                    val netDebit = Math.subtractExact(debit, credit)
-                    if (row.normalBalance.equals(NormalBalance.CREDIT.name, true)) {
-                        // Explicit credit-normal contra-assets (for example,
-                        // accumulated depreciation) reduce total assets.
-                        assets = Math.subtractExact(assets, Math.negateExact(netDebit))
-                    } else if (netDebit >= 0L) {
-                        assets = Math.addExact(assets, netDebit)
-                    } else {
-                        // A debit-normal asset with a credit balance (for
-                        // example, a bank overdraft) is presented as liability.
-                        liabilities = Math.addExact(liabilities, Math.negateExact(netDebit))
-                    }
+                    // Keep every asset balance in the asset section, including
+                    // credit/overdrawn balances. A negative asset must remain
+                    // visible as a negative asset; never reclassify it as a
+                    // liability or take its absolute value.
+                    val signedAssetBalance = Math.subtractExact(debit, credit)
+                    assets = Math.addExact(assets, signedAssetBalance)
                 }
                 AccountType.LIABILITY -> {
                     val netCredit = Math.subtractExact(credit, debit)
@@ -581,7 +575,7 @@ class FinancialReportCalculator {
                         liabilities = Math.addExact(liabilities, netCredit)
                     } else {
                         // A credit-normal liability with a debit balance is
-                        // presented as an asset (for example, an advance).
+                        // an asset (for example, an advance paid to a lender).
                         assets = Math.addExact(assets, Math.negateExact(netCredit))
                     }
                 }

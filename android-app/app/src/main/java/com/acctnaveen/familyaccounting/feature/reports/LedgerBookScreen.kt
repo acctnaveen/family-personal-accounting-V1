@@ -334,7 +334,7 @@ private fun LedgerBookTable(rows: List<BookRow>) {
                 Text(if (row.debit == 0L) "—" else formatBookMoney(row.debit), Modifier.width(125.dp), style = MaterialTheme.typography.bodySmall)
                 Text(if (row.credit == 0L) "—" else formatBookMoney(row.credit), Modifier.width(125.dp), style = MaterialTheme.typography.bodySmall)
                 val balanceSide = if (row.balance < 0L) " Cr" else " Dr"
-                Text(formatBookMoney(kotlin.math.abs(row.balance)) + balanceSide, Modifier.width(190.dp), style = MaterialTheme.typography.bodySmall)
+                Text(formatBookMoney(row.balance) + balanceSide, Modifier.width(190.dp), style = MaterialTheme.typography.bodySmall, color = if (row.balance < 0L) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
             }
             if (index < rows.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
@@ -343,11 +343,13 @@ private fun LedgerBookTable(rows: List<BookRow>) {
 
 @Composable
 private fun BookAmountRow(label: String, paise: Long, showSide: Boolean = false) {
-    val amount = if (showSide) kotlin.math.abs(paise) else paise
     val side = if (!showSide) "" else if (paise < 0L) " Cr" else " Dr"
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label)
-        Text(formatBookMoney(amount) + side)
+        Text(
+            formatBookMoney(paise) + side,
+            color = if (paise < 0L) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+        )
     }
 }
 

@@ -439,9 +439,8 @@ fun BankReconciliationScreen() {
                     ) {
                         Text("Opening Book Balance")
                         Text(
-                            formatMoney(
-                                reconciliation.openingBalancePaise
-                            )
+                            formatMoney(reconciliation.openingBalancePaise),
+                            color = if (reconciliation.openingBalancePaise < 0L) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
                         )
                     }
 
@@ -451,9 +450,8 @@ fun BankReconciliationScreen() {
                     ) {
                         Text("Transaction Movement")
                         Text(
-                            formatMoney(
-                                reconciliation.transactionMovementPaise
-                            )
+                            formatMoney(reconciliation.transactionMovementPaise),
+                            color = if (reconciliation.transactionMovementPaise < 0L) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
                         )
                     }
 
@@ -473,14 +471,14 @@ fun BankReconciliationScreen() {
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text("Unmatched deposits (${unmatched.unmatchedDepositCount})")
-                        Text(formatMoney(unmatched.unmatchedDepositPaise))
+                        Text(formatMoney(unmatched.unmatchedDepositPaise), color = if (unmatched.unmatchedDepositPaise < 0L) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text("Unmatched withdrawals (${unmatched.unmatchedWithdrawalCount})")
-                        Text(formatMoney(unmatched.unmatchedWithdrawalPaise))
+                        Text(formatMoney(unmatched.unmatchedWithdrawalPaise), color = if (unmatched.unmatchedWithdrawalPaise < 0L) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
                     }
 
                     Row(
@@ -489,9 +487,8 @@ fun BankReconciliationScreen() {
                     ) {
                         Text("Book Closing Balance")
                         Text(
-                            formatMoney(
-                                reconciliation.bookBalancePaise
-                            )
+                            formatMoney(reconciliation.bookBalancePaise),
+                            color = if (reconciliation.bookBalancePaise < 0L) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
                         )
                     }
 
@@ -501,9 +498,8 @@ fun BankReconciliationScreen() {
                     ) {
                         Text("Bank Statement Balance")
                         Text(
-                            formatMoney(
-                                reconciliation.statementBalancePaise
-                            )
+                            formatMoney(reconciliation.statementBalancePaise),
+                            color = if (reconciliation.statementBalancePaise < 0L) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
                         )
                     }
 
@@ -518,10 +514,9 @@ fun BankReconciliationScreen() {
                             style = MaterialTheme.typography.titleMedium
                         )
                         Text(
-                            formatMoney(
-                                reconciliation.differencePaise
-                            ),
-                            style = MaterialTheme.typography.titleMedium
+                            formatMoney(reconciliation.differencePaise),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = if (reconciliation.differencePaise < 0L) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
                         )
                     }
 

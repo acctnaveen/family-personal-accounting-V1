@@ -75,7 +75,7 @@ fun StandardLedgerHistoryTable(
                         Text(row.particulars, Modifier.width(240.dp), style = MaterialTheme.typography.bodySmall, maxLines = 3)
                         HistoryAmountCell(row.debitPaise, 80.dp)
                         HistoryAmountCell(row.creditPaise, 80.dp)
-                        Text(historySignedMoney(row.runningBalancePaise), Modifier.width(140.dp), textAlign = TextAlign.End, style = MaterialTheme.typography.bodySmall)
+                        Text(historySignedMoney(row.runningBalancePaise), Modifier.width(140.dp), textAlign = TextAlign.End, style = MaterialTheme.typography.bodySmall, color = if (row.runningBalancePaise < 0L) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
@@ -100,7 +100,7 @@ internal fun historyMoney(value: Long): String =
 internal fun historySignedMoney(value: Long): String {
     if (value == 0L) return "₹0.00"
     val absolute = if (value == Long.MIN_VALUE) throw ArithmeticException("Balance amount is too large.") else kotlin.math.abs(value)
-    return historyMoney(absolute) + if (value > 0L) " Dr" else " Cr"
+    return (if (value < 0L) "-" else "") + historyMoney(absolute) + if (value > 0L) " Dr" else " Cr"
 }
 
 internal fun historyDate(value: Long): String =
