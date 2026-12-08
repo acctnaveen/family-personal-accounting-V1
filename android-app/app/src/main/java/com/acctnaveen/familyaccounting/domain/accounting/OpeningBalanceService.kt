@@ -10,7 +10,10 @@ import java.util.UUID
 data class OpeningBalanceInput(
     val ledgerId: String,
     val amountPaise: Long,
-    val isDebitBalance: Boolean
+    val isDebitBalance: Boolean,
+    val billReferenceType: String? = null,
+    val billReference: String? = null,
+    val costCentre: String? = null
 )
 
 class OpeningBalanceService {
