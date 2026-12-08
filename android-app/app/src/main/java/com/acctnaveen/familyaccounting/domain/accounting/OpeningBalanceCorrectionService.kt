@@ -98,7 +98,14 @@ class OpeningBalanceCorrectionService(
         originalVoucherId: String,
         correctedNarration: String,
         correctedLines: List<JournalLineEntity>,
-        correctionDate: Long = System.currentTimeMillis()
+        correctionDate: Long = System.currentTimeMillis(),
+        correctedVoucherDate: Long? = null,
+        correctedExternalReference: String? = null,
+        correctedReferenceDate: Long? = null,
+        correctedVoucherMode: String? = null,
+        correctedBookName: String? = null,
+        correctedPreparedBy: String? = null,
+        correctedApprovedBy: String? = null
     ): VoucherCorrectionResult {
         val preview = preview(context, originalVoucherId, correctedLines)
         if (!preview.success) {
@@ -110,7 +117,14 @@ class OpeningBalanceCorrectionService(
             correctedNarration = correctedNarration,
             correctedLines = correctedLines,
             correctionDate = correctionDate,
-            allowOpeningBalance = true
+            allowOpeningBalance = true,
+            correctedVoucherDate = correctedVoucherDate,
+            correctedExternalReference = correctedExternalReference,
+            correctedReferenceDate = correctedReferenceDate,
+            correctedVoucherMode = correctedVoucherMode,
+            correctedBookName = correctedBookName,
+            correctedPreparedBy = correctedPreparedBy,
+            correctedApprovedBy = correctedApprovedBy
         )
     }
 
