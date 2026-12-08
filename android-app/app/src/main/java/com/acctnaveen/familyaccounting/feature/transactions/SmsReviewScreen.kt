@@ -883,28 +883,17 @@ fun SmsReviewScreen() {
                 }
             }
 
-            val categoryLedgers = ledgers.filter { ledger ->
-                val correctGroup = ledger.accountType.equals(
-                    expectedCategoryType,
-                    ignoreCase = true
-                ) && ledger.ledgerId !in parentLedgerIds
-                val subtype = com.acctnaveen.familyaccounting.domain.accounting.AccountingRules.subTypeOf(ledger)
-                val correctPurposeLedger = when (purpose) {
-                    "LOAN_GIVEN", "LOAN_RECOVERY" ->
-                        subtype in setOf(
-                            com.acctnaveen.familyaccounting.domain.accounting.AccountSubType.RECEIVABLE,
-                            com.acctnaveen.familyaccounting.domain.accounting.AccountSubType.GENERAL
-                        )
-                    "CASH_WITHDRAWAL", "CASH_DEPOSIT" ->
-                        subtype == com.acctnaveen.familyaccounting.domain.accounting.AccountSubType.CASH
-                    "LOAN_RECEIVED", "LOAN_REPAYMENT" ->
-                        subtype == com.acctnaveen.familyaccounting.domain.accounting.AccountSubType.LOAN
-                    "CARD_BILL_SETTLEMENT" ->
-                        subtype == com.acctnaveen.familyaccounting.domain.accounting.AccountSubType.CREDIT_CARD
-                    else -> true
-                }
-                correctGroup && correctPurposeLedger
-            }
+            // Keep the recommended account type at the top, but never hide other
+            // postable ledgers. If the user selects a different classification,
+            // the draft switches to explicit Dr/Cr mapping instead of blocking
+            // the user behind an incorrect purpose-to-account suggestion.
+            val categoryLedgers = ledgers
+                .filter { it.isActive && it.ledgerId !in parentLedgerIds }
+                .sortedWith(
+                    compareBy<LedgerEntity> {
+                        if (it.accountType.equals(expectedCategoryType, ignoreCase = true)) 0 else 1
+                    }.thenBy { it.ledgerName.lowercase(Locale.ROOT) }
+                )
 
             val selectedBank =
                 selectedBankLedgers[draft.draftId].orEmpty()
@@ -1817,7 +1806,20 @@ private fun SmsDraftCard(
                     ledgers = categoryLedgers,
                     selectedLedgerId = selectedCategoryLedgerId,
                     placeholder = "Select category",
-                    onSelected = onCategorySelected
+                    onSelected = { ledgerId ->
+                        onCategorySelected(ledgerId)
+                        val selectedLedger = allPostableLedgers.firstOrNull { it.ledgerId == ledgerId }
+                        val expectedType = when (chosenPurpose) {
+                            "LOAN_GIVEN", "LOAN_RECOVERY", "CASH_WITHDRAWAL", "CASH_DEPOSIT" -> "ASSET"
+                            "LOAN_RECEIVED", "LOAN_REPAYMENT", "CARD_BILL_SETTLEMENT" -> "LIABILITY"
+                            else -> if (direction == "DEBIT") "EXPENSE" else "INCOME"
+                        }
+                        if (selectedLedger != null &&
+                            !selectedLedger.accountType.equals(expectedType, ignoreCase = true)
+                        ) {
+                            manualMappingEnabled = true
+                        }
+                    }
                 )
 
                 val previewBankLedger = bankLedgers.firstOrNull {
