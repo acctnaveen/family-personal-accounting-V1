@@ -29,7 +29,7 @@ class FamilySpendingReportRepository(context: Context) {
         }
         database.withTransaction {
             val members = database.familyMemberDao().getAll()
-            val allocations = database.expenseAllocationDao().getAll()
+            val allocations = database.expenseAllocationDao().getAllActive()
             val postedLines = database.generalLedgerDao().getPostedLines(
                 fromDateInclusive = fromDateInclusive,
                 toDateInclusive = toDateInclusive

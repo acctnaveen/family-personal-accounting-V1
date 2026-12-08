@@ -608,7 +608,12 @@ class DraftTransactionPostingServiceTest {
         assertEquals(6_000L, lines.single { it.ledgerId == EXPENSE_LEDGER }.debitAmountPaise)
         assertEquals(1_000L, lines.single { it.ledgerId == CHARGES_LEDGER }.debitAmountPaise)
         assertEquals(62_000L, database.personalLoanAccountDao().getById("home-loan")?.outstandingPaise)
-        assertEquals("POSTED", database.draftTransactionDao().getById("emi")?.status)
+        val postedDraft = database.draftTransactionDao().getById("emi")!!
+        assertEquals("POSTED", postedDraft.status)
+        assertTrue(postedDraft.loanRegisterEffectChecked)
+        assertTrue(postedDraft.loanRegisterEffectApplied)
+        assertEquals("home-loan", postedDraft.loanRegisterEffectLoanId)
+        assertEquals(18_000L, postedDraft.loanRegisterEffectAmountPaise)
         assertAllPostedEntriesHaveFinancialYearMetadata()
     }
 

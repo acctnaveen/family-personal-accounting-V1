@@ -27,7 +27,7 @@ class AppDatabaseRoomMigrationTest {
     }
 
     @Test
-    fun roomValidatesVersion17To23MigrationAndPreservesPostedRows() = runBlocking {
+    fun roomValidatesVersion17To24MigrationAndPreservesPostedRows() = runBlocking {
         context.deleteDatabase(TEST_DATABASE_NAME)
         val initial = Room.databaseBuilder(
             context,
@@ -136,6 +136,86 @@ class AppDatabaseRoomMigrationTest {
             "CREATE UNIQUE INDEX IF NOT EXISTS index_merchant_category_rules_merchantKey_direction " +
                 "ON merchant_category_rules (merchantKey, direction)"
         )
+
+        // Rebuild the draft table as schema 23 so the 23 -> 24 migration is
+        // genuinely exercised instead of encountering columns from the current DB.
+        raw.execSQL("ALTER TABLE draft_transactions RENAME TO draft_transactions_v24")
+        raw.execSQL(
+            """CREATE TABLE draft_transactions (
+                draftId TEXT NOT NULL PRIMARY KEY,
+                sourceType TEXT NOT NULL,
+                sourceFingerprint TEXT,
+                originalMessage TEXT,
+                senderAddress TEXT,
+                bankName TEXT,
+                accountLast4 TEXT,
+                transactionReference TEXT,
+                transactionDate INTEGER NOT NULL,
+                amountPaise INTEGER NOT NULL,
+                currencyCode TEXT NOT NULL,
+                direction TEXT NOT NULL,
+                merchantOrParty TEXT,
+                narration TEXT NOT NULL,
+                status TEXT NOT NULL,
+                confidenceScore INTEGER NOT NULL,
+                duplicateOfDraftId TEXT,
+                createdAt INTEGER NOT NULL,
+                updatedAt INTEGER NOT NULL,
+                postedVoucherId TEXT,
+                eventKind TEXT NOT NULL DEFAULT 'UNKNOWN',
+                suggestedPurpose TEXT NOT NULL DEFAULT 'UNKNOWN',
+                counterpartyType TEXT NOT NULL DEFAULT 'UNKNOWN',
+                requiresPurposeConfirmation INTEGER NOT NULL DEFAULT 0,
+                confirmedPurpose TEXT,
+                classificationReason TEXT
+            )"""
+        )
+        raw.execSQL(
+            """INSERT INTO draft_transactions (
+                draftId, sourceType, sourceFingerprint, originalMessage, senderAddress,
+                bankName, accountLast4, transactionReference, transactionDate, amountPaise,
+                currencyCode, direction, merchantOrParty, narration, status, confidenceScore,
+                duplicateOfDraftId, createdAt, updatedAt, postedVoucherId, eventKind,
+                suggestedPurpose, counterpartyType, requiresPurposeConfirmation,
+                confirmedPurpose, classificationReason
+            )
+            SELECT draftId, sourceType, sourceFingerprint, originalMessage, senderAddress,
+                bankName, accountLast4, transactionReference, transactionDate, amountPaise,
+                currencyCode, direction, merchantOrParty, narration, status, confidenceScore,
+                duplicateOfDraftId, createdAt, updatedAt, postedVoucherId, eventKind,
+                suggestedPurpose, counterpartyType, requiresPurposeConfirmation,
+                confirmedPurpose, classificationReason
+            FROM draft_transactions_v24"""
+        )
+        raw.execSQL("DROP TABLE draft_transactions_v24")
+        raw.execSQL("CREATE INDEX IF NOT EXISTS index_draft_transactions_sourceFingerprint ON draft_transactions (sourceFingerprint)")
+        raw.execSQL("CREATE INDEX IF NOT EXISTS index_draft_transactions_status ON draft_transactions (status)")
+        raw.execSQL("CREATE INDEX IF NOT EXISTS index_draft_transactions_transactionDate ON draft_transactions (transactionDate)")
+
+        raw.execSQL("ALTER TABLE expense_allocations RENAME TO expense_allocations_v24")
+        raw.execSQL(
+            """CREATE TABLE expense_allocations (
+                allocationId TEXT NOT NULL PRIMARY KEY,
+                voucherId TEXT NOT NULL,
+                memberId TEXT NOT NULL,
+                allocatedAmountPaise INTEGER NOT NULL,
+                allocationType TEXT NOT NULL,
+                notes TEXT,
+                createdAt INTEGER NOT NULL
+            )"""
+        )
+        raw.execSQL(
+            """INSERT INTO expense_allocations (
+                allocationId, voucherId, memberId, allocatedAmountPaise,
+                allocationType, notes, createdAt
+            )
+            SELECT allocationId, voucherId, memberId, allocatedAmountPaise,
+                allocationType, notes, createdAt
+            FROM expense_allocations_v24"""
+        )
+        raw.execSQL("DROP TABLE expense_allocations_v24")
+        raw.execSQL("CREATE INDEX IF NOT EXISTS index_expense_allocations_voucherId ON expense_allocations (voucherId)")
+        raw.execSQL("CREATE INDEX IF NOT EXISTS index_expense_allocations_memberId ON expense_allocations (memberId)")
         raw.version = 17
         raw.close()
 
@@ -151,7 +231,8 @@ class AppDatabaseRoomMigrationTest {
                 AppDatabase.MIGRATION_19_20,
                 AppDatabase.MIGRATION_20_21,
                 AppDatabase.MIGRATION_21_22,
-                AppDatabase.MIGRATION_22_23
+                AppDatabase.MIGRATION_22_23,
+                AppDatabase.MIGRATION_23_24
             )
             .allowMainThreadQueries()
             .build()
@@ -193,6 +274,6 @@ class AppDatabaseRoomMigrationTest {
     }
 
     private companion object {
-        const val TEST_DATABASE_NAME = "room-migration-17-to-23.db"
+        const val TEST_DATABASE_NAME = "room-migration-17-to-24.db"
     }
 }
