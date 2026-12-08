@@ -873,4 +873,32 @@ class FinancialReportCalculatorTest {
         assertTrue(result.balanceSheet.isBalanced)
     }
 
+    @Test
+    fun balanceSheet_keepsOverdrawnAssetAsNegativeAssetNotLiability() {
+        val bank = LedgerEntity(
+            ledgerId = "overdrawn-bank",
+            ledgerCode = "1002",
+            ledgerName = "Overdrawn Bank",
+            accountType = "ASSET"
+        )
+        val entries = listOf(entry("overdraft", "v-overdraft", 100L))
+        val vouchers = listOf(voucher("v-overdraft", "JV-OVERDRAFT", 100L, "Overdrawn bank balance"))
+        val lines = listOf(
+            line("overdraft-equity", "overdraft", "capital", debit = 15_000L),
+            line("overdraft-bank", "overdraft", "overdrawn-bank", credit = 15_000L)
+        )
+
+        val result = calculator.calculate(
+            ledgers = listOf(bank, capital),
+            vouchers = vouchers,
+            entries = entries,
+            lines = lines
+        )
+
+        assertEquals(-15_000L, result.balanceSheet.totalAssetsPaise)
+        assertEquals(0L, result.balanceSheet.totalLiabilitiesPaise)
+        assertEquals(-15_000L, result.balanceSheet.totalEquityPaise)
+        assertTrue(result.balanceSheet.isBalanced)
+    }
+
 }
