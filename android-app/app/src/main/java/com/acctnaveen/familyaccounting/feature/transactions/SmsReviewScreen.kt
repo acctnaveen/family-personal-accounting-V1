@@ -1709,7 +1709,7 @@ private fun SmsDraftCard(
                         onBankSelected(created.ledgerId)
                     }
                 )
-                if (!draft.bankName.isNullOrBlank()) {
+                if (!draft.bankName.isNullOrBlank() && selectedBankLedgerId.isBlank()) {
                     OutlinedButton(
                         onClick = {
                             bankLast4 = draft.accountLast4.orEmpty()
