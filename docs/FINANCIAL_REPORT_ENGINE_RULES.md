@@ -56,6 +56,7 @@ As at the selected closing date, use all posted entries from inception through t
 - Accumulated surplus/(deficit) = cumulative income less cumulative expenses through the closing date.
 - Liabilities and equity = liabilities + equity + accumulated surplus/(deficit).
 - Balance check = Assets equals Liabilities and Equity.
+- Preserve signed balances within their COA section: a negative ASSET remains a negative asset and is not silently moved into liabilities; a negative LIABILITY remains a negative liability and is not silently moved into assets. Do not apply absolute value to statement balances.
 
 The Balance Sheet must carry prior-period results forward even when the P&L screen is filtered to the current month or financial year. Opening balance equity remains equity; do not count it as income.
 
