@@ -500,7 +500,7 @@ class FinancialReportCalculatorTest {
     }
 
     @Test
-    fun balanceSheet_reclassifiesAbnormalAssetAndLiabilityBalances() {
+    fun balanceSheet_preservesAbnormalAssetAndLiabilityClassification() {
         val overdrawnBank = cash.copy(ledgerId = "overdrawn-bank", ledgerName = "Overdrawn Bank")
         val advanceLiability = LedgerEntity(
             ledgerId = "advance-liability",
@@ -529,10 +529,13 @@ class FinancialReportCalculatorTest {
             lines = lines
         )
 
-        assertEquals(200000L, result.balanceSheet.totalAssetsPaise)
-        assertEquals(100000L, result.balanceSheet.totalLiabilitiesPaise)
+        // Cash (170,000) + overdrawn asset (-100,000) + debit-balance
+        // liability advance (30,000) = 100,000 net assets.
+        // The overdrawn bank remains a negative asset; it is not moved to liabilities.
+        assertEquals(100000L, result.balanceSheet.totalAssetsPaise)
+        assertEquals(0L, result.balanceSheet.totalLiabilitiesPaise)
         assertEquals(-100000L, result.balanceSheet.accumulatedProfitPaise)
-        assertEquals(200000L, result.balanceSheet.totalLiabilitiesAndEquityPaise)
+        assertEquals(100000L, result.balanceSheet.totalLiabilitiesAndEquityPaise)
         assertTrue(result.balanceSheet.isBalanced)
     }
 
