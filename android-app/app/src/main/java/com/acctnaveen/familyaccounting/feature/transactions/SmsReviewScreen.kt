@@ -2026,7 +2026,7 @@ private fun SmsDraftCard(
                     placeholder = "Select or create any debit ledger",
                     onSelected = { manualDebitLedgerId = it },
                     onLedgerCreated = { created ->
-                        availablePostableLedgers = (availablePostableLedgers + created).distinctBy { it.ledgerId }
+                        availableLedgers = (availableLedgers + created).distinctBy { it.ledgerId }
                         manualDebitLedgerId = created.ledgerId
                     }
                 )
@@ -2039,7 +2039,7 @@ private fun SmsDraftCard(
                     placeholder = "Select or create any credit ledger",
                     onSelected = { manualCreditLedgerId = it },
                     onLedgerCreated = { created ->
-                        availablePostableLedgers = (availablePostableLedgers + created).distinctBy { it.ledgerId }
+                        availableLedgers = (availableLedgers + created).distinctBy { it.ledgerId }
                         manualCreditLedgerId = created.ledgerId
                     }
                 )
