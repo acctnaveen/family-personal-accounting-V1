@@ -157,7 +157,10 @@ internal object VoucherLinkedSideEffectCoordinator {
             }
 
             val replacementEffect = if (partyName.isBlank()) {
-                if (originalLoan.linkedLedgerId in replacementLines.map { it.ledgerId }) {
+                if (originalLoan.linkedLedgerId?.let { linkedLedgerId ->
+                        linkedLedgerId in replacementLines.map { it.ledgerId }
+                    } == true
+                ) {
                     LoanEffect(originalLoan)
                 } else null
             } else {
