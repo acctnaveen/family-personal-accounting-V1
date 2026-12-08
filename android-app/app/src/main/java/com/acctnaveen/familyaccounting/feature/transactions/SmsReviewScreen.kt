@@ -43,6 +43,9 @@ import com.acctnaveen.familyaccounting.core.ui.components.FinanceScreenHero
 import com.acctnaveen.familyaccounting.feature.accounts.LedgerPickerWithCreate
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
+import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
+import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
+import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialScheduleMatch
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialScheduleMatcher
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialScheduleOccurrenceCalculator
@@ -64,6 +67,14 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.UUID
+
+private data class SmsCommonLineSpec(
+    val role: String,
+    val ledgerId: String,
+    val debitPaise: Long,
+    val creditPaise: Long
+)
 
 @Composable
 fun SmsReviewScreen() {
@@ -130,6 +141,12 @@ fun SmsReviewScreen() {
     var contraReferenceDate by remember { mutableStateOf("") }
     var contraPreparedBy by remember { mutableStateOf("") }
     var contraApprovedBy by remember { mutableStateOf("") }
+    var pendingContraForm by remember {
+        mutableStateOf<Triple<VoucherEntity, JournalEntryEntity, List<JournalLineEntity>>?>(null)
+    }
+    var pendingContraCandidate by remember {
+        mutableStateOf<com.acctnaveen.familyaccounting.domain.accounting.SmsContraCandidate?>(null)
+    }
 
     var ledgers by remember {
         mutableStateOf<List<LedgerEntity>>(emptyList())
@@ -580,31 +597,48 @@ fun SmsReviewScreen() {
                                 ) {
                                     contraMessage = "Link both bank accounts to their own active bank ledgers in Accounts before posting this transfer."
                                 } else {
-                                    val result = postingService.postConfirmedContraPair(
-                                        context = context,
-                                        outgoingDraftId = candidate.outgoingDraftId,
-                                        incomingDraftId = candidate.incomingDraftId,
-                                        outgoingBankLedgerId = outLedgerId,
-                                        incomingBankLedgerId = inLedgerId,
-                                        userConfirmed = true,
-                                        metadata = SmsVoucherMetadata(
-                                            bookName = contraBookName.trim().ifBlank { null },
-                                            referenceNumber = contraReferenceNumber.trim().ifBlank { null },
-                                            bankReference = contraBankReference.trim().ifBlank { null },
-                                            referenceDate = contraReferenceDate.trim().takeIf { it.isNotBlank() }?.let { value ->
-                                                runCatching { LocalDate.parse(value).atStartOfDay(IndianDateTime.zone).toInstant().toEpochMilli() }.getOrNull()
-                                            },
-                                            referenceDateInvalid = contraReferenceDate.isNotBlank() && runCatching { LocalDate.parse(contraReferenceDate.trim()) }.isFailure,
-                                            preparedBy = contraPreparedBy.trim().ifBlank { null },
-                                            approvedBy = contraApprovedBy.trim().ifBlank { null }
+                                    val outDraft = outgoing ?: error("Outgoing SMS draft is no longer available.")
+                                    val inDraft = incoming ?: error("Incoming SMS draft is no longer available.")
+                                    val contraDate = maxOf(outDraft.transactionDate, inDraft.transactionDate)
+                                    val voucherId = UUID.randomUUID().toString()
+                                    val entryId = UUID.randomUUID().toString()
+                                    val journalLines = listOf(
+                                        JournalLineEntity(
+                                            lineId = UUID.randomUUID().toString(),
+                                            entryId = entryId,
+                                            ledgerId = inLedgerId,
+                                            debitAmountPaise = candidate.amountPaise,
+                                            creditAmountPaise = 0L
+                                        ),
+                                        JournalLineEntity(
+                                            lineId = UUID.randomUUID().toString(),
+                                            entryId = entryId,
+                                            ledgerId = outLedgerId,
+                                            debitAmountPaise = 0L,
+                                            creditAmountPaise = candidate.amountPaise
                                         )
                                     )
-                                    if (result.success) {
-                                        selectedContraCandidate = null
-                                        contraMessage = result.message
-                                    } else {
-                                        contraMessage = result.message
-                                    }
+                                    val voucher = VoucherEntity(
+                                        voucherId = voucherId,
+                                        voucherNumber = "",
+                                        voucherType = "CONTRA",
+                                        voucherDate = contraDate,
+                                        narration = "Own account transfer: ${outDraft.bankName} XXXX${outDraft.accountLast4} to ${inDraft.bankName} XXXX${inDraft.accountLast4} [SMS pair]",
+                                        externalReference = contraBankReference.trim().ifBlank { null }
+                                            ?: outDraft.transactionReference ?: inDraft.transactionReference,
+                                        referenceDate = contraReferenceDate.trim().takeIf { it.isNotBlank() }?.let { value ->
+                                            runCatching { LocalDate.parse(value).atStartOfDay(IndianDateTime.zone).toInstant().toEpochMilli() }.getOrNull()
+                                        },
+                                        referenceNumber = contraReferenceNumber.trim().ifBlank { null },
+                                        bookName = contraBookName.trim().ifBlank { null },
+                                        preparedBy = contraPreparedBy.trim().ifBlank { null },
+                                        approvedBy = contraApprovedBy.trim().ifBlank { null }
+                                    )
+                                    val entry = JournalEntryEntity(entryId, voucherId, contraDate)
+                                    pendingContraCandidate = candidate
+                                    pendingContraForm = Triple(voucher, entry, journalLines)
+                                    selectedContraCandidate = null
+                                    contraMessage = "Review the common Contra voucher form before posting."
                                 }
                             } catch (exception: CancellationException) {
                                 throw exception
@@ -620,6 +654,69 @@ fun SmsReviewScreen() {
             dismissButton = {
                 TextButton(enabled = !contraPosting, onClick = { selectedContraCandidate = null }) {
                     Text("Cancel")
+                }
+            }
+        )
+    }
+
+    pendingContraForm?.let { form ->
+        CommonVoucherFormDialog(
+            voucher = form.first,
+            entry = form.second,
+            journalLines = form.third,
+            ledgers = ledgers.filter { it.isActive && it.accountType.equals("ASSET", true) },
+            title = "Review Contra Voucher",
+            confirmLabel = "Confirm and Post Contra",
+            allowAddRemove = false,
+            onDismiss = {
+                pendingContraForm = null
+                pendingContraCandidate = null
+            },
+            onSave = { updatedVoucher, _, updatedLines ->
+                val debit = updatedLines.singleOrNull { it.debitAmountPaise > 0L }
+                    ?: error("Contra requires one debit bank ledger.")
+                val credit = updatedLines.singleOrNull { it.creditAmountPaise > 0L }
+                    ?: error("Contra requires one credit bank ledger.")
+                require(updatedLines.size == 2 && debit.debitAmountPaise == credit.creditAmountPaise) {
+                    "Contra debit and credit amounts must match."
+                }
+                val candidate = pendingContraCandidate ?: error("Contra match is no longer available.")
+                val metadata = SmsVoucherMetadata(
+                    bookName = updatedVoucher.bookName,
+                    referenceNumber = updatedVoucher.referenceNumber,
+                    bankReference = updatedVoucher.externalReference,
+                    referenceDate = updatedVoucher.referenceDate,
+                    preparedBy = updatedVoucher.preparedBy,
+                    approvedBy = updatedVoucher.approvedBy,
+                    voucherNumber = updatedVoucher.voucherNumber
+                )
+                contraPosting = true
+                scope.launch {
+                    try {
+                        val result = postingService.postConfirmedContraPair(
+                            context = context,
+                            outgoingDraftId = candidate.outgoingDraftId,
+                            incomingDraftId = candidate.incomingDraftId,
+                            outgoingBankLedgerId = credit.ledgerId,
+                            incomingBankLedgerId = debit.ledgerId,
+                            userConfirmed = true,
+                            metadata = metadata,
+                            editedAmountPaise = debit.debitAmountPaise,
+                            editedVoucherDate = updatedVoucher.voucherDate,
+                            editedNarration = updatedVoucher.narration
+                        )
+                        contraMessage = result.message
+                        if (result.success) {
+                            pendingContraForm = null
+                            pendingContraCandidate = null
+                        }
+                    } catch (exception: CancellationException) {
+                        throw exception
+                    } catch (exception: Exception) {
+                        contraMessage = exception.message ?: "Unable to post the confirmed Contra."
+                    } finally {
+                        contraPosting = false
+                    }
                 }
             }
         )
@@ -1086,8 +1183,8 @@ fun SmsReviewScreen() {
                         }
                     }
                 },
-                onPostCardPurchase = { expenseLedgerId, amountPaise, party, narration, transactionDate, metadata ->
-                    if (selectedCategory.isBlank()) {
+                onPostCardPurchase = { cardLiabilityLedgerId, expenseLedgerId, amountPaise, party, narration, transactionDate, metadata ->
+                    if (cardLiabilityLedgerId.isBlank()) {
                         actionMessages[draft.draftId] = "Select the credit-card liability ledger first."
                     } else if (expenseLedgerId.isBlank()) {
                         actionMessages[draft.draftId] = "Select the expense category."
@@ -1101,7 +1198,7 @@ fun SmsReviewScreen() {
                                 val result = postingService.postCardPurchaseDraft(
                                     context = context,
                                     draftId = draft.draftId,
-                                    cardLiabilityLedgerId = selectedCategory,
+                                    cardLiabilityLedgerId = cardLiabilityLedgerId,
                                     expenseLedgerId = expenseLedgerId,
                                     editedAmountPaise = amountPaise,
                                     editedParty = party,
@@ -1122,10 +1219,10 @@ fun SmsReviewScreen() {
                         }
                     }
                 },
-                onPostEmi = { principal, interest, charges, interestLedgerId, chargesLedgerId, amountPaise, party, narration, transactionDate, metadata ->
-                    if (selectedBank.isBlank()) {
+                onPostEmi = { bankLedgerId, loanLiabilityLedgerId, principal, interest, charges, interestLedgerId, chargesLedgerId, amountPaise, party, narration, transactionDate, metadata ->
+                    if (bankLedgerId.isBlank()) {
                         actionMessages[draft.draftId] = "Select or link the bank account first."
-                    } else if (selectedCategory.isBlank()) {
+                    } else if (loanLiabilityLedgerId.isBlank()) {
                         actionMessages[draft.draftId] = "Select the loan liability ledger linked to your loan register."
                     } else {
                         processingDrafts[draft.draftId] = true
@@ -1137,8 +1234,8 @@ fun SmsReviewScreen() {
                                 val result = postingService.postEmiDraft(
                                     context = context,
                                     draftId = draft.draftId,
-                                    bankLedgerId = selectedBank,
-                                    loanLiabilityLedgerId = selectedCategory,
+                                    bankLedgerId = bankLedgerId,
+                                    loanLiabilityLedgerId = loanLiabilityLedgerId,
                                     interestExpenseLedgerId = interestLedgerId.ifBlank { null },
                                     chargesExpenseLedgerId = chargesLedgerId.ifBlank { null },
                                     principalPaise = principal,
@@ -1194,7 +1291,7 @@ fun SmsReviewScreen() {
                         }
                     }
                 },
-                onPost = { amountPaise, party, narration, transactionDate, metadata ->
+                onPost = { editedBankLedgerId, editedCategoryLedgerId, amountPaise, party, narration, transactionDate, metadata ->
                     if ((draft.confirmedPurpose ?: draft.suggestedPurpose) == "EMI_PAYMENT") {
                         actionMessages[draft.draftId] = "Use the EMI split panel to confirm principal, interest and charges."
                         return@SmsDraftCard
@@ -1203,8 +1300,8 @@ fun SmsReviewScreen() {
                         actionMessages[draft.draftId] = "Use the credit-card purchase panel to select the card liability and expense."
                         return@SmsDraftCard
                     }
-                    if (selectedBank.isBlank()) { actionMessages[draft.draftId] = "Please select or create the bank account first."; return@SmsDraftCard }
-                    if (selectedCategory.isBlank()) { actionMessages[draft.draftId] = "Please select an income or expense category."; return@SmsDraftCard }
+                    if (editedBankLedgerId.isBlank()) { actionMessages[draft.draftId] = "Please select or create the bank account first."; return@SmsDraftCard }
+                    if (editedCategoryLedgerId.isBlank()) { actionMessages[draft.draftId] = "Please select an income or expense category."; return@SmsDraftCard }
                     if (direction != "DEBIT" && direction != "CREDIT") { actionMessages[draft.draftId] = "This transaction type requires manual accounting review."; return@SmsDraftCard }
                     if (amountPaise <= 0L || narration.isBlank()) {
                         actionMessages[draft.draftId] = "Enter a valid corrected amount and narration before posting."
@@ -1225,6 +1322,8 @@ fun SmsReviewScreen() {
                                     updatedAt = System.currentTimeMillis()
                                 )
                                 draftDao.update(corrected)
+                                selectedBankLedgers[draft.draftId] = editedBankLedgerId
+                                selectedCategoryLedgers[draft.draftId] = editedCategoryLedgerId
                                 val group = com.acctnaveen.familyaccounting.domain.accounting.SmsTransactionGrouping
                                     .findSimilarPendingDrafts(
                                         corrected,
@@ -1240,7 +1339,7 @@ fun SmsReviewScreen() {
                                     if (candidate.confirmedPurpose.isNullOrBlank() ||
                                         selectedCategoryLedgers[id].isNullOrBlank()
                                     ) {
-                                        selectedCategoryLedgers[id] = selectedCategory
+                                        selectedCategoryLedgers[id] = editedCategoryLedgerId
                                     }
                                     if (selectedBankLedgers[id].orEmpty().isNotBlank() &&
                                         selectedCategoryLedgers[id].orEmpty().isNotBlank() &&
@@ -1315,10 +1414,10 @@ private fun SmsDraftCard(
     onCategorySelected: (String) -> Unit,
     onMetadataChanged: (SmsVoucherMetadata) -> Unit,
     onSaveCategoryRule: () -> Unit,
-    onPostEmi: (Long, Long, Long, String, String, Long, String, String, Long, SmsVoucherMetadata) -> Unit,
-    onPostCardPurchase: (String, Long, String, String, Long, SmsVoucherMetadata) -> Unit,
+    onPostEmi: (String, String, Long, Long, Long, String, String, Long, String, String, Long, SmsVoucherMetadata) -> Unit,
+    onPostCardPurchase: (String, String, Long, String, String, Long, SmsVoucherMetadata) -> Unit,
     onPostManual: (String, String, Long, String, String, Long, SmsVoucherMetadata) -> Unit,
-    onPost: (Long, String, String, Long, SmsVoucherMetadata) -> Unit,
+    onPost: (String, String, Long, String, String, Long, SmsVoucherMetadata) -> Unit,
     onIgnore: () -> Unit
 ) {
 
@@ -1428,6 +1527,55 @@ private fun SmsDraftCard(
     var manualMappingEnabled by remember(draft.draftId) { mutableStateOf(false) }
     var manualDebitLedgerId by remember(draft.draftId) { mutableStateOf("") }
     var manualCreditLedgerId by remember(draft.draftId) { mutableStateOf("") }
+    var pendingCommonVoucher by remember(draft.draftId) {
+        mutableStateOf<Triple<VoucherEntity, JournalEntryEntity, List<JournalLineEntity>>?>(null)
+    }
+    var pendingCommonWorkflow by remember(draft.draftId) { mutableStateOf("") }
+    var pendingCommonLineRoles by remember(draft.draftId) { mutableStateOf<Map<String, String>>(emptyMap()) }
+
+    fun openCommonSmsForm(
+        voucherType: String,
+        dateMillis: Long,
+        narrationText: String,
+        specs: List<SmsCommonLineSpec>,
+        workflow: String
+    ) {
+        val voucherId = UUID.randomUUID().toString()
+        val entryId = UUID.randomUUID().toString()
+        val roles = mutableMapOf<String, String>()
+        val journalLines = specs.map { spec ->
+            val lineId = UUID.randomUUID().toString()
+            roles[spec.role] = lineId
+            JournalLineEntity(
+                lineId = lineId,
+                entryId = entryId,
+                ledgerId = spec.ledgerId,
+                debitAmountPaise = spec.debitPaise,
+                creditAmountPaise = spec.creditPaise
+            )
+        }
+        val voucher = VoucherEntity(
+            voucherId = voucherId,
+            voucherNumber = "",
+            voucherType = voucherType,
+            voucherDate = dateMillis,
+            narration = narrationText,
+            externalReference = smsVoucherMetadata.bankReference ?: draft.transactionReference,
+            referenceDate = smsVoucherMetadata.referenceDate,
+            referenceNumber = smsVoucherMetadata.referenceNumber,
+            bookName = smsVoucherMetadata.bookName,
+            preparedBy = smsVoucherMetadata.preparedBy,
+            approvedBy = smsVoucherMetadata.approvedBy
+        )
+        val entry = JournalEntryEntity(
+            entryId = entryId,
+            voucherId = voucherId,
+            postingDate = dateMillis
+        )
+        pendingCommonWorkflow = workflow
+        pendingCommonLineRoles = roles
+        pendingCommonVoucher = Triple(voucher, entry, journalLines)
+    }
 
     fun parseEmiAmount(value: String): Long? = runCatching {
         BigDecimal(value.trim()).setScale(2, java.math.RoundingMode.UNNECESSARY)
@@ -1907,13 +2055,15 @@ private fun SmsDraftCard(
                 }
                 Button(
                     onClick = {
-                        onPostEmi(
-                            emiPrincipalPaise!!, emiInterestPaise!!, emiChargesPaise!!,
-                            emiInterestLedgerId, emiChargesLedgerId,
-                            editedAmountPaise ?: 0L, editedParty, editedNarration,
-                            editedTransactionDateMillis ?: draft.transactionDate,
-                            smsVoucherMetadata
-                        )
+                        val amountPaise = editedAmountPaise ?: return@Button
+                        val specs = buildList {
+                            add(SmsCommonLineSpec("loan", selectedCategoryLedgerId, emiPrincipalPaise!!, 0L))
+                            if (emiInterestPaise!! > 0L) add(SmsCommonLineSpec("interest", emiInterestLedgerId, emiInterestPaise, 0L))
+                            if (emiChargesPaise!! > 0L) add(SmsCommonLineSpec("charges", emiChargesLedgerId, emiChargesPaise, 0L))
+                            add(SmsCommonLineSpec("bank", selectedBankLedgerId, 0L, amountPaise))
+                        }
+                        openCommonSmsForm("JOURNAL", editedTransactionDateMillis ?: draft.transactionDate,
+                            editedNarration, specs, "EMI")
                     },
                     enabled = !isProcessing && splitMatches &&
                         selectedBankLedgerId.isNotBlank() && selectedCategoryLedgerId.isNotBlank() &&
@@ -1965,7 +2115,13 @@ private fun SmsDraftCard(
                 Button(
                     onClick = {
                         val amountPaise = editedAmountPaise ?: return@Button
-                        onPostCardPurchase(selectedCardExpenseLedgerId, amountPaise, editedParty, editedNarration, editedTransactionDateMillis ?: draft.transactionDate, smsVoucherMetadata)
+                        openCommonSmsForm(
+                            "JOURNAL", editedTransactionDateMillis ?: draft.transactionDate, editedNarration,
+                            listOf(
+                                SmsCommonLineSpec("expense", selectedCardExpenseLedgerId, amountPaise, 0L),
+                                SmsCommonLineSpec("card", selectedCategoryLedgerId, 0L, amountPaise)
+                            ), "CARD"
+                        )
                     },
                     enabled = !isProcessing && selectedCategoryLedgerId.isNotBlank() &&
                         selectedCardExpenseLedgerId.isNotBlank() && editedAmountPaise != null && editedAmountPaise > 0L && editedNarration.isNotBlank(),
@@ -2142,7 +2298,13 @@ private fun SmsDraftCard(
                 Button(
                     onClick = {
                         val amountPaise = editedAmountPaise ?: return@Button
-                        onPostManual(manualDebitLedgerId, manualCreditLedgerId, amountPaise, editedParty, editedNarration, editedTransactionDateMillis ?: draft.transactionDate, smsVoucherMetadata)
+                        openCommonSmsForm(
+                            "JOURNAL", editedTransactionDateMillis ?: draft.transactionDate, editedNarration,
+                            listOf(
+                                SmsCommonLineSpec("debit", manualDebitLedgerId, amountPaise, 0L),
+                                SmsCommonLineSpec("credit", manualCreditLedgerId, 0L, amountPaise)
+                            ), "MANUAL"
+                        )
                     },
                     enabled = !isProcessing && manualDebitLedgerId.isNotBlank() &&
                         manualCreditLedgerId.isNotBlank() && manualDebitLedgerId != manualCreditLedgerId &&
@@ -2203,7 +2365,24 @@ private fun SmsDraftCard(
             Button(
                 onClick = {
                     val amountPaise = editedAmountPaise ?: return@Button
-                    onPost(amountPaise, editedParty, editedNarration, editedTransactionDateMillis ?: draft.transactionDate, smsVoucherMetadata)
+                    val specs = if (direction == "DEBIT") {
+                        listOf(
+                            SmsCommonLineSpec("category", selectedCategoryLedgerId, amountPaise, 0L),
+                            SmsCommonLineSpec("bank", selectedBankLedgerId, 0L, amountPaise)
+                        )
+                    } else {
+                        listOf(
+                            SmsCommonLineSpec("bank", selectedBankLedgerId, amountPaise, 0L),
+                            SmsCommonLineSpec("category", selectedCategoryLedgerId, 0L, amountPaise)
+                        )
+                    }
+                    openCommonSmsForm(
+                        if (direction == "DEBIT") "PAYMENT" else "RECEIPT",
+                        editedTransactionDateMillis ?: draft.transactionDate,
+                        editedNarration,
+                        specs,
+                        "NORMAL"
+                    )
                 },
                 enabled = !isProcessing &&
                     canPost &&
@@ -2230,6 +2409,86 @@ private fun SmsDraftCard(
                 Text("Ignore This SMS")
             }
         }
+    }
+
+    pendingCommonVoucher?.let { form ->
+        CommonVoucherFormDialog(
+            voucher = form.first,
+            entry = form.second,
+            journalLines = form.third,
+            ledgers = allPostableLedgers,
+            title = "Review SMS Voucher",
+            confirmLabel = "Confirm SMS Voucher",
+            allowAddRemove = false,
+            onDismiss = { pendingCommonVoucher = null; pendingCommonWorkflow = "" },
+            onSave = { updatedVoucher, _, updatedLines ->
+                val debitLine = updatedLines.firstOrNull { it.debitAmountPaise > 0L }
+                    ?: error("Select a debit ledger.")
+                val creditLine = updatedLines.firstOrNull { it.creditAmountPaise > 0L }
+                    ?: error("Select a credit ledger.")
+                val totalDebit = updatedLines.sumOf { it.debitAmountPaise }
+                val totalCredit = updatedLines.sumOf { it.creditAmountPaise }
+                require(totalDebit > 0L && totalDebit == totalCredit) {
+                    "SMS voucher debit and credit totals must match."
+                }
+                val metadata = SmsVoucherMetadata(
+                    bookName = updatedVoucher.bookName,
+                    referenceNumber = updatedVoucher.referenceNumber,
+                    bankReference = updatedVoucher.externalReference,
+                    referenceDate = updatedVoucher.referenceDate,
+                    preparedBy = updatedVoucher.preparedBy,
+                    approvedBy = updatedVoucher.approvedBy,
+                    voucherNumber = updatedVoucher.voucherNumber
+                )
+                val date = updatedVoucher.voucherDate
+                val narrationText = updatedVoucher.narration
+                when (pendingCommonWorkflow) {
+                    "NORMAL" -> {
+                        require(updatedLines.size == 2 && totalDebit == debitLine.debitAmountPaise) {
+                            "A normal SMS voucher must have one Dr and one Cr line."
+                        }
+                        val bankId = if (direction == "DEBIT") creditLine.ledgerId else debitLine.ledgerId
+                        val categoryId = if (direction == "DEBIT") debitLine.ledgerId else creditLine.ledgerId
+                        onPost(bankId, categoryId, totalDebit, editedParty, narrationText, date, metadata)
+                    }
+                    "MANUAL" -> {
+                        require(updatedLines.size == 2 && totalDebit == debitLine.debitAmountPaise) {
+                            "Manual SMS mapping requires one Dr and one Cr line."
+                        }
+                        onPostManual(debitLine.ledgerId, creditLine.ledgerId, totalDebit,
+                            editedParty, narrationText, date, metadata)
+                    }
+                    "CARD" -> {
+                        val expense = updatedLines.first { it.lineId == pendingCommonLineRoles["expense"] }
+                        val card = updatedLines.first { it.lineId == pendingCommonLineRoles["card"] }
+                        require(updatedLines.size == 2 && expense.debitAmountPaise > 0L &&
+                            card.creditAmountPaise == totalCredit && totalDebit == expense.debitAmountPaise
+                        ) { "Card purchase must remain Dr Expense and Cr Card Liability." }
+                        onPostCardPurchase(card.ledgerId, expense.ledgerId, expense.debitAmountPaise,
+                            editedParty, narrationText, date, metadata)
+                    }
+                    "EMI" -> {
+                        val loan = updatedLines.first { it.lineId == pendingCommonLineRoles["loan"] }
+                        val bank = updatedLines.first { it.lineId == pendingCommonLineRoles["bank"] }
+                        val interest = pendingCommonLineRoles["interest"]?.let { id -> updatedLines.first { it.lineId == id } }
+                        val charges = pendingCommonLineRoles["charges"]?.let { id -> updatedLines.first { it.lineId == id } }
+                        require(loan.debitAmountPaise > 0L && bank.creditAmountPaise > 0L &&
+                            (interest == null || interest.debitAmountPaise > 0L) &&
+                            (charges == null || charges.debitAmountPaise > 0L) &&
+                            bank.creditAmountPaise == totalCredit && totalDebit == totalCredit
+                        ) { "EMI must remain Dr loan principal/interest/charges and Cr bank." }
+                        onPostEmi(
+                            bank.ledgerId, loan.ledgerId, loan.debitAmountPaise,
+                            interest?.debitAmountPaise ?: 0L, charges?.debitAmountPaise ?: 0L,
+                            interest?.ledgerId.orEmpty(), charges?.ledgerId.orEmpty(),
+                            bank.creditAmountPaise, editedParty, narrationText, date, metadata
+                        )
+                    }
+                }
+                pendingCommonVoucher = null
+                pendingCommonWorkflow = ""
+            }
+        )
     }
 }
 

@@ -31,7 +31,8 @@ class OpeningBalanceService {
         referenceDate: Long? = null,
         bookName: String? = null,
         preparedBy: String? = null,
-        approvedBy: String? = null
+        approvedBy: String? = null,
+        voucherNumber: String? = null
     ): VoucherPostingResult {
 
         if (balances.isEmpty()) {
@@ -130,7 +131,7 @@ class OpeningBalanceService {
                 voucherId = voucherId,
                 // Let the canonical posting boundary allocate the next unique
                 // OB-YYYY sequence while holding the Room write transaction.
-                voucherNumber = "",
+                voucherNumber = voucherNumber?.trim().orEmpty(),
                 voucherType = "OPENING_BALANCE",
                 voucherDate = openingDate,
                 narration = narration.trim(),

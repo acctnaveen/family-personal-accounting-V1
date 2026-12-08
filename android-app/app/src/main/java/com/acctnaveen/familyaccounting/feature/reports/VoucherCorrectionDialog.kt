@@ -33,6 +33,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.domain.accounting.IndianDateTime
 import com.acctnaveen.familyaccounting.domain.accounting.VoucherCorrectionService
+import com.acctnaveen.familyaccounting.domain.accounting.OpeningBalanceCorrectionService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -90,10 +91,9 @@ fun VoucherCorrectionDialog(
                 Triple(voucher, originalLines, allLedgers)
             }
             if (data.first.voucherType.equals("REVERSAL", true) ||
-                data.first.voucherType.equals("OPENING_BALANCE", true) ||
                 data.first.voucherType.equals("YEAR_END_CLOSE", true)
             ) {
-                error = "This system or reversal voucher must use its dedicated correction workflow."
+                error = "System-generated reversal and year-end vouchers cannot be edited."
             } else {
                 originalVoucherNumber = data.first.voucherNumber
                 originalVoucherType = data.first.voucherType
@@ -236,59 +236,71 @@ fun VoucherCorrectionDialog(
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
                     )
-                    Text("Journal lines", style = MaterialTheme.typography.titleSmall)
+                    Text("Dr / Cr • Particulars (Ledger) • Debit (₹) • Credit (₹)", style = MaterialTheme.typography.titleSmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        Text("Dr / Cr", modifier = Modifier.weight(0.55f), style = MaterialTheme.typography.labelSmall)
+                        Text("Particulars (Ledger)", modifier = Modifier.weight(1.5f), style = MaterialTheme.typography.labelSmall)
+                        Text("Debit ₹", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelSmall)
+                        Text("Credit ₹", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelSmall)
+                    }
                     lines.forEachIndexed { index, line ->
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("Line ${index + 1}", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-                                if (lines.size > 2) {
-                                    TextButton(onClick = { lines.removeAt(index); error = "" }) { Text("Remove") }
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                Text(if (line.debit.isNotBlank()) "Dr" else if (line.credit.isNotBlank()) "Cr" else "—",
+                                    modifier = Modifier.weight(0.55f), style = MaterialTheme.typography.bodySmall)
+                                Column(modifier = Modifier.weight(1.5f)) {
+                                    CorrectionLedgerPicker(
+                                        selected = ledgers.firstOrNull { it.ledgerId == line.ledgerId }?.ledgerName ?: "Select ledger",
+                                        ledgers = ledgers,
+                                        onSelect = { selected -> lines[index] = line.copy(ledgerId = selected.ledgerId); error = "" }
+                                    )
                                 }
-                            }
-                            CorrectionLedgerPicker(
-                                selected = ledgers.firstOrNull { it.ledgerId == line.ledgerId }?.ledgerName ?: "Select ledger",
-                                ledgers = ledgers,
-                                onSelect = { selected -> lines[index] = line.copy(ledgerId = selected.ledgerId); error = "" }
-                            )
-                            OutlinedTextField(
-                                value = line.billReferenceType,
-                                onValueChange = { value -> lines[index] = line.copy(billReferenceType = value); error = "" },
-                                label = { Text("Bill Reference Type (New Ref / Agst Ref)") },
-                                modifier = Modifier.fillMaxWidth(),
-                                singleLine = true
-                            )
-                            OutlinedTextField(
-                                value = line.billReference,
-                                onValueChange = { value -> lines[index] = line.copy(billReference = value); error = "" },
-                                label = { Text("Bill / Invoice Reference") },
-                                modifier = Modifier.fillMaxWidth(),
-                                singleLine = true
-                            )
-                            OutlinedTextField(
-                                value = line.costCentre,
-                                onValueChange = { value -> lines[index] = line.copy(costCentre = value); error = "" },
-                                label = { Text("Cost Centre (optional)") },
-                                modifier = Modifier.fillMaxWidth(),
-                                singleLine = true
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedTextField(
                                     value = line.debit,
                                     onValueChange = { value -> lines[index] = line.copy(debit = value, credit = if (value.isNotBlank()) "" else line.credit); error = "" },
-                                    label = { Text("Dr (₹)") },
+                                    label = { Text("Dr") },
                                     modifier = Modifier.weight(1f),
                                     singleLine = true
                                 )
                                 OutlinedTextField(
                                     value = line.credit,
                                     onValueChange = { value -> lines[index] = line.copy(credit = value, debit = if (value.isNotBlank()) "" else line.debit); error = "" },
-                                    label = { Text("Cr (₹)") },
+                                    label = { Text("Cr") },
                                     modifier = Modifier.weight(1f),
                                     singleLine = true
                                 )
                             }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedTextField(
+                                    value = line.billReferenceType,
+                                    onValueChange = { value -> lines[index] = line.copy(billReferenceType = value); error = "" },
+                                    label = { Text("Bill Ref Type") }, modifier = Modifier.weight(1f), singleLine = true
+                                )
+                                OutlinedTextField(
+                                    value = line.billReference,
+                                    onValueChange = { value -> lines[index] = line.copy(billReference = value); error = "" },
+                                    label = { Text("Bill / Invoice Ref") }, modifier = Modifier.weight(1f), singleLine = true
+                                )
+                                OutlinedTextField(
+                                    value = line.costCentre,
+                                    onValueChange = { value -> lines[index] = line.copy(costCentre = value); error = "" },
+                                    label = { Text("Cost Centre") }, modifier = Modifier.weight(1f), singleLine = true
+                                )
+                                if (lines.size > 2) TextButton(onClick = { lines.removeAt(index); error = "" }) { Text("Remove") }
+                            }
                         }
                     }
+                    val debitTotalPaise = lines.sumOf { line ->
+                        runCatching { BigDecimal(line.debit.ifBlank { "0" }).movePointRight(2).longValueExact() }.getOrDefault(0L)
+                    }
+                    val creditTotalPaise = lines.sumOf { line ->
+                        runCatching { BigDecimal(line.credit.ifBlank { "0" }).movePointRight(2).longValueExact() }.getOrDefault(0L)
+                    }
+                    Text("Total Debit: ₹${BigDecimal.valueOf(debitTotalPaise, 2).toPlainString()}    Total Credit: ₹${BigDecimal.valueOf(creditTotalPaise, 2).toPlainString()}",
+                        style = MaterialTheme.typography.titleSmall)
+                    Text(if (debitTotalPaise == creditTotalPaise && debitTotalPaise > 0L) "Debit and Credit are balanced." else "Debit and Credit must match and be non-zero.",
+                        color = if (debitTotalPaise == creditTotalPaise && debitTotalPaise > 0L) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall)
                     TextButton(
                         onClick = {
                             lines.add(EditableVoucherLine("", "", "", "", "", ""))
@@ -351,21 +363,39 @@ fun VoucherCorrectionDialog(
                     scope.launch {
                         try {
                             val result = withContext(Dispatchers.IO) {
-                                VoucherCorrectionService().correctVoucher(
-                                    context = context,
-                                    originalVoucherId = voucherId,
-                                    correctedNarration = narration.trim(),
-                                    correctedLines = correctedLines,
-                                    correctionDate = System.currentTimeMillis(),
-                                    correctedVoucherDate = correctionMillis,
-                                    correctedExternalReference = bankReference.trim().ifBlank { null },
-                                    correctedReferenceNumber = referenceNo.trim().ifBlank { null },
-                                    correctedReferenceDate = parsedReferenceDate,
-                                    correctedVoucherMode = voucherMode.trim().ifBlank { "ACCOUNTING" },
-                                    correctedBookName = bookName.trim().ifBlank { null },
-                                    correctedPreparedBy = preparedBy.trim().ifBlank { null },
-                                    correctedApprovedBy = approvedBy.trim().ifBlank { null }
-                                )
+                                if (originalVoucherType.equals("OPENING_BALANCE", true)) {
+                                    OpeningBalanceCorrectionService().correct(
+                                        context = context,
+                                        originalVoucherId = voucherId,
+                                        correctedNarration = narration.trim(),
+                                        correctedLines = correctedLines,
+                                        correctionDate = System.currentTimeMillis(),
+                                        correctedVoucherDate = correctionMillis,
+                                        correctedExternalReference = bankReference.trim().ifBlank { null },
+                                        correctedReferenceNumber = referenceNo.trim().ifBlank { null },
+                                        correctedReferenceDate = parsedReferenceDate,
+                                        correctedVoucherMode = voucherMode.trim().ifBlank { "ACCOUNTING" },
+                                        correctedBookName = bookName.trim().ifBlank { null },
+                                        correctedPreparedBy = preparedBy.trim().ifBlank { null },
+                                        correctedApprovedBy = approvedBy.trim().ifBlank { null }
+                                    )
+                                } else {
+                                    VoucherCorrectionService().correctVoucher(
+                                        context = context,
+                                        originalVoucherId = voucherId,
+                                        correctedNarration = narration.trim(),
+                                        correctedLines = correctedLines,
+                                        correctionDate = System.currentTimeMillis(),
+                                        correctedVoucherDate = correctionMillis,
+                                        correctedExternalReference = bankReference.trim().ifBlank { null },
+                                        correctedReferenceNumber = referenceNo.trim().ifBlank { null },
+                                        correctedReferenceDate = parsedReferenceDate,
+                                        correctedVoucherMode = voucherMode.trim().ifBlank { "ACCOUNTING" },
+                                        correctedBookName = bookName.trim().ifBlank { null },
+                                        correctedPreparedBy = preparedBy.trim().ifBlank { null },
+                                        correctedApprovedBy = approvedBy.trim().ifBlank { null }
+                                    )
+                                }
                             }
                             if (result.success) onCorrected(result.message) else error = result.message
                         } catch (exception: CancellationException) {

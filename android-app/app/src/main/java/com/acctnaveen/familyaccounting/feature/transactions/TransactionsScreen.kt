@@ -183,6 +183,9 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
     var isPosting by remember { mutableStateOf(false) }
     var resultMessage by remember { mutableStateOf("") }
     var postingSucceeded by remember { mutableStateOf(false) }
+    var pendingCommonVoucher by remember {
+        mutableStateOf<Triple<VoucherEntity, JournalEntryEntity, List<JournalLineEntity>>?>(null)
+    }
 
     LaunchedEffect(externalRefreshKey) {
         try {
@@ -672,27 +675,9 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
                             postingDate = dateMillis
                         )
 
-                        val result = postingService.postVoucher(
-                            context = context,
-                            voucher = voucher,
-                            entry = entry,
-                            lines = journalLines
-                        )
-
-                        postingSucceeded = result.success
-                        resultMessage = result.message
-
-                        if (result.success) {
-                            previewRefreshKey += 1
-                            narration = ""
-                            manualVoucherNumber = ""
-                            selectedAccountId = ""
-                            lines.clear()
-                            lines.add(VoucherLineInput())
-                            if (selectedType == VoucherType.JOURNAL.name || !singleEntryMode) {
-                                lines.add(VoucherLineInput())
-                            }
-                        }
+                        // All manual vouchers pass through the common final form
+                        // before the canonical posting service is called.
+                        pendingCommonVoucher = Triple(voucher, entry, journalLines)
 
                     } catch (exception: CancellationException) {
                         throw exception
@@ -722,6 +707,56 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
         Text(
             text = "Posted vouchers are saved in the accounting database. Check Reports after posting.",
             style = MaterialTheme.typography.bodySmall
+        )
+    }
+
+    pendingCommonVoucher?.let { draft ->
+        CommonVoucherFormDialog(
+            voucher = draft.first,
+            entry = draft.second,
+            journalLines = draft.third,
+            ledgers = ledgers,
+            title = "Review Manual Voucher",
+            confirmLabel = "Validate and Post Voucher",
+            onDismiss = { if (!isPosting) pendingCommonVoucher = null },
+            onSave = { updatedVoucher, updatedEntry, updatedLines ->
+                if (!isPosting) {
+                    isPosting = true
+                    scope.launch {
+                        try {
+                            val result = withContext(Dispatchers.IO) {
+                                postingService.postVoucher(
+                                    context = context,
+                                    voucher = updatedVoucher,
+                                    entry = updatedEntry,
+                                    lines = updatedLines
+                                )
+                            }
+                            postingSucceeded = result.success
+                            resultMessage = result.message
+                            if (result.success) {
+                                pendingCommonVoucher = null
+                                previewRefreshKey += 1
+                                narration = ""
+                                manualVoucherNumber = ""
+                                selectedAccountId = ""
+                                lines.clear()
+                                lines.add(VoucherLineInput())
+                                if (selectedType == VoucherType.JOURNAL.name || !singleEntryMode) {
+                                    lines.add(VoucherLineInput())
+                                }
+                            }
+                        } catch (exception: CancellationException) {
+                            throw exception
+                        } catch (exception: Exception) {
+                            postingSucceeded = false
+                            resultMessage = exception.message ?: "Unable to post voucher."
+                        } finally {
+                            isPosting = false
+                        }
+                    }
+                }
+            }
         )
     }
 }

@@ -113,6 +113,9 @@ fun PostedVoucherDetailDialog(
         }
     }
 
+    val canEdit = detail != null && detail?.voucherType?.uppercase() !in setOf(
+        "REVERSAL", "YEAR_END_CLOSE"
+    )
     val canReverse = detail != null && detail?.voucherType?.uppercase() !in setOf(
         "REVERSAL", "OPENING_BALANCE", "YEAR_END_CLOSE"
     )
@@ -183,7 +186,7 @@ fun PostedVoucherDetailDialog(
         },
         dismissButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (onEditRequested != null && canReverse && !loading && error == null) {
+                if (onEditRequested != null && canEdit && !loading && error == null) {
                     TextButton(onClick = onEditRequested) {
                         Text("Edit / Correct")
                     }
