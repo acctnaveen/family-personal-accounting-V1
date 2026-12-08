@@ -153,6 +153,9 @@ fun SmsReviewScreen() {
     val selectedScheduleIds = remember {
         mutableStateMapOf<String, String>()
     }
+    val smsVoucherMetadataByDraft = remember {
+        mutableStateMapOf<String, SmsVoucherMetadata>()
+    }
 
     suspend fun advanceSelectedSchedule(draftId: String, transactionDate: Long): String? {
         val scheduleId = selectedScheduleIds[draftId] ?: return null
@@ -199,8 +202,6 @@ fun SmsReviewScreen() {
     val selectedSimilarDraftIds = remember { mutableStateMapOf<String, Boolean>() }
     var similarPosting by remember { mutableStateOf(false) }
     var similarPostingMessage by remember { mutableStateOf("") }
-    var groupMetadataDraftId by remember { mutableStateOf<String?>(null) }
-    var groupVoucherMetadata by remember { mutableStateOf(SmsVoucherMetadata()) }
     var merchantRulesRefreshKey by remember { mutableStateOf(0) }
 
     LaunchedEffect(pendingDrafts, ledgers, merchantRulesRefreshKey) {
@@ -480,8 +481,7 @@ fun SmsReviewScreen() {
                                         draft.draftId,
                                         selectedBankLedgers[draft.draftId].orEmpty(),
                                         selectedCategoryLedgers[draft.draftId].orEmpty(),
-                                        metadata = if (draft.draftId == groupMetadataDraftId) groupVoucherMetadata
-                                            else SmsVoucherMetadata()
+                                        metadata = smsVoucherMetadataByDraft[draft.draftId] ?: SmsVoucherMetadata()
                                     )
                                     if (result.success) {
                                         posted++
@@ -1055,6 +1055,9 @@ fun SmsReviewScreen() {
                     selectedCategoryLedgers[draft.draftId] = ledgerId
                     actionMessages.remove(draft.draftId)
                 },
+                onMetadataChanged = { metadata ->
+                    smsVoucherMetadataByDraft[draft.draftId] = metadata
+                },
                 onSaveCategoryRule = {
                     val merchant = draft.merchantOrParty.orEmpty()
                     val categoryId = selectedCategoryLedgers[draft.draftId].orEmpty()
@@ -1226,8 +1229,7 @@ fun SmsReviewScreen() {
                                         corrected,
                                         pendingDrafts.map { if (it.draftId == corrected.draftId) corrected else it }
                                     )
-                                groupMetadataDraftId = draft.draftId
-                        groupVoucherMetadata = metadata
+                                smsVoucherMetadataByDraft[draft.draftId] = metadata
                         similarDraftIds = group.map { it.draftId }.distinct()
                                 similarConfirmedPurpose = (corrected.confirmedPurpose ?: corrected.suggestedPurpose)
                                     .trim().uppercase(Locale.ROOT)
@@ -1310,6 +1312,7 @@ private fun SmsDraftCard(
     onSaveDraft: (Long, String, String, Long) -> Unit,
     onBankSelected: (String) -> Unit,
     onCategorySelected: (String) -> Unit,
+    onMetadataChanged: (SmsVoucherMetadata) -> Unit,
     onSaveCategoryRule: () -> Unit,
     onPostEmi: (Long, Long, Long, String, String, Long, String, String, Long, SmsVoucherMetadata) -> Unit,
     onPostCardPurchase: (String, Long, String, String, Long, SmsVoucherMetadata) -> Unit,
@@ -1408,6 +1411,9 @@ private fun SmsDraftCard(
             preparedBy = metadataPreparedBy.trim().ifBlank { null },
             approvedBy = metadataApprovedBy.trim().ifBlank { null }
         )
+    }
+    LaunchedEffect(smsVoucherMetadata) {
+        onMetadataChanged(smsVoucherMetadata)
     }
 
     var emiPrincipalText by remember(draft.draftId) { mutableStateOf("") }
