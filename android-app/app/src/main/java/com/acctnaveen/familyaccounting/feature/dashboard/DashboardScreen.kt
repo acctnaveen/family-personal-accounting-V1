@@ -19,16 +19,21 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.room.InvalidationTracker
@@ -60,6 +65,8 @@ import kotlinx.coroutines.withContext
 import java.math.BigDecimal
 import java.text.NumberFormat
 import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneOffset
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 import java.time.ZoneId
@@ -108,9 +115,17 @@ private data class DashboardData(
 
     val netWorthPaise: Long
         get() = totalAssetsPaise - totalLiabilitiesPaise
+
+    val totalBankBalancePaise: Long?
+        get() = runCatching {
+            bankAccounts.distinctBy { it.ledgerId ?: "${it.bankName}:${it.accountLast4}" }
+                .mapNotNull { it.ledgerBalancePaise }
+                .fold(0L, Math::addExact)
+        }.getOrNull()
 }
 
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 fun DashboardScreen(
     refreshKey: Int = 0,
     onAddTransaction: () -> Unit = {},
@@ -126,8 +141,10 @@ fun DashboardScreen(
     // Hierarchical Home-tab navigation: head -> sub-head -> account -> vouchers.
     var accountDrill by remember { mutableStateOf<AccountDrillRequest?>(null) }
     var showBalances by remember { mutableStateOf(true) }
+    var selectedStatusDateMillis by rememberSaveable { mutableStateOf<Long?>(null) }
+    var showStatusDatePicker by rememberSaveable { mutableStateOf(false) }
 
-    LaunchedEffect(refreshKey) {
+    LaunchedEffect(refreshKey, selectedStatusDateMillis) {
         val database = withContext(Dispatchers.IO) {
             DatabaseProvider.getDatabase(context.applicationContext)
         }
@@ -164,23 +181,28 @@ fun DashboardScreen(
                 try {
                     val result = withContext(Dispatchers.IO) {
                         val indiaZone = ZoneId.of("Asia/Kolkata")
-                        val today = LocalDate.now(indiaZone)
-                        val monthStart = today.withDayOfMonth(1)
+                        val selectedDate = selectedStatusDateMillis?.let {
+                            Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()
+                        } ?: LocalDate.now(indiaZone)
+                        val monthStart = selectedDate.withDayOfMonth(1)
                             .atStartOfDay(indiaZone)
                             .toInstant()
                             .toEpochMilli()
-                        val now = System.currentTimeMillis()
+                        val asOfDate = selectedDate.plusDays(1)
+                            .atStartOfDay(indiaZone)
+                            .toInstant()
+                            .toEpochMilli() - 1L
 
                         val reports = FinancialReportRepository(context.applicationContext)
-                            .getReports(monthStart, now)
+                            .getReports(monthStart, asOfDate)
 
                         val ledgers = database.ledgerDao().getAll()
                         val registeredAssets = database.assetDao().getActive()
                         val ledgerRepository = GeneralLedgerRepository(context.applicationContext)
-                        val integrity = ledgerRepository.getValidatedPostedLines(toDateInclusive = now)
+                        val integrity = ledgerRepository.getValidatedPostedLines(toDateInclusive = asOfDate)
                         // Keep the full validated snapshot for lifetime bank balances and
                         // integrity counts, but fetch recent activity as a bounded entry slice.
-                        val recentActivityIntegrity = ledgerRepository.getValidatedRecentPostedLines(5)
+                        val recentActivityLines = integrity.validLines.filter { (it.postingDate ?: Long.MAX_VALUE) <= asOfDate }
                         val postedLines = integrity.validLines
                         // Only integrity-validated posted lines may drive dashboard
                         // balances, bank comparisons and recent transaction amounts.
@@ -237,8 +259,10 @@ fun DashboardScreen(
                                 ledgerId = validBankLedger?.ledgerId,
                                 accountLast4 = account.accountLast4,
                                 ledgerBalancePaise = currentLedgerBalance,
-                                lastSmsBalancePaise = account.lastSmsBalancePaise,
-                                lastSmsBalanceDate = account.lastSmsBalanceDate,
+                                lastSmsBalancePaise = account.lastSmsBalancePaise.takeIf {
+                                    account.lastSmsBalanceDate != null && account.lastSmsBalanceDate <= asOfDate
+                                },
+                                lastSmsBalanceDate = account.lastSmsBalanceDate?.takeIf { it <= asOfDate },
                                 ledgerLinked = validBankLedger != null,
                                 comparisonBookBalancePaise = comparisonBookBalance,
                                 gapAnalysis = if (comparisonBookBalance != null) {
@@ -249,7 +273,7 @@ fun DashboardScreen(
                         val draftsAwaitingReview = pendingDrafts.size
                         val possibleDuplicateDrafts = database.draftTransactionDao()
                             .getByStatus("DUPLICATE").first().size
-                        val recentActivities = recentActivityIntegrity.validLines
+                        val recentActivities = recentActivityLines
                             .groupBy { it.entryId }
                             .values
                             .mapNotNull { group ->
@@ -267,6 +291,7 @@ fun DashboardScreen(
                                     amountPaise = amount
                                 )
                             }
+                            .sortedByDescending { it.dateMillis }
                             .take(5)
 
                         DashboardData(
@@ -300,6 +325,34 @@ fun DashboardScreen(
             }
     }
 
+    if (showStatusDatePicker) {
+        val pickerState = rememberDatePickerState(
+            initialSelectedDateMillis = selectedStatusDateMillis
+                ?: Instant.now().atZone(ZoneOffset.UTC).toLocalDate()
+                    .atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        )
+        DatePickerDialog(
+            onDismissRequest = { showStatusDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    selectedStatusDateMillis = pickerState.selectedDateMillis
+                    showStatusDatePicker = false
+                }) { Text("Apply date") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        selectedStatusDateMillis = null
+                        showStatusDatePicker = false
+                    }) { Text("Today") }
+                    TextButton(onClick = { showStatusDatePicker = false }) { Text("Cancel") }
+                }
+            }
+        ) {
+            DatePicker(state = pickerState)
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -308,13 +361,17 @@ fun DashboardScreen(
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         val data = dashboardData ?: DashboardData()
-        val monthStart = LocalDate.now(ZoneId.of("Asia/Kolkata"))
-            .withDayOfMonth(1)
-            .atStartOfDay(ZoneId.of("Asia/Kolkata"))
-            .toInstant()
-            .toEpochMilli()
-        val todayLabel = LocalDate.now(ZoneId.of("Asia/Kolkata"))
-            .format(DateTimeFormatter.ofPattern("EEE, dd MMM", Locale("en", "IN")))
+        val dashboardZone = ZoneId.of("Asia/Kolkata")
+        val displayedDate = selectedStatusDateMillis?.let {
+            Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()
+        } ?: LocalDate.now(dashboardZone)
+        val todayLabel = displayedDate.format(DateTimeFormatter.ofPattern("EEE, dd MMM yyyy", Locale("en", "IN")))
+        val greeting = when (LocalTime.now(dashboardZone).hour) {
+            in 5..11 -> "Good morning"
+            in 12..16 -> "Good afternoon"
+            in 17..20 -> "Good evening"
+            else -> "Good night"
+        }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -323,8 +380,11 @@ fun DashboardScreen(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("YOUR FAMILY FINANCES", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                Text("Good morning", style = MaterialTheme.typography.headlineMedium)
-                Text(todayLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(greeting, style = MaterialTheme.typography.headlineMedium)
+                Text("Financial position • $todayLabel", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedButton(onClick = { showStatusDatePicker = true }) {
+                    Text("Change date")
+                }
             }
             OutlinedButton(onClick = { showBalances = !showBalances }) {
                 Text(if (showBalances) "Hide amounts" else "Show amounts")
@@ -379,6 +439,7 @@ fun DashboardScreen(
                         Column(Modifier.weight(1f)) {
                             Text("ASSETS", style = MaterialTheme.typography.labelSmall, color = Color(0xFFB8C8D9))
                             Text(if (showBalances) formatRupees(data.totalAssetsPaise) else "₹ •••••", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                            Text("Normally Debit (Dr) • Credit balance is abnormal", style = MaterialTheme.typography.labelSmall, color = Color(0xFFB8C8D9))
                         }
                         Column(Modifier.weight(1f)) {
                             Text("LIABILITIES", style = MaterialTheme.typography.labelSmall, color = Color(0xFFB8C8D9))
@@ -482,7 +543,7 @@ fun DashboardScreen(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("Your banks", style = MaterialTheme.typography.titleLarge)
-                        Text("${data.bankAccounts.size} linked bank account(s)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("${data.bankAccounts.size} bank account(s) • ${data.bankAccounts.count { it.ledgerLinked }} linked", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     TextButton(onClick = onOpenAccounts) { Text("Manage") }
                 }
@@ -494,13 +555,25 @@ fun DashboardScreen(
                         onAction = onOpenAccounts
                     )
                 } else {
-                    Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(22.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
                     ) {
+                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("TOTAL BANK BALANCE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                            Text(
+                                if (showBalances) data.totalBankBalancePaise?.let(::formatRupees) ?: "Balance unavailable" else "₹ ••••••••",
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Text("Sum of linked bank ledger balances as of $todayLabel", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        }
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         data.bankAccounts.forEach { account ->
                             Card(
-                                modifier = Modifier.width(280.dp).clickable(enabled = account.ledgerId != null) {
+                                modifier = Modifier.fillMaxWidth().clickable(enabled = account.ledgerId != null) {
                                     // Open the bank list (Savings / Current Bank Accounts branch),
                                     // then the user taps the bank to see its vouchers.
                                     account.ledgerId?.let { id ->
@@ -511,7 +584,8 @@ fun DashboardScreen(
                                         )
                                     }
                                 },
-                                shape = RoundedCornerShape(24.dp)
+                                shape = RoundedCornerShape(20.dp),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                             ) {
                                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -519,8 +593,13 @@ fun DashboardScreen(
                                         Text(if (account.ledgerLinked) "LINKED" else "UNLINKED", style = MaterialTheme.typography.labelSmall, color = if (account.ledgerLinked) CreditColor else DebitColor)
                                     }
                                     Text("•••• ${account.accountLast4}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(if (showBalances) account.ledgerBalancePaise?.let(::formatRupees) ?: "Book balance unavailable" else "₹ •••••", style = MaterialTheme.typography.titleLarge)
-                                    Text("BOOK BALANCE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text("BOOK BALANCE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text(if (showBalances) account.ledgerBalancePaise?.let(::formatRupees) ?: "Not linked" else "₹ •••••", style = MaterialTheme.typography.titleLarge)
+                                        }
+                                        Text(if (account.ledgerLinked) "View ledger  ↗" else "Link ledger", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                    }
                                     if (account.lastSmsBalancePaise != null) {
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                             Text("Bank SMS", style = MaterialTheme.typography.bodySmall)
@@ -544,7 +623,7 @@ fun DashboardScreen(
                             }
                         }
                     }
-                    Text("Book balances use validated postings. SMS balances are separate and compared at the same statement date.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Book balances use validated postings up to the selected date. SMS balances are shown only when their statement date is on or before it.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
 
