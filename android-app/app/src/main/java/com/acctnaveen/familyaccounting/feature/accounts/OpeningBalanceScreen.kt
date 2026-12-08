@@ -94,6 +94,7 @@ fun OpeningBalanceScreen(initialLedgerId: String? = null) {
     }
     var bookName by remember { mutableStateOf("Family Personal Accounts") }
     var referenceNo by remember { mutableStateOf("") }
+    var bankReference by remember { mutableStateOf("") }
     var referenceDate by remember { mutableStateOf("") }
     var preparedBy by remember { mutableStateOf("") }
     var approvedBy by remember { mutableStateOf("") }
@@ -267,6 +268,7 @@ fun OpeningBalanceScreen(initialLedgerId: String? = null) {
                 Text("Voucher Header", style = MaterialTheme.typography.titleMedium)
                 OutlinedTextField(value = bookName, onValueChange = { bookName = it }, label = { Text("Book / Family Name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 OutlinedTextField(value = referenceNo, onValueChange = { referenceNo = it }, label = { Text("Reference / Document No. (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(value = bankReference, onValueChange = { bankReference = it }, label = { Text("Bank / UTR Reference (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 OutlinedTextField(value = referenceDate, onValueChange = { referenceDate = it }, label = { Text("Reference Date (YYYY-MM-DD, optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 OutlinedTextField(value = preparedBy, onValueChange = { preparedBy = it }, label = { Text("Prepared By (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 OutlinedTextField(value = approvedBy, onValueChange = { approvedBy = it }, label = { Text("Approved By (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
@@ -591,6 +593,7 @@ fun OpeningBalanceScreen(initialLedgerId: String? = null) {
                             openingBalanceEquityLedgerId = selectedEquityId,
                             openingDate = localOpeningDate,
                             narration = "Opening balances",
+                            externalReference = bankReference,
                             referenceNumber = referenceNo,
                             referenceDate = referenceDateMillis,
                             bookName = bookName,
