@@ -269,11 +269,11 @@ interface DraftTransactionDao {
 
     @Query("""
         UPDATE draft_transactions
-        SET amountPaise = :amountPaise,
+        SET amountPaise = :draftAmountPaise,
             loanRegisterEffectChecked = 1,
             loanRegisterEffectApplied = 1,
             loanRegisterEffectLoanId = :loanId,
-            loanRegisterEffectAmountPaise = :amountPaise,
+            loanRegisterEffectAmountPaise = :effectAmountPaise,
             updatedAt = :updatedAt
         WHERE draftId = :draftId
           AND status = 'POSTED'
@@ -281,7 +281,8 @@ interface DraftTransactionDao {
     suspend fun updatePostedDraftLoanEffect(
         draftId: String,
         loanId: String,
-        amountPaise: Long,
+        draftAmountPaise: Long,
+        effectAmountPaise: Long,
         updatedAt: Long = System.currentTimeMillis()
     ): Int
 
