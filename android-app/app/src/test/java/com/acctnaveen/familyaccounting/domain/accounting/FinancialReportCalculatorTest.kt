@@ -854,7 +854,7 @@ class FinancialReportCalculatorTest {
     }
 
     @Test
-    fun balanceSheet_creditBalanceInDebitNormalAssetIsPresentedAsLiability() {
+    fun balanceSheet_creditBalanceInDebitNormalAssetRemainsNegativeWithinAssets() {
         val entries = listOf(entry("overdraft", "v1", 100L))
         val lines = listOf(
             line("bank-credit", "overdraft", "cash", credit = 4_000L),
@@ -868,8 +868,9 @@ class FinancialReportCalculatorTest {
             lines = lines
         )
 
-        assertEquals(0L, result.balanceSheet.totalAssetsPaise)
-        assertEquals(4_000L, result.balanceSheet.totalLiabilitiesPaise)
+        assertEquals(-4_000L, result.balanceSheet.totalAssetsPaise)
+        assertEquals(0L, result.balanceSheet.totalLiabilitiesPaise)
+        assertEquals(-4_000L, result.balanceSheet.totalEquityPaise)
         assertTrue(result.balanceSheet.isBalanced)
     }
 
