@@ -78,6 +78,9 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
     var referenceDate by rememberSaveable { mutableStateOf("") }
     var preparedBy by rememberSaveable { mutableStateOf("") }
     var approvedBy by rememberSaveable { mutableStateOf("") }
+    var pendingCommonVoucher by remember {
+        mutableStateOf<Triple<VoucherEntity, JournalEntryEntity, List<JournalLineEntity>>?>(null)
+    }
     var isSaving by remember { mutableStateOf(false) }
     var resultMessage by rememberSaveable { mutableStateOf("") }
     var saveSucceeded by rememberSaveable { mutableStateOf(false) }
@@ -427,23 +430,8 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
                             voucherId = voucherId,
                             postingDate = dateMillis
                         )
-                        val result = postingService.postVoucher(
-                            context = context,
-                            voucher = voucher,
-                            entry = entry,
-                            lines = journalLines
-                        )
-                        saveSucceeded = result.success
-                        resultMessage = result.message
-                        if (result.success) {
-                            amount = ""
-                            narration = ""
-                            externalReference = ""
-                            referenceNumber = ""
-                            referenceDate = ""
-                            preparedBy = ""
-                            approvedBy = ""
-                        }
+                        // Quick Add uses the same final ledger table as manual vouchers.
+                        pendingCommonVoucher = Triple(voucher, entry, journalLines)
                     } catch (exception: CancellationException) {
                         throw exception
                     } catch (exception: Exception) {
@@ -465,6 +453,54 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
                 }
             )
         }
+    }
+
+    pendingCommonVoucher?.let { draft ->
+        CommonVoucherFormDialog(
+            voucher = draft.first,
+            entry = draft.second,
+            journalLines = draft.third,
+            ledgers = allLedgers.filter { it.isActive },
+            title = "Review Quick Add Voucher",
+            confirmLabel = "Save and Post",
+            onDismiss = { if (!isSaving) pendingCommonVoucher = null },
+            onSave = { updatedVoucher, updatedEntry, updatedLines ->
+                if (!isSaving) {
+                    isSaving = true
+                    scope.launch {
+                        try {
+                            val result = withContext(Dispatchers.IO) {
+                                postingService.postVoucher(
+                                    context = context,
+                                    voucher = updatedVoucher,
+                                    entry = updatedEntry,
+                                    lines = updatedLines
+                                )
+                            }
+                            saveSucceeded = result.success
+                            resultMessage = result.message
+                            if (result.success) {
+                                pendingCommonVoucher = null
+                                amount = ""
+                                narration = ""
+                                externalReference = ""
+                                referenceNumber = ""
+                                referenceDate = ""
+                                preparedBy = ""
+                                approvedBy = ""
+                            }
+                        } catch (exception: CancellationException) {
+                            throw exception
+                        } catch (exception: Exception) {
+                            saveSucceeded = false
+                            resultMessage = exception.message ?: "Unable to save transaction."
+                        } finally {
+                            isSaving = false
+                        }
+                    }
+                }
+            }
+        )
     }
 }
 
