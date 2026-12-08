@@ -1,5 +1,6 @@
 package com.acctnaveen.familyaccounting.feature.transactions
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -9,12 +10,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.item
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.background
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -35,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -66,7 +68,7 @@ private data class CommonVoucherLineState(
  * Mobile layout: a full-screen page instead of an AlertDialog. Each journal
  * line is a card: ledger on its own row (opens a searchable picker), then
  * Debit and Credit side by side with a decimal keyboard. Bill and cost-centre
- * fields are tucked behind "More details" so the common case stays short.
+ * fields are behind "More details" so the common case stays short.
  *
  * Validation and the saved output are unchanged from the previous version.
  */
@@ -150,7 +152,7 @@ fun CommonVoucherFormDialog(
                     }
                     TextButton(onClick = onDismiss) { Text("Cancel") }
                 }
-                Box1px()
+                Separator()
 
                 // Body (scrolls; footer stays visible)
                 Column(
@@ -163,8 +165,8 @@ fun CommonVoucherFormDialog(
                     SectionTitle("Voucher details")
                     FormField(voucherNumber, { voucherNumber = it; error = "" }, "Voucher number")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        FormField(voucherDate, { voucherDate = it; error = "" }, "Date", Modifier.weight(1f), placeholder = "2026-12-08")
-                        FormField(referenceDate, { referenceDate = it }, "Reference date", Modifier.weight(1f), placeholder = "2026-12-08")
+                        FormField(voucherDate, { voucherDate = it; error = "" }, "Date (YYYY-MM-DD)", Modifier.weight(1f))
+                        FormField(referenceDate, { referenceDate = it }, "Ref. date (YYYY-MM-DD)", Modifier.weight(1f))
                     }
                     FormField(narration, { narration = it; error = "" }, "Narration", minLines = 2)
 
@@ -209,7 +211,7 @@ fun CommonVoucherFormDialog(
                     Spacer(modifier = Modifier.height(4.dp))
                 }
 
-                Box1px()
+                Separator()
 
                 // Footer: totals, status and the primary action
                 Column(
@@ -324,8 +326,8 @@ private fun LineCard(
                     ledgerName ?: "Select ledger",
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.fillMaxWidth(),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Start
+                    textAlign = TextAlign.Start,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
 
@@ -338,7 +340,7 @@ private fun LineCard(
                     },
                     label = { Text("Debit (₹)") },
                     singleLine = true,
-                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.weight(1f)
                 )
                 OutlinedTextField(
@@ -348,7 +350,7 @@ private fun LineCard(
                     },
                     label = { Text("Credit (₹)") },
                     singleLine = true,
-                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -444,7 +446,7 @@ private fun LedgerPickerDialog(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Box1px()
+                        Separator()
                     }
                     if (options.isEmpty()) {
                         item {
@@ -473,23 +475,21 @@ private fun FormField(
     onChange: (String) -> Unit,
     label: String,
     modifier: Modifier = Modifier.fillMaxWidth(),
-    placeholder: String? = null,
     minLines: Int = 1
 ) {
     OutlinedTextField(
         value = value,
         onValueChange = onChange,
         label = { Text(label) },
-        placeholder = placeholder?.let { { Text(it) } },
         singleLine = minLines == 1,
         minLines = minLines,
         modifier = modifier
     )
 }
 
-/** A 1 dp separator. Used instead of HorizontalDivider to avoid a material3 version dependency. */
+/** A 1 dp separator, used instead of HorizontalDivider to avoid a material3 version dependency. */
 @Composable
-private fun Box1px() {
+private fun Separator() {
     Spacer(
         modifier = Modifier
             .fillMaxWidth()
