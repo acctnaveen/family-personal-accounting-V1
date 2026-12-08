@@ -82,6 +82,17 @@ class FinancialYearCloseService(
                 require(preExistingNextYearOpening == null) {
                     "An opening-balance voucher already exists in the next financial year. Reconcile it before carrying forward balances."
                 }
+                // A carry-forward opening entry must be the first posted position
+                // in the next FY. If transactions already exist there, inserting an
+                // opening snapshot afterwards would distort same-day running balances
+                // and make the year-end sequence ambiguous.
+                val nextYearPostedEntries = database.journalEntryDao().getByPostingDateRange(
+                    fromDateInclusive = expectedNextYear.startDate,
+                    toDateInclusive = expectedNextYear.endDate
+                )
+                require(nextYearPostedEntries.isEmpty()) {
+                    "Posted transactions already exist in the next financial year. Reconcile that year before carrying forward opening balances."
+                }
                 val existingNextYear = database.financialYearDao().getById(nextYearId)
                 if (existingNextYear != null) {
                     require(
