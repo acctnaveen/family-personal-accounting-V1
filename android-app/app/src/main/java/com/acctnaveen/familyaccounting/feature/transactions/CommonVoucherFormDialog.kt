@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -283,7 +284,11 @@ fun CommonVoucherFormDialog(
 
                 // Footer: totals, status and the primary action
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.surface)
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -354,7 +359,9 @@ fun CommonVoucherFormDialog(
                                 error = exception.message ?: "Please check the voucher details."
                             }
                         }
-                    ) { Text(if (isSaving) "Saving correction..." else confirmLabel) }
+                    ) {
+                        Text(if (isSaving) "Saving..." else confirmLabel)
+                    }
                 }
             }
         }
