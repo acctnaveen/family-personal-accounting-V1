@@ -29,6 +29,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -64,9 +65,67 @@ private data class OpeningBalanceRow(
     val costCentre: String? = null
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OpeningBalanceScreen(initialLedgerId: String? = null) {
+    var section by rememberSaveable { mutableStateOf("HOME") }
+
+    when (section) {
+        "NEW" -> OpeningBalanceEntryForm(
+            initialLedgerId = initialLedgerId,
+            onBack = { section = "HOME" }
+        )
+        "EDIT" -> PostedOpeningBalanceCorrectionScreen(
+            initialLedgerId = initialLedgerId,
+            onBack = { section = "HOME" }
+        )
+        else -> Column(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            FinanceScreenHero(
+                eyebrow = "ACCOUNT SETUP",
+                title = "Opening Balance",
+                description = "Enter starting balances or find and edit an opening-balance voucher already posted in your books."
+            )
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("1. Enter Opening Balance", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        "Create a new opening-balance voucher using the guided classic accounting entry form.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Button(onClick = { section = "NEW" }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Enter Opening Balance")
+                    }
+                }
+            }
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("2. Edit Opening Balance", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        "View posted opening-balance vouchers. Select any voucher to open its existing entry in edit mode.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedButton(onClick = { section = "EDIT" }, modifier = Modifier.fillMaxWidth()) {
+                        Text("View Posted Opening Balances")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun OpeningBalanceEntryForm(initialLedgerId: String? = null, onBack: () -> Unit) {
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -258,6 +317,9 @@ fun OpeningBalanceScreen(initialLedgerId: String? = null) {
             .padding(vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        TextButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
+            Text("← Back to Opening Balance")
+        }
 
         FinanceScreenHero(
             eyebrow = "ACCOUNT SETUP • OPENING JOURNAL",
@@ -265,24 +327,10 @@ fun OpeningBalanceScreen(initialLedgerId: String? = null) {
             description = "Manage existing starting balances or add balances for accounts that have not been set up yet."
         )
 
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(
-                modifier = Modifier.padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text("Already entered an opening balance?", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "Select the posted opening-balance voucher below, then use its Edit / Correct section. You do not need to create a new voucher to fix an existing balance.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+        TextButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
+            Text("← Back to Opening Balance")
         }
-        PostedOpeningBalanceCorrectionScreen()
-
-        androidx.compose.material3.HorizontalDivider()
-
-        Text("Add New Opening Balances", style = MaterialTheme.typography.titleLarge)
+        Text("Enter New Opening Balances", style = MaterialTheme.typography.titleLarge)
 
         OutlinedButton(
             onClick = {
