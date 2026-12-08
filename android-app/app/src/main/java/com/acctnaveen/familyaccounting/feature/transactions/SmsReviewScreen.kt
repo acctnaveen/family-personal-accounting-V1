@@ -2399,6 +2399,85 @@ private fun SmsDraftCard(
             }
         )
     }
+
+    pendingCommonVoucher?.let { form ->
+        CommonVoucherFormDialog(
+            voucher = form.first,
+            entry = form.second,
+            journalLines = form.third,
+            ledgers = allPostableLedgers,
+            title = "Review SMS Voucher",
+            confirmLabel = "Confirm SMS Voucher",
+            allowAddRemove = false,
+            onDismiss = { pendingCommonVoucher = null; pendingCommonWorkflow = "" },
+            onSave = { updatedVoucher, _, updatedLines ->
+                val debitLine = updatedLines.firstOrNull { it.debitAmountPaise > 0L }
+                    ?: error("Select a debit ledger.")
+                val creditLine = updatedLines.firstOrNull { it.creditAmountPaise > 0L }
+                    ?: error("Select a credit ledger.")
+                val totalDebit = updatedLines.sumOf { it.debitAmountPaise }
+                val totalCredit = updatedLines.sumOf { it.creditAmountPaise }
+                require(totalDebit > 0L && totalDebit == totalCredit) {
+                    "SMS voucher debit and credit totals must match."
+                }
+                val metadata = SmsVoucherMetadata(
+                    bookName = updatedVoucher.bookName,
+                    referenceNumber = updatedVoucher.referenceNumber,
+                    bankReference = updatedVoucher.externalReference,
+                    referenceDate = updatedVoucher.referenceDate,
+                    preparedBy = updatedVoucher.preparedBy,
+                    approvedBy = updatedVoucher.approvedBy
+                )
+                val date = updatedVoucher.voucherDate
+                val narrationText = updatedVoucher.narration
+                when (pendingCommonWorkflow) {
+                    "NORMAL" -> {
+                        require(updatedLines.size == 2 && totalDebit == debitLine.debitAmountPaise) {
+                            "A normal SMS voucher must have one Dr and one Cr line."
+                        }
+                        val bankId = if (direction == "DEBIT") creditLine.ledgerId else debitLine.ledgerId
+                        val categoryId = if (direction == "DEBIT") debitLine.ledgerId else creditLine.ledgerId
+                        onPost(bankId, categoryId, totalDebit, editedParty, narrationText, date, metadata)
+                    }
+                    "MANUAL" -> {
+                        require(updatedLines.size == 2 && totalDebit == debitLine.debitAmountPaise) {
+                            "Manual SMS mapping requires one Dr and one Cr line."
+                        }
+                        onPostManual(debitLine.ledgerId, creditLine.ledgerId, totalDebit,
+                            editedParty, narrationText, date, metadata)
+                    }
+                    "CARD" -> {
+                        val expense = updatedLines.first { it.lineId == pendingCommonLineRoles["expense"] }
+                        val card = updatedLines.first { it.lineId == pendingCommonLineRoles["card"] }
+                        require(updatedLines.size == 2 && expense.debitAmountPaise > 0L &&
+                            card.creditAmountPaise == totalCredit && totalDebit == expense.debitAmountPaise
+                        ) { "Card purchase must remain Dr Expense and Cr Card Liability." }
+                        onPostCardPurchase(card.ledgerId, expense.ledgerId, expense.debitAmountPaise,
+                            editedParty, narrationText, date, metadata)
+                    }
+                    "EMI" -> {
+                        val loan = updatedLines.first { it.lineId == pendingCommonLineRoles["loan"] }
+                        val bank = updatedLines.first { it.lineId == pendingCommonLineRoles["bank"] }
+                        val interest = pendingCommonLineRoles["interest"]?.let { id -> updatedLines.first { it.lineId == id } }
+                        val charges = pendingCommonLineRoles["charges"]?.let { id -> updatedLines.first { it.lineId == id } }
+                        require(loan.debitAmountPaise > 0L && bank.creditAmountPaise > 0L &&
+                            (interest == null || interest.debitAmountPaise > 0L) &&
+                            (charges == null || charges.debitAmountPaise > 0L) &&
+                            bank.creditAmountPaise == totalCredit && totalDebit == totalCredit
+                        ) { "EMI must remain Dr loan principal/interest/charges and Cr bank." }
+                        onPostEmi(
+                            bank.ledgerId, loan.ledgerId, loan.debitAmountPaise,
+                            interest?.debitAmountPaise ?: 0L, charges?.debitAmountPaise ?: 0L,
+                            interest?.ledgerId.orEmpty(), charges?.ledgerId.orEmpty(),
+                            bank.creditAmountPaise, editedParty, narrationText, date, metadata
+                        )
+                    }
+                }
+                pendingCommonVoucher = null
+                pendingCommonWorkflow = ""
+            }
+        )
+    }
 }
 
 @Composable
