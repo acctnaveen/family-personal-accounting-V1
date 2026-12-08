@@ -374,6 +374,8 @@ fun DashboardScreen(
         val displayedDate = selectedStatusDateMillis?.let {
             Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()
         } ?: LocalDate.now(dashboardZone)
+        val monthStart = displayedDate.withDayOfMonth(1)
+            .atStartOfDay(dashboardZone).toInstant().toEpochMilli()
         val todayLabel = displayedDate.format(DateTimeFormatter.ofPattern("EEE, dd MMM yyyy", Locale("en", "IN")))
         val greeting = when (currentHour) {
             in 5..11 -> "Good morning"
