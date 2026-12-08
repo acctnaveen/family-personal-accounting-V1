@@ -3,6 +3,8 @@ package com.acctnaveen.familyaccounting.domain.accounting
 import com.acctnaveen.familyaccounting.data.local.database.AppDatabase
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.PersonalLoanAccountEntity
+import com.acctnaveen.familyaccounting.domain.accounting.FamilyExpenseAllocationValidator
+import com.acctnaveen.familyaccounting.domain.accounting.FamilyExpenseShare
 
 /**
  * Keeps subsidiary records in step with the posted-voucher lifecycle.
@@ -32,6 +34,8 @@ internal object VoucherLinkedSideEffectCoordinator {
         }
         database.creditCardStatementDao()
             .deactivateActiveAllocationsForVoucher(originalVoucherId)
+        database.expenseAllocationDao()
+            .deactivateActiveAllocationsByVoucher(originalVoucherId)
     }
 
     suspend fun unmatchBankStatementRows(
@@ -72,6 +76,12 @@ internal object VoucherLinkedSideEffectCoordinator {
             originalVoucherId = originalVoucherId,
             replacementVoucherId = replacementVoucherId,
             replacementVoucherType = replacementVoucherType,
+            replacementLines = replacementLines
+        )
+        relinkOrDeactivateFamilyExpenseAllocations(
+            database = database,
+            originalVoucherId = originalVoucherId,
+            replacementVoucherId = replacementVoucherId,
             replacementLines = replacementLines
         )
         return correctedDraftAmounts
@@ -304,6 +314,42 @@ internal object VoucherLinkedSideEffectCoordinator {
                 updatedAt = System.currentTimeMillis()
             )
         )
+    }
+
+    private suspend fun relinkOrDeactivateFamilyExpenseAllocations(
+        database: AppDatabase,
+        originalVoucherId: String,
+        replacementVoucherId: String,
+        replacementLines: List<JournalLineEntity>
+    ) {
+        val dao = database.expenseAllocationDao()
+        val allocations = dao.getActiveByVoucher(originalVoucherId)
+        if (allocations.isEmpty()) return
+
+        val ledgers = database.ledgerDao().getAll().associateBy { it.ledgerId }
+        val expenseAmount = replacementLines.fold(0L) { total, line ->
+            val ledger = ledgers[line.ledgerId]
+            if (ledger?.accountType.equals("EXPENSE", ignoreCase = true)) {
+                Math.addExact(
+                    total,
+                    Math.subtractExact(line.debitAmountPaise, line.creditAmountPaise)
+                )
+            } else {
+                total
+            }
+        }
+        val validReplacement = runCatching {
+            FamilyExpenseAllocationValidator.validate(
+                expenseAmount,
+                allocations.map { FamilyExpenseShare(it.memberId, it.allocatedAmountPaise) }
+            )
+        }.isSuccess
+
+        if (validReplacement) {
+            dao.relinkActiveAllocations(originalVoucherId, replacementVoucherId)
+        } else {
+            dao.deactivateActiveAllocationsByVoucher(originalVoucherId)
+        }
     }
 
     private suspend fun relinkOrDeactivateCardAllocations(
