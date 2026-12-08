@@ -101,11 +101,7 @@ private data class DashboardData(
     val draftsAwaitingReview: Int = 0,
     val possibleDuplicateDrafts: Int = 0,
     val bankAccounts: List<DashboardBankAccount> = emptyList(),
-    val recentActivities: List<DashboardActivity> = emptyList(),
-    val incomeLedgerIds: Set<String> = emptySet(),
-    val expenseLedgerIds: Set<String> = emptySet(),
-    val assetLedgerIds: Set<String> = emptySet(),
-    val liabilityLedgerIds: Set<String> = emptySet()
+    val recentActivities: List<DashboardActivity> = emptyList()
 ) {
     val monthlySurplusPaise: Long
         get() = monthlyIncomePaise - monthlyExpensePaise
@@ -127,6 +123,8 @@ fun DashboardScreen(
     var isLoading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var drillDownRequest by remember { mutableStateOf<ReportDrillDownRequest?>(null) }
+    // Hierarchical Home-tab navigation: head -> sub-head -> account -> vouchers.
+    var accountDrill by remember { mutableStateOf<AccountDrillRequest?>(null) }
     var showBalances by remember { mutableStateOf(true) }
 
     LaunchedEffect(refreshKey) {
@@ -288,11 +286,7 @@ fun DashboardScreen(
                             draftsAwaitingReview = draftsAwaitingReview,
                             possibleDuplicateDrafts = possibleDuplicateDrafts,
                             bankAccounts = bankAccountSummaries,
-                            recentActivities = recentActivities,
-                            incomeLedgerIds = ledgers.filter { it.isActive && it.ledgerId !in parentLedgerIds && it.accountType.equals("INCOME", true) }.map { it.ledgerId }.toSet(),
-                            expenseLedgerIds = ledgers.filter { it.isActive && it.ledgerId !in parentLedgerIds && it.accountType.equals("EXPENSE", true) }.map { it.ledgerId }.toSet(),
-                            assetLedgerIds = ledgers.filter { it.isActive && it.ledgerId !in parentLedgerIds && it.accountType.equals("ASSET", true) }.map { it.ledgerId }.toSet(),
-                            liabilityLedgerIds = ledgers.filter { it.isActive && it.ledgerId !in parentLedgerIds && it.accountType.equals("LIABILITY", true) }.map { it.ledgerId }.toSet()
+                            recentActivities = recentActivities
                         )
                     }
                     dashboardData = result
@@ -360,11 +354,12 @@ fun DashboardScreen(
             }
         } else {
             // A portfolio-style hero replaces the old stack of dashboard metric cards.
+            // Opens Assets + Liabilities as heads, so the user picks one before any voucher list.
             Card(
                 modifier = Modifier.fillMaxWidth().clickable {
-                    drillDownRequest = ReportDrillDownRequest(
-                        title = "Net worth — asset and liability transactions",
-                        ledgerIds = data.assetLedgerIds + data.liabilityLedgerIds
+                    accountDrill = AccountDrillRequest(
+                        title = "Net worth",
+                        rootAccountTypes = setOf("ASSET", "LIABILITY")
                     )
                 },
                 shape = RoundedCornerShape(30.dp),
@@ -440,13 +435,21 @@ fun DashboardScreen(
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Column(Modifier.weight(1f).clickable {
-                                drillDownRequest = ReportDrillDownRequest("This month's income transactions", data.incomeLedgerIds, fromDateInclusive = monthStart)
+                                accountDrill = AccountDrillRequest(
+                                    title = "Income this month",
+                                    rootAccountTypes = setOf("INCOME"),
+                                    fromDateInclusive = monthStart
+                                )
                             }) {
                                 Text("INCOME", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(if (showBalances) formatRupees(data.monthlyIncomePaise) else "₹ •••••", style = MaterialTheme.typography.titleMedium, color = CreditColor)
                             }
                             Column(Modifier.weight(1f).clickable {
-                                drillDownRequest = ReportDrillDownRequest("This month's expense transactions", data.expenseLedgerIds, fromDateInclusive = monthStart)
+                                accountDrill = AccountDrillRequest(
+                                    title = "Spent this month",
+                                    rootAccountTypes = setOf("EXPENSE"),
+                                    fromDateInclusive = monthStart
+                                )
                             }) {
                                 Text("SPENT", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(if (showBalances) formatRupees(data.monthlyExpensePaise) else "₹ •••••", style = MaterialTheme.typography.titleMedium, color = DebitColor)
@@ -455,7 +458,11 @@ fun DashboardScreen(
                         androidx.compose.material3.HorizontalDivider()
                         Row(
                             Modifier.fillMaxWidth().clickable {
-                                drillDownRequest = ReportDrillDownRequest("This month's income and expense transactions", data.incomeLedgerIds + data.expenseLedgerIds, fromDateInclusive = monthStart)
+                                accountDrill = AccountDrillRequest(
+                                    title = "Income and spending this month",
+                                    rootAccountTypes = setOf("INCOME", "EXPENSE"),
+                                    fromDateInclusive = monthStart
+                                )
                             },
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
@@ -494,7 +501,15 @@ fun DashboardScreen(
                         data.bankAccounts.forEach { account ->
                             Card(
                                 modifier = Modifier.width(280.dp).clickable(enabled = account.ledgerId != null) {
-                                    account.ledgerId?.let { id -> drillDownRequest = ReportDrillDownRequest("${account.bankName} bank transactions", setOf(id)) }
+                                    // Open the bank list (Savings / Current Bank Accounts branch),
+                                    // then the user taps the bank to see its vouchers.
+                                    account.ledgerId?.let { id ->
+                                        accountDrill = AccountDrillRequest(
+                                            title = "Bank accounts",
+                                            rootAccountTypes = setOf("ASSET"),
+                                            startLedgerId = id
+                                        )
+                                    }
                                 },
                                 shape = RoundedCornerShape(24.dp)
                             ) {
@@ -634,6 +649,17 @@ fun DashboardScreen(
             )
         }
         Spacer(modifier = Modifier.height(10.dp))
+    }
+
+    accountDrill?.let { request ->
+        AccountHierarchyDialog(
+            request = request,
+            onDismiss = { accountDrill = null },
+            onOpenVouchers = { voucherRequest ->
+                accountDrill = null
+                drillDownRequest = voucherRequest
+            }
+        )
     }
 
     drillDownRequest?.let { request ->

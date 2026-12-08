@@ -1,4 +1,3 @@
-
 package com.acctnaveen.familyaccounting.domain.accounting
 
 import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
@@ -375,6 +374,12 @@ class CashFlowCalculator {
         }
     }
 
+    /**
+     * Cash and bank ledgers are identified by their name. The keyword list
+     * covers the seeded chart ("Cash in Hand", "Savings Bank Accounts",
+     * "Current Bank Accounts", "UPI and Wallet Balances") and common bank
+     * ledger names. A ledger is only cash when it is an ASSET.
+     */
     private fun isCashOrBankLedger(
         ledger: LedgerEntity
     ): Boolean {
@@ -393,7 +398,8 @@ class CashFlowCalculator {
             "CURRENT ACCOUNT",
             "SAVINGS ACCOUNT",
             "PETTY CASH",
-            "UPI WALLET",
+            "UPI",
+            "WALLET",
             "CASH IN HAND",
             "CASH AT BANK"
         )
@@ -404,9 +410,10 @@ class CashFlowCalculator {
     }
 
     /**
-     * Classify balance-sheet movements from the COA hierarchy rather than
-     * guessing from free-text ledger names. Unknown balance-sheet accounts
-     * remain visible as Unclassified for user review.
+     * Classify non-cash counterpart movements from the COA hierarchy rather
+     * than guessing from free-text ledger names. Order matters: specific
+     * investing and financing groups are checked before the broader
+     * working-capital groups.
      */
     private fun classifyLedger(
         ledger: LedgerEntity,
@@ -427,9 +434,11 @@ class CashFlowCalculator {
         val hierarchy = (ancestors + ledger.ledgerName.trim().uppercase()).joinToString(" ")
 
         return when {
+            // Long-term assets and investments (cash put into or taken out of these is investing).
             hierarchy.contains("INVESTMENTS AND DEPOSITS") ||
                 hierarchy.contains("PROPERTY AND PERSONAL ASSETS") ||
                 hierarchy.contains("MONEY RECEIVABLE") ||
+                hierarchy.contains("SECURITY DEPOSITS") ||
                 hierarchy.contains("FIXED DEPOSIT") ||
                 hierarchy.contains("MUTUAL FUND") ||
                 hierarchy.contains("SHARES AND SECURITIES") ||
@@ -437,10 +446,17 @@ class CashFlowCalculator {
                 hierarchy.contains("LAND AND PROPERTY") ||
                 hierarchy.contains("VEHICLES") -> CashFlowCategory.INVESTING
 
+            // Borrowing and owner funding.
             hierarchy.contains("LONG-TERM LOANS") ||
                 hierarchy.contains("MONEY BORROWED") ||
                 hierarchy.contains("PERSONAL CAPITAL") ||
                 hierarchy.contains("EQUITY AND CAPITAL") -> CashFlowCategory.FINANCING
+
+            // Working capital: card bills, utility payables, other current
+            // liabilities and current assets. These are day-to-day flows, so
+            // they belong to operating activity rather than "unclassified".
+            hierarchy.contains("CURRENT LIABILITIES") ||
+                hierarchy.contains("CURRENT AND LIQUID ASSETS") -> CashFlowCategory.OPERATING
 
             else -> CashFlowCategory.UNCLASSIFIED
         }
