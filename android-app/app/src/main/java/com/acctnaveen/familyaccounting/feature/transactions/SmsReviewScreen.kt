@@ -1742,11 +1742,18 @@ private fun SmsDraftCard(
                     value = "₹" + BigDecimal.valueOf(editedAmountPaise ?: draft.amountPaise, 2).toPlainString()
                 )
                 Text("Loan liability ledger", style = MaterialTheme.typography.labelLarge)
-                LedgerDropdown(
+                LedgerPickerWithCreate(
                     ledgers = availableLedgers,
                     selectedLedgerId = selectedCategoryLedgerId,
-                    placeholder = "Select the linked loan payable ledger",
-                    onSelected = onCategorySelected
+                    enabled = !isProcessing,
+                    requiredAccountType = "LIABILITY",
+                    initialAccountType = "LIABILITY",
+                    placeholder = "Select or create loan liability ledger",
+                    onSelected = onCategorySelected,
+                    onLedgerCreated = { created ->
+                        availableLedgers = (availableLedgers + created).distinctBy { it.ledgerId }
+                        onCategorySelected(created.ledgerId)
+                    }
                 )
                 OutlinedTextField(
                     value = emiPrincipalText,
@@ -1764,11 +1771,18 @@ private fun SmsDraftCard(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                LedgerDropdown(
-                    ledgers = expenseLedgers,
+                LedgerPickerWithCreate(
+                    ledgers = availableLedgers,
                     selectedLedgerId = emiInterestLedgerId,
-                    placeholder = "Select interest expense ledger",
-                    onSelected = { emiInterestLedgerId = it }
+                    enabled = !isProcessing,
+                    requiredAccountType = "EXPENSE",
+                    initialAccountType = "EXPENSE",
+                    placeholder = "Select or create interest expense ledger",
+                    onSelected = { emiInterestLedgerId = it },
+                    onLedgerCreated = { created ->
+                        availableLedgers = (availableLedgers + created).distinctBy { it.ledgerId }
+                        emiInterestLedgerId = created.ledgerId
+                    }
                 )
                 OutlinedTextField(
                     value = emiChargesText,
@@ -1778,11 +1792,18 @@ private fun SmsDraftCard(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                LedgerDropdown(
-                    ledgers = expenseLedgers,
+                LedgerPickerWithCreate(
+                    ledgers = availableLedgers,
                     selectedLedgerId = emiChargesLedgerId,
-                    placeholder = "Select charges expense ledger (if charges > 0)",
-                    onSelected = { emiChargesLedgerId = it }
+                    enabled = !isProcessing,
+                    requiredAccountType = "EXPENSE",
+                    initialAccountType = "EXPENSE",
+                    placeholder = "Select or create charges expense ledger",
+                    onSelected = { emiChargesLedgerId = it },
+                    onLedgerCreated = { created ->
+                        availableLedgers = (availableLedgers + created).distinctBy { it.ledgerId }
+                        emiChargesLedgerId = created.ledgerId
+                    }
                 )
                 val splitMatches = emiSplitTotal == editedAmountPaise && (emiPrincipalPaise ?: 0L) > 0L &&
                     (emiInterestPaise ?: -1L) >= 0L && (emiChargesPaise ?: -1L) >= 0L &&
@@ -1825,19 +1846,33 @@ private fun SmsDraftCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text("Credit-card liability ledger", style = MaterialTheme.typography.labelLarge)
-                LedgerDropdown(
-                    ledgers = categoryLedgers,
+                LedgerPickerWithCreate(
+                    ledgers = availableLedgers,
                     selectedLedgerId = selectedCategoryLedgerId,
-                    placeholder = "Select credit-card payable ledger",
-                    onSelected = onCategorySelected
+                    enabled = !isProcessing,
+                    requiredAccountType = "LIABILITY",
+                    initialAccountType = "LIABILITY",
+                    placeholder = "Select or create credit-card liability ledger",
+                    onSelected = onCategorySelected,
+                    onLedgerCreated = { created ->
+                        availableLedgers = (availableLedgers + created).distinctBy { it.ledgerId }
+                        onCategorySelected(created.ledgerId)
+                    }
                 )
                 Text("Expense category", style = MaterialTheme.typography.labelLarge)
                 var selectedCardExpenseLedgerId by remember(draft.draftId) { mutableStateOf("") }
-                LedgerDropdown(
-                    ledgers = expenseLedgers,
+                LedgerPickerWithCreate(
+                    ledgers = availableLedgers,
                     selectedLedgerId = selectedCardExpenseLedgerId,
-                    placeholder = "Select purchase expense",
-                    onSelected = { selectedCardExpenseLedgerId = it }
+                    enabled = !isProcessing,
+                    requiredAccountType = "EXPENSE",
+                    initialAccountType = "EXPENSE",
+                    placeholder = "Select or create purchase expense",
+                    onSelected = { selectedCardExpenseLedgerId = it },
+                    onLedgerCreated = { created ->
+                        availableLedgers = (availableLedgers + created).distinctBy { it.ledgerId }
+                        selectedCardExpenseLedgerId = created.ledgerId
+                    }
                 )
                 if (selectedCategoryLedgerId.isNotBlank() && selectedCardExpenseLedgerId.isNotBlank()) {
                     Text("Dr Expense  ₹" + BigDecimal.valueOf(editedAmountPaise ?: draft.amountPaise, 2).toPlainString())
