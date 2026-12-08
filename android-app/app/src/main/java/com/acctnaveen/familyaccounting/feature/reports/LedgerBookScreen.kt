@@ -33,7 +33,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private data class BookRow(
-    val date: Long, val voucher: String, val type: String, val narration: String,
+    val date: Long, val voucherId: String, val voucher: String, val type: String, val narration: String,
     val particulars: String, val debit: Long, val credit: Long, val balance: Long
 )
 private data class BookReport(
@@ -59,6 +59,8 @@ fun LedgerBookScreen(bookType: String, externalRefreshKey: Int = 0) {
     var fromPicker by remember { mutableStateOf(false) }
     var toPicker by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
+    var selectedVoucherId by remember { mutableStateOf<String?>(null) }
+    var editingVoucherId by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(externalRefreshKey) { refresh++ }
     LaunchedEffect(refresh, bookType, ledgerId, appliedFrom, appliedTo) {
@@ -135,6 +137,7 @@ fun LedgerBookScreen(bookType: String, externalRefreshKey: Int = 0) {
                 val rows = calculation.rows.map { row ->
                     BookRow(
                         date = row.postingDate,
+                        voucherId = entries.firstOrNull { it.entryId == row.entryId }?.voucherId.orEmpty(),
                         voucher = row.voucherNumber,
                         type = row.voucherType,
                         narration = row.narration,
@@ -248,6 +251,7 @@ fun LedgerBookScreen(bookType: String, externalRefreshKey: Int = 0) {
                     rows = data.rows.mapIndexed { index, row ->
                         StandardLedgerHistoryRow(
                             id = "${row.voucher}:${row.date}:$index",
+                            voucherId = row.voucherId,
                             date = row.date,
                             voucherNo = row.voucher,
                             particulars = row.particulars,
@@ -255,7 +259,8 @@ fun LedgerBookScreen(bookType: String, externalRefreshKey: Int = 0) {
                             creditPaise = row.credit,
                             runningBalancePaise = row.balance
                         )
-                    }
+                    },
+                    onRowClick = { row -> selectedVoucherId = row.voucherId }
                 )
             }
             LedgerStatementExportActions(
@@ -278,6 +283,28 @@ fun LedgerBookScreen(bookType: String, externalRefreshKey: Int = 0) {
                 closingBalancePaise = data.closing
             )
         }
+    }
+
+    selectedVoucherId?.let { voucherId ->
+        PostedVoucherDetailDialog(
+            voucherId = voucherId,
+            onDismiss = { selectedVoucherId = null },
+            onEditRequested = {
+                editingVoucherId = voucherId
+                selectedVoucherId = null
+            }
+        )
+    }
+
+    editingVoucherId?.let { voucherId ->
+        VoucherCorrectionDialog(
+            voucherId = voucherId,
+            onDismiss = { editingVoucherId = null },
+            onCorrected = {
+                editingVoucherId = null
+                refresh++
+            }
+        )
     }
 }
 
