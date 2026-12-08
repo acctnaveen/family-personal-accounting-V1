@@ -27,7 +27,7 @@ import java.util.Locale
 object BackupJsonCodec {
 
     private const val CURRENT_BACKUP_FORMAT_VERSION = 5
-    private const val CURRENT_DATABASE_VERSION = 23
+    private const val CURRENT_DATABASE_VERSION = 24
 
     fun toJson(model: BackupFileModel): String {
         validateModel(model)
@@ -147,6 +147,10 @@ object BackupJsonCodec {
                     put("requiresPurposeConfirmation", draft.requiresPurposeConfirmation)
                     putNullable("confirmedPurpose", draft.confirmedPurpose)
                     putNullable("classificationReason", draft.classificationReason)
+                    put("loanRegisterEffectChecked", draft.loanRegisterEffectChecked)
+                    put("loanRegisterEffectApplied", draft.loanRegisterEffectApplied)
+                    putNullable("loanRegisterEffectLoanId", draft.loanRegisterEffectLoanId)
+                    put("loanRegisterEffectAmountPaise", draft.loanRegisterEffectAmountPaise)
                 })
             }
         })
@@ -406,7 +410,11 @@ object BackupJsonCodec {
                         counterpartyType = item.optString("counterpartyType", "UNKNOWN"),
                         requiresPurposeConfirmation = item.optBoolean("requiresPurposeConfirmation", false),
                         confirmedPurpose = item.nullableString("confirmedPurpose"),
-                        classificationReason = item.nullableString("classificationReason")
+                        classificationReason = item.nullableString("classificationReason"),
+                        loanRegisterEffectChecked = item.optBoolean("loanRegisterEffectChecked", false),
+                        loanRegisterEffectApplied = item.optBoolean("loanRegisterEffectApplied", false),
+                        loanRegisterEffectLoanId = item.nullableString("loanRegisterEffectLoanId"),
+                        loanRegisterEffectAmountPaise = item.optLong("loanRegisterEffectAmountPaise", 0L)
                     )
                 }
             } else {
