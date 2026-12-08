@@ -255,8 +255,8 @@ fun LedgerStatementScreen(onOpenOpeningBalance: (String) -> Unit = {}) {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(selectedLedger.ledgerName, style = MaterialTheme.typography.titleLarge)
-                    BalanceSummaryRow("Opening Balance", data.openingBalance)
-                    BalanceSummaryRow("Closing Balance", data.closingBalance)
+                    LedgerSummaryRow("Opening Balance", data.openingBalance)
+                    LedgerSummaryRow("Closing Balance", data.closingBalance)
                     Text("Transactions: ${data.rows.size}", style = MaterialTheme.typography.labelSmall)
                     OutlinedButton(
                         onClick = { onOpenOpeningBalance(selectedLedger.ledgerId) },
@@ -296,7 +296,7 @@ fun LedgerStatementScreen(onOpenOpeningBalance: (String) -> Unit = {}) {
             if (data.rows.isEmpty()) {
                 Text("No posted transactions found for this ledger and date range.")
             } else {
-                BalanceSummaryRow("Opening Balance", data.openingBalance)
+                LedgerSummaryRow("Opening Balance", data.openingBalance)
                 StandardLedgerHistoryTable(
                     rows = data.rows.map { row ->
                         StandardLedgerHistoryRow(
@@ -322,7 +322,7 @@ fun LedgerStatementScreen(onOpenOpeningBalance: (String) -> Unit = {}) {
                         }
                     }
                 )
-                BalanceSummaryRow("Closing Balance", data.closingBalance)
+                LedgerSummaryRow("Closing Balance", data.closingBalance)
                 Text("Select a transaction row to open its original voucher.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
