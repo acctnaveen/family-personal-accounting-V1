@@ -51,7 +51,7 @@ import com.acctnaveen.familyaccounting.domain.accounting.SmsVoucherMetadata
 import com.acctnaveen.familyaccounting.data.repository.SmsBankAccountSetupService
 import com.acctnaveen.familyaccounting.domain.accounting.IndianDateTime
 import com.acctnaveen.familyaccounting.domain.accounting.SmsCrossChannelDuplicateMatcher
-import com.acctnaveen.familyaccounting.domain.accounting.SmsDuplicateResolutionService
+import com.acctnaveen.familyaccounting.data.repository.SmsDuplicateResolutionService
 import com.acctnaveen.familyaccounting.data.repository.MerchantCategoryRuleService
 import com.acctnaveen.familyaccounting.domain.accounting.TransactionSuggestionRequest
 import com.acctnaveen.familyaccounting.domain.accounting.TransactionSuggestionService
