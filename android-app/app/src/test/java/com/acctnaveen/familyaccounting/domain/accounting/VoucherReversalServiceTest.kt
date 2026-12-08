@@ -171,9 +171,10 @@ class VoucherReversalServiceTest {
                 partyName = "ABC Finance",
                 loanDirection = "TAKEN",
                 principalPaise = 100_000L,
-                outstandingPaise = 85_000L,
+                outstandingPaise = 0L,
                 startDate = 1_690_000_000_000L,
-                linkedLedgerId = "loan"
+                linkedLedgerId = "loan",
+                status = "SETTLED"
             )
         )
         database.voucherDao().insert(
@@ -184,8 +185,8 @@ class VoucherReversalServiceTest {
         )
         database.journalLineDao().insertAll(
             listOf(
-                JournalLineEntity("bank-line", "original-entry", "bank", 0L, 15_000L),
-                JournalLineEntity("loan-line", "original-entry", "loan", 15_000L, 0L)
+                JournalLineEntity("bank-line", "original-entry", "bank", 0L, 100_000L),
+                JournalLineEntity("loan-line", "original-entry", "loan", 100_000L, 0L)
             )
         )
         database.draftTransactionDao().insert(
@@ -193,7 +194,7 @@ class VoucherReversalServiceTest {
                 draftId = "loan-sms",
                 sourceType = "SMS",
                 transactionDate = 1_700_000_000_000L,
-                amountPaise = 15_000L,
+                amountPaise = 100_000L,
                 direction = "DEBIT",
                 merchantOrParty = "ABC Finance",
                 narration = "Loan repayment",
@@ -203,7 +204,8 @@ class VoucherReversalServiceTest {
                 loanRegisterEffectChecked = true,
                 loanRegisterEffectApplied = true,
                 loanRegisterEffectLoanId = "loan-register",
-                loanRegisterEffectAmountPaise = 15_000L
+                loanRegisterEffectAmountPaise = 100_000L,
+                loanRegisterPreviousStatus = "OVERDUE"
             )
         )
 
@@ -212,7 +214,7 @@ class VoucherReversalServiceTest {
         assertTrue(result.message, result.success)
         val loan = database.personalLoanAccountDao().getById("loan-register")!!
         assertEquals(100_000L, loan.outstandingPaise)
-        assertEquals("ACTIVE", loan.status)
+        assertEquals("OVERDUE", loan.status)
     }
 
     @Test
