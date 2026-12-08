@@ -47,7 +47,11 @@ class LedgerStatementCsvFormatterTest {
             closingBalancePaise = 125_000L
         )
 
-        assertTrue(csv.startsWith("\uFEFFDate,Voucher No.,Particulars,Dr,Cr,Running Balance"))
+        assertTrue(csv.startsWith("\uFEFFLedger,HDFC Bank"))
+        assertTrue(csv.contains("Period,2026-12-01 to 2026-12-31"))
+        assertTrue(csv.contains("Opening Balance,1000.00"))
+        assertTrue(csv.contains("Date,Voucher No.,Particulars,Dr,Cr,Running Balance"))
+        assertTrue(csv.contains("Closing Balance,1250.00"))
         assertTrue(csv.contains("PV-2026-00001,Monthly rent,0.00,250.00,750.00"))
         assertTrue(csv.contains("RV-2026-00001,Salary,500.00,0.00,1250.00"))
         assertTrue(!csv.contains("Voucher Type"))
