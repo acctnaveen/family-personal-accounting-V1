@@ -84,6 +84,10 @@ class AppDatabaseMigrationTest {
                     "INSERT INTO financial_schedules (scheduleId, scheduleType, title, amountPaise, direction, frequency, nextDueDate, isActive, createdAt, updatedAt) " +
                         "VALUES ('LEGACY-CARD', 'CREDIT_CARD', 'Legacy card bill', 100000, 'PAYMENT', 'MONTHLY', 2000, 1, 1000, 1000)"
                 )
+                legacyDb.execSQL(
+                    "INSERT INTO ledgers (ledgerId, ledgerCode, ledgerName, accountType, parentLedgerId, isActive, accountSubType, normalBalance) " +
+                        "VALUES ('coa_1010', '1010', 'Cash in Hand', 'ASSET', NULL, 1, 'GENERAL', 'DEBIT')"
+                )
             }
             legacyDb.execSQL("PRAGMA user_version = $startVersion")
             legacyHelper.close()
@@ -145,6 +149,12 @@ class AppDatabaseMigrationTest {
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM journal_lines WHERE lineId='J1'"))
                 assertTrue(columns(upgraded, "financial_years").containsAll(setOf("financialYearId", "label", "startDate", "endDate", "status", "previousFinancialYearId", "closingEntryId", "openingEntryId", "createdAt", "closedAt")))
                 assertTrue(columns(upgraded, "financial_schedules").contains("minimumDuePaise"))
+                if (startVersion >= 13) {
+                    upgraded.query("SELECT accountSubType FROM ledgers WHERE ledgerId='coa_1010'").use { cursor ->
+                        assertTrue(cursor.moveToFirst())
+                        assertEquals("CASH", cursor.getString(0))
+                    }
+                }
                 assertTrue(columns(upgraded, "credit_card_statements").containsAll(setOf("statementId", "cardLedgerId", "statementDate", "dueDate", "totalDuePaise", "minimumDuePaise")))
                 assertTrue(columns(upgraded, "credit_card_payment_allocations").containsAll(setOf("allocationId", "statementId", "voucherId", "allocatedAmountPaise", "isActive", "removedAt")))
                 assertTrue(columns(upgraded, "expense_allocations").containsAll(setOf("allocationId", "voucherId", "memberId", "allocatedAmountPaise", "isActive", "removedAt")))
