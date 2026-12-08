@@ -71,6 +71,7 @@ import java.time.Instant
 import java.time.format.DateTimeFormatter
 import java.time.ZoneId
 import java.util.Locale
+import kotlinx.coroutines.delay
 
 private data class DashboardActivity(
     val entryId: String,
@@ -143,6 +144,14 @@ fun DashboardScreen(
     var showBalances by remember { mutableStateOf(true) }
     var selectedStatusDateMillis by rememberSaveable { mutableStateOf<Long?>(null) }
     var showStatusDatePicker by rememberSaveable { mutableStateOf(false) }
+    var currentHour by remember { mutableStateOf(LocalTime.now(ZoneId.of("Asia/Kolkata")).hour) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(60_000)
+            currentHour = LocalTime.now(ZoneId.of("Asia/Kolkata")).hour
+        }
+    }
 
     LaunchedEffect(refreshKey, selectedStatusDateMillis) {
         val database = withContext(Dispatchers.IO) {
@@ -366,7 +375,7 @@ fun DashboardScreen(
             Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()
         } ?: LocalDate.now(dashboardZone)
         val todayLabel = displayedDate.format(DateTimeFormatter.ofPattern("EEE, dd MMM yyyy", Locale("en", "IN")))
-        val greeting = when (LocalTime.now(dashboardZone).hour) {
+        val greeting = when (currentHour) {
             in 5..11 -> "Good morning"
             in 12..16 -> "Good afternoon"
             in 17..20 -> "Good evening"
