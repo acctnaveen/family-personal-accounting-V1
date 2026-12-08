@@ -104,6 +104,7 @@ fun OpeningBalanceScreen(initialLedgerId: String? = null) {
     var referenceDate by remember { mutableStateOf("") }
     var preparedBy by remember { mutableStateOf("") }
     var approvedBy by remember { mutableStateOf("") }
+    var openingNarration by remember { mutableStateOf("Opening balances") }
 
     var isDebit by remember {
         mutableStateOf(true)
@@ -278,6 +279,7 @@ fun OpeningBalanceScreen(initialLedgerId: String? = null) {
                 OutlinedTextField(value = referenceDate, onValueChange = { referenceDate = it }, label = { Text("Reference Date (YYYY-MM-DD, optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 OutlinedTextField(value = preparedBy, onValueChange = { preparedBy = it }, label = { Text("Prepared By (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 OutlinedTextField(value = approvedBy, onValueChange = { approvedBy = it }, label = { Text("Approved By (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(value = openingNarration, onValueChange = { openingNarration = it }, label = { Text("Narration") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
             }
         }
 
@@ -611,7 +613,7 @@ fun OpeningBalanceScreen(initialLedgerId: String? = null) {
                             balances = inputs,
                             openingBalanceEquityLedgerId = selectedEquityId,
                             openingDate = localOpeningDate,
-                            narration = "Opening balances",
+                            narration = openingNarration.trim().ifBlank { "Opening balances" },
                             externalReference = bankReference,
                             referenceNumber = referenceNo,
                             referenceDate = referenceDateMillis,
