@@ -19,5 +19,8 @@ data class JournalLineEntity(
 
     val debitAmountPaise: Long,
 
-    val creditAmountPaise: Long
+    val creditAmountPaise: Long,
+    val billReferenceType: String? = null,
+    val billReference: String? = null,
+    val costCentre: String? = null
 )
