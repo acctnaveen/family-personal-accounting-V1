@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.withTransaction
 import com.acctnaveen.familyaccounting.data.local.database.AppDatabase
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+import com.acctnaveen.familyaccounting.data.repository.VoucherSideEffectReconciler
 import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
@@ -208,14 +209,21 @@ class VoucherCorrectionService(
                 postingService.postVoucherInTransaction(
                     database, reversalVoucher, reversalEntry, reversalLines
                 )
+                // Free original statement matches before the replacement posting invokes
+                // the strict auto-matcher with its new journal entry ID.
+                database.bankStatementTransactionDao()
+                    .unmatchForReversedEntries(originalEntries.map { it.entryId })
                 postingService.postVoucherInTransaction(
                     database, replacementVoucher, replacementEntry, replacementLines
                 )
-                // Keep source drill-downs and posted-SMS metadata attached to the
-                // live corrected voucher while retaining the original journal as audit history.
-                database.draftTransactionDao().relinkPostedVoucherAfterCorrection(
+                // Keep all linked non-GL records attached to the corrected replacement.
+                VoucherSideEffectReconciler.relinkLinkedEffectsAfterCorrection(
+                    database = database,
                     originalVoucherId = originalVoucherId,
-                    replacementVoucherId = replacementVoucherId
+                    replacementVoucherId = replacementVoucherId,
+                    originalJournalEntryIds = originalEntries.map { it.entryId },
+                    affectedLedgerIds = (originalLines + replacementLines).map { it.ledgerId }.toSet(),
+                    effectiveAt = correctionDate
                 )
 
                 VoucherCorrectionResult(

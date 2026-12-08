@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.withTransaction
 import com.acctnaveen.familyaccounting.data.local.database.AppDatabase
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+import com.acctnaveen.familyaccounting.data.repository.VoucherSideEffectReconciler
 import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
@@ -122,6 +123,13 @@ class VoucherReversalService(
 
                 postingService.postVoucherInTransaction(
                     database, reversalVoucher, reversalEntry, reversalLines
+                )
+                VoucherSideEffectReconciler.reverseLinkedEffects(
+                    database = database,
+                    originalVoucherId = originalVoucherId,
+                    originalJournalEntryIds = originalEntries.map { it.entryId },
+                    affectedLedgerIds = originalLines.map { it.ledgerId }.toSet(),
+                    effectiveAt = reversalDate
                 )
 
                 VoucherReversalResult(
