@@ -27,7 +27,7 @@ class AppDatabaseRoomMigrationTest {
     }
 
     @Test
-    fun roomValidatesVersion17To20MigrationAndPreservesPostedRows() = runBlocking {
+    fun roomValidatesVersion17To23MigrationAndPreservesPostedRows() = runBlocking {
         context.deleteDatabase(TEST_DATABASE_NAME)
         val initial = Room.databaseBuilder(
             context,
@@ -71,7 +71,7 @@ class AppDatabaseRoomMigrationTest {
         initial.close()
 
         // Reconstruct the two schema changes after version 17:
-        // remove the version-18 journal indexes and the version-19 voucher column.
+        // reconstruct version-17 voucher and journal-line tables and remove later indexes.
         val raw = SQLiteDatabase.openDatabase(
             context.getDatabasePath(TEST_DATABASE_NAME).absolutePath,
             null,
@@ -95,6 +95,22 @@ class AppDatabaseRoomMigrationTest {
                FROM vouchers_v19"""
         )
         raw.execSQL("DROP TABLE vouchers_v19")
+        raw.execSQL("ALTER TABLE journal_lines RENAME TO journal_lines_v23")
+        raw.execSQL(
+            """CREATE TABLE journal_lines (
+                lineId TEXT NOT NULL PRIMARY KEY,
+                entryId TEXT NOT NULL,
+                ledgerId TEXT NOT NULL,
+                debitAmountPaise INTEGER NOT NULL,
+                creditAmountPaise INTEGER NOT NULL
+            )"""
+        )
+        raw.execSQL(
+            """INSERT INTO journal_lines (lineId, entryId, ledgerId, debitAmountPaise, creditAmountPaise)
+               SELECT lineId, entryId, ledgerId, debitAmountPaise, creditAmountPaise
+               FROM journal_lines_v23"""
+        )
+        raw.execSQL("DROP TABLE journal_lines_v23")
         raw.execSQL("DROP INDEX IF EXISTS index_merchant_category_rules_merchantKey_direction")
         raw.execSQL("ALTER TABLE merchant_category_rules RENAME TO merchant_category_rules_v20")
         raw.execSQL(
@@ -132,7 +148,10 @@ class AppDatabaseRoomMigrationTest {
              .addMigrations(
                 AppDatabase.MIGRATION_17_18,
                 AppDatabase.MIGRATION_18_19,
-                AppDatabase.MIGRATION_19_20
+                AppDatabase.MIGRATION_19_20,
+                AppDatabase.MIGRATION_20_21,
+                AppDatabase.MIGRATION_21_22,
+                AppDatabase.MIGRATION_22_23
             )
             .allowMainThreadQueries()
             .build()
@@ -140,8 +159,13 @@ class AppDatabaseRoomMigrationTest {
         val voucher = migrated.voucherDao().getAll().single()
         assertEquals("VOUCHER-17", voucher.voucherId)
         assertNull(voucher.externalReference)
+        assertNull(voucher.referenceNumber)
+        assertEquals("ACCOUNTING", voucher.voucherMode)
         assertEquals(1, migrated.journalEntryDao().getByVoucherId("VOUCHER-17").size)
-        assertEquals(2, migrated.journalLineDao().getByEntryIds(listOf("ENTRY-17")).size)
+        val migratedLines = migrated.journalLineDao().getByEntryIds(listOf("ENTRY-17"))
+        assertEquals(2, migratedLines.size)
+        assertNull(migratedLines.first().billReference)
+        assertNull(migratedLines.first().costCentre)
         val legacyRule = migrated.merchantCategoryRuleDao()
             .getRulesForMerchantDirection("merchant", "DEBIT").singleOrNull()
         assertNotNull(legacyRule)
@@ -169,6 +193,6 @@ class AppDatabaseRoomMigrationTest {
     }
 
     private companion object {
-        const val TEST_DATABASE_NAME = "room-migration-17-to-20.db"
+        const val TEST_DATABASE_NAME = "room-migration-17-to-23.db"
     }
 }

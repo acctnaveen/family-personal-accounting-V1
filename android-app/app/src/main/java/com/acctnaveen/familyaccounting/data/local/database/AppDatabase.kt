@@ -63,7 +63,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
         CreditCardStatementEntity::class,
         CreditCardPaymentAllocationEntity::class
     ],
-    version = 20,
+    version = 23,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -394,6 +394,33 @@ abstract class AppDatabase : RoomDatabase() {
                 database.execSQL(
                     "CREATE INDEX IF NOT EXISTS index_journal_lines_ledgerId ON journal_lines(ledgerId)"
                 )
+            }
+        }
+
+        val MIGRATION_22_23 = object : Migration(22, 23) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                // Keep invoice/cheque reference numbers distinct from bank UTR deduplication keys.
+                database.execSQL("ALTER TABLE vouchers ADD COLUMN referenceNumber TEXT")
+            }
+        }
+
+        val MIGRATION_21_22 = object : Migration(21, 22) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                // Optional line-level allocation details; existing postings remain unchanged.
+                database.execSQL("ALTER TABLE journal_lines ADD COLUMN billReferenceType TEXT")
+                database.execSQL("ALTER TABLE journal_lines ADD COLUMN billReference TEXT")
+                database.execSQL("ALTER TABLE journal_lines ADD COLUMN costCentre TEXT")
+            }
+        }
+
+        val MIGRATION_20_21 = object : Migration(20, 21) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                // Optional voucher header details. Defaults preserve every existing voucher.
+                database.execSQL("ALTER TABLE vouchers ADD COLUMN referenceDate INTEGER")
+                database.execSQL("ALTER TABLE vouchers ADD COLUMN voucherMode TEXT NOT NULL DEFAULT 'ACCOUNTING'")
+                database.execSQL("ALTER TABLE vouchers ADD COLUMN bookName TEXT")
+                database.execSQL("ALTER TABLE vouchers ADD COLUMN preparedBy TEXT")
+                database.execSQL("ALTER TABLE vouchers ADD COLUMN approvedBy TEXT")
             }
         }
 

@@ -63,6 +63,8 @@ class VoucherNumberGeneratorTest {
             "JV-2026-00001",
             VoucherNumberGenerator.nextNumber("JOURNAL", voucherDate, emptyList())
         )
+        assertEquals("SV-2026-00001", VoucherNumberGenerator.nextNumber("SALES", voucherDate, emptyList()))
+        assertEquals("PU-2026-00001", VoucherNumberGenerator.nextNumber("PURCHASE", voucherDate, emptyList()))
     }
 
     @Test

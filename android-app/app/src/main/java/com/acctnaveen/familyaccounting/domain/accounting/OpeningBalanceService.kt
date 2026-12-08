@@ -10,7 +10,10 @@ import java.util.UUID
 data class OpeningBalanceInput(
     val ledgerId: String,
     val amountPaise: Long,
-    val isDebitBalance: Boolean
+    val isDebitBalance: Boolean,
+    val billReferenceType: String? = null,
+    val billReference: String? = null,
+    val costCentre: String? = null
 )
 
 class OpeningBalanceService {
@@ -22,7 +25,13 @@ class OpeningBalanceService {
         balances: List<OpeningBalanceInput>,
         openingBalanceEquityLedgerId: String,
         openingDate: Long,
-        narration: String = "Opening balances"
+        narration: String = "Opening balances",
+        externalReference: String? = null,
+        referenceNumber: String? = null,
+        referenceDate: Long? = null,
+        bookName: String? = null,
+        preparedBy: String? = null,
+        approvedBy: String? = null
     ): VoucherPostingResult {
 
         if (balances.isEmpty()) {
@@ -124,7 +133,14 @@ class OpeningBalanceService {
                 voucherNumber = "",
                 voucherType = "OPENING_BALANCE",
                 voucherDate = openingDate,
-                narration = narration.trim()
+                narration = narration.trim(),
+                externalReference = externalReference?.trim()?.ifBlank { null },
+                referenceNumber = referenceNumber?.trim()?.ifBlank { null },
+                referenceDate = referenceDate,
+                voucherMode = "ACCOUNTING_DOUBLE",
+                bookName = bookName?.trim()?.ifBlank { null },
+                preparedBy = preparedBy?.trim()?.ifBlank { null },
+                approvedBy = approvedBy?.trim()?.ifBlank { null }
             )
 
             val entry = JournalEntryEntity(

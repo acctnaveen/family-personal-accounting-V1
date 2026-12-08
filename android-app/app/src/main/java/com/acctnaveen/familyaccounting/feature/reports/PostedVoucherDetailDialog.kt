@@ -29,6 +29,13 @@ private data class PostedVoucherDetailState(
     val voucherType: String,
     val voucherDate: Long,
     val narration: String,
+    val bookName: String?,
+    val externalReference: String?,
+    val referenceNumber: String?,
+    val referenceDate: Long?,
+    val voucherMode: String,
+    val preparedBy: String?,
+    val approvedBy: String?,
     val rows: List<StandardLedgerHistoryRow>,
     val integrityIssueCount: Int
 )
@@ -86,6 +93,13 @@ fun PostedVoucherDetailDialog(
                     voucherType = voucherRow.voucher.voucherType,
                     voucherDate = voucherRow.voucher.voucherDate,
                     narration = voucherRow.voucher.narration,
+                    bookName = voucherRow.voucher.bookName,
+                    externalReference = voucherRow.voucher.externalReference,
+                    referenceNumber = voucherRow.voucher.referenceNumber,
+                    referenceDate = voucherRow.voucher.referenceDate,
+                    voucherMode = voucherRow.voucher.voucherMode,
+                    preparedBy = voucherRow.voucher.preparedBy,
+                    approvedBy = voucherRow.voucher.approvedBy,
                     rows = rows,
                     integrityIssueCount = result.integrityIssueCount
                 )
@@ -132,6 +146,15 @@ fun PostedVoucherDetailDialog(
                             style = MaterialTheme.typography.labelLarge
                         )
                         Text(voucher.narration, style = MaterialTheme.typography.bodyMedium)
+                        voucher.bookName?.takeIf { it.isNotBlank() }?.let { Text("Book: $it", style = MaterialTheme.typography.bodySmall) }
+                        Text("Mode: ${voucher.voucherMode.replace('_', ' ')}", style = MaterialTheme.typography.bodySmall)
+                        voucher.referenceNumber?.takeIf { it.isNotBlank() }?.let { Text("Document reference: $it", style = MaterialTheme.typography.bodySmall) }
+                        voucher.externalReference?.takeIf { it.isNotBlank() }?.let { Text("Bank / UTR reference: $it", style = MaterialTheme.typography.bodySmall) }
+                        voucher.referenceDate?.let {
+                            Text("Reference date: ${historyDate(it)}", style = MaterialTheme.typography.bodySmall)
+                        }
+                        voucher.preparedBy?.takeIf { it.isNotBlank() }?.let { Text("Prepared by: $it", style = MaterialTheme.typography.bodySmall) }
+                        voucher.approvedBy?.takeIf { it.isNotBlank() }?.let { Text("Approved by: $it", style = MaterialTheme.typography.bodySmall) }
                         if (voucher.integrityIssueCount > 0) {
                             Text(
                                 "${voucher.integrityIssueCount} other integrity issue(s) were found in the books.",

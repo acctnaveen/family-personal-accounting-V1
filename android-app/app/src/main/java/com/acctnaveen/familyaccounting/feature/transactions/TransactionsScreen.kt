@@ -61,7 +61,10 @@ private data class VoucherLineInput(
     val rowId: String = UUID.randomUUID().toString(),
     val ledgerId: String = "",
     val debit: String = "",
-    val credit: String = ""
+    val credit: String = "",
+    val billReferenceType: String = "",
+    val billReference: String = "",
+    val costCentre: String = ""
 )
 
 @Composable
@@ -70,7 +73,7 @@ fun TransactionsScreen(
     openSmsReview: Boolean = false,
     onSmsReviewOpened: () -> Unit = {},
 ) {
-    var selectedTab by remember { mutableStateOf(0) }
+    var selectedTab by remember { mutableStateOf(1) }
     var childRefreshKey by remember { mutableStateOf(0) }
 
     LaunchedEffect(openSmsReview) {
@@ -97,12 +100,12 @@ fun TransactionsScreen(
             Tab(
                 selected = selectedTab == 0,
                 onClick = { selectedTab = 0 },
-                text = { Text("Quick Entry") }
+                text = { Text("Quick Add") }
             )
             Tab(
                 selected = selectedTab == 1,
                 onClick = { selectedTab = 1 },
-                text = { Text("Vouchers") }
+                text = { Text("Voucher Form") }
             )
             Tab(
                 selected = selectedTab == 2,
@@ -140,6 +143,7 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
     var ledgerError by remember { mutableStateOf("") }
 
     var voucherNumberPreview by remember { mutableStateOf("") }
+    var manualVoucherNumber by remember { mutableStateOf("") }
     var previewRefreshKey by remember { mutableStateOf(0) }
 
     var voucherDate by remember {
@@ -147,6 +151,13 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
     }
 
     var narration by remember { mutableStateOf("") }
+    var bookName by remember { mutableStateOf("Family Personal Accounts") }
+    var referenceNo by remember { mutableStateOf("") }
+    var bankReference by remember { mutableStateOf("") }
+    var referenceDate by remember { mutableStateOf("") }
+    var preparedBy by remember { mutableStateOf("") }
+    var approvedBy by remember { mutableStateOf("") }
+    var invoiceMode by remember { mutableStateOf(false) }
 
     var selectedType by remember {
         mutableStateOf(VoucherType.RECEIPT.name)
@@ -271,7 +282,8 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
                     onSelected = { newType ->
                         if (newType != selectedType) {
                             selectedType = newType
-                            singleEntryMode = newType != VoucherType.JOURNAL.name
+                            singleEntryMode = newType !in setOf(VoucherType.JOURNAL.name, VoucherType.SALES.name, VoucherType.PURCHASE.name)
+                            invoiceMode = newType in setOf(VoucherType.SALES.name, VoucherType.PURCHASE.name)
                             selectedAccountId = ""
                             lines.clear()
                             lines.add(VoucherLineInput())
@@ -294,11 +306,56 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("AUTO VOUCHER NO.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(voucherNumberPreview.ifBlank { "Generated on posting" }, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                }
+                OutlinedTextField(
+                    value = manualVoucherNumber,
+                    onValueChange = { manualVoucherNumber = it; resultMessage = "" },
+                    label = { Text("Manual Voucher No. (optional)") },
+                    placeholder = { Text("Leave blank to use auto number") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
                 OutlinedTextField(
                     value = voucherDate,
                     onValueChange = { voucherDate = it; resultMessage = "" },
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("Voucher date (YYYY-MM-DD)") },
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = bookName,
+                    onValueChange = { bookName = it; resultMessage = "" },
+                    label = { Text("Book / Family Name") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+                Text("Voucher Mode", style = MaterialTheme.typography.labelMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = !invoiceMode, onClick = { invoiceMode = false }, label = { Text("Accounting Voucher") })
+                    FilterChip(selected = invoiceMode, onClick = { invoiceMode = true }, label = { Text("As Invoice") })
+                }
+                OutlinedTextField(
+                    value = referenceNo,
+                    onValueChange = { referenceNo = it; resultMessage = "" },
+                    label = { Text("Reference / Invoice / Cheque / UTR No.") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = bankReference,
+                    onValueChange = { bankReference = it; resultMessage = "" },
+                    label = { Text("Bank / UTR Reference (optional)") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = referenceDate,
+                    onValueChange = { referenceDate = it; resultMessage = "" },
+                    label = { Text("Reference Date (YYYY-MM-DD, optional)") },
+                    modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
                 OutlinedTextField(
@@ -309,11 +366,25 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 2
                 )
+                OutlinedTextField(
+                    value = preparedBy,
+                    onValueChange = { preparedBy = it; resultMessage = "" },
+                    label = { Text("Prepared By (optional)") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = approvedBy,
+                    onValueChange = { approvedBy = it; resultMessage = "" },
+                    label = { Text("Approved By (optional)") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
             }
         }
 
         Text(
-            text = "Accounting Entries",
+            text = "Ledger / Accounting Particulars",
             style = MaterialTheme.typography.titleMedium
         )
 
@@ -413,6 +484,27 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
                                 Text("", modifier = Modifier.weight(0.06f))
                             }
                         }
+                        OutlinedTextField(
+                            value = line.billReferenceType,
+                            onValueChange = { lines[index] = line.copy(billReferenceType = it); resultMessage = "" },
+                            label = { Text("Bill Reference Type (New Ref / Agst Ref)") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
+                        )
+                        OutlinedTextField(
+                            value = line.billReference,
+                            onValueChange = { lines[index] = line.copy(billReference = it); resultMessage = "" },
+                            label = { Text("Bill / Invoice Reference") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
+                        )
+                        OutlinedTextField(
+                            value = line.costCentre,
+                            onValueChange = { lines[index] = line.copy(costCentre = it); resultMessage = "" },
+                            label = { Text("Cost Centre (optional)") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
+                        )
                     }
                 }
             }
@@ -442,6 +534,9 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
                             OutlinedTextField(value = line.debit, onValueChange = { value -> lines[index] = line.copy(debit = value, credit = if (value.isNotBlank()) "" else line.credit) }, label = { Text("Debit ₹") }, modifier = Modifier.weight(1f), singleLine = true)
                             OutlinedTextField(value = line.credit, onValueChange = { value -> lines[index] = line.copy(credit = value, debit = if (value.isNotBlank()) "" else line.debit) }, label = { Text("Credit ₹") }, modifier = Modifier.weight(1f), singleLine = true)
                         }
+                        OutlinedTextField(value = line.billReferenceType, onValueChange = { lines[index] = line.copy(billReferenceType = it) }, label = { Text("Bill Reference Type (New Ref / Agst Ref)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        OutlinedTextField(value = line.billReference, onValueChange = { lines[index] = line.copy(billReference = it) }, label = { Text("Bill / Invoice Reference") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        OutlinedTextField(value = line.costCentre, onValueChange = { lines[index] = line.copy(costCentre = it) }, label = { Text("Cost Centre (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                     }
                 }
             }
@@ -531,6 +626,9 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
                             .atStartOfDay(IndianDateTime.zone)
                             .toInstant()
                             .toEpochMilli()
+                        val parsedReferenceDate = referenceDate.trim().takeIf { it.isNotBlank() }?.let {
+                            LocalDate.parse(it).atStartOfDay(IndianDateTime.zone).toInstant().toEpochMilli()
+                        }
 
                         val voucherId = UUID.randomUUID().toString()
                         val entryId = UUID.randomUUID().toString()
@@ -546,7 +644,10 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
                                     entryId = entryId,
                                     ledgerId = line.ledgerId,
                                     debitAmountPaise = if (selectedType == VoucherType.PAYMENT.name) amount else 0L,
-                                    creditAmountPaise = if (selectedType == VoucherType.PAYMENT.name) 0L else amount
+                                    creditAmountPaise = if (selectedType == VoucherType.PAYMENT.name) 0L else amount,
+                                    billReferenceType = line.billReferenceType.trim().ifBlank { null },
+                                    billReference = line.billReference.trim().ifBlank { null },
+                                    costCentre = line.costCentre.trim().ifBlank { null }
                                 )
                             }
                             val total = particulars.fold(0L) { sum, item -> Math.addExact(sum, Math.addExact(item.debitAmountPaise, item.creditAmountPaise)) }
@@ -566,17 +667,31 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
                                     entryId = entryId,
                                     ledgerId = line.ledgerId,
                                     debitAmountPaise = parseAmountPaise(line.debit),
-                                    creditAmountPaise = parseAmountPaise(line.credit)
+                                    creditAmountPaise = parseAmountPaise(line.credit),
+                                    billReferenceType = line.billReferenceType.trim().ifBlank { null },
+                                    billReference = line.billReference.trim().ifBlank { null },
+                                    costCentre = line.costCentre.trim().ifBlank { null }
                                 )
                             }
                         }
 
                         val voucher = VoucherEntity(
                             voucherId = voucherId,
-                            voucherNumber = "",
+                            voucherNumber = manualVoucherNumber.trim(),
                             voucherType = selectedType,
                             voucherDate = dateMillis,
-                            narration = narration.trim()
+                            narration = narration.trim(),
+                            externalReference = bankReference.trim().ifBlank { null },
+                            referenceNumber = referenceNo.trim().ifBlank { null },
+                            referenceDate = parsedReferenceDate,
+                            voucherMode = if (invoiceMode) {
+                                if (singleEntryMode) "INVOICE_SINGLE" else "INVOICE_DOUBLE"
+                            } else {
+                                if (singleEntryMode) "ACCOUNTING_SINGLE" else "ACCOUNTING_DOUBLE"
+                            },
+                            bookName = bookName.trim().ifBlank { null },
+                            preparedBy = preparedBy.trim().ifBlank { null },
+                            approvedBy = approvedBy.trim().ifBlank { null }
                         )
 
                         val entry = JournalEntryEntity(
@@ -598,6 +713,7 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
                         if (result.success) {
                             previewRefreshKey += 1
                             narration = ""
+                            manualVoucherNumber = ""
                             selectedAccountId = ""
                             lines.clear()
                             lines.add(VoucherLineInput())
@@ -658,6 +774,8 @@ private fun VoucherTypePicker(
                         VoucherType.PAYMENT -> "Payment"
                         VoucherType.RECEIPT -> "Receipt"
                         VoucherType.JOURNAL -> "Journal"
+                        VoucherType.SALES -> "Sales"
+                        VoucherType.PURCHASE -> "Purchase"
                         VoucherType.YEAR_END_CLOSE -> "Year-end Close"
                     }) }
                 )

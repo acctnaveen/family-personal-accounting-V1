@@ -39,12 +39,18 @@ import com.acctnaveen.familyaccounting.feature.reports.StandardHistoryExcelExpor
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.math.RoundingMode
+import java.time.Instant
+import java.time.LocalDate
+import com.acctnaveen.familyaccounting.domain.accounting.IndianDateTime
 
 private data class EditableOpeningLine(
     val original: JournalLineEntity,
     val ledgerName: String,
     val amountText: String,
-    val isDebit: Boolean
+    val isDebit: Boolean,
+    val billReferenceType: String,
+    val billReference: String,
+    val costCentre: String
 )
 
 @Composable
@@ -58,6 +64,15 @@ fun PostedOpeningBalanceCorrectionScreen(initialLedgerId: String? = null) {
     var historyRows by remember { mutableStateOf<List<StandardLedgerHistoryRow>>(emptyList()) }
 
     var voucher by remember { mutableStateOf<VoucherEntity?>(null) }
+    var voucherDate by remember { mutableStateOf("") }
+    var referenceNo by remember { mutableStateOf("") }
+    var bankReference by remember { mutableStateOf("") }
+    var referenceDate by remember { mutableStateOf("") }
+    var voucherMode by remember { mutableStateOf("ACCOUNTING_DOUBLE") }
+    var bookName by remember { mutableStateOf("") }
+    var preparedBy by remember { mutableStateOf("") }
+    var approvedBy by remember { mutableStateOf("") }
+    var voucherNarration by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
     var alreadyCorrected by remember { mutableStateOf(false) }
     var preview by remember { mutableStateOf<OpeningBalanceCorrectionPreview?>(null) }
@@ -69,6 +84,18 @@ fun PostedOpeningBalanceCorrectionScreen(initialLedgerId: String? = null) {
         loading = true
         try {
             voucher = openingVoucher
+            voucherNarration = openingVoucher.narration
+            voucherDate = Instant.ofEpochMilli(openingVoucher.voucherDate)
+                .atZone(IndianDateTime.zone).toLocalDate().toString()
+            referenceNo = openingVoucher.referenceNumber.orEmpty()
+            bankReference = openingVoucher.externalReference.orEmpty()
+            referenceDate = openingVoucher.referenceDate?.let {
+                Instant.ofEpochMilli(it).atZone(IndianDateTime.zone).toLocalDate().toString()
+            }.orEmpty()
+            voucherMode = openingVoucher.voucherMode
+            bookName = openingVoucher.bookName.orEmpty()
+            preparedBy = openingVoucher.preparedBy.orEmpty()
+            approvedBy = openingVoucher.approvedBy.orEmpty()
             rows.clear()
             preview = null
             // The immutable voucher ID relationship is authoritative. Keep
@@ -91,7 +118,10 @@ fun PostedOpeningBalanceCorrectionScreen(initialLedgerId: String? = null) {
                     original = line,
                     ledgerName = ledger.ledgerName,
                     amountText = BigDecimal.valueOf(paise, 2).toPlainString(),
-                    isDebit = debit
+                    isDebit = debit,
+                    billReferenceType = line.billReferenceType.orEmpty(),
+                    billReference = line.billReference.orEmpty(),
+                    costCentre = line.costCentre.orEmpty()
                 )
             })
             status = null
@@ -193,7 +223,10 @@ fun PostedOpeningBalanceCorrectionScreen(initialLedgerId: String? = null) {
                 row.original.copy(
                     lineId = "preview-${row.original.lineId}",
                     debitAmountPaise = if (row.isDebit) paise else 0L,
-                    creditAmountPaise = if (row.isDebit) 0L else paise
+                    creditAmountPaise = if (row.isDebit) 0L else paise,
+                    billReferenceType = row.billReferenceType.trim().ifBlank { null },
+                    billReference = row.billReference.trim().ifBlank { null },
+                    costCentre = row.costCentre.trim().ifBlank { null }
                 )
             }
         } catch (_: Exception) {
@@ -250,7 +283,16 @@ fun PostedOpeningBalanceCorrectionScreen(initialLedgerId: String? = null) {
                             style = MaterialTheme.typography.bodyMedium
                         )
                     } else {
-                        Text("Edit the amounts below, then review the debit/credit totals before confirming.")
+                        Text("Edit the voucher header and balances below, then review the debit/credit totals before confirming.")
+                        OutlinedTextField(value = voucherDate, onValueChange = { voucherDate = it }, label = { Text("Opening Voucher Date (YYYY-MM-DD)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        OutlinedTextField(value = referenceNo, onValueChange = { referenceNo = it }, label = { Text("Reference / Document No.") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        OutlinedTextField(value = bankReference, onValueChange = { bankReference = it }, label = { Text("Bank / UTR Reference") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(value = referenceDate, onValueChange = { referenceDate = it }, label = { Text("Reference Date (YYYY-MM-DD)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        OutlinedTextField(value = voucherMode, onValueChange = { voucherMode = it }, label = { Text("Voucher Mode") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        OutlinedTextField(value = bookName, onValueChange = { bookName = it }, label = { Text("Book / Family Name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        OutlinedTextField(value = preparedBy, onValueChange = { preparedBy = it }, label = { Text("Prepared By") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        OutlinedTextField(value = approvedBy, onValueChange = { approvedBy = it }, label = { Text("Approved By") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(value = voucherNarration, onValueChange = { voucherNarration = it }, label = { Text("Narration") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
                     }
                 }
             }
@@ -264,6 +306,27 @@ fun PostedOpeningBalanceCorrectionScreen(initialLedgerId: String? = null) {
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                 Text(row.ledgerName, style = MaterialTheme.typography.titleMedium)
+                                OutlinedTextField(
+                                    value = row.billReferenceType,
+                                    onValueChange = { value -> rows[index] = row.copy(billReferenceType = value) },
+                                    label = { Text("Bill Reference Type (New Ref / Agst Ref)") },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true
+                                )
+                                OutlinedTextField(
+                                    value = row.billReference,
+                                    onValueChange = { value -> rows[index] = row.copy(billReference = value) },
+                                    label = { Text("Bill / Invoice Reference") },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true
+                                )
+                                OutlinedTextField(
+                                    value = row.costCentre,
+                                    onValueChange = { value -> rows[index] = row.copy(costCentre = value) },
+                                    label = { Text("Cost Centre (optional)") },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true
+                                )
                                 OutlinedTextField(
                                     value = row.amountText,
                                     onValueChange = { value ->
@@ -344,11 +407,24 @@ fun PostedOpeningBalanceCorrectionScreen(initialLedgerId: String? = null) {
                         busy = true
                         scope.launch {
                             try {
+                                val correctedDateMillis = LocalDate.parse(voucherDate.trim())
+                                    .atStartOfDay(IndianDateTime.zone).toInstant().toEpochMilli()
+                                val correctedReferenceDateMillis = referenceDate.trim().takeIf { it.isNotBlank() }?.let {
+                                    LocalDate.parse(it).atStartOfDay(IndianDateTime.zone).toInstant().toEpochMilli()
+                                }
                                 val result = correctionService.correct(
                                     context = context,
                                     originalVoucherId = original.voucherId,
-                                    correctedNarration = "Opening balance correction",
-                                    correctedLines = corrected
+                                    correctedNarration = voucherNarration.trim().ifBlank { "Opening balance correction" },
+                                    correctedLines = corrected,
+                                    correctedVoucherDate = correctedDateMillis,
+                                    correctedExternalReference = bankReference.trim().ifBlank { null },
+                                    correctedReferenceNumber = referenceNo.trim().ifBlank { null },
+                                    correctedReferenceDate = correctedReferenceDateMillis,
+                                    correctedVoucherMode = voucherMode.trim().ifBlank { "ACCOUNTING_DOUBLE" },
+                                    correctedBookName = bookName.trim().ifBlank { null },
+                                    correctedPreparedBy = preparedBy.trim().ifBlank { null },
+                                    correctedApprovedBy = approvedBy.trim().ifBlank { null }
                                 )
                                 status = result.message
                                 error = !result.success

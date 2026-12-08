@@ -74,7 +74,7 @@ class VoucherCorrectionServiceTest {
             correctedNarration = "Corrected grocery purchase",
             correctedLines = correctedLines,
             correctionDate = 1_800_000_000_000L,
-            correctedVoucherDate = 1_800_000_000_000L
+            correctedVoucherDate = 1_690_000_000_000L
         )
 
         assertTrue(result.message, result.success)
@@ -85,18 +85,24 @@ class VoucherCorrectionServiceTest {
         }
         assertTrue(replacement.narration.contains("Corrected grocery purchase"))
         assertEquals(replacement.voucherId, database.draftTransactionDao().getById("sms-source")?.postedVoucherId)
-        assertEquals(1_800_000_000_000L, replacement.voucherDate)
+        assertEquals(1_690_000_000_000L, replacement.voucherDate)
         assertEquals(1_700_000_000_000L, database.voucherDao().getById("original")?.voucherDate)
         val replacementEntry = database.journalEntryDao().getByVoucherId(replacement.voucherId).single()
         val reversal = database.voucherDao().getAll().single { it.voucherType == "REVERSAL" }
         val reversalEntry = database.journalEntryDao().getByVoucherId(reversal.voucherId).single()
-        assertEquals(1_800_000_000_000L, reversal.voucherDate)
-        assertEquals(1_800_000_000_000L, reversalEntry.postingDate)
-        assertEquals(1_800_000_000_000L, replacementEntry.postingDate)
-        assertEquals("FY-2026", reversalEntry.financialYearId)
-        assertEquals("FY-2026", replacementEntry.financialYearId)
+        assertEquals(1_700_000_000_000L, reversal.voucherDate)
+        assertEquals(1_700_000_000_000L, reversalEntry.postingDate)
+        assertEquals(1_690_000_000_000L, replacementEntry.postingDate)
+        assertEquals("FY-2023", reversalEntry.financialYearId)
+        assertEquals("FY-2023", replacementEntry.financialYearId)
         assertEquals(1L, reversalEntry.postingSequence)
         assertEquals(2L, replacementEntry.postingSequence)
+        assertEquals("UTR-123456", replacement.externalReference)
+        assertEquals("INV-ORIGINAL", replacement.referenceNumber)
+        assertEquals(null, database.voucherDao().getById("original")?.externalReference)
+        assertEquals("ACCOUNTING_SINGLE", replacement.voucherMode)
+        assertEquals("Family Ledger", replacement.bookName)
+        assertEquals("Naveen", replacement.preparedBy)
         val replacementLines = database.journalLineDao().getByEntryIds(listOf(replacementEntry.entryId))
         assertEquals(17_000L, replacementLines.sumOf { it.debitAmountPaise })
         assertEquals(17_000L, replacementLines.sumOf { it.creditAmountPaise })
@@ -172,7 +178,12 @@ class VoucherCorrectionServiceTest {
                 voucherNumber = "PV-2026-00001",
                 voucherType = type,
                 voucherDate = 1_700_000_000_000L,
-                narration = "Original grocery purchase"
+                narration = "Original grocery purchase",
+                externalReference = "UTR-123456",
+                referenceNumber = "INV-ORIGINAL",
+                voucherMode = "ACCOUNTING_SINGLE",
+                bookName = "Family Ledger",
+                preparedBy = "Naveen"
             )
         )
         database.journalEntryDao().insert(

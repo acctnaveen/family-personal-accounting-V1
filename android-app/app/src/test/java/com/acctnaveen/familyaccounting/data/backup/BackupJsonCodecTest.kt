@@ -98,7 +98,13 @@ class BackupJsonCodecTest {
                     voucherType = "PAYMENT",
                     voucherDate = 1735776000000L,
                     narration = "Family grocery expense",
-                    externalReference = "UTR-1234567890"
+                    externalReference = "UTR-1234567890",
+                    referenceDate = 1735689600000L,
+                    referenceNumber = "INV-102",
+                    voucherMode = "INVOICE_SINGLE",
+                    bookName = "Naveen Family",
+                    preparedBy = "Naveen",
+                    approvedBy = "Family Review"
                 ),
                 VoucherEntity(
                     voucherId = "VOUCHER-CARD-PAY",
@@ -158,7 +164,10 @@ class BackupJsonCodecTest {
                     entryId = "ENTRY-001",
                     ledgerId = "EXPENSE-001",
                     debitAmountPaise = 50000L,
-                    creditAmountPaise = 0L
+                    creditAmountPaise = 0L,
+                    billReferenceType = "AGST_REF",
+                    billReference = "INV-102",
+                    costCentre = "Household"
                 ),
                 JournalLineEntity(
                     lineId = "LINE-002",
@@ -347,11 +356,13 @@ class BackupJsonCodecTest {
         val restored = BackupJsonCodec.fromJson(json)
 
         assertEquals(original.ledgers, restored.ledgers)
+        assertEquals(original.vouchers, restored.vouchers)
         assertEquals(original.financialYears, restored.financialYears)
         assertEquals(original.financialSchedules, restored.financialSchedules)
         assertEquals(original.creditCardStatements, restored.creditCardStatements)
         assertEquals(original.creditCardPaymentAllocations, restored.creditCardPaymentAllocations)
         assertEquals(original.journalEntries, restored.journalEntries)
+        assertEquals(original.journalLines, restored.journalLines)
         assertEquals(original.draftTransactions, restored.draftTransactions)
         assertEquals(original.personalLoanAccounts, restored.personalLoanAccounts)
         assertEquals(original.bankAccounts, restored.bankAccounts)

@@ -52,7 +52,10 @@ private data class OpeningBalanceRow(
     val ledgerId: String,
     val ledgerName: String,
     val amountPaise: Long,
-    val isDebitBalance: Boolean
+    val isDebitBalance: Boolean,
+    val billReferenceType: String? = null,
+    val billReference: String? = null,
+    val costCentre: String? = null
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -92,6 +95,16 @@ fun OpeningBalanceScreen(initialLedgerId: String? = null) {
     var amountText by remember {
         mutableStateOf("")
     }
+    var billReferenceType by remember { mutableStateOf("") }
+    var billReference by remember { mutableStateOf("") }
+    var costCentre by remember { mutableStateOf("") }
+    var bookName by remember { mutableStateOf("Family Personal Accounts") }
+    var referenceNo by remember { mutableStateOf("") }
+    var bankReference by remember { mutableStateOf("") }
+    var referenceDate by remember { mutableStateOf("") }
+    var preparedBy by remember { mutableStateOf("") }
+    var approvedBy by remember { mutableStateOf("") }
+    var openingNarration by remember { mutableStateOf("Opening balances") }
 
     var isDebit by remember {
         mutableStateOf(true)
@@ -257,6 +270,19 @@ fun OpeningBalanceScreen(initialLedgerId: String? = null) {
             )
         }
 
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Voucher Header", style = MaterialTheme.typography.titleMedium)
+                OutlinedTextField(value = bookName, onValueChange = { bookName = it }, label = { Text("Book / Family Name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(value = referenceNo, onValueChange = { referenceNo = it }, label = { Text("Reference / Document No. (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(value = bankReference, onValueChange = { bankReference = it }, label = { Text("Bank / UTR Reference (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(value = referenceDate, onValueChange = { referenceDate = it }, label = { Text("Reference Date (YYYY-MM-DD, optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(value = preparedBy, onValueChange = { preparedBy = it }, label = { Text("Prepared By (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(value = approvedBy, onValueChange = { approvedBy = it }, label = { Text("Approved By (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(value = openingNarration, onValueChange = { openingNarration = it }, label = { Text("Narration") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+            }
+        }
+
         Card(
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -349,6 +375,10 @@ fun OpeningBalanceScreen(initialLedgerId: String? = null) {
                     }
                 }
 
+                OutlinedTextField(value = billReferenceType, onValueChange = { billReferenceType = it }, label = { Text("Bill Reference Type (New Ref / Agst Ref)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(value = billReference, onValueChange = { billReference = it }, label = { Text("Bill / Invoice Reference") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(value = costCentre, onValueChange = { costCentre = it }, label = { Text("Cost Centre (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+
                 Button(
                     onClick = {
 
@@ -391,12 +421,18 @@ fun OpeningBalanceScreen(initialLedgerId: String? = null) {
                                         ledgerId = selected.ledgerId,
                                         ledgerName = selected.ledgerName,
                                         amountPaise = amount,
-                                        isDebitBalance = isDebit
+                                        isDebitBalance = isDebit,
+                                        billReferenceType = billReferenceType.trim().ifBlank { null },
+                                        billReference = billReference.trim().ifBlank { null },
+                                        costCentre = costCentre.trim().ifBlank { null }
                                     )
                                 )
 
                                 selectedLedgerId = ""
                                 amountText = ""
+                                billReferenceType = ""
+                                billReference = ""
+                                costCentre = ""
                                 message = "Balance added."
                                 isError = false
                             }
@@ -552,7 +588,10 @@ fun OpeningBalanceScreen(initialLedgerId: String? = null) {
                             OpeningBalanceInput(
                                 ledgerId = it.ledgerId,
                                 amountPaise = it.amountPaise,
-                                isDebitBalance = it.isDebitBalance
+                                isDebitBalance = it.isDebitBalance,
+                                billReferenceType = it.billReferenceType,
+                                billReference = it.billReference,
+                                costCentre = it.costCentre
                             )
                         }
 
@@ -564,12 +603,23 @@ fun OpeningBalanceScreen(initialLedgerId: String? = null) {
                             .toInstant()
                             .toEpochMilli()
 
+                        val referenceDateMillis = referenceDate.trim().takeIf { it.isNotBlank() }?.let {
+                            java.time.LocalDate.parse(it)
+                                .atStartOfDay(ZoneId.of("Asia/Kolkata"))
+                                .toInstant().toEpochMilli()
+                        }
                         val result = service.postOpeningBalances(
                             context = context,
                             balances = inputs,
                             openingBalanceEquityLedgerId = selectedEquityId,
                             openingDate = localOpeningDate,
-                            narration = "Opening balances"
+                            narration = openingNarration.trim().ifBlank { "Opening balances" },
+                            externalReference = bankReference,
+                            referenceNumber = referenceNo,
+                            referenceDate = referenceDateMillis,
+                            bookName = bookName,
+                            preparedBy = preparedBy,
+                            approvedBy = approvedBy
                         )
 
                         message = result.message

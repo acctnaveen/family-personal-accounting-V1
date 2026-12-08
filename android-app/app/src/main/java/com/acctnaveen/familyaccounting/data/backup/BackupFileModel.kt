@@ -29,10 +29,10 @@ import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 data class BackupFileModel(
 
     // Backup file format version.
-    val backupFormatVersion: Int = 2,
+    val backupFormatVersion: Int = 5,
 
     // Room database version at the time of export.
-    val databaseVersion: Int = 20,
+    val databaseVersion: Int = 23,
 
     // Backup creation time in Unix milliseconds.
     val exportedAt: Long = System.currentTimeMillis(),

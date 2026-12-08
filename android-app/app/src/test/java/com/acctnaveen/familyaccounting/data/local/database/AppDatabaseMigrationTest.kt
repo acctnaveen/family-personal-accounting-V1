@@ -32,14 +32,17 @@ class AppDatabaseMigrationTest {
         AppDatabase.MIGRATION_16_17,
         AppDatabase.MIGRATION_17_18,
         AppDatabase.MIGRATION_18_19,
-        AppDatabase.MIGRATION_19_20
+        AppDatabase.MIGRATION_19_20,
+        AppDatabase.MIGRATION_20_21,
+        AppDatabase.MIGRATION_21_22,
+        AppDatabase.MIGRATION_22_23
     ).associateBy { it.startVersion }
 
     @Test
-    fun everySupportedStartingVersionOneThroughNineteenUpgradesToTwentyWithoutLosingCoreRows() {
-        for (startVersion in 1..19) {
+    fun everySupportedStartingVersionOneThroughTwentyTwoUpgradesToTwentyThreeWithoutLosingCoreRows() {
+        for (startVersion in 1..22) {
             val context = ApplicationProvider.getApplicationContext<Context>()
-            val name = "migration-${startVersion}-to-20.db"
+            val name = "migration-${startVersion}-to-23.db"
             context.deleteDatabase(name)
 
             val legacyHelper = helper(
@@ -86,7 +89,7 @@ class AppDatabaseMigrationTest {
             val upgradedHelper = helper(
                 context,
                 name,
-                object : SupportSQLiteOpenHelper.Callback(20) {
+                object : SupportSQLiteOpenHelper.Callback(23) {
                     override fun onCreate(db: SupportSQLiteDatabase) {
                         createVersionOneSchema(db)
                     }
@@ -109,7 +112,7 @@ class AppDatabaseMigrationTest {
 
             try {
                 val upgraded = upgradedHelper.writableDatabase
-                assertEquals(20, upgraded.version)
+                assertEquals(23, upgraded.version)
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM ledgers WHERE ledgerId='L1'"))
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM vouchers WHERE voucherId='V1'"))
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM journal_entries WHERE entryId='E1'"))
@@ -162,9 +165,18 @@ class AppDatabaseMigrationTest {
                     assertEquals("OPEN", cursor.getString(1))
                 }
                 assertEquals(5000L, scalarLong(upgraded, "SELECT debitAmountPaise FROM journal_lines WHERE lineId='J1'"))
+                assertTrue(columns(upgraded, "journal_lines").containsAll(setOf("billReferenceType", "billReference", "costCentre")))
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='index_journal_lines_entryId'"))
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='index_journal_lines_ledgerId'"))
-                assertTrue(columns(upgraded, "vouchers").contains("externalReference"))
+                assertTrue(columns(upgraded, "vouchers").containsAll(setOf(
+                    "externalReference", "referenceDate", "referenceNumber", "voucherMode", "bookName", "preparedBy", "approvedBy"
+                )))
+                upgraded.query("SELECT voucherMode, bookName, referenceNumber FROM vouchers WHERE voucherId='V1'").use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("ACCOUNTING", cursor.getString(0))
+                    assertTrue("Legacy voucher book name should remain null.", cursor.isNull(1))
+                    assertTrue("Legacy document reference should remain null.", cursor.isNull(2))
+                }
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='index_vouchers_externalReference'"))
                 upgraded.query("PRAGMA index_list('vouchers')").use { cursor ->
                     var uniqueReferenceIndexFound = false

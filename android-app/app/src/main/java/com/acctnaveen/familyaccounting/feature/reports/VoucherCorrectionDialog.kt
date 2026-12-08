@@ -44,7 +44,10 @@ import java.time.LocalDate
 private data class EditableVoucherLine(
     val ledgerId: String,
     val debit: String,
-    val credit: String
+    val credit: String,
+    val billReferenceType: String,
+    val billReference: String,
+    val costCentre: String
 )
 
 @Composable
@@ -59,6 +62,13 @@ fun VoucherCorrectionDialog(
     var ledgers by remember(voucherId) { mutableStateOf<List<LedgerEntity>>(emptyList()) }
     var narration by remember(voucherId) { mutableStateOf("") }
     var voucherDate by remember(voucherId) { mutableStateOf("") }
+    var referenceNo by remember(voucherId) { mutableStateOf("") }
+    var bankReference by remember(voucherId) { mutableStateOf("") }
+    var referenceDate by remember(voucherId) { mutableStateOf("") }
+    var voucherMode by remember(voucherId) { mutableStateOf("ACCOUNTING") }
+    var bookName by remember(voucherId) { mutableStateOf("") }
+    var preparedBy by remember(voucherId) { mutableStateOf("") }
+    var approvedBy by remember(voucherId) { mutableStateOf("") }
     var loading by remember(voucherId) { mutableStateOf(true) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
@@ -85,12 +95,24 @@ fun VoucherCorrectionDialog(
                 narration = data.first.narration.substringAfter(" | ", data.first.narration)
                 voucherDate = Instant.ofEpochMilli(data.first.voucherDate)
                     .atZone(IndianDateTime.zone).toLocalDate().toString()
+                referenceNo = data.first.referenceNumber.orEmpty()
+                bankReference = data.first.externalReference.orEmpty()
+                referenceDate = data.first.referenceDate?.let {
+                    Instant.ofEpochMilli(it).atZone(IndianDateTime.zone).toLocalDate().toString()
+                }.orEmpty()
+                voucherMode = data.first.voucherMode
+                bookName = data.first.bookName.orEmpty()
+                preparedBy = data.first.preparedBy.orEmpty()
+                approvedBy = data.first.approvedBy.orEmpty()
                 lines.clear()
                 lines.addAll(data.second.map {
                     EditableVoucherLine(
                         ledgerId = it.ledgerId,
                         debit = if (it.debitAmountPaise == 0L) "" else BigDecimal.valueOf(it.debitAmountPaise, 2).toPlainString(),
-                        credit = if (it.creditAmountPaise == 0L) "" else BigDecimal.valueOf(it.creditAmountPaise, 2).toPlainString()
+                        credit = if (it.creditAmountPaise == 0L) "" else BigDecimal.valueOf(it.creditAmountPaise, 2).toPlainString(),
+                        billReferenceType = it.billReferenceType.orEmpty(),
+                        billReference = it.billReference.orEmpty(),
+                        costCentre = it.costCentre.orEmpty()
                     )
                 })
                 val parentIds = data.third.mapNotNull { it.parentLedgerId }.toSet()
@@ -130,6 +152,55 @@ fun VoucherCorrectionDialog(
                         singleLine = true
                     )
                     OutlinedTextField(
+                        value = referenceNo,
+                        onValueChange = { referenceNo = it; error = "" },
+                        label = { Text("Reference / Invoice / Cheque / UTR No.") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = bankReference,
+                        onValueChange = { bankReference = it; error = "" },
+                        label = { Text("Bank / UTR Reference (optional)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = referenceDate,
+                        onValueChange = { referenceDate = it; error = "" },
+                        label = { Text("Reference Date (YYYY-MM-DD)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = voucherMode,
+                        onValueChange = { voucherMode = it; error = "" },
+                        label = { Text("Voucher Mode") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = bookName,
+                        onValueChange = { bookName = it; error = "" },
+                        label = { Text("Book / Family Name") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = preparedBy,
+                        onValueChange = { preparedBy = it; error = "" },
+                        label = { Text("Prepared By") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = approvedBy,
+                        onValueChange = { approvedBy = it; error = "" },
+                        label = { Text("Approved By") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    OutlinedTextField(
                         value = narration,
                         onValueChange = { narration = it; error = "" },
                         label = { Text("Particulars / narration") },
@@ -143,6 +214,27 @@ fun VoucherCorrectionDialog(
                                 selected = ledgers.firstOrNull { it.ledgerId == line.ledgerId }?.ledgerName ?: "Select ledger",
                                 ledgers = ledgers,
                                 onSelect = { selected -> lines[index] = line.copy(ledgerId = selected.ledgerId); error = "" }
+                            )
+                            OutlinedTextField(
+                                value = line.billReferenceType,
+                                onValueChange = { value -> lines[index] = line.copy(billReferenceType = value); error = "" },
+                                label = { Text("Bill Reference Type (New Ref / Agst Ref)") },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true
+                            )
+                            OutlinedTextField(
+                                value = line.billReference,
+                                onValueChange = { value -> lines[index] = line.copy(billReference = value); error = "" },
+                                label = { Text("Bill / Invoice Reference") },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true
+                            )
+                            OutlinedTextField(
+                                value = line.costCentre,
+                                onValueChange = { value -> lines[index] = line.copy(costCentre = value); error = "" },
+                                label = { Text("Cost Centre (optional)") },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedTextField(
@@ -188,7 +280,10 @@ fun VoucherCorrectionDialog(
                                 entryId = "preview",
                                 ledgerId = line.ledgerId,
                                 debitAmountPaise = debit,
-                                creditAmountPaise = credit
+                                creditAmountPaise = credit,
+                                billReferenceType = line.billReferenceType.trim().ifBlank { null },
+                                billReference = line.billReference.trim().ifBlank { null },
+                                costCentre = line.costCentre.trim().ifBlank { null }
                             )
                         }
                     }.getOrElse {
@@ -196,6 +291,14 @@ fun VoucherCorrectionDialog(
                         return@Button
                     }
                     val correctionMillis = parsedDate.atStartOfDay(IndianDateTime.zone).toInstant().toEpochMilli()
+                    val parsedReferenceDate = runCatching {
+                        referenceDate.trim().takeIf { it.isNotBlank() }?.let {
+                            LocalDate.parse(it).atStartOfDay(IndianDateTime.zone).toInstant().toEpochMilli()
+                        }
+                    }.getOrElse {
+                        error = "Enter a valid reference date in YYYY-MM-DD format."
+                        return@Button
+                    }
                     saving = true
                     error = ""
                     scope.launch {
@@ -207,7 +310,14 @@ fun VoucherCorrectionDialog(
                                     correctedNarration = narration.trim(),
                                     correctedLines = correctedLines,
                                     correctionDate = System.currentTimeMillis(),
-                                    correctedVoucherDate = correctionMillis
+                                    correctedVoucherDate = correctionMillis,
+                                    correctedExternalReference = bankReference.trim().ifBlank { null },
+                                    correctedReferenceNumber = referenceNo.trim().ifBlank { null },
+                                    correctedReferenceDate = parsedReferenceDate,
+                                    correctedVoucherMode = voucherMode.trim().ifBlank { "ACCOUNTING" },
+                                    correctedBookName = bookName.trim().ifBlank { null },
+                                    correctedPreparedBy = preparedBy.trim().ifBlank { null },
+                                    correctedApprovedBy = approvedBy.trim().ifBlank { null }
                                 )
                             }
                             if (result.success) onCorrected(result.message) else error = result.message

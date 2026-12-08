@@ -26,8 +26,8 @@ import java.util.Locale
 
 object BackupJsonCodec {
 
-    private const val CURRENT_BACKUP_FORMAT_VERSION = 2
-    private const val CURRENT_DATABASE_VERSION = 20
+    private const val CURRENT_BACKUP_FORMAT_VERSION = 5
+    private const val CURRENT_DATABASE_VERSION = 23
 
     fun toJson(model: BackupFileModel): String {
         validateModel(model)
@@ -62,6 +62,12 @@ object BackupJsonCodec {
                     put("voucherDate", voucher.voucherDate)
                     put("narration", voucher.narration)
                     put("externalReference", voucher.externalReference)
+                    put("referenceDate", voucher.referenceDate ?: JSONObject.NULL)
+                    put("referenceNumber", voucher.referenceNumber)
+                    put("voucherMode", voucher.voucherMode)
+                    put("bookName", voucher.bookName)
+                    put("preparedBy", voucher.preparedBy)
+                    put("approvedBy", voucher.approvedBy)
                 })
             }
         })
@@ -105,6 +111,9 @@ object BackupJsonCodec {
                     put("ledgerId", line.ledgerId)
                     put("debitAmountPaise", line.debitAmountPaise)
                     put("creditAmountPaise", line.creditAmountPaise)
+                    put("billReferenceType", line.billReferenceType)
+                    put("billReference", line.billReference)
+                    put("costCentre", line.costCentre)
                 })
             }
         })
@@ -718,7 +727,13 @@ object BackupJsonCodec {
                         .takeIf { it.isNotBlank() && it != "null" }
                         ?.trim()
                         ?.replace(" ", "")
-                        ?.uppercase(Locale.ROOT)
+                        ?.uppercase(Locale.ROOT),
+                    referenceDate = if (item.isNull("referenceDate")) null else item.optLong("referenceDate"),
+                    referenceNumber = item.optString("referenceNumber").takeIf { it.isNotBlank() && it != "null" },
+                    voucherMode = item.optString("voucherMode", "ACCOUNTING"),
+                    bookName = item.optString("bookName").takeIf { it.isNotBlank() && it != "null" },
+                    preparedBy = item.optString("preparedBy").takeIf { it.isNotBlank() && it != "null" },
+                    approvedBy = item.optString("approvedBy").takeIf { it.isNotBlank() && it != "null" }
                 )
             },
 
@@ -740,7 +755,10 @@ object BackupJsonCodec {
                     entryId = item.requiredString("entryId"),
                     ledgerId = item.requiredString("ledgerId"),
                     debitAmountPaise = item.getLong("debitAmountPaise"),
-                    creditAmountPaise = item.getLong("creditAmountPaise")
+                    creditAmountPaise = item.getLong("creditAmountPaise"),
+                    billReferenceType = item.optString("billReferenceType").takeIf { it.isNotBlank() && it != "null" },
+                    billReference = item.optString("billReference").takeIf { it.isNotBlank() && it != "null" },
+                    costCentre = item.optString("costCentre").takeIf { it.isNotBlank() && it != "null" }
                 )
             },
 

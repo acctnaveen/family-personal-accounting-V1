@@ -42,7 +42,10 @@ object OpeningBalanceJournalBuilder {
                 entryId = entryId,
                 ledgerId = balance.ledgerId,
                 debitAmountPaise = if (balance.isDebitBalance) balance.amountPaise else 0L,
-                creditAmountPaise = if (balance.isDebitBalance) 0L else balance.amountPaise
+                creditAmountPaise = if (balance.isDebitBalance) 0L else balance.amountPaise,
+                billReferenceType = balance.billReferenceType,
+                billReference = balance.billReference,
+                costCentre = balance.costCentre
             )
         }.toMutableList()
 
