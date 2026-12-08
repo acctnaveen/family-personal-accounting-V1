@@ -54,7 +54,7 @@ private data class EditableOpeningLine(
 )
 
 @Composable
-fun PostedOpeningBalanceCorrectionScreen(initialLedgerId: String? = null) {
+fun PostedOpeningBalanceCorrectionScreen(initialLedgerId: String? = null, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val database = remember(context) { DatabaseProvider.getDatabase(context.applicationContext) }
@@ -194,13 +194,9 @@ fun PostedOpeningBalanceCorrectionScreen(initialLedgerId: String? = null) {
                         )
                     }
                     .sortedWith(compareByDescending<StandardLedgerHistoryRow> { it.date }.thenByDescending { it.postingSequence }.thenByDescending { it.id })
-                if (batches.isNotEmpty()) {
-                    selectOpeningVoucher(batches.first())
-                } else {
-                    voucher = null
-                    rows.clear()
-                    alreadyCorrected = false
-                }
+                voucher = null
+                rows.clear()
+                alreadyCorrected = false
             } catch (exception: Exception) {
                 status = exception.message ?: "Unable to load posted opening balances."
                 error = true
@@ -237,121 +233,140 @@ fun PostedOpeningBalanceCorrectionScreen(initialLedgerId: String? = null) {
     }
 
     Column(
-        modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        TextButton(onClick = onBack, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+            Text("← Back to Opening Balance")
+        }
         FinanceScreenHero(
-            eyebrow = "EXISTING ENTRIES • EDIT / CORRECT",
-            title = "Find & Edit Existing Opening Balances",
-            description = "Choose the posted opening-balance voucher you want to correct. The original entry stays in audit history; a linked reversal and replacement are posted."
+            eyebrow = "POSTED OPENING BALANCES",
+            title = "Edit Opening Balance",
+            description = "Select a posted opening-balance voucher. Its original entry will open for correction; the original record remains in audit history."
         )
 
         if (loading) {
             Text("Loading posted opening balances…")
-        } else if (voucher == null) {
-            Text(if (initialLedgerId.isNullOrBlank()) "No opening-balance voucher has been posted yet. Enter the starting balances above." else "No opening-balance voucher contains this ledger yet. You can enter its starting balance above.")
-        } else {
+        } else if (openingVouchers.isEmpty()) {
             Text(
-                "Step 1 — Select the opening balance you want to edit",
+                if (initialLedgerId.isNullOrBlank())
+                    "No opening-balance voucher has been posted yet. Use Enter Opening Balance to create the first one."
+                else
+                    "No posted opening-balance voucher was found for this ledger."
+            )
+        } else if (voucher == null) {
+            Text(
+                "${openingVouchers.size} posted opening-balance voucher(s)",
                 style = MaterialTheme.typography.titleMedium
             )
-            Text(
-                "${openingVouchers.size} posted opening-balance voucher(s). Tap the button on the correct voucher; the newest one is selected by default.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                openingVouchers.forEach { batch ->
-                    val selected = batch.voucherId == voucher?.voucherId
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = androidx.compose.material3.CardDefaults.cardColors(
-                            containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer
-                            else MaterialTheme.colorScheme.surface
-                        )
+            openingVouchers.forEach { batch ->
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        Text(
+                            "Voucher ${batch.voucherNumber.ifBlank { "Opening Balance" }}",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            Instant.ofEpochMilli(batch.voucherDate)
+                                .atZone(IndianDateTime.zone).toLocalDate().toString(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            batch.narration.ifBlank { "Opening balances" },
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                if (!busy && !loading) scope.launch { selectOpeningVoucher(batch) }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !busy && !loading
                         ) {
-                            Text(
-                                "Voucher ${batch.voucherNumber.ifBlank { "Opening Balance" }}",
-                                style = MaterialTheme.typography.titleSmall
-                            )
-                            Text(
-                                Instant.ofEpochMilli(batch.voucherDate)
-                                    .atZone(IndianDateTime.zone).toLocalDate().toString() +
-                                    " • " + batch.narration,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Button(
-                                onClick = {
-                                    if (!busy && !loading && !selected) {
-                                        scope.launch { selectOpeningVoucher(batch) }
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                                enabled = !busy && !loading
-                            ) {
-                                Text(if (selected) "✓ Selected — Edit this voucher below" else "Select this voucher to edit")
-                            }
+                            Text("Open this voucher to edit")
                         }
                     }
                 }
             }
-            Text("Step 2 — Review history and make corrections", style = MaterialTheme.typography.titleMedium)
-            StandardHistoryExcelExportActions("Opening Balance History", historyRows)
-            StandardLedgerHistoryTable(
-                rows = historyRows,
-                maxHeight = 280.dp,
-                onRowClick = { historyRow ->
-                    val selected = openingVouchers.firstOrNull { it.voucherId == historyRow.voucherId }
-                    if (selected != null && selected.voucherId != voucher?.voucherId && !busy) {
-                        scope.launch { selectOpeningVoucher(selected) }
+        } else {
+            TextButton(
+                onClick = {
+                    if (!busy) {
+                        voucher = null
+                        rows.clear()
+                        preview = null
+                        status = null
                     }
-                }
-            )
+                },
+                enabled = !busy
+            ) { Text("← Back to posted voucher list") }
 
             Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text("Voucher ${voucher!!.voucherNumber}", style = MaterialTheme.typography.titleMedium)
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(
+                        "Voucher ${voucher!!.voucherNumber}",
+                        style = MaterialTheme.typography.titleLarge
+                    )
                     Text(voucher!!.narration, style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "Original posted entry • ${Instant.ofEpochMilli(voucher!!.voucherDate).atZone(IndianDateTime.zone).toLocalDate()}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     if (alreadyCorrected) {
                         Text(
                             "This opening balance has already been corrected. The original and correction vouchers remain in your audit history.",
                             color = MaterialTheme.colorScheme.primary,
                             style = MaterialTheme.typography.bodyMedium
                         )
-                    } else {
-                        Text("Step 3 — Edit the selected voucher", style = MaterialTheme.typography.titleMedium)
-                        Text("Change the date, account balance, Debit / Credit side or reference details below. Then select Review Correction to check the changes before confirming.")
-                        OutlinedTextField(value = voucherDate, onValueChange = { voucherDate = it }, label = { Text("Opening Voucher Date (YYYY-MM-DD)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                        OutlinedTextField(value = referenceNo, onValueChange = { referenceNo = it }, label = { Text("Reference / Document No.") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                        OutlinedTextField(value = bankReference, onValueChange = { bankReference = it }, label = { Text("Bank / UTR Reference") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                OutlinedTextField(value = referenceDate, onValueChange = { referenceDate = it }, label = { Text("Reference Date (YYYY-MM-DD)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                        OutlinedTextField(value = voucherMode, onValueChange = { voucherMode = it }, label = { Text("Voucher Mode") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                        OutlinedTextField(value = bookName, onValueChange = { bookName = it }, label = { Text("Book / Family Name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                        OutlinedTextField(value = preparedBy, onValueChange = { preparedBy = it }, label = { Text("Prepared By") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                        OutlinedTextField(value = approvedBy, onValueChange = { approvedBy = it }, label = { Text("Approved By") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                OutlinedTextField(value = voucherNarration, onValueChange = { voucherNarration = it }, label = { Text("Narration") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
                     }
                 }
             }
 
             if (!alreadyCorrected) {
-                // This screen is hosted inside the Accounts screen's parent
-                // LazyColumn. Render rows as ordinary Column children so Compose
-                // never measures a second vertical scroller with infinite height.
+                Text("Edit the selected opening-balance entry", style = MaterialTheme.typography.titleMedium)
+                OutlinedTextField(value = voucherDate, onValueChange = { voucherDate = it }, label = { Text("Opening Voucher Date (YYYY-MM-DD)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(value = referenceNo, onValueChange = { referenceNo = it }, label = { Text("Reference / Document No.") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(value = bankReference, onValueChange = { bankReference = it }, label = { Text("Bank / UTR Reference") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(value = referenceDate, onValueChange = { referenceDate = it }, label = { Text("Reference Date (YYYY-MM-DD)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(value = voucherMode, onValueChange = { voucherMode = it }, label = { Text("Voucher Mode") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(value = bookName, onValueChange = { bookName = it }, label = { Text("Book / Family Name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(value = preparedBy, onValueChange = { preparedBy = it }, label = { Text("Prepared By") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(value = approvedBy, onValueChange = { approvedBy = it }, label = { Text("Approved By") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(value = voucherNarration, onValueChange = { voucherNarration = it }, label = { Text("Narration") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+
+                Text("Ledger balances", style = MaterialTheme.typography.titleMedium)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     rows.forEachIndexed { index, row ->
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                 Text(row.ledgerName, style = MaterialTheme.typography.titleMedium)
                                 OutlinedTextField(
+                                    value = row.amountText,
+                                    onValueChange = { value ->
+                                        rows[index] = row.copy(amountText = value.filter { it.isDigit() || it == '.' })
+                                    },
+                                    label = { Text("Opening amount (₹)") },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(
+                                        onClick = { rows[index] = row.copy(isDebit = true) },
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text(if (row.isDebit) "✓ Debit" else "Debit") }
+                                    OutlinedButton(
+                                        onClick = { rows[index] = row.copy(isDebit = false) },
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text(if (!row.isDebit) "✓ Credit" else "Credit") }
+                                }
+                                OutlinedTextField(
                                     value = row.billReferenceType,
                                     onValueChange = { value -> rows[index] = row.copy(billReferenceType = value) },
-                                    label = { Text("Bill Reference Type (New Ref / Agst Ref)") },
+                                    label = { Text("Bill Reference Type") },
                                     modifier = Modifier.fillMaxWidth(),
                                     singleLine = true
                                 )
@@ -369,25 +384,6 @@ fun PostedOpeningBalanceCorrectionScreen(initialLedgerId: String? = null) {
                                     modifier = Modifier.fillMaxWidth(),
                                     singleLine = true
                                 )
-                                OutlinedTextField(
-                                    value = row.amountText,
-                                    onValueChange = { value ->
-                                        rows[index] = row.copy(amountText = value.filter { it.isDigit() || it == '.' })
-                                    },
-                                    label = { Text("Correct amount (₹)") },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    singleLine = true
-                                )
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedButton(
-                                        onClick = { rows[index] = row.copy(isDebit = true) },
-                                        modifier = Modifier.weight(1f)
-                                    ) { Text(if (row.isDebit) "✓ Debit" else "Debit") }
-                                    OutlinedButton(
-                                        onClick = { rows[index] = row.copy(isDebit = false) },
-                                        modifier = Modifier.weight(1f)
-                                    ) { Text(if (!row.isDebit) "✓ Credit" else "Credit") }
-                                }
                             }
                         }
                     }
@@ -426,7 +422,9 @@ fun PostedOpeningBalanceCorrectionScreen(initialLedgerId: String? = null) {
         if (status != null) {
             Text(status.orEmpty(), color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
         }
-        TextButton(onClick = { load() }, enabled = !loading && !busy) { Text("Refresh Posted Opening Balance") }
+        TextButton(onClick = { load() }, enabled = !loading && !busy) {
+            Text("Refresh Posted Opening Balances")
+        }
     }
 
     preview?.let { review ->
