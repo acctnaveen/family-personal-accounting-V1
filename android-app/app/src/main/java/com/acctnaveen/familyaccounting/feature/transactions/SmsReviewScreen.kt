@@ -1086,8 +1086,8 @@ fun SmsReviewScreen() {
                         }
                     }
                 },
-                onPostCardPurchase = { expenseLedgerId, amountPaise, party, narration, transactionDate, metadata ->
-                    if (selectedCategory.isBlank()) {
+                onPostCardPurchase = { cardLiabilityLedgerId, expenseLedgerId, amountPaise, party, narration, transactionDate, metadata ->
+                    if (cardLiabilityLedgerId.isBlank()) {
                         actionMessages[draft.draftId] = "Select the credit-card liability ledger first."
                     } else if (expenseLedgerId.isBlank()) {
                         actionMessages[draft.draftId] = "Select the expense category."
@@ -1101,7 +1101,7 @@ fun SmsReviewScreen() {
                                 val result = postingService.postCardPurchaseDraft(
                                     context = context,
                                     draftId = draft.draftId,
-                                    cardLiabilityLedgerId = selectedCategory,
+                                    cardLiabilityLedgerId = cardLiabilityLedgerId,
                                     expenseLedgerId = expenseLedgerId,
                                     editedAmountPaise = amountPaise,
                                     editedParty = party,
@@ -1122,10 +1122,10 @@ fun SmsReviewScreen() {
                         }
                     }
                 },
-                onPostEmi = { principal, interest, charges, interestLedgerId, chargesLedgerId, amountPaise, party, narration, transactionDate, metadata ->
-                    if (selectedBank.isBlank()) {
+                onPostEmi = { bankLedgerId, loanLiabilityLedgerId, principal, interest, charges, interestLedgerId, chargesLedgerId, amountPaise, party, narration, transactionDate, metadata ->
+                    if (bankLedgerId.isBlank()) {
                         actionMessages[draft.draftId] = "Select or link the bank account first."
-                    } else if (selectedCategory.isBlank()) {
+                    } else if (loanLiabilityLedgerId.isBlank()) {
                         actionMessages[draft.draftId] = "Select the loan liability ledger linked to your loan register."
                     } else {
                         processingDrafts[draft.draftId] = true
@@ -1137,8 +1137,8 @@ fun SmsReviewScreen() {
                                 val result = postingService.postEmiDraft(
                                     context = context,
                                     draftId = draft.draftId,
-                                    bankLedgerId = selectedBank,
-                                    loanLiabilityLedgerId = selectedCategory,
+                                    bankLedgerId = bankLedgerId,
+                                    loanLiabilityLedgerId = loanLiabilityLedgerId,
                                     interestExpenseLedgerId = interestLedgerId.ifBlank { null },
                                     chargesExpenseLedgerId = chargesLedgerId.ifBlank { null },
                                     principalPaise = principal,
@@ -1194,7 +1194,7 @@ fun SmsReviewScreen() {
                         }
                     }
                 },
-                onPost = { amountPaise, party, narration, transactionDate, metadata ->
+                onPost = { editedBankLedgerId, editedCategoryLedgerId, amountPaise, party, narration, transactionDate, metadata ->
                     if ((draft.confirmedPurpose ?: draft.suggestedPurpose) == "EMI_PAYMENT") {
                         actionMessages[draft.draftId] = "Use the EMI split panel to confirm principal, interest and charges."
                         return@SmsDraftCard
@@ -1203,8 +1203,8 @@ fun SmsReviewScreen() {
                         actionMessages[draft.draftId] = "Use the credit-card purchase panel to select the card liability and expense."
                         return@SmsDraftCard
                     }
-                    if (selectedBank.isBlank()) { actionMessages[draft.draftId] = "Please select or create the bank account first."; return@SmsDraftCard }
-                    if (selectedCategory.isBlank()) { actionMessages[draft.draftId] = "Please select an income or expense category."; return@SmsDraftCard }
+                    if (editedBankLedgerId.isBlank()) { actionMessages[draft.draftId] = "Please select or create the bank account first."; return@SmsDraftCard }
+                    if (editedCategoryLedgerId.isBlank()) { actionMessages[draft.draftId] = "Please select an income or expense category."; return@SmsDraftCard }
                     if (direction != "DEBIT" && direction != "CREDIT") { actionMessages[draft.draftId] = "This transaction type requires manual accounting review."; return@SmsDraftCard }
                     if (amountPaise <= 0L || narration.isBlank()) {
                         actionMessages[draft.draftId] = "Enter a valid corrected amount and narration before posting."
@@ -1225,6 +1225,8 @@ fun SmsReviewScreen() {
                                     updatedAt = System.currentTimeMillis()
                                 )
                                 draftDao.update(corrected)
+                                selectedBankLedgers[draft.draftId] = editedBankLedgerId
+                                selectedCategoryLedgers[draft.draftId] = editedCategoryLedgerId
                                 val group = com.acctnaveen.familyaccounting.domain.accounting.SmsTransactionGrouping
                                     .findSimilarPendingDrafts(
                                         corrected,
@@ -1240,7 +1242,7 @@ fun SmsReviewScreen() {
                                     if (candidate.confirmedPurpose.isNullOrBlank() ||
                                         selectedCategoryLedgers[id].isNullOrBlank()
                                     ) {
-                                        selectedCategoryLedgers[id] = selectedCategory
+                                        selectedCategoryLedgers[id] = editedCategoryLedgerId
                                     }
                                     if (selectedBankLedgers[id].orEmpty().isNotBlank() &&
                                         selectedCategoryLedgers[id].orEmpty().isNotBlank() &&
@@ -1315,10 +1317,10 @@ private fun SmsDraftCard(
     onCategorySelected: (String) -> Unit,
     onMetadataChanged: (SmsVoucherMetadata) -> Unit,
     onSaveCategoryRule: () -> Unit,
-    onPostEmi: (Long, Long, Long, String, String, Long, String, String, Long, SmsVoucherMetadata) -> Unit,
-    onPostCardPurchase: (String, Long, String, String, Long, SmsVoucherMetadata) -> Unit,
+    onPostEmi: (String, String, Long, Long, Long, String, String, Long, String, String, Long, SmsVoucherMetadata) -> Unit,
+    onPostCardPurchase: (String, String, Long, String, String, Long, SmsVoucherMetadata) -> Unit,
     onPostManual: (String, String, Long, String, String, Long, SmsVoucherMetadata) -> Unit,
-    onPost: (Long, String, String, Long, SmsVoucherMetadata) -> Unit,
+    onPost: (String, String, Long, String, String, Long, SmsVoucherMetadata) -> Unit,
     onIgnore: () -> Unit
 ) {
 
