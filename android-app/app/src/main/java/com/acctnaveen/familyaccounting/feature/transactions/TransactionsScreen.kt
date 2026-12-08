@@ -413,27 +413,6 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
                     modifier = Modifier.padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            "Particulars",
-                            modifier = Modifier.weight(0.40f),
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                        Text(
-                            "Debit (₹)",
-                            modifier = Modifier.weight(0.27f),
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                        Text(
-                            "Credit (₹)",
-                            modifier = Modifier.weight(0.27f),
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                        Text("", modifier = Modifier.weight(0.06f))
-                    }
                     lines.forEachIndexed { index, line ->
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             LedgerPicker(
