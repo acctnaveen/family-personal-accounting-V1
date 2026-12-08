@@ -72,6 +72,7 @@ fun PostedOpeningBalanceCorrectionScreen(initialLedgerId: String? = null) {
     var bookName by remember { mutableStateOf("") }
     var preparedBy by remember { mutableStateOf("") }
     var approvedBy by remember { mutableStateOf("") }
+    var voucherNarration by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
     var alreadyCorrected by remember { mutableStateOf(false) }
     var preview by remember { mutableStateOf<OpeningBalanceCorrectionPreview?>(null) }
@@ -83,6 +84,7 @@ fun PostedOpeningBalanceCorrectionScreen(initialLedgerId: String? = null) {
         loading = true
         try {
             voucher = openingVoucher
+            voucherNarration = openingVoucher.narration
             voucherDate = Instant.ofEpochMilli(openingVoucher.voucherDate)
                 .atZone(IndianDateTime.zone).toLocalDate().toString()
             referenceNo = openingVoucher.referenceNumber.orEmpty()
@@ -290,6 +292,7 @@ fun PostedOpeningBalanceCorrectionScreen(initialLedgerId: String? = null) {
                         OutlinedTextField(value = bookName, onValueChange = { bookName = it }, label = { Text("Book / Family Name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                         OutlinedTextField(value = preparedBy, onValueChange = { preparedBy = it }, label = { Text("Prepared By") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                         OutlinedTextField(value = approvedBy, onValueChange = { approvedBy = it }, label = { Text("Approved By") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(value = voucherNarration, onValueChange = { voucherNarration = it }, label = { Text("Narration") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
                     }
                 }
             }
@@ -412,7 +415,7 @@ fun PostedOpeningBalanceCorrectionScreen(initialLedgerId: String? = null) {
                                 val result = correctionService.correct(
                                     context = context,
                                     originalVoucherId = original.voucherId,
-                                    correctedNarration = "Opening balance correction",
+                                    correctedNarration = voucherNarration.trim().ifBlank { "Opening balance correction" },
                                     correctedLines = corrected,
                                     correctedVoucherDate = correctedDateMillis,
                                     correctedExternalReference = bankReference.trim().ifBlank { null },
