@@ -138,7 +138,8 @@ class VoucherCorrectionServiceTest {
                 principalPaise = 100_000L,
                 outstandingPaise = 85_000L,
                 startDate = 1_690_000_000_000L,
-                linkedLedgerId = "loan"
+                linkedLedgerId = "loan",
+                status = "OVERDUE"
             )
         )
         database.voucherDao().insert(
@@ -174,7 +175,8 @@ class VoucherCorrectionServiceTest {
                 loanRegisterEffectChecked = true,
                 loanRegisterEffectApplied = true,
                 loanRegisterEffectLoanId = "loan-register",
-                loanRegisterEffectAmountPaise = 15_000L
+                loanRegisterEffectAmountPaise = 15_000L,
+                loanRegisterPreviousStatus = "OVERDUE"
             )
         )
 
@@ -192,6 +194,7 @@ class VoucherCorrectionServiceTest {
         assertTrue(result.message, result.success)
         val loan = database.personalLoanAccountDao().getById("loan-register")!!
         assertEquals(83_000L, loan.outstandingPaise)
+        assertEquals("OVERDUE", loan.status)
         val replacement = database.voucherDao().getAll().single {
             it.voucherId != "original" && it.voucherType == "PAYMENT"
         }
