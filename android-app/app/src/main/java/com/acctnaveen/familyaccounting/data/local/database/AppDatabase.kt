@@ -412,6 +412,7 @@ abstract class AppDatabase : RoomDatabase() {
                 database.execSQL("ALTER TABLE draft_transactions ADD COLUMN loanRegisterEffectApplied INTEGER NOT NULL DEFAULT 0")
                 database.execSQL("ALTER TABLE draft_transactions ADD COLUMN loanRegisterEffectLoanId TEXT")
                 database.execSQL("ALTER TABLE draft_transactions ADD COLUMN loanRegisterEffectAmountPaise INTEGER NOT NULL DEFAULT 0")
+                database.execSQL("ALTER TABLE draft_transactions ADD COLUMN loanRegisterPreviousStatus TEXT")
                 database.execSQL("ALTER TABLE expense_allocations ADD COLUMN isActive INTEGER NOT NULL DEFAULT 1")
                 database.execSQL("ALTER TABLE expense_allocations ADD COLUMN removedAt INTEGER")
             }
