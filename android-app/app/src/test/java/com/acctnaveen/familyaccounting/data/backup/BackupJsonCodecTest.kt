@@ -163,7 +163,10 @@ class BackupJsonCodecTest {
                     entryId = "ENTRY-001",
                     ledgerId = "EXPENSE-001",
                     debitAmountPaise = 50000L,
-                    creditAmountPaise = 0L
+                    creditAmountPaise = 0L,
+                    billReferenceType = "AGST_REF",
+                    billReference = "INV-102",
+                    costCentre = "Household"
                 ),
                 JournalLineEntity(
                     lineId = "LINE-002",
@@ -358,6 +361,7 @@ class BackupJsonCodecTest {
         assertEquals(original.creditCardStatements, restored.creditCardStatements)
         assertEquals(original.creditCardPaymentAllocations, restored.creditCardPaymentAllocations)
         assertEquals(original.journalEntries, restored.journalEntries)
+        assertEquals(original.journalLines, restored.journalLines)
         assertEquals(original.draftTransactions, restored.draftTransactions)
         assertEquals(original.personalLoanAccounts, restored.personalLoanAccounts)
         assertEquals(original.bankAccounts, restored.bankAccounts)
