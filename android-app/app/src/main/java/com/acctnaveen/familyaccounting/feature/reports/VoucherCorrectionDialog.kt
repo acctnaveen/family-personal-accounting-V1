@@ -1,8 +1,6 @@
 package com.acctnaveen.familyaccounting.feature.reports
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -16,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
@@ -34,15 +33,12 @@ import kotlinx.coroutines.withContext
 /**
  * Edit a posted voucher.
  *
- * Behaviour:
  * - The form stays open for the whole edit. A failed save shows its message
  *   inside the form (as `saveError`) and keeps every field the user typed.
  *   Previously a save error replaced the form with an alert, which discarded
  *   the user's edits and hid the Save button.
- * - Load failures are the only errors that replace the form, and they use a
- *   separate `loadError` state.
- * - Loading and load-error dialogs put their children in a Column so the
- *   spinner and text no longer overlap.
+ * - Only load failures replace the form, and they use a separate `loadError`.
+ * - The loading dialog lays out spinner and text in a Row, so they no longer overlap.
  */
 @Composable
 fun VoucherCorrectionDialog(
@@ -198,8 +194,8 @@ fun VoucherCorrectionDialog(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator()
                     Text(
-                        "  Loading original posted journal lines...",
-                        modifier = Modifier.padding(start = 8.dp)
+                        "Loading original posted journal lines...",
+                        modifier = Modifier.padding(start = 12.dp)
                     )
                 }
             },
