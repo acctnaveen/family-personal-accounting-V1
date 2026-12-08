@@ -3,12 +3,14 @@ package com.acctnaveen.familyaccounting.feature.transactions
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.item
@@ -123,11 +125,13 @@ fun CommonVoucherFormDialog(
             }
         }
     }
-    val debitPaise = lines.sumOf { parseMoneyPaise(it.debit) ?: 0L }
-    val creditPaise = lines.sumOf { parseMoneyPaise(it.credit) ?: 0L }
-    val balanced = debitPaise > 0L && debitPaise == creditPaise &&
-        lines.all { (it.debit.isBlank()) xor (it.credit.isBlank()) }
-    val canSave = balanced && narration.isNotBlank() && voucherDate.isNotBlank() &&
+    val validLines = lines.all { hasValidVoucherLineAmounts(it.debit, it.credit) }
+    val debitPaise = lines.sumOf { parseVoucherAmountPaise(it.debit) ?: 0L }
+    val creditPaise = lines.sumOf { parseVoucherAmountPaise(it.credit) ?: 0L }
+    val balanced = validLines && debitPaise > 0L && debitPaise == creditPaise
+    val validDates = runCatching { LocalDate.parse(voucherDate) }.isSuccess &&
+        (referenceDate.isBlank() || runCatching { LocalDate.parse(referenceDate) }.isSuccess)
+    val canSave = balanced && validDates && narration.isNotBlank() &&
         lines.all { it.ledgerId.isNotBlank() }
 
     Dialog(
@@ -135,7 +139,7 @@ fun CommonVoucherFormDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(modifier = Modifier.fillMaxSize()) {
+            Column(modifier = Modifier.fillMaxSize().imePadding()) {
 
                 // Header
                 Row(
@@ -164,9 +168,18 @@ fun CommonVoucherFormDialog(
                 ) {
                     SectionTitle("Voucher details")
                     FormField(voucherNumber, { voucherNumber = it; error = "" }, "Voucher number")
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        FormField(voucherDate, { voucherDate = it; error = "" }, "Date (YYYY-MM-DD)", Modifier.weight(1f))
-                        FormField(referenceDate, { referenceDate = it }, "Ref. date (YYYY-MM-DD)", Modifier.weight(1f))
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                        if (maxWidth < 480.dp) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FormField(voucherDate, { voucherDate = it; error = "" }, "Date (YYYY-MM-DD)")
+                                FormField(referenceDate, { referenceDate = it }, "Ref. date (YYYY-MM-DD)")
+                            }
+                        } else {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                FormField(voucherDate, { voucherDate = it; error = "" }, "Date (YYYY-MM-DD)", Modifier.weight(1f))
+                                FormField(referenceDate, { referenceDate = it }, "Ref. date (YYYY-MM-DD)", Modifier.weight(1f))
+                            }
+                        }
                     }
                     FormField(narration, { narration = it; error = "" }, "Narration", minLines = 2)
 
@@ -176,9 +189,18 @@ fun CommonVoucherFormDialog(
                     FormField(bookName, { bookName = it }, "Book / family name")
 
                     SectionTitle("Approval")
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        FormField(preparedBy, { preparedBy = it }, "Prepared by", Modifier.weight(1f))
-                        FormField(approvedBy, { approvedBy = it }, "Approved by", Modifier.weight(1f))
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                        if (maxWidth < 480.dp) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FormField(preparedBy, { preparedBy = it }, "Prepared by")
+                                FormField(approvedBy, { approvedBy = it }, "Approved by")
+                            }
+                        } else {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                FormField(preparedBy, { preparedBy = it }, "Prepared by", Modifier.weight(1f))
+                                FormField(approvedBy, { approvedBy = it }, "Approved by", Modifier.weight(1f))
+                            }
+                        }
                     }
 
                     SectionTitle("Ledger lines")
@@ -223,7 +245,11 @@ fun CommonVoucherFormDialog(
                         Text("Total Cr ₹ ${moneyText(creditPaise)}", style = MaterialTheme.typography.titleSmall)
                     }
                     Text(
-                        if (balanced) "Debit and credit are balanced." else "Debit and credit must match, and each line needs one amount.",
+                        when {
+                            balanced -> "Debit and credit are balanced."
+                            !validLines -> "Enter exactly one positive Debit or Credit amount per line (maximum 2 decimal places)."
+                            else -> "Total Debit and Credit must match."
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = if (balanced) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
                     )
@@ -251,9 +277,13 @@ fun CommonVoucherFormDialog(
                                 )
                                 val updatedEntry = entry.copy(postingDate = dateMillis)
                                 val updatedLines = lines.map { line ->
-                                    val debit = parseMoneyPaise(line.debit) ?: 0L
-                                    val credit = parseMoneyPaise(line.credit) ?: 0L
-                                    require((debit > 0L) xor (credit > 0L)) { "Each line must have either a debit or credit amount." }
+                                    val debit = parseVoucherAmountPaise(line.debit)
+                                        ?: throw IllegalArgumentException("Enter a valid debit amount.")
+                                    val credit = parseVoucherAmountPaise(line.credit)
+                                        ?: throw IllegalArgumentException("Enter a valid credit amount.")
+                                    require(hasValidVoucherLineAmounts(line.debit, line.credit)) {
+                                        "Each line must have exactly one positive debit or credit amount, with up to 2 decimal places."
+                                    }
                                     JournalLineEntity(
                                         lineId = line.lineId.ifBlank { UUID.randomUUID().toString() },
                                         entryId = entry.entryId,
@@ -498,10 +528,23 @@ private fun Separator() {
     )
 }
 
-private fun parseMoneyPaise(value: String): Long? = try {
+internal fun parseVoucherAmountPaise(value: String): Long? = try {
     if (value.isBlank()) 0L else BigDecimal(value.trim())
         .setScale(2, RoundingMode.UNNECESSARY).movePointRight(2).longValueExact()
 } catch (_: Exception) { null }
+
+internal fun isValidVoucherAmountInput(value: String): Boolean {
+    if (value.isBlank()) return true
+    if (!value.matches(Regex("(?:\\d+(?:\\.\\d{0,2})?|\\.\\d{1,2})"))) return false
+    return parseVoucherAmountPaise(value)?.let { it >= 0L } == true
+}
+
+internal fun hasValidVoucherLineAmounts(debit: String, credit: String): Boolean {
+    if (!isValidVoucherAmountInput(debit) || !isValidVoucherAmountInput(credit)) return false
+    val debitPaise = parseVoucherAmountPaise(debit) ?: return false
+    val creditPaise = parseVoucherAmountPaise(credit) ?: return false
+    return (debitPaise > 0L) xor (creditPaise > 0L)
+}
 
 private fun moneyText(paise: Long): String =
     BigDecimal.valueOf(paise, 2).toPlainString()
