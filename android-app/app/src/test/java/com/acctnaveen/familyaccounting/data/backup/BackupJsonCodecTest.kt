@@ -210,7 +210,9 @@ class BackupJsonCodecTest {
                     voucherId = "VOUCHER-001",
                     memberId = "MEMBER-HOUSEHOLD",
                     allocatedAmountPaise = 50000L,
-                    allocationType = "SHARED"
+                    allocationType = "SHARED",
+                    isActive = false,
+                    removedAt = 1735862400000L
                 )
             ),
             bankStatementTransactions = sampleBankRows(),
