@@ -141,6 +141,12 @@ fun SmsReviewScreen() {
     var contraReferenceDate by remember { mutableStateOf("") }
     var contraPreparedBy by remember { mutableStateOf("") }
     var contraApprovedBy by remember { mutableStateOf("") }
+    var pendingContraForm by remember {
+        mutableStateOf<Triple<VoucherEntity, JournalEntryEntity, List<JournalLineEntity>>?>(null)
+    }
+    var pendingContraCandidate by remember {
+        mutableStateOf<com.acctnaveen.familyaccounting.domain.accounting.SmsContraCandidate?>(null)
+    }
 
     var ledgers by remember {
         mutableStateOf<List<LedgerEntity>>(emptyList())
@@ -591,31 +597,48 @@ fun SmsReviewScreen() {
                                 ) {
                                     contraMessage = "Link both bank accounts to their own active bank ledgers in Accounts before posting this transfer."
                                 } else {
-                                    val result = postingService.postConfirmedContraPair(
-                                        context = context,
-                                        outgoingDraftId = candidate.outgoingDraftId,
-                                        incomingDraftId = candidate.incomingDraftId,
-                                        outgoingBankLedgerId = outLedgerId,
-                                        incomingBankLedgerId = inLedgerId,
-                                        userConfirmed = true,
-                                        metadata = SmsVoucherMetadata(
-                                            bookName = contraBookName.trim().ifBlank { null },
-                                            referenceNumber = contraReferenceNumber.trim().ifBlank { null },
-                                            bankReference = contraBankReference.trim().ifBlank { null },
-                                            referenceDate = contraReferenceDate.trim().takeIf { it.isNotBlank() }?.let { value ->
-                                                runCatching { LocalDate.parse(value).atStartOfDay(IndianDateTime.zone).toInstant().toEpochMilli() }.getOrNull()
-                                            },
-                                            referenceDateInvalid = contraReferenceDate.isNotBlank() && runCatching { LocalDate.parse(contraReferenceDate.trim()) }.isFailure,
-                                            preparedBy = contraPreparedBy.trim().ifBlank { null },
-                                            approvedBy = contraApprovedBy.trim().ifBlank { null }
+                                    val outDraft = outgoing ?: error("Outgoing SMS draft is no longer available.")
+                                    val inDraft = incoming ?: error("Incoming SMS draft is no longer available.")
+                                    val contraDate = maxOf(outDraft.transactionDate, inDraft.transactionDate)
+                                    val voucherId = UUID.randomUUID().toString()
+                                    val entryId = UUID.randomUUID().toString()
+                                    val journalLines = listOf(
+                                        JournalLineEntity(
+                                            lineId = UUID.randomUUID().toString(),
+                                            entryId = entryId,
+                                            ledgerId = inLedgerId,
+                                            debitAmountPaise = candidate.amountPaise,
+                                            creditAmountPaise = 0L
+                                        ),
+                                        JournalLineEntity(
+                                            lineId = UUID.randomUUID().toString(),
+                                            entryId = entryId,
+                                            ledgerId = outLedgerId,
+                                            debitAmountPaise = 0L,
+                                            creditAmountPaise = candidate.amountPaise
                                         )
                                     )
-                                    if (result.success) {
-                                        selectedContraCandidate = null
-                                        contraMessage = result.message
-                                    } else {
-                                        contraMessage = result.message
-                                    }
+                                    val voucher = VoucherEntity(
+                                        voucherId = voucherId,
+                                        voucherNumber = "",
+                                        voucherType = "CONTRA",
+                                        voucherDate = contraDate,
+                                        narration = "Own account transfer: ${outDraft.bankName} XXXX${outDraft.accountLast4} to ${inDraft.bankName} XXXX${inDraft.accountLast4} [SMS pair]",
+                                        externalReference = contraBankReference.trim().ifBlank { null }
+                                            ?: outDraft.transactionReference ?: inDraft.transactionReference,
+                                        referenceDate = contraReferenceDate.trim().takeIf { it.isNotBlank() }?.let { value ->
+                                            runCatching { LocalDate.parse(value).atStartOfDay(IndianDateTime.zone).toInstant().toEpochMilli() }.getOrNull()
+                                        },
+                                        referenceNumber = contraReferenceNumber.trim().ifBlank { null },
+                                        bookName = contraBookName.trim().ifBlank { null },
+                                        preparedBy = contraPreparedBy.trim().ifBlank { null },
+                                        approvedBy = contraApprovedBy.trim().ifBlank { null }
+                                    )
+                                    val entry = JournalEntryEntity(entryId, voucherId, contraDate)
+                                    pendingContraCandidate = candidate
+                                    pendingContraForm = Triple(voucher, entry, journalLines)
+                                    selectedContraCandidate = null
+                                    contraMessage = "Review the common Contra voucher form before posting."
                                 }
                             } catch (exception: CancellationException) {
                                 throw exception
@@ -631,6 +654,68 @@ fun SmsReviewScreen() {
             dismissButton = {
                 TextButton(enabled = !contraPosting, onClick = { selectedContraCandidate = null }) {
                     Text("Cancel")
+                }
+            }
+        )
+    }
+
+    pendingContraForm?.let { form ->
+        CommonVoucherFormDialog(
+            voucher = form.first,
+            entry = form.second,
+            journalLines = form.third,
+            ledgers = ledgers.filter { it.isActive && it.accountType.equals("ASSET", true) },
+            title = "Review Contra Voucher",
+            confirmLabel = "Confirm and Post Contra",
+            allowAddRemove = false,
+            onDismiss = {
+                pendingContraForm = null
+                pendingContraCandidate = null
+            },
+            onSave = { updatedVoucher, _, updatedLines ->
+                val debit = updatedLines.singleOrNull { it.debitAmountPaise > 0L }
+                    ?: error("Contra requires one debit bank ledger.")
+                val credit = updatedLines.singleOrNull { it.creditAmountPaise > 0L }
+                    ?: error("Contra requires one credit bank ledger.")
+                require(updatedLines.size == 2 && debit.debitAmountPaise == credit.creditAmountPaise) {
+                    "Contra debit and credit amounts must match."
+                }
+                val candidate = pendingContraCandidate ?: error("Contra match is no longer available.")
+                val metadata = SmsVoucherMetadata(
+                    bookName = updatedVoucher.bookName,
+                    referenceNumber = updatedVoucher.referenceNumber,
+                    bankReference = updatedVoucher.externalReference,
+                    referenceDate = updatedVoucher.referenceDate,
+                    preparedBy = updatedVoucher.preparedBy,
+                    approvedBy = updatedVoucher.approvedBy
+                )
+                contraPosting = true
+                scope.launch {
+                    try {
+                        val result = postingService.postConfirmedContraPair(
+                            context = context,
+                            outgoingDraftId = candidate.outgoingDraftId,
+                            incomingDraftId = candidate.incomingDraftId,
+                            outgoingBankLedgerId = credit.ledgerId,
+                            incomingBankLedgerId = debit.ledgerId,
+                            userConfirmed = true,
+                            metadata = metadata,
+                            editedAmountPaise = debit.debitAmountPaise,
+                            editedVoucherDate = updatedVoucher.voucherDate,
+                            editedNarration = updatedVoucher.narration
+                        )
+                        contraMessage = result.message
+                        if (result.success) {
+                            pendingContraForm = null
+                            pendingContraCandidate = null
+                        }
+                    } catch (exception: CancellationException) {
+                        throw exception
+                    } catch (exception: Exception) {
+                        contraMessage = exception.message ?: "Unable to post the confirmed Contra."
+                    } finally {
+                        contraPosting = false
+                    }
                 }
             }
         )
