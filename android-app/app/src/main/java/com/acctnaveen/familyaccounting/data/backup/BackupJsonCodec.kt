@@ -151,6 +151,7 @@ object BackupJsonCodec {
                     put("loanRegisterEffectApplied", draft.loanRegisterEffectApplied)
                     putNullable("loanRegisterEffectLoanId", draft.loanRegisterEffectLoanId)
                     put("loanRegisterEffectAmountPaise", draft.loanRegisterEffectAmountPaise)
+                    putNullable("loanRegisterPreviousStatus", draft.loanRegisterPreviousStatus)
                 })
             }
         })
@@ -416,7 +417,8 @@ object BackupJsonCodec {
                         loanRegisterEffectChecked = item.optBoolean("loanRegisterEffectChecked", false),
                         loanRegisterEffectApplied = item.optBoolean("loanRegisterEffectApplied", false),
                         loanRegisterEffectLoanId = item.nullableString("loanRegisterEffectLoanId"),
-                        loanRegisterEffectAmountPaise = item.optLong("loanRegisterEffectAmountPaise", 0L)
+                        loanRegisterEffectAmountPaise = item.optLong("loanRegisterEffectAmountPaise", 0L),
+                        loanRegisterPreviousStatus = item.nullableString("loanRegisterPreviousStatus")
                     )
                 }
             } else {
