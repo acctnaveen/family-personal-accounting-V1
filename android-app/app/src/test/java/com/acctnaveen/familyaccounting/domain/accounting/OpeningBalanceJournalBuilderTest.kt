@@ -14,7 +14,7 @@ class OpeningBalanceJournalBuilderTest {
         val lines = OpeningBalanceJournalBuilder.build(
             entryId = "entry",
             balances = listOf(
-                OpeningBalanceInput("CASH", 100_000L, true),
+                OpeningBalanceInput("CASH", 100_000L, true, "NEW_REF", "INV-OP-001", "Home"),
                 OpeningBalanceInput("HOME_LOAN", 30_000L, false)
             ),
             openingBalanceEquityLedgerId = "OPENING_EQUITY",
@@ -23,6 +23,10 @@ class OpeningBalanceJournalBuilderTest {
         assertEquals(3, lines.size)
         assertEquals(100_000L, lines.sumOf { it.debitAmountPaise })
         assertEquals(100_000L, lines.sumOf { it.creditAmountPaise })
+        val cash = lines.single { it.ledgerId == "CASH" }
+        assertEquals("NEW_REF", cash.billReferenceType)
+        assertEquals("INV-OP-001", cash.billReference)
+        assertEquals("Home", cash.costCentre)
         val equity = lines.single { it.ledgerId == "OPENING_EQUITY" }
         assertEquals(70_000L, equity.creditAmountPaise)
         assertEquals(0L, equity.debitAmountPaise)
