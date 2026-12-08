@@ -42,9 +42,9 @@ import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
-import com.acctnaveen.familyaccounting.domain.accounting.VoucherPostingService
+import com.acctnaveen.familyaccounting.data.repository.VoucherPostingService
 import com.acctnaveen.familyaccounting.domain.accounting.VoucherNumberGenerator
-import com.acctnaveen.familyaccounting.domain.accounting.ChartOfAccountsSeeder
+import com.acctnaveen.familyaccounting.data.repository.ChartOfAccountsSeeder
 import com.acctnaveen.familyaccounting.domain.accounting.VoucherType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers

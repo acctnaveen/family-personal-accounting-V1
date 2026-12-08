@@ -31,7 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
-import com.acctnaveen.familyaccounting.domain.accounting.VoucherReversalService
+import com.acctnaveen.familyaccounting.data.repository.VoucherReversalService
 import com.acctnaveen.familyaccounting.data.repository.ValidatedReportSnapshotRepository
 import com.acctnaveen.familyaccounting.feature.reports.PostedVoucherDetailDialog
 import com.acctnaveen.familyaccounting.feature.reports.VoucherCorrectionDialog
