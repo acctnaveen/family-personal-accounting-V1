@@ -244,7 +244,10 @@ class DraftTransactionPostingServiceTest {
             incomingDraftId = "incoming-transfer",
             outgoingBankLedgerId = BANK_LEDGER,
             incomingBankLedgerId = SECOND_BANK_LEDGER,
-            userConfirmed = true
+            userConfirmed = true,
+            editedAmountPaise = 30_000L,
+            editedVoucherDate = 1_700_172_800_000L,
+            editedNarration = "Corrected own-account transfer"
         )
 
         assertTrue(result.message, result.success)
@@ -255,11 +258,14 @@ class DraftTransactionPostingServiceTest {
         assertEquals(1, vouchers.size)
         assertEquals("CONTRA", vouchers.single().voucherType)
         val postedEntry = database.journalEntryDao().getAll().single()
-        assertEquals(1_700_086_400_000L, vouchers.single().voucherDate)
+        assertEquals(1_700_172_800_000L, vouchers.single().voucherDate)
+        assertEquals("Corrected own-account transfer", vouchers.single().narration)
         assertEquals(vouchers.single().voucherDate, postedEntry.postingDate)
         assertEquals(2, lines.size)
-        assertEquals(25_000L, lines.sumOf { it.debitAmountPaise })
-        assertEquals(25_000L, lines.sumOf { it.creditAmountPaise })
+        assertEquals(30_000L, lines.sumOf { it.debitAmountPaise })
+        assertEquals(30_000L, lines.sumOf { it.creditAmountPaise })
+        assertEquals(30_000L, outgoing?.amountPaise)
+        assertEquals(30_000L, incoming?.amountPaise)
         assertEquals(result.voucherId, outgoing?.postedVoucherId)
         assertEquals(result.voucherId, incoming?.postedVoucherId)
         assertEquals("POSTED", outgoing?.status)
