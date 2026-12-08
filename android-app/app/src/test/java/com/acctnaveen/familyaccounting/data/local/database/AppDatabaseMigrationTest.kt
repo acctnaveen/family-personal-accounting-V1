@@ -241,6 +241,7 @@ class AppDatabaseMigrationTest {
                     "loanRegisterEffectLoanId",
                     "loanRegisterEffectAmountPaise"
                 )))
+                assertTrue(columns(upgraded, "expense_allocations").containsAll(setOf("isActive", "removedAt")))
             } finally {
                 upgradedHelper.close()
                 context.deleteDatabase(name)
