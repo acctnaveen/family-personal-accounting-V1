@@ -35,6 +35,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
+import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
+import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
+import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
+import com.acctnaveen.familyaccounting.feature.transactions.CommonVoucherFormDialog
+import com.acctnaveen.familyaccounting.domain.accounting.OpeningBalanceJournalBuilder
+import com.acctnaveen.familyaccounting.domain.accounting.IndianDateTime
 import com.acctnaveen.familyaccounting.domain.accounting.OpeningBalanceInput
 import com.acctnaveen.familyaccounting.domain.accounting.OpeningBalanceService
 import kotlinx.coroutines.CancellationException
@@ -145,6 +151,10 @@ fun OpeningBalanceScreen(initialLedgerId: String? = null) {
     var refreshKey by remember {
         mutableStateOf(0)
     }
+    var pendingCommonVoucher by remember {
+        mutableStateOf<Triple<VoucherEntity, JournalEntryEntity, List<JournalLineEntity>>?>(null)
+    }
+    var pendingBalancingLineId by remember { mutableStateOf<String?>(null) }
 
     val parentLedgerIds = ledgers.mapNotNull { it.parentLedgerId }.toSet()
     // Opening balances belong to postable leaf ledgers, never to chart groups.
@@ -599,39 +609,44 @@ fun OpeningBalanceScreen(initialLedgerId: String? = null) {
                             .ofEpochMilli(openingDate)
                             .atZone(ZoneOffset.UTC)
                             .toLocalDate()
-                            .atStartOfDay(ZoneId.of("Asia/Kolkata"))
+                            .atStartOfDay(IndianDateTime.zone)
                             .toInstant()
                             .toEpochMilli()
-
                         val referenceDateMillis = referenceDate.trim().takeIf { it.isNotBlank() }?.let {
                             java.time.LocalDate.parse(it)
-                                .atStartOfDay(ZoneId.of("Asia/Kolkata"))
+                                .atStartOfDay(IndianDateTime.zone)
                                 .toInstant().toEpochMilli()
                         }
-                        val result = service.postOpeningBalances(
-                            context = context,
+                        val voucherId = UUID.randomUUID().toString()
+                        val entryId = UUID.randomUUID().toString()
+                        val journalLines = OpeningBalanceJournalBuilder.build(
+                            entryId = entryId,
                             balances = inputs,
-                            openingBalanceEquityLedgerId = selectedEquityId,
-                            openingDate = localOpeningDate,
-                            narration = openingNarration.trim().ifBlank { "Opening balances" },
-                            externalReference = bankReference,
-                            referenceNumber = referenceNo,
-                            referenceDate = referenceDateMillis,
-                            bookName = bookName,
-                            preparedBy = preparedBy,
-                            approvedBy = approvedBy
+                            openingBalanceEquityLedgerId = selectedEquityId
                         )
-
-                        message = result.message
-                        isError = !result.success
-
-                        if (result.success) {
-                            rows.clear()
-                            selectedLedgerId = ""
-                            selectedEquityId = ""
-                            amountText = ""
-                            refreshKey++
-                        }
+                        val voucher = VoucherEntity(
+                            voucherId = voucherId,
+                            voucherNumber = "",
+                            voucherType = "OPENING_BALANCE",
+                            voucherDate = localOpeningDate,
+                            narration = openingNarration.trim().ifBlank { "Opening balances" },
+                            externalReference = bankReference.trim().ifBlank { null },
+                            referenceNumber = referenceNo.trim().ifBlank { null },
+                            referenceDate = referenceDateMillis,
+                            voucherMode = "ACCOUNTING_DOUBLE",
+                            bookName = bookName.trim().ifBlank { null },
+                            preparedBy = preparedBy.trim().ifBlank { null },
+                            approvedBy = approvedBy.trim().ifBlank { null }
+                        )
+                        val entry = JournalEntryEntity(
+                            entryId = entryId,
+                            voucherId = voucherId,
+                            postingDate = localOpeningDate
+                        )
+                        pendingBalancingLineId = journalLines.firstOrNull {
+                            it.ledgerId == selectedEquityId
+                        }?.lineId
+                        pendingCommonVoucher = Triple(voucher, entry, journalLines)
 
                     } catch (exception: Exception) {
                         message = exception.message
@@ -661,5 +676,79 @@ fun OpeningBalanceScreen(initialLedgerId: String? = null) {
 
         androidx.compose.material3.HorizontalDivider()
         PostedOpeningBalanceCorrectionScreen()
+    }
+
+    pendingCommonVoucher?.let { draft ->
+        CommonVoucherFormDialog(
+            voucher = draft.first,
+            entry = draft.second,
+            journalLines = draft.third,
+            ledgers = ledgers.filter {
+                it.isActive && it.ledgerId !in parentLedgerIds &&
+                    it.accountType.trim().uppercase() in setOf("ASSET", "LIABILITY", "EQUITY")
+            },
+            title = "Review Opening Balance Voucher",
+            confirmLabel = "Validate and Post Opening Balances",
+            onDismiss = { if (!isPosting) { pendingCommonVoucher = null; pendingBalancingLineId = null } },
+            onSave = { updatedVoucher, _, updatedLines ->
+                if (!isPosting) {
+                    isPosting = true
+                    scope.launch {
+                        try {
+                            val balancingLineId = pendingBalancingLineId
+                            val updatedEquityLedgerId = balancingLineId
+                                ?.let { id -> updatedLines.firstOrNull { it.lineId == id }?.ledgerId }
+                                ?: selectedEquityId
+                            val updatedInputs = updatedLines
+                                .filterNot { it.lineId == balancingLineId }
+                                .map { line ->
+                                    require(line.debitAmountPaise == 0L || line.creditAmountPaise == 0L) {
+                                        "Each opening balance line must be either Debit or Credit."
+                                    }
+                                    OpeningBalanceInput(
+                                        ledgerId = line.ledgerId,
+                                        amountPaise = maxOf(line.debitAmountPaise, line.creditAmountPaise),
+                                        isDebitBalance = line.debitAmountPaise > 0L,
+                                        billReferenceType = line.billReferenceType,
+                                        billReference = line.billReference,
+                                        costCentre = line.costCentre
+                                    )
+                                }
+                            val result = withContext(Dispatchers.IO) {
+                                service.postOpeningBalances(
+                                    context = context,
+                                    balances = updatedInputs,
+                                    openingBalanceEquityLedgerId = updatedEquityLedgerId,
+                                    openingDate = updatedVoucher.voucherDate,
+                                    narration = updatedVoucher.narration,
+                                    externalReference = updatedVoucher.externalReference,
+                                    referenceNumber = updatedVoucher.referenceNumber,
+                                    referenceDate = updatedVoucher.referenceDate,
+                                    bookName = updatedVoucher.bookName,
+                                    preparedBy = updatedVoucher.preparedBy,
+                                    approvedBy = updatedVoucher.approvedBy
+                                )
+                            }
+                            message = result.message
+                            isError = !result.success
+                            if (result.success) {
+                                pendingCommonVoucher = null
+                                pendingBalancingLineId = null
+                                rows.clear()
+                                selectedLedgerId = ""
+                                selectedEquityId = ""
+                                amountText = ""
+                                refreshKey++
+                            }
+                        } catch (exception: Exception) {
+                            message = exception.message ?: "Unable to post opening balances."
+                            isError = true
+                        } finally {
+                            isPosting = false
+                        }
+                    }
+                }
+            }
+        )
     }
 }
