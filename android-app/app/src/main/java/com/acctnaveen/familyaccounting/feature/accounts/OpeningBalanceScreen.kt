@@ -262,8 +262,27 @@ fun OpeningBalanceScreen(initialLedgerId: String? = null) {
         FinanceScreenHero(
             eyebrow = "ACCOUNT SETUP • OPENING JOURNAL",
             title = "Opening Balances",
-            description = "Enter the starting balances of your personal accounts. All selected ledger balances are posted together as one balanced voucher."
+            description = "Manage existing starting balances or add balances for accounts that have not been set up yet."
         )
+
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text("Already entered an opening balance?", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Select the posted opening-balance voucher below, then use its Edit / Correct section. You do not need to create a new voucher to fix an existing balance.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        PostedOpeningBalanceCorrectionScreen()
+
+        androidx.compose.material3.HorizontalDivider()
+
+        Text("Add New Opening Balances", style = MaterialTheme.typography.titleLarge)
 
         OutlinedButton(
             onClick = {
@@ -674,8 +693,6 @@ fun OpeningBalanceScreen(initialLedgerId: String? = null) {
             Text("Refresh Ledgers")
         }
 
-        androidx.compose.material3.HorizontalDivider()
-        PostedOpeningBalanceCorrectionScreen()
     }
 
     pendingCommonVoucher?.let { draft ->
