@@ -820,4 +820,57 @@ class FinancialReportCalculatorTest {
 
         assertTrue(result.integrityIssues.any { it.code == "EMPTY_JOURNAL_ENTRY" })
     }
+    @Test
+    fun balanceSheet_explicitCreditNormalContraAssetReducesTotalAssets() {
+        val accumulatedDepreciation = LedgerEntity(
+            ledgerId = "accumulated-depreciation",
+            ledgerCode = "1590",
+            ledgerName = "Accumulated Depreciation",
+            accountType = "ASSET",
+            normalBalance = "CREDIT"
+        )
+        val entries = listOf(
+            entry("asset-purchase", "v1", 100L),
+            entry("depreciation", "v2", 200L)
+        )
+        val lines = listOf(
+            line("asset-dr", "asset-purchase", "cash", debit = 10_000L),
+            line("capital-cr", "asset-purchase", "capital", credit = 10_000L),
+            line("depreciation-expense", "depreciation", "expense", debit = 2_000L),
+            line("accumulated-depreciation-cr", "depreciation", "accumulated-depreciation", credit = 2_000L)
+        )
+
+        val result = calculator.calculate(
+            ledgers = listOf(cash, capital, expense, accumulatedDepreciation),
+            vouchers = emptyList(),
+            entries = entries,
+            lines = lines
+        )
+
+        assertEquals("CREDIT", result.ledgerRows.single { it.ledgerId == "accumulated-depreciation" }.normalBalance)
+        assertEquals(8_000L, result.balanceSheet.totalAssetsPaise)
+        assertEquals(8_000L, result.balanceSheet.totalLiabilitiesAndEquityPaise)
+        assertTrue(result.balanceSheet.isBalanced)
+    }
+
+    @Test
+    fun balanceSheet_creditBalanceInDebitNormalAssetIsPresentedAsLiability() {
+        val entries = listOf(entry("overdraft", "v1", 100L))
+        val lines = listOf(
+            line("bank-credit", "overdraft", "cash", credit = 4_000L),
+            line("loan-debit", "overdraft", "capital", debit = 4_000L)
+        )
+
+        val result = calculator.calculate(
+            ledgers = listOf(cash, capital),
+            vouchers = emptyList(),
+            entries = entries,
+            lines = lines
+        )
+
+        assertEquals(0L, result.balanceSheet.totalAssetsPaise)
+        assertEquals(4_000L, result.balanceSheet.totalLiabilitiesPaise)
+        assertTrue(result.balanceSheet.isBalanced)
+    }
+
 }
