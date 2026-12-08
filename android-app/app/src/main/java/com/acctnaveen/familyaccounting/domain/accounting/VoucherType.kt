@@ -10,5 +10,9 @@ enum class VoucherType {
 
     JOURNAL,
 
+    SALES,
+
+    PURCHASE,
+
     YEAR_END_CLOSE
 }
