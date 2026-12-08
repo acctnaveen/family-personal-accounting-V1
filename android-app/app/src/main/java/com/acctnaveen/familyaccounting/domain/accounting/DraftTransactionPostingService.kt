@@ -16,6 +16,15 @@ data class DraftPostingResult(
     val voucherId: String? = null
 )
 
+/** Optional voucher header metadata collected while reviewing SMS evidence. */
+data class SmsVoucherMetadata(
+    val bookName: String? = null,
+    val referenceNumber: String? = null,
+    val referenceDate: Long? = null,
+    val preparedBy: String? = null,
+    val approvedBy: String? = null
+)
+
 class DraftTransactionPostingService(
     private val databaseProvider: (Context) -> com.acctnaveen.familyaccounting.data.local.database.AppDatabase = {
         DatabaseProvider.getDatabase(it.applicationContext)
@@ -33,7 +42,8 @@ class DraftTransactionPostingService(
         allowManualLedgerMapping: Boolean = false,
         editedAmountPaise: Long? = null,
         editedParty: String? = null,
-        editedNarration: String? = null
+        editedNarration: String? = null,
+        metadata: SmsVoucherMetadata = SmsVoucherMetadata()
     ): DraftPostingResult {
 
         if (draftId.isBlank()) {
@@ -353,7 +363,12 @@ class DraftTransactionPostingService(
                     voucherType = voucherType,
                     voucherDate = draft.transactionDate,
                     narration = narration,
-                    externalReference = draft.transactionReference
+                    externalReference = draft.transactionReference,
+                    referenceDate = metadata.referenceDate,
+                    referenceNumber = metadata.referenceNumber,
+                    bookName = metadata.bookName,
+                    preparedBy = metadata.preparedBy,
+                    approvedBy = metadata.approvedBy
                 )
 
                 val entry = JournalEntryEntity(
@@ -539,7 +554,8 @@ class DraftTransactionPostingService(
         expenseLedgerId: String,
         editedAmountPaise: Long? = null,
         editedParty: String? = null,
-        editedNarration: String? = null
+        editedNarration: String? = null,
+        metadata: SmsVoucherMetadata = SmsVoucherMetadata()
     ): DraftPostingResult {
         if (draftId.isBlank() || cardLiabilityLedgerId.isBlank() || expenseLedgerId.isBlank()) {
             return rejected("Select the card liability and expense ledgers.")
@@ -622,7 +638,12 @@ class DraftTransactionPostingService(
                     voucherType = voucherType, voucherDate = draft.transactionDate,
                     narration = "Credit-card purchase - " +
                         listOfNotNull(postingPartyName, postingNarrationText).joinToString(" • ") + " [SMS reviewed]",
-                    externalReference = draft.transactionReference
+                    externalReference = draft.transactionReference,
+                    referenceDate = metadata.referenceDate,
+                    referenceNumber = metadata.referenceNumber,
+                    bookName = metadata.bookName,
+                    preparedBy = metadata.preparedBy,
+                    approvedBy = metadata.approvedBy
                 )
                 val entry = JournalEntryEntity(
                     entryId = entryId, voucherId = voucherId, postingDate = draft.transactionDate
@@ -660,7 +681,8 @@ class DraftTransactionPostingService(
         chargesPaise: Long,
         editedAmountPaise: Long? = null,
         editedParty: String? = null,
-        editedNarration: String? = null
+        editedNarration: String? = null,
+        metadata: SmsVoucherMetadata = SmsVoucherMetadata()
     ): DraftPostingResult {
         if (draftId.isBlank()) return rejected("Invalid EMI draft.")
         if (bankLedgerId.isBlank() || loanLiabilityLedgerId.isBlank()) {
@@ -830,7 +852,12 @@ class DraftTransactionPostingService(
                     voucherId = voucherId, voucherNumber = number,
                     voucherType = voucherType, voucherDate = draft.transactionDate,
                     narration = "EMI repayment - " + listOfNotNull(postingPartyName ?: loan.partyName, postingNarrationText).joinToString(" • ") + " [SMS reviewed]",
-                    externalReference = draft.transactionReference
+                    externalReference = draft.transactionReference,
+                    referenceDate = metadata.referenceDate,
+                    referenceNumber = metadata.referenceNumber,
+                    bookName = metadata.bookName,
+                    preparedBy = metadata.preparedBy,
+                    approvedBy = metadata.approvedBy
                 )
                 val entry = JournalEntryEntity(
                     entryId = entryId, voucherId = voucherId, postingDate = draft.transactionDate
@@ -862,7 +889,8 @@ class DraftTransactionPostingService(
         incomingDraftId: String,
         outgoingBankLedgerId: String,
         incomingBankLedgerId: String,
-        userConfirmed: Boolean
+        userConfirmed: Boolean,
+        metadata: SmsVoucherMetadata = SmsVoucherMetadata()
     ): DraftPostingResult {
         if (!userConfirmed) return rejected("Please confirm the proposed own-account transfer before posting.")
         if (outgoingDraftId.isBlank() || incomingDraftId.isBlank() || outgoingDraftId == incomingDraftId) {
@@ -982,7 +1010,12 @@ class DraftTransactionPostingService(
                     voucherType = voucherType,
                     voucherDate = contraPostingDate,
                     narration = "Own account transfer: ${outgoing.bankName} XXXX${outgoing.accountLast4} to ${incoming.bankName} XXXX${incoming.accountLast4} [SMS pair]",
-                    externalReference = outgoing.transactionReference ?: incoming.transactionReference
+                    externalReference = outgoing.transactionReference ?: incoming.transactionReference,
+                    referenceDate = metadata.referenceDate,
+                    referenceNumber = metadata.referenceNumber,
+                    bookName = metadata.bookName,
+                    preparedBy = metadata.preparedBy,
+                    approvedBy = metadata.approvedBy
                 )
                 val entry = JournalEntryEntity(
                     entryId = entryId,

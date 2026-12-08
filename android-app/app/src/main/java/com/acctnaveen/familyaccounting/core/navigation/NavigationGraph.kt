@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -53,6 +55,7 @@ import com.acctnaveen.familyaccounting.feature.reports.ReportsHubScreen
 import com.acctnaveen.familyaccounting.feature.settings.SettingsScreen
 import com.acctnaveen.familyaccounting.feature.settings.ContactUsScreen
 import com.acctnaveen.familyaccounting.feature.transactions.TransactionsScreen
+import com.acctnaveen.familyaccounting.feature.search.GlobalSearchDialog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -126,6 +129,7 @@ fun NavigationGraph(
     var accountsRefreshKey by remember { mutableIntStateOf(0) }
     var reportsRefreshKey by remember { mutableIntStateOf(0) }
     var openSmsReviewRequested by remember { mutableStateOf(false) }
+    var showGlobalSearch by remember { mutableStateOf(false) }
     LaunchedEffect(currentRoute) {
         if (currentRoute == NavRoute.Dashboard.route) dashboardRefreshKey++
         if (currentRoute == NavRoute.Transactions.route) transactionsRefreshKey++
@@ -162,6 +166,11 @@ fun NavigationGraph(
                         contentDescription = "Family Ledger",
                         tint = MaterialTheme.colorScheme.primary
                     )
+                },
+                actions = {
+                    IconButton(onClick = { showGlobalSearch = true }) {
+                        Icon(Icons.Outlined.Search, contentDescription = "Search vouchers, accounts and SMS drafts")
+                    }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow
@@ -268,6 +277,25 @@ fun NavigationGraph(
             }
             composable(NavRoute.ContactUs.route) { ContactUsScreen() }
         }
+    }
+    if (showGlobalSearch) {
+        GlobalSearchDialog(
+            database = database,
+            onDismiss = { showGlobalSearch = false },
+            onOpenVoucher = { voucherId ->
+                showGlobalSearch = false
+                pendingPostedVoucherIds = (pendingPostedVoucherIds + voucherId).distinct()
+            },
+            onOpenLedger = {
+                showGlobalSearch = false
+                navController.navigate(NavRoute.Accounts.route) { launchSingleTop = true }
+            },
+            onOpenDraft = {
+                showGlobalSearch = false
+                openSmsReviewRequested = true
+                navController.navigate(NavRoute.Transactions.route) { launchSingleTop = true }
+            }
+        )
     }
     pendingPostedVoucherIds.firstOrNull()?.let { postedVoucherId ->
         PostedVoucherDetailDialog(
