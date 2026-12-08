@@ -56,6 +56,13 @@ interface PersonalLoanAccountDao {
         partyName: String
     ): List<PersonalLoanAccountEntity>
 
+    @Query("""
+        SELECT * FROM personal_loan_accounts
+        WHERE linkedLedgerId = :ledgerId
+        ORDER BY startDate DESC, createdAt ASC, loanId ASC
+    """)
+    suspend fun findAllByLedgerId(ledgerId: String): List<PersonalLoanAccountEntity>
+
     @Query("SELECT * FROM personal_loan_accounts WHERE status = 'ACTIVE' ORDER BY nextDueDate ASC")
     fun observeActive(): Flow<List<PersonalLoanAccountEntity>>
 }
