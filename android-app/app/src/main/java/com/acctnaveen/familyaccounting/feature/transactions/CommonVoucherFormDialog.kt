@@ -36,6 +36,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -76,6 +77,7 @@ private data class CommonVoucherLineState(
  * Accounting validation, journal mapping and the save/post callback contract
  * are intentionally unchanged by this presentation-only layout.
  */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun CommonVoucherFormDialog(
     voucher: VoucherEntity,
@@ -141,13 +143,72 @@ fun CommonVoucherFormDialog(
         (referenceDate.isBlank() || runCatching { LocalDate.parse(referenceDate) }.isSuccess)
     val canSave = balanced && validDates && narration.isNotBlank() &&
         lines.all { it.ledgerId.isNotBlank() }
+    val validationMessage = when {
+        !validLines -> "Enter exactly one positive Debit or Credit amount per line (maximum 2 decimal places)."
+        debitPaise <= 0L || debitPaise != creditPaise -> "Total Debit and Credit must match."
+        !validDates -> "Enter valid dates in YYYY-MM-DD format."
+        narration.isBlank() -> "Narration is required."
+        lines.any { it.ledgerId.isBlank() } -> "Select a ledger for every line."
+        else -> "Debit and credit are balanced. Ready to save."
+    }
+
+    fun submitVoucher() {
+        if (!canSave || isSaving) return
+        try {
+            val dateMillis = IndianDateTime.startOfDay(LocalDate.parse(voucherDate))
+            val referenceDateMillis = referenceDate.trim().takeIf { it.isNotBlank() }
+                ?.let { IndianDateTime.startOfDay(LocalDate.parse(it)) }
+            val updatedVoucher = voucher.copy(
+                voucherNumber = voucherNumber.trim(),
+                voucherDate = dateMillis,
+                narration = narration.trim(),
+                voucherMode = voucherMode,
+                externalReference = externalReference.trim().ifBlank { null },
+                referenceNumber = referenceNumber.trim().ifBlank { null },
+                referenceDate = referenceDateMillis,
+                bookName = bookName.trim().ifBlank { null },
+                preparedBy = preparedBy.trim().ifBlank { null },
+                approvedBy = approvedBy.trim().ifBlank { null }
+            )
+            val updatedEntry = entry.copy(postingDate = dateMillis)
+            val updatedLines = lines.map { line ->
+                val debit = parseVoucherAmountPaise(line.debit)
+                    ?: throw IllegalArgumentException("Enter a valid debit amount.")
+                val credit = parseVoucherAmountPaise(line.credit)
+                    ?: throw IllegalArgumentException("Enter a valid credit amount.")
+                require(hasValidVoucherLineAmounts(line.debit, line.credit)) {
+                    "Each line must have exactly one positive debit or credit amount, with up to 2 decimal places."
+                }
+                JournalLineEntity(
+                    lineId = line.lineId.ifBlank { UUID.randomUUID().toString() },
+                    entryId = entry.entryId,
+                    ledgerId = line.ledgerId,
+                    debitAmountPaise = debit,
+                    creditAmountPaise = credit,
+                    billReferenceType = line.billReferenceType.trim().ifBlank { null },
+                    billReference = line.billReference.trim().ifBlank { null },
+                    costCentre = line.costCentre.trim().ifBlank { null }
+                )
+            }
+            onSave(updatedVoucher, updatedEntry, updatedLines)
+        } catch (exception: Exception) {
+            error = exception.message ?: "Please check the voucher details."
+        }
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        // Full-screen Compose dialogs must handle their own system insets.
+        // This prevents keyboard overlap on Android 12 and newer.
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
     ) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(modifier = Modifier.fillMaxSize()) {
+            // Apply IME insets to the dialog as a whole. This keeps the header
+            // action and footer above the keyboard while the middle form scrolls.
+            Column(modifier = Modifier.fillMaxSize().imePadding()) {
 
                 // Header
                 Row(
@@ -160,6 +221,24 @@ fun CommonVoucherFormDialog(
                             "Voucher type: ${voucher.voucherType.replace('_', ' ')}",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            if (canSave) "Ready to save" else validationMessage,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (canSave) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                            maxLines = 2
+                        )
+                    }
+                    Button(
+                        enabled = canSave && !isSaving,
+                        onClick = { submitVoucher() }
+                    ) {
+                        Text(
+                            when {
+                                isSaving -> "Saving..."
+                                confirmLabel.contains("correction", ignoreCase = true) -> "Save"
+                                else -> "Post"
+                            }
                         )
                     }
                     TextButton(onClick = onDismiss, enabled = !isSaving) { Text("Cancel") }
@@ -287,7 +366,6 @@ fun CommonVoucherFormDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(MaterialTheme.colorScheme.surface)
-                        .imePadding()
                         .navigationBarsPadding()
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -297,14 +375,7 @@ fun CommonVoucherFormDialog(
                         Text("Total Cr ₹ ${moneyText(creditPaise)}", style = MaterialTheme.typography.titleSmall)
                     }
                     Text(
-                        when {
-                            !validLines -> "Enter exactly one positive Debit or Credit amount per line (maximum 2 decimal places)."
-                            debitPaise <= 0L || debitPaise != creditPaise -> "Total Debit and Credit must match."
-                            !validDates -> "Enter valid dates in YYYY-MM-DD format."
-                            narration.isBlank() -> "Narration is required."
-                            lines.any { it.ledgerId.isBlank() } -> "Select a ledger for every line."
-                            else -> "Debit and credit are balanced. Ready to save."
-                        },
+                        validationMessage,
                         style = MaterialTheme.typography.bodySmall,
                         color = if (canSave) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
                     )
@@ -318,48 +389,7 @@ fun CommonVoucherFormDialog(
                     Button(
                         enabled = canSave && !isSaving,
                         modifier = Modifier.fillMaxWidth(),
-                        onClick = {
-                            try {
-                                val dateMillis = IndianDateTime.startOfDay(LocalDate.parse(voucherDate))
-                                val referenceDateMillis = referenceDate.trim().takeIf { it.isNotBlank() }
-                                    ?.let { IndianDateTime.startOfDay(LocalDate.parse(it)) }
-                                val updatedVoucher = voucher.copy(
-                                    voucherNumber = voucherNumber.trim(),
-                                    voucherDate = dateMillis,
-                                    narration = narration.trim(),
-                                    voucherMode = voucherMode,
-                                    externalReference = externalReference.trim().ifBlank { null },
-                                    referenceNumber = referenceNumber.trim().ifBlank { null },
-                                    referenceDate = referenceDateMillis,
-                                    bookName = bookName.trim().ifBlank { null },
-                                    preparedBy = preparedBy.trim().ifBlank { null },
-                                    approvedBy = approvedBy.trim().ifBlank { null }
-                                )
-                                val updatedEntry = entry.copy(postingDate = dateMillis)
-                                val updatedLines = lines.map { line ->
-                                    val debit = parseVoucherAmountPaise(line.debit)
-                                        ?: throw IllegalArgumentException("Enter a valid debit amount.")
-                                    val credit = parseVoucherAmountPaise(line.credit)
-                                        ?: throw IllegalArgumentException("Enter a valid credit amount.")
-                                    require(hasValidVoucherLineAmounts(line.debit, line.credit)) {
-                                        "Each line must have exactly one positive debit or credit amount, with up to 2 decimal places."
-                                    }
-                                    JournalLineEntity(
-                                        lineId = line.lineId.ifBlank { UUID.randomUUID().toString() },
-                                        entryId = entry.entryId,
-                                        ledgerId = line.ledgerId,
-                                        debitAmountPaise = debit,
-                                        creditAmountPaise = credit,
-                                        billReferenceType = line.billReferenceType.trim().ifBlank { null },
-                                        billReference = line.billReference.trim().ifBlank { null },
-                                        costCentre = line.costCentre.trim().ifBlank { null }
-                                    )
-                                }
-                                onSave(updatedVoucher, updatedEntry, updatedLines)
-                            } catch (exception: Exception) {
-                                error = exception.message ?: "Please check the voucher details."
-                            }
-                        }
+                        onClick = { submitVoucher() }
                     ) {
                         Text(if (isSaving) "Saving..." else confirmLabel)
                     }
