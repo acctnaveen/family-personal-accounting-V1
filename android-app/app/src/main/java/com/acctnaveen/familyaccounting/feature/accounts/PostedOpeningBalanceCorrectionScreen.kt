@@ -241,9 +241,9 @@ fun PostedOpeningBalanceCorrectionScreen(initialLedgerId: String? = null) {
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         FinanceScreenHero(
-            eyebrow = "ACCOUNT SETUP • AUDIT-SAFE CORRECTION",
-            title = "Posted Opening Balances",
-            description = "Review and correct an existing opening-balance batch through a linked reversal and replacement. The original voucher is retained."
+            eyebrow = "EXISTING ENTRIES • EDIT / CORRECT",
+            title = "Find & Edit Existing Opening Balances",
+            description = "Choose the posted opening-balance voucher you want to correct. The original entry stays in audit history; a linked reversal and replacement are posted."
         )
 
         if (loading) {
@@ -252,14 +252,55 @@ fun PostedOpeningBalanceCorrectionScreen(initialLedgerId: String? = null) {
             Text(if (initialLedgerId.isNullOrBlank()) "No opening-balance voucher has been posted yet. Enter the starting balances above." else "No opening-balance voucher contains this ledger yet. You can enter its starting balance above.")
         } else {
             Text(
-                "Opening-balance batches (${openingVouchers.size})",
+                "Step 1 — Select the opening balance you want to edit",
                 style = MaterialTheme.typography.titleMedium
             )
             Text(
-                "Select any previously posted batch to review or correct it. The newest batch is selected automatically.",
+                "${openingVouchers.size} posted opening-balance voucher(s). Tap the button on the correct voucher; the newest one is selected by default.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                openingVouchers.forEach { batch ->
+                    val selected = batch.voucherId == voucher?.voucherId
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = androidx.compose.material3.CardDefaults.cardColors(
+                            containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer
+                            else MaterialTheme.colorScheme.surface
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                "Voucher ${batch.voucherNumber.ifBlank { "Opening Balance" }}",
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            Text(
+                                Instant.ofEpochMilli(batch.voucherDate)
+                                    .atZone(IndianDateTime.zone).toLocalDate().toString() +
+                                    " • " + batch.narration,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Button(
+                                onClick = {
+                                    if (!busy && !loading && !selected) {
+                                        scope.launch { selectOpeningVoucher(batch) }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                enabled = !busy && !loading
+                            ) {
+                                Text(if (selected) "✓ Selected — Edit this voucher below" else "Select this voucher to edit")
+                            }
+                        }
+                    }
+                }
+            }
+            Text("Step 2 — Review history and make corrections", style = MaterialTheme.typography.titleMedium)
             StandardHistoryExcelExportActions("Opening Balance History", historyRows)
             StandardLedgerHistoryTable(
                 rows = historyRows,
@@ -283,7 +324,8 @@ fun PostedOpeningBalanceCorrectionScreen(initialLedgerId: String? = null) {
                             style = MaterialTheme.typography.bodyMedium
                         )
                     } else {
-                        Text("Edit the voucher header and balances below, then review the debit/credit totals before confirming.")
+                        Text("Step 3 — Edit the selected voucher", style = MaterialTheme.typography.titleMedium)
+                        Text("Change the date, account balance, Debit / Credit side or reference details below. Then select Review Correction to check the changes before confirming.")
                         OutlinedTextField(value = voucherDate, onValueChange = { voucherDate = it }, label = { Text("Opening Voucher Date (YYYY-MM-DD)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                         OutlinedTextField(value = referenceNo, onValueChange = { referenceNo = it }, label = { Text("Reference / Document No.") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                         OutlinedTextField(value = bankReference, onValueChange = { bankReference = it }, label = { Text("Bank / UTR Reference") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
