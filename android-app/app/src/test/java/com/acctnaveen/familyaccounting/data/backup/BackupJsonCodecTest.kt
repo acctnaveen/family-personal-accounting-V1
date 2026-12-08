@@ -261,7 +261,16 @@ class BackupJsonCodecTest {
                     merchantKey = "swiggy",
                     merchantDisplayName = "Swiggy",
                     direction = "DEBIT",
-                    categoryLedgerId = "EXPENSE-001"
+                    categoryLedgerId = "EXPENSE-001",
+                    purpose = "EXPENSE"
+                ),
+                MerchantCategoryRuleEntity(
+                    ruleId = "RULE-002",
+                    merchantKey = "swiggy",
+                    merchantDisplayName = "Swiggy",
+                    direction = "DEBIT",
+                    categoryLedgerId = "EXPENSE-001",
+                    purpose = "LOAN_GIVEN"
                 )
             ),
             financialSchedules = listOf(
