@@ -79,6 +79,14 @@ interface DraftTransactionDao {
     """)
     suspend fun getById(draftId: String): DraftTransactionEntity?
 
+    @Query("""
+        SELECT * FROM draft_transactions
+        WHERE status = 'POSTED'
+          AND postedVoucherId = :voucherId
+        ORDER BY createdAt ASC, draftId ASC
+    """)
+    suspend fun getPostedByVoucherId(voucherId: String): List<DraftTransactionEntity>
+
     // Previously posted SMS drafts are the learning source for merchant category suggestions.
     @Query("""
         SELECT * FROM draft_transactions
@@ -256,6 +264,19 @@ interface DraftTransactionDao {
     suspend fun relinkPostedVoucherAfterCorrection(
         originalVoucherId: String,
         replacementVoucherId: String,
+        updatedAt: Long = System.currentTimeMillis()
+    ): Int
+
+    @Query("""
+        UPDATE draft_transactions
+        SET amountPaise = :amountPaise,
+            updatedAt = :updatedAt
+        WHERE draftId = :draftId
+          AND status = 'POSTED'
+    """)
+    suspend fun updatePostedDraftAmount(
+        draftId: String,
+        amountPaise: Long,
         updatedAt: Long = System.currentTimeMillis()
     ): Int
 
