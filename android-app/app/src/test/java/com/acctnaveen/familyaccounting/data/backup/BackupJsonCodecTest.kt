@@ -349,6 +349,22 @@ class BackupJsonCodecTest {
     }
 
     @Test
+    fun loanRegisterEffectMetadataRoundTrips() {
+        val draft = sampleModel().draftTransactions.single().copy(
+            postedVoucherId = "VOUCHER-001",
+            loanRegisterEffectChecked = true,
+            loanRegisterEffectApplied = true,
+            loanRegisterEffectLoanId = "LOAN-001",
+            loanRegisterEffectAmountPaise = 125_000L
+        )
+        val original = sampleModel().copy(draftTransactions = listOf(draft))
+
+        val restored = BackupJsonCodec.fromJson(BackupJsonCodec.toJson(original))
+
+        assertEquals(draft, restored.draftTransactions.single())
+    }
+
+    @Test
     fun backupRoundTrip_preservesBankStatementTransactions() {
         val original = sampleModel()
 
