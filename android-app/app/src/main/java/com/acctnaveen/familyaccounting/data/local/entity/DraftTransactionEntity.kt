@@ -74,5 +74,13 @@ data class DraftTransactionEntity(
     @ColumnInfo(defaultValue = "'UNKNOWN'") val counterpartyType: String = "UNKNOWN",
     @ColumnInfo(defaultValue = "0") val requiresPurposeConfirmation: Boolean = false,
     val confirmedPurpose: String? = null,
-    val classificationReason: String? = null
+    val classificationReason: String? = null,
+
+    // Exact subsidiary-register side effect created by automatic loan posting.
+    // These fields distinguish real register updates from manual GL mappings.
+    @ColumnInfo(defaultValue = "0") val loanRegisterEffectChecked: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val loanRegisterEffectApplied: Boolean = false,
+    val loanRegisterEffectLoanId: String? = null,
+    @ColumnInfo(defaultValue = "0") val loanRegisterEffectAmountPaise: Long = 0L,
+    val loanRegisterPreviousStatus: String? = null
 )

@@ -210,7 +210,9 @@ class BackupJsonCodecTest {
                     voucherId = "VOUCHER-001",
                     memberId = "MEMBER-HOUSEHOLD",
                     allocatedAmountPaise = 50000L,
-                    allocationType = "SHARED"
+                    allocationType = "SHARED",
+                    isActive = false,
+                    removedAt = 1735862400000L
                 )
             ),
             bankStatementTransactions = sampleBankRows(),
@@ -346,6 +348,23 @@ class BackupJsonCodecTest {
                 )
             )
         )
+    }
+
+    @Test
+    fun loanRegisterEffectMetadataRoundTrips() {
+        val draft = sampleModel().draftTransactions.single().copy(
+            postedVoucherId = "VOUCHER-001",
+            loanRegisterEffectChecked = true,
+            loanRegisterEffectApplied = true,
+            loanRegisterEffectLoanId = "LOAN-001",
+            loanRegisterEffectAmountPaise = 125_000L,
+            loanRegisterPreviousStatus = "OVERDUE"
+        )
+        val original = sampleModel().copy(draftTransactions = listOf(draft))
+
+        val restored = BackupJsonCodec.fromJson(BackupJsonCodec.toJson(original))
+
+        assertEquals(draft, restored.draftTransactions.single())
     }
 
     @Test

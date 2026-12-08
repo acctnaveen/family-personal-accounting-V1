@@ -484,6 +484,10 @@ class DraftTransactionPostingService(
                     )
                 }
 
+                var loanRegisterEffectLoanId: String? = null
+                var loanRegisterEffectApplied = false
+                var loanRegisterPreviousStatus: String? = null
+
                 // If a personal loan register is linked to this ledger and counterparty,
                 // keep principal outstanding in step with repayments/recoveries.
                 if (!allowManualLedgerMapping) when (purpose) {
@@ -506,6 +510,9 @@ class DraftTransactionPostingService(
                                     updatedAt = now
                                 )
                             )
+                            loanRegisterEffectLoanId = loan.loanId
+                            loanRegisterEffectApplied = true
+                            loanRegisterPreviousStatus = loan.status
                         }
                     }
                     "LOAN_RECOVERY" -> {
@@ -527,6 +534,9 @@ class DraftTransactionPostingService(
                                     updatedAt = now
                                 )
                             )
+                            loanRegisterEffectLoanId = loan.loanId
+                            loanRegisterEffectApplied = true
+                            loanRegisterPreviousStatus = loan.status
                         }
                     }
                 }
@@ -547,6 +557,12 @@ class DraftTransactionPostingService(
                         merchantOrParty = postingPartyName,
                         narration = postingNarrationText,
                         postedVoucherId = voucherId,
+                        loanRegisterEffectChecked = allowManualLedgerMapping ||
+                            purpose in setOf("LOAN_REPAYMENT", "LOAN_RECOVERY"),
+                        loanRegisterEffectApplied = loanRegisterEffectApplied,
+                        loanRegisterEffectLoanId = loanRegisterEffectLoanId,
+                        loanRegisterEffectAmountPaise = if (loanRegisterEffectApplied) postingAmountPaise else 0L,
+                        loanRegisterPreviousStatus = loanRegisterPreviousStatus,
                         updatedAt = now
                     )
                 )
@@ -905,7 +921,13 @@ class DraftTransactionPostingService(
                 drafts.update(draft.copy(
                     status = "POSTED", amountPaise = postingAmountPaise,
                     merchantOrParty = postingPartyName, narration = postingNarrationText,
-                    postedVoucherId = voucherId, updatedAt = now
+                    postedVoucherId = voucherId,
+                    loanRegisterEffectChecked = true,
+                    loanRegisterEffectApplied = true,
+                    loanRegisterEffectLoanId = loan.loanId,
+                    loanRegisterEffectAmountPaise = principalPaise,
+                    loanRegisterPreviousStatus = loan.status,
+                    updatedAt = now
                 ))
                 DraftPostingResult(true, "EMI posted with separate principal, interest and charges.", voucherId)
             }
