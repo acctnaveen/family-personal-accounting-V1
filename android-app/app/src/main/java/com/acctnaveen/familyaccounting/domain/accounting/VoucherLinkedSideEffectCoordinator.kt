@@ -5,6 +5,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.PersonalLoanAccountEntity
 import com.acctnaveen.familyaccounting.domain.accounting.FamilyExpenseAllocationValidator
 import com.acctnaveen.familyaccounting.domain.accounting.FamilyExpenseShare
+import java.util.UUID
 
 /**
  * Keeps subsidiary records in step with the posted-voucher lifecycle.
@@ -355,7 +356,19 @@ internal object VoucherLinkedSideEffectCoordinator {
         }.isSuccess
 
         if (validReplacement) {
-            dao.relinkActiveAllocations(originalVoucherId, replacementVoucherId)
+            // Keep the old voucher/allocation link as an inactive audit record.
+            dao.deactivateActiveAllocationsByVoucher(originalVoucherId)
+            dao.insertAll(
+                allocations.map { allocation ->
+                    allocation.copy(
+                        allocationId = UUID.randomUUID().toString(),
+                        voucherId = replacementVoucherId,
+                        createdAt = System.currentTimeMillis(),
+                        isActive = true,
+                        removedAt = null
+                    )
+                }
+            )
         } else {
             dao.deactivateActiveAllocationsByVoucher(originalVoucherId)
         }
@@ -409,7 +422,20 @@ internal object VoucherLinkedSideEffectCoordinator {
             }
 
         if (validReplacement) {
-            dao.relinkActiveAllocations(originalVoucherId, replacementVoucherId)
+            // Preserve the original allocation record for audit; create a new
+            // active allocation against the corrected payment voucher.
+            dao.deactivateActiveAllocationsForVoucher(originalVoucherId)
+            allocations.forEach { allocation ->
+                dao.insertAllocation(
+                    allocation.copy(
+                        allocationId = UUID.randomUUID().toString(),
+                        voucherId = replacementVoucherId,
+                        createdAt = System.currentTimeMillis(),
+                        isActive = true,
+                        removedAt = null
+                    )
+                )
+            }
         } else {
             dao.deactivateActiveAllocationsForVoucher(originalVoucherId)
         }
