@@ -79,6 +79,8 @@ fun ReportDrillDownDialog(
     var loading by remember(request) { mutableStateOf(true) }
     var error by remember(request) { mutableStateOf<String?>(null) }
     var pendingEdit by remember { mutableStateOf<DrillDownVoucher?>(null) }
+    var selectedVoucherId by remember { mutableStateOf<String?>(null) }
+    var editingVoucherId by remember { mutableStateOf<String?>(null) }
     var editNarration by remember { mutableStateOf("") }
     var editLines by remember { mutableStateOf<List<CorrectionLineDraft>>(emptyList()) }
     var availableLedgers by remember { mutableStateOf<List<LedgerEntity>>(emptyList()) }
@@ -178,22 +180,9 @@ fun ReportDrillDownDialog(
                         rows = historyRows,
                         maxHeight = 390.dp,
                         onRowClick = { historyRow ->
-                            val selected = rows.firstOrNull { it.voucher.voucherId == historyRow.voucherId }
-                            if (selected != null &&
-                                !selected.voucher.voucherType.equals("REVERSAL", true) &&
-                                !selected.voucher.voucherType.equals("OPENING_BALANCE", true) &&
-                                !selected.voucher.voucherType.equals("YEAR_END_CLOSE", true)
-                            ) {
-                                pendingEdit = selected
-                                editNarration = selected.voucher.narration
-                                editLines = selected.allLines.map { line ->
-                                    CorrectionLineDraft(
-                                        ledgerId = line.ledgerId,
-                                        debitText = drillDecimal(line.debitPaise),
-                                        creditText = drillDecimal(line.creditPaise)
-                                    )
-                                }
-                            }
+                            // First open the same read-only voucher detail used by
+                            // Voucher History. Editing is an explicit second action.
+                            selectedVoucherId = historyRow.voucherId
                         }
                     )
                 }
@@ -203,6 +192,30 @@ fun ReportDrillDownDialog(
             TextButton(onClick = onDismiss) { Text("Close") }
         }
     )
+
+    selectedVoucherId?.let { voucherId ->
+        PostedVoucherDetailDialog(
+            voucherId = voucherId,
+            onDismiss = { selectedVoucherId = null },
+            onEditRequested = {
+                editingVoucherId = voucherId
+                selectedVoucherId = null
+            }
+        )
+    }
+
+    editingVoucherId?.let { voucherId ->
+        VoucherCorrectionDialog(
+            voucherId = voucherId,
+            onDismiss = { editingVoucherId = null },
+            onCorrected = { message ->
+                resultMessage = message
+                editingVoucherId = null
+                onDataChanged()
+                reloadKey++
+            }
+        )
+    }
 
     pendingEdit?.let { row ->
         AlertDialog(
