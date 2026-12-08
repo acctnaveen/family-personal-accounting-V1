@@ -256,7 +256,7 @@ object BackupJsonCodec {
                     putNullable("notes", allocation.notes)
                     put("createdAt", allocation.createdAt)
                     put("isActive", allocation.isActive)
-                    putNullable("removedAt", allocation.removedAt)
+                    put("removedAt", allocation.removedAt ?: JSONObject.NULL)
                 })
             }
         })
