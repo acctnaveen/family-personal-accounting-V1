@@ -35,14 +35,16 @@ class AppDatabaseMigrationTest {
         AppDatabase.MIGRATION_19_20,
         AppDatabase.MIGRATION_20_21,
         AppDatabase.MIGRATION_21_22,
-        AppDatabase.MIGRATION_22_23
+        AppDatabase.MIGRATION_22_23,
+        AppDatabase.MIGRATION_23_24,
+        AppDatabase.MIGRATION_24_25
     ).associateBy { it.startVersion }
 
     @Test
-    fun everySupportedStartingVersionOneThroughTwentyTwoUpgradesToTwentyThreeWithoutLosingCoreRows() {
-        for (startVersion in 1..22) {
+    fun everySupportedStartingVersionOneThroughTwentyFourUpgradesToTwentyFiveWithoutLosingCoreRows() {
+        for (startVersion in 1..24) {
             val context = ApplicationProvider.getApplicationContext<Context>()
-            val name = "migration-${startVersion}-to-23.db"
+            val name = "migration-${startVersion}-to-25.db"
             context.deleteDatabase(name)
 
             val legacyHelper = helper(
@@ -89,7 +91,7 @@ class AppDatabaseMigrationTest {
             val upgradedHelper = helper(
                 context,
                 name,
-                object : SupportSQLiteOpenHelper.Callback(23) {
+                object : SupportSQLiteOpenHelper.Callback(25) {
                     override fun onCreate(db: SupportSQLiteDatabase) {
                         createVersionOneSchema(db)
                     }
@@ -112,7 +114,7 @@ class AppDatabaseMigrationTest {
 
             try {
                 val upgraded = upgradedHelper.writableDatabase
-                assertEquals(23, upgraded.version)
+                assertEquals(25, upgraded.version)
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM ledgers WHERE ledgerId='L1'"))
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM vouchers WHERE voucherId='V1'"))
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM journal_entries WHERE entryId='E1'"))
@@ -145,6 +147,7 @@ class AppDatabaseMigrationTest {
                 assertTrue(columns(upgraded, "financial_schedules").contains("minimumDuePaise"))
                 assertTrue(columns(upgraded, "credit_card_statements").containsAll(setOf("statementId", "cardLedgerId", "statementDate", "dueDate", "totalDuePaise", "minimumDuePaise")))
                 assertTrue(columns(upgraded, "credit_card_payment_allocations").containsAll(setOf("allocationId", "statementId", "voucherId", "allocatedAmountPaise", "isActive", "removedAt")))
+                assertTrue(columns(upgraded, "expense_allocations").containsAll(setOf("allocationId", "voucherId", "memberId", "allocatedAmountPaise", "isActive", "removedAt")))
                 if (startVersion >= 13) {
                     assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM financial_schedules WHERE scheduleId='LEGACY-CARD'"))
                     upgraded.query("SELECT minimumDuePaise FROM financial_schedules WHERE scheduleId='LEGACY-CARD'").use { cursor ->

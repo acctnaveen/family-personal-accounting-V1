@@ -63,7 +63,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
         CreditCardStatementEntity::class,
         CreditCardPaymentAllocationEntity::class
     ],
-    version = 24,
+    version = 25,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -402,44 +402,26 @@ abstract class AppDatabase : RoomDatabase() {
                 // Keep invoice/cheque reference numbers distinct from bank UTR deduplication keys.
                 database.execSQL("ALTER TABLE vouchers ADD COLUMN referenceNumber TEXT")
             }
-        }
-
-        val MIGRATION_23_24 = object : Migration(23, 24) {
+        }\n\n        val MIGRATION_23_24 = object : Migration(23, 24) {
             override fun migrate(database: SupportSQLiteDatabase) {
                 // accountSubType already exists (v13); this migration assigns stable
                 // semantics to the built-in chart and ledgers explicitly linked to bank accounts.
                 val seededSubtypes = mapOf(
-                    "1001" to "CASH_EQUIVALENT",
-                    "1010" to "CASH",
-                    "1020" to "BANK",
-                    "1030" to "BANK",
-                    "1040" to "WALLET",
-                    "1002" to "INVESTMENT",
-                    "1003" to "INVESTMENT",
-                    "1050" to "INVESTMENT",
-                    "1060" to "INVESTMENT",
-                    "1070" to "INVESTMENT",
-                    "1080" to "INVESTMENT",
-                    "1090" to "INVESTMENT",
-                    "1100" to "INVESTMENT",
-                    "1110" to "INVESTMENT",
-                    "1120" to "FINANCING_RECEIVABLE",
-                    "1130" to "UNCLASSIFIED",
-                    "2002" to "BORROWING",
-                    "2010" to "OPERATING_PAYABLE",
-                    "2020" to "BORROWING",
-                    "2030" to "BORROWING",
-                    "2040" to "BORROWING",
-                    "2050" to "BORROWING",
-                    "2060" to "BORROWING",
-                    "2070" to "OPERATING_PAYABLE",
-                    "2080" to "UNCLASSIFIED",
-                    "3000" to "CAPITAL",
-                    "3010" to "CAPITAL",
-                    "3020" to "CAPITAL",
-                    "3030" to "CAPITAL",
-                    "4000" to "OPERATING",
-                    "5000" to "OPERATING"
+                    "1001" to "CASH_EQUIVALENT", "1010" to "CASH",
+                    "1020" to "BANK", "1030" to "BANK", "1040" to "WALLET",
+                    "1002" to "INVESTMENT", "1003" to "INVESTMENT",
+                    "1050" to "INVESTMENT", "1060" to "INVESTMENT",
+                    "1070" to "INVESTMENT", "1080" to "INVESTMENT",
+                    "1090" to "INVESTMENT", "1100" to "INVESTMENT",
+                    "1110" to "INVESTMENT", "1120" to "FINANCING_RECEIVABLE",
+                    "1130" to "UNCLASSIFIED", "2002" to "BORROWING",
+                    "2010" to "OPERATING_PAYABLE", "2020" to "BORROWING",
+                    "2030" to "BORROWING", "2040" to "BORROWING",
+                    "2050" to "BORROWING", "2060" to "BORROWING",
+                    "2070" to "OPERATING_PAYABLE", "2080" to "UNCLASSIFIED",
+                    "3000" to "CAPITAL", "3010" to "CAPITAL",
+                    "3020" to "CAPITAL", "3030" to "CAPITAL",
+                    "4000" to "OPERATING", "5000" to "OPERATING"
                 )
                 seededSubtypes.forEach { (code, subtype) ->
                     database.execSQL(
@@ -457,6 +439,14 @@ abstract class AppDatabase : RoomDatabase() {
                       AND ledgerId IN (SELECT ledgerId FROM bank_accounts WHERE ledgerId IS NOT NULL)
                     """.trimIndent()
                 )
+            }
+        }
+
+        val MIGRATION_24_25 = object : Migration(24, 25) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                // Preserve allocations for audit while allowing reversals to deactivate them.
+                database.execSQL("ALTER TABLE expense_allocations ADD COLUMN isActive INTEGER NOT NULL DEFAULT 1")
+                database.execSQL("ALTER TABLE expense_allocations ADD COLUMN removedAt INTEGER")
             }
         }
 
