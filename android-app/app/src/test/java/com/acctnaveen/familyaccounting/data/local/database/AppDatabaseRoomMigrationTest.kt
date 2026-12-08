@@ -27,7 +27,7 @@ class AppDatabaseRoomMigrationTest {
     }
 
     @Test
-    fun roomValidatesVersion17To23MigrationAndPreservesPostedRows() = runBlocking {
+    fun roomValidatesVersion17To24MigrationAndPreservesPostedRows() = runBlocking {
         context.deleteDatabase(TEST_DATABASE_NAME)
         val initial = Room.databaseBuilder(
             context,
@@ -151,7 +151,8 @@ class AppDatabaseRoomMigrationTest {
                 AppDatabase.MIGRATION_19_20,
                 AppDatabase.MIGRATION_20_21,
                 AppDatabase.MIGRATION_21_22,
-                AppDatabase.MIGRATION_22_23
+                AppDatabase.MIGRATION_22_23,
+                AppDatabase.MIGRATION_23_24
             )
             .allowMainThreadQueries()
             .build()
@@ -193,6 +194,6 @@ class AppDatabaseRoomMigrationTest {
     }
 
     private companion object {
-        const val TEST_DATABASE_NAME = "room-migration-17-to-23.db"
+        const val TEST_DATABASE_NAME = "room-migration-17-to-24.db"
     }
 }
