@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -508,7 +509,10 @@ fun SettingsScreen(
             onDismissRequest = { showExportPasswordDialog = false; backupPassphrase = ""; backupPassphraseConfirm = "" },
             title = { Text("Protect your backup") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 300.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     Text("Enter a password of at least 12 characters. You will need this exact password to restore the file on any device.")
                     OutlinedTextField(value = backupPassphrase, onValueChange = { backupPassphrase = it }, label = { Text("Backup password") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = backupPassphraseConfirm, onValueChange = { backupPassphraseConfirm = it }, label = { Text("Confirm password") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -531,7 +535,10 @@ fun SettingsScreen(
             onDismissRequest = { showRestorePasswordDialog = false; selectedRestoreUri = null; restorePassphrase = "" },
             title = { Text("Backup password") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Text("Enter the password used when this encrypted backup was created. If you selected an older unencrypted JSON backup, leave this blank.")
                     OutlinedTextField(value = restorePassphrase, onValueChange = { restorePassphrase = it }, label = { Text("Backup password (if encrypted)") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
                 }
