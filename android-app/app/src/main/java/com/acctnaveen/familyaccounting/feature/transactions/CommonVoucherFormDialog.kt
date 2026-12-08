@@ -66,12 +66,13 @@ private data class CommonVoucherLineState(
 /**
  * Voucher posting and edit form.
  *
- * Mobile layout: a full-screen page instead of an AlertDialog. Each journal
- * line is a card: ledger on its own row (opens a searchable picker), then
- * Debit and Credit side by side with a decimal keyboard. Bill and cost-centre
- * fields are behind "More details" so the common case stays short.
+ * Mobile layout: a full-screen, Tally-inspired voucher page. Voucher
+ * identity, date and narration come first; journal lines follow as ledger
+ * rows with Debit and Credit fields. Secondary voucher metadata is grouped
+ * under Additional details, while bill/cost-centre fields remain per line.
  *
- * Validation and the saved output are unchanged from the previous version.
+ * Accounting validation, journal mapping and the save/post callback contract
+ * are intentionally unchanged by this presentation-only layout.
  */
 @Composable
 fun CommonVoucherFormDialog(
@@ -105,6 +106,7 @@ fun CommonVoucherFormDialog(
     var approvedBy by remember(voucher.voucherId) { mutableStateOf(voucher.approvedBy.orEmpty()) }
     var error by remember(voucher.voucherId) { mutableStateOf("") }
     var pickerLineIndex by remember(voucher.voucherId) { mutableStateOf<Int?>(null) }
+    var additionalDetailsOpen by remember(voucher.voucherId) { mutableStateOf(false) }
     val moreOpen = remember(voucher.voucherId) { mutableStateMapOf<String, Boolean>() }
 
     val lines = remember(voucher.voucherId) {
@@ -165,42 +167,22 @@ fun CommonVoucherFormDialog(
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    // Classic voucher header: essential identity and narration first.
                     SectionTitle("Voucher details")
-                    FormField(voucherNumber, { voucherNumber = it; error = "" }, "Voucher number")
                     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                         if (maxWidth < 480.dp) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FormField(voucherNumber, { voucherNumber = it; error = "" }, "Voucher number")
                                 FormField(voucherDate, { voucherDate = it; error = "" }, "Date (YYYY-MM-DD)")
-                                FormField(referenceDate, { referenceDate = it }, "Ref. date (YYYY-MM-DD)")
                             }
                         } else {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                FormField(voucherNumber, { voucherNumber = it; error = "" }, "Voucher number", Modifier.weight(1f))
                                 FormField(voucherDate, { voucherDate = it; error = "" }, "Date (YYYY-MM-DD)", Modifier.weight(1f))
-                                FormField(referenceDate, { referenceDate = it }, "Ref. date (YYYY-MM-DD)", Modifier.weight(1f))
                             }
                         }
                     }
                     FormField(narration, { narration = it; error = "" }, "Narration", minLines = 2)
-
-                    SectionTitle("Bank and reference")
-                    FormField(externalReference, { externalReference = it }, "Bank / UTR reference")
-                    FormField(referenceNumber, { referenceNumber = it }, "Reference / document no.")
-                    FormField(bookName, { bookName = it }, "Book / family name")
-
-                    SectionTitle("Approval")
-                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                        if (maxWidth < 480.dp) {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                FormField(preparedBy, { preparedBy = it }, "Prepared by")
-                                FormField(approvedBy, { approvedBy = it }, "Approved by")
-                            }
-                        } else {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                FormField(preparedBy, { preparedBy = it }, "Prepared by", Modifier.weight(1f))
-                                FormField(approvedBy, { approvedBy = it }, "Approved by", Modifier.weight(1f))
-                            }
-                        }
-                    }
 
                     SectionTitle("Ledger lines")
                     Text(
@@ -228,6 +210,36 @@ fun CommonVoucherFormDialog(
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("+ Add ledger line") }
+                    }
+
+                    // Keep secondary voucher metadata available without crowding the mobile entry flow.
+                    OutlinedButton(
+                        onClick = { additionalDetailsOpen = !additionalDetailsOpen },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (additionalDetailsOpen) "Hide additional details" else "Additional voucher details")
+                    }
+                    if (additionalDetailsOpen) {
+                        SectionTitle("Bank and reference")
+                        FormField(externalReference, { externalReference = it }, "Bank / UTR reference")
+                        FormField(referenceNumber, { referenceNumber = it }, "Reference / document no.")
+                        FormField(referenceDate, { referenceDate = it }, "Reference date (YYYY-MM-DD)")
+                        FormField(bookName, { bookName = it }, "Book / family name")
+
+                        SectionTitle("Approval")
+                        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                            if (maxWidth < 480.dp) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FormField(preparedBy, { preparedBy = it }, "Prepared by")
+                                    FormField(approvedBy, { approvedBy = it }, "Approved by")
+                                }
+                            } else {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    FormField(preparedBy, { preparedBy = it }, "Prepared by", Modifier.weight(1f))
+                                    FormField(approvedBy, { approvedBy = it }, "Approved by", Modifier.weight(1f))
+                                }
+                            }
+                        }
                     }
                     Spacer(modifier = Modifier.height(4.dp))
                 }
