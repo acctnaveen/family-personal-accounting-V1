@@ -36,7 +36,7 @@ import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.data.repository.LedgerRepository
 import com.acctnaveen.familyaccounting.domain.accounting.AccountSubType
-import com.acctnaveen.familyaccounting.domain.accounting.ChartOfAccountsSeeder
+import com.acctnaveen.familyaccounting.data.repository.ChartOfAccountsSeeder
 import kotlinx.coroutines.launch
 import java.util.UUID
 

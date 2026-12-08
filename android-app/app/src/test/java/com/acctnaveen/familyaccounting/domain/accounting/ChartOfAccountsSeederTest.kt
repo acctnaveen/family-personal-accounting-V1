@@ -1,5 +1,7 @@
 package com.acctnaveen.familyaccounting.domain.accounting
 
+import com.acctnaveen.familyaccounting.data.repository.ChartOfAccountsSeeder
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
