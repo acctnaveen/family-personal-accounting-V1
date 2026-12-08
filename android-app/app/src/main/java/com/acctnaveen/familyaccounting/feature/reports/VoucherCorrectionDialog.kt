@@ -62,6 +62,8 @@ fun VoucherCorrectionDialog(
     val lines = remember(voucherId) { mutableStateListOf<EditableVoucherLine>() }
     var ledgers by remember(voucherId) { mutableStateOf<List<LedgerEntity>>(emptyList()) }
     var narration by remember(voucherId) { mutableStateOf("") }
+    var originalVoucherNumber by remember(voucherId) { mutableStateOf("") }
+    var originalVoucherType by remember(voucherId) { mutableStateOf("") }
     var voucherDate by remember(voucherId) { mutableStateOf("") }
     var referenceNo by remember(voucherId) { mutableStateOf("") }
     var bankReference by remember(voucherId) { mutableStateOf("") }
@@ -93,6 +95,8 @@ fun VoucherCorrectionDialog(
             ) {
                 error = "This system or reversal voucher must use its dedicated correction workflow."
             } else {
+                originalVoucherNumber = data.first.voucherNumber
+                originalVoucherType = data.first.voucherType
                 narration = data.first.narration.substringAfter(" | ", data.first.narration)
                 voucherDate = Instant.ofEpochMilli(data.first.voucherDate)
                     .atZone(IndianDateTime.zone).toLocalDate().toString()
@@ -146,6 +150,7 @@ fun VoucherCorrectionDialog(
                 } else if (loaded && error.isBlank()) {
                     Text("The original voucher remains in history. Saving creates a linked reversal and corrected replacement.", style = MaterialTheme.typography.bodySmall)
                     Text("Voucher details", style = MaterialTheme.typography.titleSmall)
+                    Text("Voucher No.: $originalVoucherNumber  •  Type: $originalVoucherType", style = MaterialTheme.typography.bodySmall)
                     OutlinedTextField(
                         value = voucherDate,
                         onValueChange = { voucherDate = it; error = "" },
