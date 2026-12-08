@@ -420,7 +420,7 @@ fun DashboardScreen(
         val asOfDate = dateRange.endInclusiveMillis
         val dateFormatter = DateTimeFormatter.ofPattern("dd MMM yyyy", Locale("en", "IN"))
         val statusDateLabel = when (dateFilterMode) {
-            "UP_TO_TODAY" -> "FY ${financialYearStart.year}-${(financialYearStart.year + 1).toString().takeLast(2)} • Up to ${displayedTo.format(dateFormatter)}"
+            "UP_TO_TODAY" -> "FY ${displayedFrom.year}-${(displayedFrom.year + 1).toString().takeLast(2)} • Up to ${displayedTo.format(dateFormatter)}"
             "CUSTOM" -> "${displayedFrom.format(dateFormatter)} – ${displayedTo.format(dateFormatter)}"
             else -> "Today • ${displayedTo.format(dateFormatter)}"
         }
@@ -656,7 +656,7 @@ fun DashboardScreen(
                                 style = MaterialTheme.typography.headlineMedium,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
-                            Text("Sum of linked bank ledger balances as of $todayLabel", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                            Text("Sum of linked bank ledger balances as of ${displayedTo.format(dateFormatter)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
                         }
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
