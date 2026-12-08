@@ -240,9 +240,13 @@ class CashFlowCalculator {
             totalOutflow
         )
 
-        val closingBalance = Math.addExact(
-            openingBalance,
-            netMovement
+        // Reconcile against an independent General Ledger balance, not the
+        // same opening-plus-movement calculation used to derive the cash flow.
+        val closingEntries = entries.filter { toDateInclusive == null || it.postingDate <= toDateInclusive }
+        val closingBalance = calculateCashBalance(
+            entries = closingEntries,
+            linesByEntry = linesByEntry,
+            cashLedgerIds = detectedCashLedgerIds
         )
 
         val operatingSection = operating.toSection(
@@ -270,8 +274,9 @@ class CashFlowCalculator {
             Math.addExact(total, amount)
         }
 
+        val expectedClosingBalance = Math.addExact(openingBalance, netMovement)
         val isReconciled = categorizedNet == netMovement &&
-            Math.addExact(openingBalance, netMovement) == closingBalance
+            expectedClosingBalance == closingBalance
 
         return CashFlowReport(
             openingCashBalancePaise = openingBalance,
