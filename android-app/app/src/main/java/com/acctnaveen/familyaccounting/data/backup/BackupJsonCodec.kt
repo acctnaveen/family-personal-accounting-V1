@@ -26,8 +26,8 @@ import java.util.Locale
 
 object BackupJsonCodec {
 
-    private const val CURRENT_BACKUP_FORMAT_VERSION = 1
-    private const val CURRENT_DATABASE_VERSION = 19
+    private const val CURRENT_BACKUP_FORMAT_VERSION = 2
+    private const val CURRENT_DATABASE_VERSION = 20
 
     fun toJson(model: BackupFileModel): String {
         validateModel(model)
@@ -253,6 +253,7 @@ object BackupJsonCodec {
                     put("merchantDisplayName", rule.merchantDisplayName)
                     put("direction", rule.direction)
                     put("categoryLedgerId", rule.categoryLedgerId)
+                    put("purpose", rule.purpose)
                     put("isEnabled", rule.isEnabled)
                     put("createdAt", rule.createdAt)
                     put("updatedAt", rule.updatedAt)
@@ -359,7 +360,7 @@ object BackupJsonCodec {
         val databaseVersion = root.getInt("databaseVersion")
         val exportedAt = root.getLong("exportedAt")
 
-        require(formatVersion == CURRENT_BACKUP_FORMAT_VERSION) {
+        require(formatVersion in 1..CURRENT_BACKUP_FORMAT_VERSION) {
             "Unsupported backup format version: $formatVersion."
         }
 
@@ -554,6 +555,7 @@ object BackupJsonCodec {
                         merchantDisplayName = item.requiredString("merchantDisplayName"),
                         direction = item.requiredString("direction"),
                         categoryLedgerId = item.requiredString("categoryLedgerId"),
+                        purpose = item.optString("purpose", ""),
                         isEnabled = item.getBoolean("isEnabled"),
                         createdAt = item.getLong("createdAt"),
                         updatedAt = item.getLong("updatedAt")
@@ -762,7 +764,7 @@ object BackupJsonCodec {
     }
 
     private fun validateModel(model: BackupFileModel) {
-        require(model.backupFormatVersion == CURRENT_BACKUP_FORMAT_VERSION) {
+        require(model.backupFormatVersion in 1..CURRENT_BACKUP_FORMAT_VERSION) {
             "Unsupported backup format version."
         }
 
@@ -982,7 +984,7 @@ object BackupJsonCodec {
         }
 
         val merchantRuleKeys = model.merchantCategoryRules.map {
-            it.merchantKey.trim().lowercase() + "|" + it.direction.trim().uppercase()
+            it.merchantKey.trim().lowercase() + "|" + it.direction.trim().uppercase() + "|" + it.purpose.trim().uppercase()
         }
         require(merchantRuleKeys.size == merchantRuleKeys.toSet().size) {
             "The backup contains duplicate merchant category rules."

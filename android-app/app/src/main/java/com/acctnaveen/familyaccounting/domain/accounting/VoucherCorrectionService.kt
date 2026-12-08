@@ -72,6 +72,20 @@ class VoucherCorrectionService(
                 if (originalEntries.isEmpty()) {
                     return@withTransaction failure("No journal entry exists for this voucher.")
                 }
+
+                val replacementDate = correctedVoucherDate ?: correctionDate
+                if (replacementDate < correctionDate) {
+                    return@withTransaction failure(
+                        "The corrected voucher date cannot be earlier than the correction posting date. This prevents a backdated replacement from appearing before its reversal in historical reports."
+                    )
+                }
+                val originalFinancialYear = database.financialYearDao()
+                    .findContaining(original.voucherDate)
+                if (originalFinancialYear?.status == "CLOSED") {
+                    return@withTransaction failure(
+                        "This voucher belongs to a closed financial year. Reopen that year through an approved year-reopen workflow before correcting it; no entries were changed."
+                    )
+                }
                 val originalLines = database.journalLineDao()
                     .getByEntryIds(originalEntries.map { it.entryId })
                 if (!validator.validate(originalLines)) {
@@ -139,7 +153,6 @@ class VoucherCorrectionService(
                 }
 
                 val replacementVoucherId = UUID.randomUUID().toString()
-                val replacementDate = correctedVoucherDate ?: correctionDate
                 val replacementStem = VoucherNumberGenerator.numberStem(original.voucherType, replacementDate)
                 val replacementNumber = VoucherNumberGenerator.nextNumber(
                     original.voucherType,

@@ -199,7 +199,7 @@ class CashFlowCalculator {
 
             counterpartLines.forEach { line ->
                 val ledger = ledgerMap[line.ledgerId]
-                val category = ledger?.let(::classifyLedger)
+                val category = ledger?.let { classifyLedger(it, ledgerMap) }
                     ?: CashFlowCategory.UNCLASSIFIED
                 val flow = when (category) {
                     CashFlowCategory.OPERATING -> operating
@@ -240,9 +240,13 @@ class CashFlowCalculator {
             totalOutflow
         )
 
-        val closingBalance = Math.addExact(
-            openingBalance,
-            netMovement
+        // Reconcile against an independent General Ledger balance, not the
+        // same opening-plus-movement calculation used to derive the cash flow.
+        val closingEntries = entries.filter { toDateInclusive == null || it.postingDate <= toDateInclusive }
+        val closingBalance = calculateCashBalance(
+            entries = closingEntries,
+            linesByEntry = linesByEntry,
+            cashLedgerIds = detectedCashLedgerIds
         )
 
         val operatingSection = operating.toSection(
@@ -270,8 +274,9 @@ class CashFlowCalculator {
             Math.addExact(total, amount)
         }
 
+        val expectedClosingBalance = Math.addExact(openingBalance, netMovement)
         val isReconciled = categorizedNet == netMovement &&
-            Math.addExact(openingBalance, netMovement) == closingBalance
+            expectedClosingBalance == closingBalance
 
         return CashFlowReport(
             openingCashBalancePaise = openingBalance,
@@ -398,71 +403,44 @@ class CashFlowCalculator {
         }
     }
 
+    /**
+     * Classify balance-sheet movements from the COA hierarchy rather than
+     * guessing from free-text ledger names. Unknown balance-sheet accounts
+     * remain visible as Unclassified for user review.
+     */
     private fun classifyLedger(
-        ledger: LedgerEntity
+        ledger: LedgerEntity,
+        ledgerMap: Map<String, LedgerEntity>
     ): CashFlowCategory {
+        val type = ledger.accountType.trim().uppercase()
+        if (type in setOf("INCOME", "REVENUE", "SALES", "EXPENSE", "EXPENSES", "COST")) {
+            return CashFlowCategory.OPERATING
+        }
+        if (type in setOf("EQUITY", "CAPITAL", "OWNER'S EQUITY")) {
+            return CashFlowCategory.FINANCING
+        }
 
-        val type = ledger.accountType
-            .trim()
-            .uppercase()
-
-        val name = ledger.ledgerName
-            .trim()
-            .uppercase()
-
-        val financingKeywords = listOf(
-            "LOAN",
-            "BORROWING",
-            "DEBENTURE",
-            "SHARE CAPITAL",
-            "OWNER CAPITAL",
-            "PARTNER CAPITAL",
-            "OVERDRAFT",
-            "TERM FINANCE"
-        )
-
-        val investingKeywords = listOf(
-            "FIXED ASSET",
-            "LAND",
-            "BUILDING",
-            "MACHINERY",
-            "PLANT",
-            "EQUIPMENT",
-            "VEHICLE",
-            "FURNITURE",
-            "INVESTMENT",
-            "INTANGIBLE ASSET"
-        )
+        val ancestors = generateSequence(ledger.parentLedgerId) { parentId ->
+            ledgerMap[parentId]?.parentLedgerId
+        }.mapNotNull { parentId -> ledgerMap[parentId]?.ledgerName?.trim()?.uppercase() }
+            .toList()
+        val hierarchy = (ancestors + ledger.ledgerName.trim().uppercase()).joinToString(" ")
 
         return when {
+            hierarchy.contains("INVESTMENTS AND DEPOSITS") ||
+                hierarchy.contains("PROPERTY AND PERSONAL ASSETS") ||
+                hierarchy.contains("MONEY RECEIVABLE") ||
+                hierarchy.contains("FIXED DEPOSIT") ||
+                hierarchy.contains("MUTUAL FUND") ||
+                hierarchy.contains("SHARES AND SECURITIES") ||
+                hierarchy.contains("GOLD AND JEWELLERY") ||
+                hierarchy.contains("LAND AND PROPERTY") ||
+                hierarchy.contains("VEHICLES") -> CashFlowCategory.INVESTING
 
-            type in listOf(
-                "INCOME",
-                "REVENUE",
-                "SALES",
-                "EXPENSE",
-                "EXPENSES",
-                "COST"
-            ) -> CashFlowCategory.OPERATING
-
-            financingKeywords.any { name.contains(it) } ->
-                CashFlowCategory.FINANCING
-
-            investingKeywords.any { name.contains(it) } ->
-                CashFlowCategory.INVESTING
-
-            type in listOf(
-                "EQUITY",
-                "CAPITAL",
-                "OWNER'S EQUITY"
-            ) -> CashFlowCategory.FINANCING
-
-            type in listOf(
-                "ASSET",
-                "ASSETS",
-                "LIABILITY",
-                "LIABILITIES"
-            ) -> CashFlowCategory.OPERATING
+            hierarchy.contains("LONG-TERM LOANS") ||
+                hierarchy.contains("MONEY BORROWED") ||
+                hierarchy.contains("PERSONAL CAPITAL") ||
+                hierarchy.contains("EQUITY AND CAPITAL") -> CashFlowCategory.FINANCING
 
             else -> CashFlowCategory.UNCLASSIFIED
         }

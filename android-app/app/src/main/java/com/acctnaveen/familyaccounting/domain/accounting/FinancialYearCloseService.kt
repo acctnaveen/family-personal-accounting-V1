@@ -185,11 +185,17 @@ class FinancialYearCloseService(
                         }
                     }
                 } else {
-                    require(entriesThroughYearEnd.none {
+                    val sameDayEntries = entriesThroughYearEnd.filter {
                         it.entryId != openingSnapshot.entryId &&
                             it.postingDate == openingSnapshot.postingDate
+                    }
+                    val openingSequence = openingSnapshot.postingSequence
+                    require(sameDayEntries.all { entry ->
+                        openingSequence != null &&
+                            entry.postingSequence != null &&
+                            entry.postingSequence > openingSequence
                     }) {
-                        "Other vouchers share the opening snapshot date and posting order is not recorded. Move/reconcile those entries before closing."
+                        "Other vouchers share the opening snapshot date without a verified posting sequence after the opening balance. Reconcile their order before closing."
                     }
                     val snapshotLines = integrity.validLines.filter {
                         it.entryId == openingSnapshot.entryId
@@ -276,7 +282,13 @@ class FinancialYearCloseService(
                 } else {
                     entriesThroughYearEnd.filter {
                         it.entryId == openingSnapshot.entryId ||
-                            it.postingDate > openingSnapshot.postingDate
+                            it.postingDate > openingSnapshot.postingDate ||
+                            (
+                                it.postingDate == openingSnapshot.postingDate &&
+                                    openingSnapshot.postingSequence != null &&
+                                    it.postingSequence != null &&
+                                    it.postingSequence > openingSnapshot.postingSequence
+                                )
                     }.map { it.entryId }.toSet()
                 }
                 val baseLines = integrity.validLines
