@@ -888,13 +888,7 @@ fun SmsReviewScreen() {
             // postable ledgers. If the user selects a different classification,
             // the draft switches to explicit Dr/Cr mapping instead of blocking
             // the user behind an incorrect purpose-to-account suggestion.
-            val categoryLedgers = ledgers
-                .filter { it.isActive && it.ledgerId !in parentLedgerIds }
-                .sortedWith(
-                    compareBy<LedgerEntity> {
-                        if (it.accountType.equals(expectedCategoryType, ignoreCase = true)) 0 else 1
-                    }.thenBy { it.ledgerName.lowercase(Locale.ROOT) }
-                )
+            val categoryLedgers = ledgers.filter { it.isActive }
 
             val selectedBank =
                 selectedBankLedgers[draft.draftId].orEmpty()
@@ -1337,6 +1331,9 @@ private fun SmsDraftCard(
     val editedTransactionDateMillis = runCatching {
         LocalDate.parse(editedTransactionDate.trim()).atStartOfDay(IndianDateTime.zone).toInstant().toEpochMilli()
     }.getOrNull()
+    var availablePostableLedgers by remember(draft.draftId, allPostableLedgers) {
+        mutableStateOf(allPostableLedgers)
+    }
     var editedAmount by remember(draft.draftId) {
         mutableStateOf(BigDecimal.valueOf(draft.amountPaise, 2).toPlainString())
     }
@@ -1815,7 +1812,7 @@ private fun SmsDraftCard(
                     placeholder = "Select or create the correct account",
                     onSelected = { ledgerId ->
                         onCategorySelected(ledgerId)
-                        val selectedLedger = allPostableLedgers.firstOrNull { it.ledgerId == ledgerId }
+                        val selectedLedger = categoryLedgers.firstOrNull { it.ledgerId == ledgerId }
                         val expectedType = when (chosenPurpose) {
                             "LOAN_GIVEN", "LOAN_RECOVERY", "CASH_WITHDRAWAL", "CASH_DEPOSIT" -> "ASSET"
                             "LOAN_RECEIVED", "LOAN_REPAYMENT", "CARD_BILL_SETTLEMENT" -> "LIABILITY"
@@ -1826,6 +1823,7 @@ private fun SmsDraftCard(
                         ) manualMappingEnabled = true
                     },
                     onLedgerCreated = { created ->
+                        availablePostableLedgers = (availablePostableLedgers + created).distinctBy { it.ledgerId }
                         onCategorySelected(created.ledgerId)
                     }
                 )
@@ -1902,23 +1900,29 @@ private fun SmsDraftCard(
             if (manualMappingEnabled) {
                 Text("Debit ledger (Dr)", style = MaterialTheme.typography.labelLarge)
                 LedgerPickerWithCreate(
-                    ledgers = allPostableLedgers,
+                    ledgers = categoryLedgers,
                     selectedLedgerId = manualDebitLedgerId,
                     enabled = !isProcessing,
                     initialAccountType = "ASSET",
                     placeholder = "Select or create any debit ledger",
                     onSelected = { manualDebitLedgerId = it },
-                    onLedgerCreated = { created -> manualDebitLedgerId = created.ledgerId }
+                    onLedgerCreated = { created ->
+                        availablePostableLedgers = (availablePostableLedgers + created).distinctBy { it.ledgerId }
+                        manualDebitLedgerId = created.ledgerId
+                    }
                 )
                 Text("Credit ledger (Cr)", style = MaterialTheme.typography.labelLarge)
                 LedgerPickerWithCreate(
-                    ledgers = allPostableLedgers,
+                    ledgers = categoryLedgers,
                     selectedLedgerId = manualCreditLedgerId,
                     enabled = !isProcessing,
                     initialAccountType = "INCOME",
                     placeholder = "Select or create any credit ledger",
                     onSelected = { manualCreditLedgerId = it },
-                    onLedgerCreated = { created -> manualCreditLedgerId = created.ledgerId }
+                    onLedgerCreated = { created ->
+                        availablePostableLedgers = (availablePostableLedgers + created).distinctBy { it.ledgerId }
+                        manualCreditLedgerId = created.ledgerId
+                    }
                 )
                 val drName = allPostableLedgers.firstOrNull { it.ledgerId == manualDebitLedgerId }?.ledgerName
                 val crName = allPostableLedgers.firstOrNull { it.ledgerId == manualCreditLedgerId }?.ledgerName
