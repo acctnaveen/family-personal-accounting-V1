@@ -63,7 +63,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
         CreditCardStatementEntity::class,
         CreditCardPaymentAllocationEntity::class
     ],
-    version = 20,
+    version = 21,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -394,6 +394,17 @@ abstract class AppDatabase : RoomDatabase() {
                 database.execSQL(
                     "CREATE INDEX IF NOT EXISTS index_journal_lines_ledgerId ON journal_lines(ledgerId)"
                 )
+            }
+        }
+
+        val MIGRATION_20_21 = object : Migration(20, 21) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                // Optional voucher header details. Defaults preserve every existing voucher.
+                database.execSQL("ALTER TABLE vouchers ADD COLUMN referenceDate INTEGER")
+                database.execSQL("ALTER TABLE vouchers ADD COLUMN voucherMode TEXT NOT NULL DEFAULT 'ACCOUNTING'")
+                database.execSQL("ALTER TABLE vouchers ADD COLUMN bookName TEXT")
+                database.execSQL("ALTER TABLE vouchers ADD COLUMN preparedBy TEXT")
+                database.execSQL("ALTER TABLE vouchers ADD COLUMN approvedBy TEXT")
             }
         }
 
