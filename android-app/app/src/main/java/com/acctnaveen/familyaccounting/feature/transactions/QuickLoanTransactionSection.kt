@@ -70,6 +70,12 @@ fun QuickLoanTransactionSection() {
     var transactionDate by remember { mutableStateOf(LocalDate.now(IndianDateTime.zone).toString()) }
     var amount by remember { mutableStateOf("") }
     var narration by remember { mutableStateOf("") }
+    var voucherBookName by remember { mutableStateOf("Family Personal Accounts") }
+    var referenceNumber by remember { mutableStateOf("") }
+    var referenceDate by remember { mutableStateOf("") }
+    var bankReference by remember { mutableStateOf("") }
+    var preparedBy by remember { mutableStateOf("") }
+    var approvedBy by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
     var saving by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
@@ -264,6 +270,15 @@ fun QuickLoanTransactionSection() {
                 modifier = Modifier.fillMaxWidth()
             )
 
+            VoucherMetadataFields(
+                bookName = voucherBookName, onBookNameChange = { voucherBookName = it },
+                referenceNumber = referenceNumber, onReferenceNumberChange = { referenceNumber = it },
+                referenceDate = referenceDate, onReferenceDateChange = { referenceDate = it },
+                bankReference = bankReference, onBankReferenceChange = { bankReference = it },
+                preparedBy = preparedBy, onPreparedByChange = { preparedBy = it },
+                approvedBy = approvedBy, onApprovedByChange = { approvedBy = it }
+            )
+
             val debitCredit = when (action) {
                 PersonalLoanAction.GIVEN -> "Dr Loan Receivable  •  Cr Bank / Cash"
                 PersonalLoanAction.RECEIVED -> "Dr Bank / Cash  •  Cr Loan Payable"
@@ -327,7 +342,13 @@ fun QuickLoanTransactionSection() {
                                         PersonalLoanAction.RECEIVED, PersonalLoanAction.RECOVERY -> VoucherType.RECEIPT.name
                                     },
                                     voucherDate = dateMillis,
-                                    narration = narration.trim().ifBlank { action.label + " - " + party }
+                                    narration = narration.trim().ifBlank { action.label + " - " + party },
+                                    externalReference = bankReference.trim().ifBlank { null },
+                                    referenceNumber = referenceNumber.trim().ifBlank { null },
+                                    referenceDate = referenceDate.trim().takeIf { it.isNotBlank() }?.let { IndianDateTime.startOfDay(LocalDate.parse(it)) },
+                                    bookName = voucherBookName.trim().ifBlank { null },
+                                    preparedBy = preparedBy.trim().ifBlank { null },
+                                    approvedBy = approvedBy.trim().ifBlank { null }
                                 )
                                 val entry = JournalEntryEntity(entryId = entryId, voucherId = voucherId, postingDate = dateMillis)
                                 val result = postingService.postVoucher(context, voucher, entry, lines) { txDatabase ->

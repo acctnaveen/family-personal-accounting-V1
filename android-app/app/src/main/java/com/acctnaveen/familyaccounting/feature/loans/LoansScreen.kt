@@ -28,6 +28,7 @@ import com.acctnaveen.familyaccounting.domain.accounting.CreditCardLedgerBalance
 import com.acctnaveen.familyaccounting.domain.accounting.LoanEmiCalculator
 import com.acctnaveen.familyaccounting.domain.accounting.LoanEmiResult
 import com.acctnaveen.familyaccounting.feature.reports.ReportTableExcelExportActions
+import com.acctnaveen.familyaccounting.feature.transactions.QuickLoanTransactionSection
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.text.NumberFormat
@@ -72,6 +73,8 @@ fun LoansScreen(externalRefreshKey: Int = 0) {
                 Text("Estimate monthly EMI, total interest and the principal/interest split before taking or reviewing a loan.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
             }
         }
+
+        QuickLoanTransactionSection()
 
         PersonalLoanRegisterSection()
 

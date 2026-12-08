@@ -306,10 +306,6 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("AUTO VOUCHER NO.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(voucherNumberPreview.ifBlank { "Generated on posting" }, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                }
                 OutlinedTextField(
                     value = manualVoucherNumber,
                     onValueChange = { manualVoucherNumber = it; resultMessage = "" },
@@ -417,71 +413,47 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
                     modifier = Modifier.padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            "Particulars",
-                            modifier = Modifier.weight(0.40f),
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                        Text(
-                            "Debit (₹)",
-                            modifier = Modifier.weight(0.27f),
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                        Text(
-                            "Credit (₹)",
-                            modifier = Modifier.weight(0.27f),
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                        Text("", modifier = Modifier.weight(0.06f))
-                    }
                     lines.forEachIndexed { index, line ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             LedgerPicker(
                                 (if (selectedType == VoucherType.CONTRA.name) cashBankLedgers else ledgers)
                                     .filter { it.ledgerId != selectedAccountId },
                                 line.ledgerId,
                                 !loadingLedgers,
-                                modifier = Modifier.weight(0.40f)
+                                modifier = Modifier.fillMaxWidth()
                             ) {
                                 lines[index] = line.copy(ledgerId = it)
                                 resultMessage = ""
                             }
-                            OutlinedTextField(
-                                value = line.debit,
-                                onValueChange = { amount ->
-                                    lines[index] = line.copy(debit = amount, credit = "")
-                                    resultMessage = ""
-                                },
-                                modifier = Modifier.weight(0.27f),
-                                enabled = selectedType == VoucherType.PAYMENT.name,
-                                singleLine = true
-                            )
-                            OutlinedTextField(
-                                value = line.credit,
-                                onValueChange = { amount ->
-                                    lines[index] = line.copy(credit = amount, debit = "")
-                                    resultMessage = ""
-                                },
-                                modifier = Modifier.weight(0.27f),
-                                enabled = selectedType != VoucherType.PAYMENT.name,
-                                singleLine = true
-                            )
-                            if (lines.size > 1) {
-                                TextButton(
-                                    onClick = { lines.removeAt(index) },
-                                    modifier = Modifier.weight(0.06f)
-                                ) {
-                                    Text("×")
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedTextField(
+                                    value = line.debit,
+                                    onValueChange = { amount ->
+                                        lines[index] = line.copy(debit = amount, credit = "")
+                                        resultMessage = ""
+                                    },
+                                    label = { Text("Debit ₹") },
+                                    modifier = Modifier.weight(1f),
+                                    enabled = selectedType == VoucherType.PAYMENT.name,
+                                    singleLine = true
+                                )
+                                OutlinedTextField(
+                                    value = line.credit,
+                                    onValueChange = { amount ->
+                                        lines[index] = line.copy(credit = amount, debit = "")
+                                        resultMessage = ""
+                                    },
+                                    label = { Text("Credit ₹") },
+                                    modifier = Modifier.weight(1f),
+                                    enabled = selectedType != VoucherType.PAYMENT.name,
+                                    singleLine = true
+                                )
+                                if (lines.size > 1) {
+                                    TextButton(onClick = { lines.removeAt(index) }) { Text("×") }
                                 }
-                            } else {
-                                Text("", modifier = Modifier.weight(0.06f))
                             }
                         }
                         OutlinedTextField(
