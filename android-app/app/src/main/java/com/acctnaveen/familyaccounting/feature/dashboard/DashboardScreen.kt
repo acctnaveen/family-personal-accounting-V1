@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.room.InvalidationTracker
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
 import com.acctnaveen.familyaccounting.core.ui.components.FinanceEmptyStateCard
 import com.acctnaveen.familyaccounting.core.ui.components.FinanceSectionHeader
 import com.acctnaveen.familyaccounting.core.ui.components.FinanceScreenHero
@@ -121,6 +122,7 @@ fun DashboardScreen(
     var isLoading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var drillDownRequest by remember { mutableStateOf<ReportDrillDownRequest?>(null) }
+    var showBalances by remember { mutableStateOf(true) }
 
     LaunchedEffect(refreshKey) {
         val database = withContext(Dispatchers.IO) {
@@ -303,294 +305,288 @@ fun DashboardScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        FinanceScreenHero(
-            eyebrow = "Personal finance • Smart control",
-            title = "Your Finance Command Centre",
-            description = "A live view of your money, accounts, loans and automated transaction reviews."
-        )
-
-        FinanceSectionHeader(title = "Quick actions")
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            OutlinedButton(onClick = onAddTransaction, modifier = Modifier.weight(1f)) {
-                Text("＋ Add entry")
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    "FAMILY ACCOUNTING",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text("Your money, at a glance", style = MaterialTheme.typography.headlineSmall)
+                Text(
+                    LocalDate.now(ZoneId.of("Asia/Kolkata")).format(DateTimeFormatter.ofPattern("EEEE, dd MMMM", Locale("en", "IN"))),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
-            OutlinedButton(onClick = onOpenSmsReview, modifier = Modifier.weight(1f)) {
-                Text("Review UPI / SMS")
-            }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            OutlinedButton(onClick = onOpenAccounts, modifier = Modifier.weight(1f)) {
-                Text("Accounts")
-            }
-            OutlinedButton(onClick = onOpenReports, modifier = Modifier.weight(1f)) {
-                Text("Reports")
+            OutlinedButton(onClick = { showBalances = !showBalances }) {
+                Text(if (showBalances) "Hide" else "Show")
             }
         }
 
         if (isLoading) {
-            Card(modifier = Modifier.fillMaxWidth()) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp)
+            ) {
                 Row(
-                    modifier = Modifier.padding(20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    modifier = Modifier.padding(24.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     CircularProgressIndicator()
-                    Text("Preparing your financial overview...")
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Preparing your dashboard", style = MaterialTheme.typography.titleMedium)
+                        Text("Updating balances from posted entries", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         } else if (errorMessage != null) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.errorContainer
-                )
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                shape = RoundedCornerShape(22.dp)
             ) {
-                Text(
-                    text = errorMessage.orEmpty(),
-                    modifier = Modifier.padding(16.dp),
-                    color = MaterialTheme.colorScheme.onErrorContainer
-                )
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Dashboard could not be refreshed", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onErrorContainer)
+                    Text(errorMessage.orEmpty(), color = MaterialTheme.colorScheme.onErrorContainer)
+                }
             }
         } else {
             val data = dashboardData ?: DashboardData()
+            val monthStart = LocalDate.now(ZoneId.of("Asia/Kolkata"))
+                .withDayOfMonth(1)
+                .atStartOfDay(ZoneId.of("Asia/Kolkata"))
+                .toInstant()
+                .toEpochMilli()
 
             Card(
-                modifier = Modifier.fillMaxWidth().clickable {
-                    drillDownRequest = ReportDrillDownRequest(
-                        title = "Net worth — asset and liability transactions",
-                        ledgerIds = data.assetLedgerIds + data.liabilityLedgerIds
-                    )
-                },
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.primary
-                )
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        drillDownRequest = ReportDrillDownRequest(
+                            title = "Net worth — asset and liability transactions",
+                            ledgerIds = data.assetLedgerIds + data.liabilityLedgerIds
+                        )
+                    },
+                shape = RoundedCornerShape(28.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF12243B)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
             ) {
                 Column(
-                    modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.padding(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(13.dp)
                 ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("TOTAL NET WORTH", color = Color(0xFFB8C9DE), style = MaterialTheme.typography.labelLarge)
+                        Text("VIEW LEDGER  ↗", color = Color(0xFF8EDBD1), style = MaterialTheme.typography.labelSmall)
+                    }
                     Text(
-                        "NET WORTH  ·  TAP FOR TRANSACTIONS",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f)
-                    )
-                    Text(
-                        formatRupees(data.netWorthPaise),
+                        if (showBalances) formatRupees(data.netWorthPaise) else "₹ ••••••",
                         style = MaterialTheme.typography.headlineLarge,
-                        color = MaterialTheme.colorScheme.onPrimary
+                        color = Color.White
                     )
-                    Text(
-                        "Assets minus outstanding liabilities",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f)
-                    )
+                    Text("Assets less outstanding liabilities", color = Color(0xFFB8C9DE), style = MaterialTheme.typography.bodySmall)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("ASSETS", color = Color(0xFFB8C9DE), style = MaterialTheme.typography.labelSmall)
+                            Text(if (showBalances) formatRupees(data.totalAssetsPaise) else "₹ ••••••", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("LIABILITIES", color = Color(0xFFB8C9DE), style = MaterialTheme.typography.labelSmall)
+                            Text(if (showBalances) formatRupees(data.totalLiabilitiesPaise) else "₹ ••••••", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                        }
+                    }
                 }
             }
 
-            FinanceSectionHeader(title = "This month")
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                androidx.compose.material3.Button(
+                    onClick = onAddTransaction,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(16.dp)
+                ) { Text("+ Add transaction") }
+                OutlinedButton(
+                    onClick = onOpenSmsReview,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(16.dp)
+                ) { Text("SMS / UPI review") }
+            }
+
+            FinanceSectionHeader(
+                title = "This month",
+                subtitle = "Income and spending from posted transactions"
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 FinancialMetricCard(
                     title = "Income",
-                    value = formatRupees(data.monthlyIncomePaise),
+                    value = if (showBalances) formatRupees(data.monthlyIncomePaise) else "₹ ••••••",
                     accent = CreditColor,
                     modifier = Modifier.weight(1f),
-                    onClick = { drillDownRequest = ReportDrillDownRequest("This month's income transactions", data.incomeLedgerIds, fromDateInclusive = LocalDate.now(ZoneId.of("Asia/Kolkata")).withDayOfMonth(1).atStartOfDay(ZoneId.of("Asia/Kolkata")).toInstant().toEpochMilli()) }
+                    onClick = {
+                        drillDownRequest = ReportDrillDownRequest(
+                            "This month's income transactions",
+                            data.incomeLedgerIds,
+                            fromDateInclusive = monthStart
+                        )
+                    }
                 )
                 FinancialMetricCard(
                     title = "Expenses",
-                    value = formatRupees(data.monthlyExpensePaise),
+                    value = if (showBalances) formatRupees(data.monthlyExpensePaise) else "₹ ••••••",
                     accent = DebitColor,
                     modifier = Modifier.weight(1f),
-                    onClick = { drillDownRequest = ReportDrillDownRequest("This month's expense transactions", data.expenseLedgerIds, fromDateInclusive = LocalDate.now(ZoneId.of("Asia/Kolkata")).withDayOfMonth(1).atStartOfDay(ZoneId.of("Asia/Kolkata")).toInstant().toEpochMilli()) }
+                    onClick = {
+                        drillDownRequest = ReportDrillDownRequest(
+                            "This month's expense transactions",
+                            data.expenseLedgerIds,
+                            fromDateInclusive = monthStart
+                        )
+                    }
                 )
             }
-            FinancialMetricCard(
-                title = "Monthly surplus",
-                value = formatRupees(data.monthlySurplusPaise),
-                accent = if (data.monthlySurplusPaise >= 0L) CreditColor else DebitColor,
-                modifier = Modifier.fillMaxWidth(),
-                onClick = { drillDownRequest = ReportDrillDownRequest("This month's income and expense transactions", data.incomeLedgerIds + data.expenseLedgerIds, fromDateInclusive = LocalDate.now(ZoneId.of("Asia/Kolkata")).withDayOfMonth(1).atStartOfDay(ZoneId.of("Asia/Kolkata")).toInstant().toEpochMilli()) }
-            )
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        drillDownRequest = ReportDrillDownRequest(
+                            "This month's income and expense transactions",
+                            data.incomeLedgerIds + data.expenseLedgerIds,
+                            fromDateInclusive = monthStart
+                        )
+                    },
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(17.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("MONTHLY SURPLUS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                        Text(
+                            if (showBalances) formatRupees(data.monthlySurplusPaise) else "₹ ••••••",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    }
+                    Text(if (data.monthlySurplusPaise >= 0L) "Positive" else "Deficit", color = MaterialTheme.colorScheme.onSecondaryContainer, style = MaterialTheme.typography.labelLarge)
+                }
+            }
 
-            FinanceSectionHeader(title = "Your financial position")
+            FinanceSectionHeader(
+                title = "Your accounts",
+                subtitle = "${data.activeLedgers} active ledgers  •  ${data.totalVouchers} posted vouchers"
+            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 FinancialMetricCard(
                     title = "Assets",
-                    value = formatRupees(data.totalAssetsPaise),
+                    value = if (showBalances) formatRupees(data.totalAssetsPaise) else "₹ ••••••",
                     modifier = Modifier.weight(1f),
                     onClick = { drillDownRequest = ReportDrillDownRequest("Asset transactions", data.assetLedgerIds) }
                 )
                 FinancialMetricCard(
                     title = "Liabilities",
-                    value = formatRupees(data.totalLiabilitiesPaise),
+                    value = if (showBalances) formatRupees(data.totalLiabilitiesPaise) else "₹ ••••••",
                     modifier = Modifier.weight(1f),
                     onClick = { drillDownRequest = ReportDrillDownRequest("Liability transactions", data.liabilityLedgerIds) }
                 )
             }
 
-            FinanceSectionHeader(title = "Asset register")
-            FinancialMetricCard(
-                title = "Recorded asset value • " + data.assetRegisterCount + " items",
-                value = formatRupees(data.assetRegisterValuePaise),
-                modifier = Modifier.fillMaxWidth()
+            FinanceSectionHeader(
+                title = "Bank accounts",
+                subtitle = "Posted book balances and latest bank-reported balances"
             )
-            Text(
-                "Asset-register values are kept separate from the balance sheet. Record the related opening or purchase voucher to include an asset in accounting balances.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            FinanceSectionHeader(title = "Accounts overview")
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                FinancialMetricCard(
-                    title = "Active ledgers",
-                    value = data.activeLedgers.toString(),
-                    modifier = Modifier.weight(1f)
-                )
-                FinancialMetricCard(
-                    title = "Posted vouchers",
-                    value = data.totalVouchers.toString(),
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            FinanceSectionHeader(title = "Bank balances • account-wise")
             if (data.bankAccounts.isEmpty()) {
                 FinanceEmptyStateCard(
-                    title = "No bank accounts linked",
-                    description = "Import supported bank SMS or add your bank ledger in Accounts, then link the account to its Savings Bank ledger.",
-                    actionLabel = "Open Accounts",
+                    title = "No bank accounts linked yet",
+                    description = "Add a bank ledger in Accounts and link your bank account to see its balance here.",
+                    actionLabel = "Manage accounts",
                     onAction = onOpenAccounts
                 )
             } else {
                 data.bankAccounts.forEach { account ->
-                    Card(modifier = Modifier.fillMaxWidth().clickable(enabled = account.ledgerId != null) {
-                        account.ledgerId?.let { id ->
-                            drillDownRequest = ReportDrillDownRequest(
-                                title = account.bankName + " bank transactions",
-                                ledgerIds = setOf(id)
-                            )
-                        }
-                    }) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Text(
-                                account.bankName + " • XXXX" + account.accountLast4,
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            if (account.ledgerLinked) {
-                                Text("Current posted accounting balance")
-                                Text(
-                                    account.ledgerBalancePaise?.let(::formatRupees) ?: "Balance unavailable — review ledger",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            } else {
-                                Text(
-                                    "Accounting ledger not linked",
-                                    color = MaterialTheme.colorScheme.error,
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-                            }
-                            Text(
-                                account.lastSmsBalancePaise?.let { "Latest bank-reported balance: " + formatRupees(it) }
-                                    ?: "No labelled bank balance SMS received yet",
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                            if (account.ledgerBalancePaise != null && account.lastSmsBalancePaise != null) {
-                                val currentVsLatest = try {
-                                    Math.subtractExact(account.ledgerBalancePaise, account.lastSmsBalancePaise)
-                                } catch (_: ArithmeticException) {
-                                    null
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = account.ledgerId != null) {
+                                account.ledgerId?.let { id ->
+                                    drillDownRequest = ReportDrillDownRequest(
+                                        title = account.bankName + " bank transactions",
+                                        ledgerIds = setOf(id)
+                                    )
                                 }
-                                Text(
-                                    currentVsLatest?.let { "Current ledger minus latest bank SMS: " + formatRupees(it) }
-                                        ?: "Current balance comparison unavailable",
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                                Text(
-                                    "This current comparison may include transactions posted after the bank SMS. Use the date-aligned comparison below to investigate a real gap.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                            },
+                        shape = RoundedCornerShape(20.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(account.bankName, style = MaterialTheme.typography.titleMedium)
+                                    Text("Account •••• ${account.accountLast4}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Text(if (account.ledgerLinked) "LINKED" else "NOT LINKED", style = MaterialTheme.typography.labelSmall, color = if (account.ledgerLinked) CreditColor else DebitColor)
                             }
-                            account.lastSmsBalanceDate?.let { balanceDate ->
-                                Text(
-                                    "Bank balance message date: " + formatActivityDate(balanceDate),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                            Text(
+                                if (showBalances) account.ledgerBalancePaise?.let(::formatRupees) ?: "Book balance unavailable" else "₹ ••••••",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text("Current posted book balance", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (account.lastSmsBalancePaise != null) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("Latest bank SMS", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(if (showBalances) formatRupees(account.lastSmsBalancePaise) else "₹ ••••••", style = MaterialTheme.typography.bodyMedium)
+                                }
+                                account.lastSmsBalanceDate?.let { date ->
+                                    Text("Bank message: ${formatActivityDate(date)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            } else {
+                                Text("No bank balance SMS received yet", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             if (account.comparisonBookBalancePaise != null && account.lastSmsBalancePaise != null) {
                                 val difference = try {
                                     Math.subtractExact(account.lastSmsBalancePaise, account.comparisonBookBalancePaise)
-                                } catch (_: ArithmeticException) {
-                                    null
-                                }
-                                Text("Accounting balance at bank SMS date: " + formatRupees(account.comparisonBookBalancePaise))
+                                } catch (_: ArithmeticException) { null }
                                 Text(
-                                    difference?.let { "Bank minus books at same date: " + formatRupees(it) }
-                                        ?: "Date-aligned difference unavailable",
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    difference?.let { "Date-aligned bank vs books: ${if (showBalances) formatRupees(it) else "₹ ••••••"}" } ?: "Date-aligned comparison unavailable",
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = if (difference == 0L) CreditColor else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 when (account.gapAnalysis?.status) {
-                                    BankGapAnalysisStatus.NO_GAP -> Text(
-                                        "Reconciliation assistant: balances match at this date.",
-                                        color = CreditColor,
-                                        style = MaterialTheme.typography.bodySmall
-                                    )
-                                    BankGapAnalysisStatus.EXACT_PENDING_MATCH -> {
-                                        Text(
-                                            "Possible gap explanation: pending SMS transactions exactly match the difference.",
-                                            style = MaterialTheme.typography.bodySmall
-                                        )
-                                        account.gapAnalysis?.matchedDrafts.orEmpty().forEach { draft ->
-                                            Text(
-                                                "• " + (draft.merchantOrParty ?: draft.narration) +
-                                                    " — " + formatRupees(draft.amountPaise) +
-                                                    " (" + draft.direction + ")",
-                                                style = MaterialTheme.typography.bodySmall
-                                            )
-                                        }
-                                        Text(
-                                            "Review these original SMS drafts before posting; no voucher was created automatically.",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    BankGapAnalysisStatus.MULTIPLE_POSSIBLE_MATCHES -> Text(
-                                        "Reconciliation assistant: several combinations could explain the gap. Manual review required; no guess was made.",
-                                        style = MaterialTheme.typography.bodySmall
-                                    )
-                                    BankGapAnalysisStatus.NO_PENDING_MATCH -> Text(
-                                        "Reconciliation assistant: no exact pending SMS match. Check missing SMS, bank charges, cash withdrawals, opening balance and date differences.",
-                                        style = MaterialTheme.typography.bodySmall
-                                    )
-                                    BankGapAnalysisStatus.TOO_MANY_CANDIDATES -> Text(
-                                        "Reconciliation assistant: too many candidates for a safe automatic match. Review the bank statement.",
-                                        style = MaterialTheme.typography.bodySmall
-                                    )
+                                    BankGapAnalysisStatus.NO_GAP -> Text("Reconciliation: matched at bank message date", style = MaterialTheme.typography.bodySmall, color = CreditColor)
+                                    BankGapAnalysisStatus.EXACT_PENDING_MATCH -> Text("Reconciliation: pending SMS drafts may explain the gap — review before posting", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                    BankGapAnalysisStatus.MULTIPLE_POSSIBLE_MATCHES -> Text("Reconciliation: multiple possible matches; manual review needed", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    BankGapAnalysisStatus.NO_PENDING_MATCH -> Text("Reconciliation: no pending SMS match found", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    BankGapAnalysisStatus.TOO_MANY_CANDIDATES -> Text("Reconciliation: too many candidates; use the bank statement", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     else -> Unit
                                 }
                             }
@@ -598,61 +594,79 @@ fun DashboardScreen(
                     }
                 }
                 Text(
-                    "Accounting balance uses posted journal entries only. Bank SMS balance is the latest explicitly reported bank balance; compare the dates before treating any difference as an error.",
+                    "Balances are based on validated posted journal entries. Bank SMS values are shown separately and must be compared using the same date.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
-            Text("Draft and posting queue", style = MaterialTheme.typography.titleLarge)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            FinanceSectionHeader(
+                title = "Automation inbox",
+                subtitle = "Imported messages remain drafts until you review and post them"
+            )
+            Card(
+                modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenSmsReview),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
             ) {
-                FinancialMetricCard(
-                    title = "Drafts to review",
-                    value = data.draftsAwaitingReview.toString(),
-                    modifier = Modifier.weight(1f),
-                    accent = if (data.draftsAwaitingReview > 0) DebitColor else CreditColor
-                )
-                FinancialMetricCard(
-                    title = "Possible duplicates",
-                    value = data.possibleDuplicateDrafts.toString(),
-                    modifier = Modifier.weight(1f),
-                    accent = if (data.possibleDuplicateDrafts > 0) DebitColor else CreditColor
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Needs your review", style = MaterialTheme.typography.titleMedium)
+                        Text("Check suggested categories, ledgers and possible duplicate messages.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Column(horizontalAlignment = androidx.compose.ui.Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(data.draftsAwaitingReview.toString(), style = MaterialTheme.typography.headlineMedium, color = if (data.draftsAwaitingReview > 0) DebitColor else CreditColor)
+                        Text("DRAFTS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            if (data.possibleDuplicateDrafts > 0) {
+                Text(
+                    "${data.possibleDuplicateDrafts} possible duplicate(s) need attention. Review them before posting.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = DebitColor
                 )
             }
 
-            FinanceSectionHeader(title = "Recent activity")
+            FinanceSectionHeader(title = "Recent activity", subtitle = "Your latest posted transactions")
             if (data.recentActivities.isEmpty()) {
                 FinanceEmptyStateCard(
-                    title = "No posted activity yet",
-                    description = "Your latest income, expenses and transfers will appear here after you post your first transaction.",
-                    actionLabel = "Add transaction",
+                    title = "Your activity will appear here",
+                    description = "After you post your first transaction, the latest entries will be listed here.",
+                    actionLabel = "Add your first entry",
                     onAction = onAddTransaction
                 )
             } else {
                 data.recentActivities.forEach { activity ->
-                    Card(modifier = Modifier.fillMaxWidth().clickable {
-                        drillDownRequest = ReportDrillDownRequest(
-                            title = activity.voucherNumber + " transaction details",
-                            ledgerIds = emptySet(),
-                            entryIds = setOf(activity.entryId)
-                        )
-                    }) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth().clickable {
+                            drillDownRequest = ReportDrillDownRequest(
+                                title = activity.voucherNumber + " transaction details",
+                                ledgerIds = emptySet(),
+                                entryIds = setOf(activity.entryId)
+                            )
+                        },
+                        shape = RoundedCornerShape(18.dp)
+                    ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            modifier = Modifier.fillMaxWidth().padding(15.dp),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(activity.narration, style = MaterialTheme.typography.titleSmall)
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(activity.narration.ifBlank { activity.voucherType }, style = MaterialTheme.typography.titleSmall)
                                 Text(
-                                    activity.voucherNumber + " • " + activity.voucherType + " • " + formatActivityDate(activity.dateMillis),
+                                    "${activity.voucherNumber}  •  ${formatActivityDate(activity.dateMillis)}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            Text(formatRupees(activity.amountPaise), style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                if (showBalances) formatRupees(activity.amountPaise) else "₹ ••••••",
+                                style = MaterialTheme.typography.titleSmall
+                            )
                         }
                     }
                 }
@@ -660,41 +674,56 @@ fun DashboardScreen(
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = if (data.isBalanceSheetBalanced) {
-                        MaterialTheme.colorScheme.secondaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.errorContainer
-                    }
+                    containerColor = if (data.isBalanceSheetBalanced) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.errorContainer
                 )
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        if (data.isBalanceSheetBalanced) {
-                            "Balance sheet check: Balanced"
-                        } else {
-                            "Balance sheet check: Review required"
-                        },
-                        style = MaterialTheme.typography.titleSmall
+                        if (data.isBalanceSheetBalanced) "ACCOUNTING CHECK  •  BALANCED" else "ACCOUNTING CHECK  •  REVIEW NEEDED",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = if (data.isBalanceSheetBalanced) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onErrorContainer
                     )
                     Text(
                         if (data.hasTransactionsThisMonth) {
-                            "Figures are calculated from posted journal entries. Draft SMS and unposted imports are excluded."
+                            "Dashboard figures use validated posted journal entries. Draft SMS and unposted imports are excluded."
                         } else {
-                            "Your chart of accounts is ready. Add your opening balances and record your first income or expense to see meaningful figures here."
+                            "Your chart of accounts is ready. Add opening balances and record transactions to populate your dashboard."
                         },
-                        style = MaterialTheme.typography.bodySmall
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (data.isBalanceSheetBalanced) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onErrorContainer
                     )
                     if (data.integrityIssueCount > 0) {
                         Text(
-                            "${data.integrityIssueCount} invalid or incomplete journal entry group(s) were excluded from dashboard balances. Review Settings → Accounting Data Integrity.",
+                            "${data.integrityIssueCount} invalid or incomplete journal entry group(s) were excluded. Review Settings → Accounting Data Integrity.",
                             color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
+                }
+            }
+
+            FinanceSectionHeader(title = "More in your books")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(onClick = onOpenAccounts, modifier = Modifier.weight(1f)) { Text("Chart of accounts") }
+                OutlinedButton(onClick = onOpenReports, modifier = Modifier.weight(1f)) { Text("All reports") }
+            }
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp)
+            ) {
+                Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Asset register", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "${data.assetRegisterCount} recorded item(s)  •  ${if (showBalances) formatRupees(data.assetRegisterValuePaise) else "₹ ••••••"}",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text(
+                        "Asset-register values are separate from Balance Sheet balances until their related accounting vouchers are posted.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }
