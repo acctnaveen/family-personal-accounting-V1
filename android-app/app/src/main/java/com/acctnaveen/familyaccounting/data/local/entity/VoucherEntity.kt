@@ -16,5 +16,10 @@ data class VoucherEntity(
     val voucherDate: Long,
     val narration: String,
     // Stable bank/UPI reference used for cross-source idempotency.
-    val externalReference: String? = null
+    val externalReference: String? = null,
+    val referenceDate: Long? = null,
+    val voucherMode: String = "ACCOUNTING",
+    val bookName: String? = null,
+    val preparedBy: String? = null,
+    val approvedBy: String? = null
 )
