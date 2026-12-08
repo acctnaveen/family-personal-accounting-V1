@@ -17,7 +17,18 @@ object ChartOfAccountsSeeder {
         val code: String,
         val name: String,
         val type: String,
-        val parentCode: String? = null
+        val parentCode: String? = null,
+        val accountSubType: String = when (code) {
+            "1001", "1010", "1020", "1030", "1040" -> AccountSubType.CASH_EQUIVALENT
+            "1002", "1003", "1050", "1060", "1070", "1080", "1090", "1100", "1110" -> AccountSubType.INVESTMENT
+            "1120" -> AccountSubType.FINANCING_RECEIVABLE
+            "1130", "2080" -> AccountSubType.UNCLASSIFIED
+            "2002", "2020", "2030", "2040", "2050", "2060" -> AccountSubType.BORROWING
+            "2010", "2070" -> AccountSubType.OPERATING_PAYABLE
+            in "3000".."3999" -> AccountSubType.CAPITAL
+            in "4000".."4999", in "5000".."5999" -> AccountSubType.OPERATING
+            else -> AccountSubType.GENERAL
+        }
     )
 
     val defaultChart: List<Definition> = listOf(
@@ -127,6 +138,7 @@ object ChartOfAccountsSeeder {
                         ledgerName = definition.name,
                         accountType = definition.type,
                         parentLedgerId = desiredParentId,
+                        accountSubType = definition.accountSubType,
                         normalBalance = normalBalance
                     )
                     if (canonical != existing) {
@@ -144,6 +156,7 @@ object ChartOfAccountsSeeder {
                 accountType = definition.type,
                 parentLedgerId = desiredParentId,
                 isActive = true,
+                accountSubType = definition.accountSubType,
                 normalBalance = when (definition.type) {
                     "ASSET", "EXPENSE" -> "DEBIT"
                     "LIABILITY", "EQUITY", "INCOME" -> "CREDIT"
