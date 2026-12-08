@@ -236,7 +236,8 @@ class VoucherCorrectionService(
                     database.draftTransactionDao().updatePostedDraftLoanEffect(
                         draftId = draftId,
                         loanId = effect.loanId,
-                        amountPaise = effect.amountPaise
+                        draftAmountPaise = effect.draftAmountPaise,
+                        effectAmountPaise = effect.effectAmountPaise
                     )
                 }
 
