@@ -351,6 +351,24 @@ class BackupJsonCodecTest {
     }
 
     @Test
+    fun inactiveFamilyAllocationHistoryCanBeBackedUpAfterVoucherReversal() {
+        val base = sampleModel()
+        val inactiveAllocation = base.expenseAllocations.single().copy(
+            isActive = false,
+            removedAt = 1735862400000L
+        )
+        val reversedVoucherModel = base.copy(
+            journalEntries = emptyList(),
+            journalLines = emptyList(),
+            expenseAllocations = listOf(inactiveAllocation)
+        )
+
+        val restored = BackupJsonCodec.fromJson(BackupJsonCodec.toJson(reversedVoucherModel))
+
+        assertEquals(inactiveAllocation, restored.expenseAllocations.single())
+    }
+
+    @Test
     fun loanRegisterEffectMetadataRoundTrips() {
         val draft = sampleModel().draftTransactions.single().copy(
             postedVoucherId = "VOUCHER-001",
