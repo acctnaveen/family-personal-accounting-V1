@@ -45,7 +45,8 @@ class DraftTransactionPostingService(
         editedAmountPaise: Long? = null,
         editedParty: String? = null,
         editedNarration: String? = null,
-        metadata: SmsVoucherMetadata = SmsVoucherMetadata()
+        metadata: SmsVoucherMetadata = SmsVoucherMetadata(),
+        editedJournalLines: List<JournalLineEntity>? = null
     ): DraftPostingResult {
 
         if (metadata.referenceDateInvalid) return rejected("Enter the reference date as YYYY-MM-DD, or leave it blank.")
@@ -109,6 +110,21 @@ class DraftTransactionPostingService(
 
                 val direction = draft.direction.trim().uppercase()
                 val postingAmountPaise = editedAmountPaise ?: draft.amountPaise
+                val editedDebitLine = editedJournalLines?.singleOrNull { it.debitAmountPaise > 0L }
+                val editedCreditLine = editedJournalLines?.singleOrNull { it.creditAmountPaise > 0L }
+                if (editedJournalLines != null) {
+                    if (editedJournalLines.size != 2 || editedDebitLine == null || editedCreditLine == null ||
+                        editedDebitLine.creditAmountPaise != 0L || editedCreditLine.debitAmountPaise != 0L ||
+                        editedDebitLine.debitAmountPaise != postingAmountPaise ||
+                        editedCreditLine.creditAmountPaise != postingAmountPaise
+                    ) {
+                        return@withTransaction rejected("The common voucher form must contain one matching debit line and one matching credit line for the SMS amount.")
+                    }
+                }
+                val resolvedBankLedgerId = if (editedJournalLines == null) bankLedgerId else
+                    if (direction == "DEBIT") editedCreditLine!!.ledgerId else editedDebitLine!!.ledgerId
+                val resolvedCategoryLedgerId = if (editedJournalLines == null) categoryLedgerId else
+                    if (direction == "DEBIT") editedDebitLine!!.ledgerId else editedCreditLine!!.ledgerId
                 val postingNarrationText = editedNarration?.trim() ?: draft.narration.trim()
                 val postingPartyName = if (editedParty != null) {
                     editedParty.trim().ifBlank { null }
@@ -220,10 +236,10 @@ class DraftTransactionPostingService(
 
                 // Load and validate selected ledgers.
                 val bankLedger = database.ledgerDao()
-                    .getById(bankLedgerId)
+                    .getById(resolvedBankLedgerId)
 
                 val categoryLedger = database.ledgerDao()
-                    .getById(categoryLedgerId)
+                    .getById(resolvedCategoryLedgerId)
 
                 if (bankLedger == null || !bankLedger.isActive) {
                     return@withTransaction rejected(
@@ -256,7 +272,7 @@ class DraftTransactionPostingService(
                     val linkedLedgerId = importedBankAccount?.ledgerId
                     if (
                         !linkedLedgerId.isNullOrBlank() &&
-                        linkedLedgerId != bankLedgerId
+                        linkedLedgerId != resolvedBankLedgerId
                     ) {
                         return@withTransaction rejected(
                             "This SMS belongs to the bank account linked to another ledger. Select that linked ledger or correct the bank-account mapping first."
@@ -435,10 +451,12 @@ class DraftTransactionPostingService(
                     )
                 }
 
-                val journalLines = listOf(
-                    bankLine,
-                    categoryLine
-                )
+                val journalLines = editedJournalLines?.map { line ->
+                    line.copy(
+                        lineId = UUID.randomUUID().toString(),
+                        entryId = entryId
+                    )
+                } ?: listOf(bankLine, categoryLine)
 
                 // Apply the same double-entry validation
                 // used by the main accounting engine.
@@ -464,7 +482,7 @@ class DraftTransactionPostingService(
                     "LOAN_REPAYMENT" -> {
                         val partyName = draft.merchantOrParty?.trim().orEmpty()
                         val loan = if (partyName.isBlank()) null else
-                            database.personalLoanAccountDao().findActiveByLedgerIdAndPartyName(categoryLedgerId, partyName)
+                            database.personalLoanAccountDao().findActiveByLedgerIdAndPartyName(resolvedCategoryLedgerId, partyName)
                         if (loan != null) {
                             if (loan.loanDirection != "TAKEN") {
                                 return@withTransaction rejected("The selected loan register is not a loan borrowed by you.")
@@ -485,7 +503,7 @@ class DraftTransactionPostingService(
                     "LOAN_RECOVERY" -> {
                         val partyName = draft.merchantOrParty?.trim().orEmpty()
                         val loan = if (partyName.isBlank()) null else
-                            database.personalLoanAccountDao().findActiveByLedgerIdAndPartyName(categoryLedgerId, partyName)
+                            database.personalLoanAccountDao().findActiveByLedgerIdAndPartyName(resolvedCategoryLedgerId, partyName)
                         if (loan != null) {
                             if (loan.loanDirection != "GIVEN") {
                                 return@withTransaction rejected("The selected loan register is not a loan you gave.")
