@@ -35,6 +35,8 @@ object VoucherNumberGenerator {
             "PAYMENT" -> "PV"
             "CONTRA" -> "CV"
             "JOURNAL" -> "JV"
+            "SALES" -> "SV"
+            "PURCHASE" -> "PU"
             "YEAR_END_CLOSE" -> "YC"
             "OPENING_BALANCE" -> "OB"
             else -> voucherType.uppercase().filter { it.isLetterOrDigit() }
