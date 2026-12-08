@@ -22,6 +22,7 @@ data class SmsVoucherMetadata(
     val referenceNumber: String? = null,
     val bankReference: String? = null,
     val referenceDate: Long? = null,
+    val referenceDateInvalid: Boolean = false,
     val preparedBy: String? = null,
     val approvedBy: String? = null
 )
@@ -47,6 +48,7 @@ class DraftTransactionPostingService(
         metadata: SmsVoucherMetadata = SmsVoucherMetadata()
     ): DraftPostingResult {
 
+        if (metadata.referenceDateInvalid) return rejected("Enter the reference date as YYYY-MM-DD, or leave it blank.")
         if (draftId.isBlank()) {
             return rejected("Invalid SMS draft.")
         }
@@ -558,6 +560,7 @@ class DraftTransactionPostingService(
         editedNarration: String? = null,
         metadata: SmsVoucherMetadata = SmsVoucherMetadata()
     ): DraftPostingResult {
+        if (metadata.referenceDateInvalid) return rejected("Enter the reference date as YYYY-MM-DD, or leave it blank.")
         if (draftId.isBlank() || cardLiabilityLedgerId.isBlank() || expenseLedgerId.isBlank()) {
             return rejected("Select the card liability and expense ledgers.")
         }
@@ -685,6 +688,7 @@ class DraftTransactionPostingService(
         editedNarration: String? = null,
         metadata: SmsVoucherMetadata = SmsVoucherMetadata()
     ): DraftPostingResult {
+        if (metadata.referenceDateInvalid) return rejected("Enter the reference date as YYYY-MM-DD, or leave it blank.")
         if (draftId.isBlank()) return rejected("Invalid EMI draft.")
         if (bankLedgerId.isBlank() || loanLiabilityLedgerId.isBlank()) {
             return rejected("Select the bank account and the loan liability ledger.")
@@ -893,6 +897,7 @@ class DraftTransactionPostingService(
         userConfirmed: Boolean,
         metadata: SmsVoucherMetadata = SmsVoucherMetadata()
     ): DraftPostingResult {
+        if (metadata.referenceDateInvalid) return rejected("Enter the reference date as YYYY-MM-DD, or leave it blank.")
         if (!userConfirmed) return rejected("Please confirm the proposed own-account transfer before posting.")
         if (outgoingDraftId.isBlank() || incomingDraftId.isBlank() || outgoingDraftId == incomingDraftId) {
             return rejected("Select two different SMS transactions for the transfer.")
@@ -1067,6 +1072,7 @@ class DraftTransactionPostingService(
         draftId: String
     ): DraftPostingResult {
 
+        if (metadata.referenceDateInvalid) return rejected("Enter the reference date as YYYY-MM-DD, or leave it blank.")
         if (draftId.isBlank()) {
             return rejected("Invalid SMS draft.")
         }

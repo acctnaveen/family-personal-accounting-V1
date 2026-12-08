@@ -594,6 +594,7 @@ fun SmsReviewScreen() {
                                             referenceDate = contraReferenceDate.trim().takeIf { it.isNotBlank() }?.let { value ->
                                                 runCatching { LocalDate.parse(value).atStartOfDay(IndianDateTime.zone).toInstant().toEpochMilli() }.getOrNull()
                                             },
+                                            referenceDateInvalid = contraReferenceDate.isNotBlank() && runCatching { LocalDate.parse(contraReferenceDate.trim()) }.isFailure,
                                             preparedBy = contraPreparedBy.trim().ifBlank { null },
                                             approvedBy = contraApprovedBy.trim().ifBlank { null }
                                         )
@@ -1408,6 +1409,7 @@ private fun SmsDraftCard(
             referenceDate = metadataReferenceDate.trim().takeIf { it.isNotBlank() }?.let { value ->
                 runCatching { LocalDate.parse(value).atStartOfDay(IndianDateTime.zone).toInstant().toEpochMilli() }.getOrNull()
             },
+            referenceDateInvalid = metadataReferenceDate.isNotBlank() && runCatching { LocalDate.parse(metadataReferenceDate.trim()) }.isFailure,
             preparedBy = metadataPreparedBy.trim().ifBlank { null },
             approvedBy = metadataApprovedBy.trim().ifBlank { null }
         )
