@@ -145,10 +145,10 @@ fun PostedVoucherDetailDialog(
                         )
                         Text(voucher.narration, style = MaterialTheme.typography.bodyMedium)
                         voucher.bookName?.takeIf { it.isNotBlank() }?.let { Text("Book: $it", style = MaterialTheme.typography.bodySmall) }
-                        Text("Mode: \${voucher.voucherMode.replace('_', ' ')}", style = MaterialTheme.typography.bodySmall)
+                        Text("Mode: ${voucher.voucherMode.replace('_', ' ')}", style = MaterialTheme.typography.bodySmall)
                         voucher.externalReference?.takeIf { it.isNotBlank() }?.let { Text("Reference: $it", style = MaterialTheme.typography.bodySmall) }
                         voucher.referenceDate?.let {
-                            Text("Reference date: \${historyDate(it)}", style = MaterialTheme.typography.bodySmall)
+                            Text("Reference date: ${historyDate(it)}", style = MaterialTheme.typography.bodySmall)
                         }
                         voucher.preparedBy?.takeIf { it.isNotBlank() }?.let { Text("Prepared by: $it", style = MaterialTheme.typography.bodySmall) }
                         voucher.approvedBy?.takeIf { it.isNotBlank() }?.let { Text("Approved by: $it", style = MaterialTheme.typography.bodySmall) }
