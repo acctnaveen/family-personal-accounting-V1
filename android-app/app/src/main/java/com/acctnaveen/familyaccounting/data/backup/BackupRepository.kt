@@ -80,8 +80,8 @@ class BackupRepository(context: Context) {
             val model = database.withTransaction {
 
                 BackupFileModel(
-                    backupFormatVersion = 4,
-                    databaseVersion = 22,
+                    backupFormatVersion = 5,
+                    databaseVersion = 23,
                     exportedAt = System.currentTimeMillis(),
 
                     ledgers = backupDao.getLedgers(),
