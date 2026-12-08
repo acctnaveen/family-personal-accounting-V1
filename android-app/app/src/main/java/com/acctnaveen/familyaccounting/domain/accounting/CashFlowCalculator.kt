@@ -84,12 +84,12 @@ class CashFlowCalculator {
 
         val detectedCashLedgerIds = cashLedgerIds
             ?: ledgers
-                .filter { isCashOrBankLedger(it) }
+                .filter { isCashOrBankLedger(it, ledgerMap) }
                 .map { it.ledgerId }
                 .toSet()
 
         require(detectedCashLedgerIds.isNotEmpty()) {
-            "No cash or bank ledgers found. Create a ledger with a recognizable cash or bank name."
+            "No cash or bank ledgers found. Mark at least one ledger as Cash & cash equivalents in its account subtype."
         }
 
         val unknownCashLedgerIds = detectedCashLedgerIds.filter {
@@ -376,31 +376,11 @@ class CashFlowCalculator {
     }
 
     private fun isCashOrBankLedger(
-        ledger: LedgerEntity
+        ledger: LedgerEntity,
+        ledgerMap: Map<String, LedgerEntity>
     ): Boolean {
-
-        if (ledger.accountType.trim().uppercase() !in setOf("ASSET", "ASSETS")) {
-            return false
-        }
-
-        val name = ledger.ledgerName
-            .trim()
-            .uppercase()
-
-        val keywords = listOf(
-            "CASH",
-            "BANK",
-            "CURRENT ACCOUNT",
-            "SAVINGS ACCOUNT",
-            "PETTY CASH",
-            "UPI WALLET",
-            "CASH IN HAND",
-            "CASH AT BANK"
-        )
-
-        return keywords.any { keyword ->
-            name.contains(keyword)
-        }
+        if (ledger.accountType.trim().uppercase() !in setOf("ASSET", "ASSETS")) return false
+        return effectiveAccountSubType(ledger, ledgerMap) == AccountSubType.CASH_EQUIVALENT
     }
 
     /**
@@ -412,38 +392,41 @@ class CashFlowCalculator {
         ledger: LedgerEntity,
         ledgerMap: Map<String, LedgerEntity>
     ): CashFlowCategory {
-        val type = ledger.accountType.trim().uppercase()
-        if (type in setOf("INCOME", "REVENUE", "SALES", "EXPENSE", "EXPENSES", "COST")) {
-            return CashFlowCategory.OPERATING
+        // Income and expense accounts are operating by their accounting class.
+        // Balance-sheet accounts are classified only by their explicit subtype.
+        when (ledger.accountType.trim().uppercase()) {
+            "INCOME", "REVENUE", "SALES", "EXPENSE", "EXPENSES", "COST" ->
+                return CashFlowCategory.OPERATING
         }
-        if (type in setOf("EQUITY", "CAPITAL", "OWNER'S EQUITY")) {
-            return CashFlowCategory.FINANCING
-        }
 
-        val ancestors = generateSequence(ledger.parentLedgerId) { parentId ->
-            ledgerMap[parentId]?.parentLedgerId
-        }.mapNotNull { parentId -> ledgerMap[parentId]?.ledgerName?.trim()?.uppercase() }
-            .toList()
-        val hierarchy = (ancestors + ledger.ledgerName.trim().uppercase()).joinToString(" ")
-
-        return when {
-            hierarchy.contains("INVESTMENTS AND DEPOSITS") ||
-                hierarchy.contains("PROPERTY AND PERSONAL ASSETS") ||
-                hierarchy.contains("MONEY RECEIVABLE") ||
-                hierarchy.contains("FIXED DEPOSIT") ||
-                hierarchy.contains("MUTUAL FUND") ||
-                hierarchy.contains("SHARES AND SECURITIES") ||
-                hierarchy.contains("GOLD AND JEWELLERY") ||
-                hierarchy.contains("LAND AND PROPERTY") ||
-                hierarchy.contains("VEHICLES") -> CashFlowCategory.INVESTING
-
-            hierarchy.contains("LONG-TERM LOANS") ||
-                hierarchy.contains("MONEY BORROWED") ||
-                hierarchy.contains("PERSONAL CAPITAL") ||
-                hierarchy.contains("EQUITY AND CAPITAL") -> CashFlowCategory.FINANCING
-
+        return when (effectiveAccountSubType(ledger, ledgerMap)) {
+            AccountSubType.INVESTMENT,
+            AccountSubType.FINANCING_RECEIVABLE -> CashFlowCategory.INVESTING
+            AccountSubType.BORROWING,
+            AccountSubType.CAPITAL -> CashFlowCategory.FINANCING
+            AccountSubType.OPERATING_PAYABLE,
+            AccountSubType.OPERATING -> CashFlowCategory.OPERATING
             else -> CashFlowCategory.UNCLASSIFIED
         }
+    }
+
+    /**
+     * A leaf may inherit a classification from an explicitly typed parent group.
+     * GENERAL means "inherit"; UNCLASSIFIED is an intentional stop marker.
+     * Ledger display names and codes are never inspected.
+     */
+    private fun effectiveAccountSubType(
+        ledger: LedgerEntity,
+        ledgerMap: Map<String, LedgerEntity>
+    ): String {
+        var current: LedgerEntity? = ledger
+        val visited = mutableSetOf<String>()
+        while (current != null && visited.add(current.ledgerId)) {
+            val subtype = current.accountSubType.trim().uppercase()
+            if (subtype != AccountSubType.GENERAL && subtype.isNotBlank()) return subtype
+            current = current.parentLedgerId?.let(ledgerMap::get)
+        }
+        return AccountSubType.UNCLASSIFIED
     }
 
     private fun addMovement(
