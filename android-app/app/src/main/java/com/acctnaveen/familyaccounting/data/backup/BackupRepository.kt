@@ -220,8 +220,8 @@ class BackupRepository(context: Context) {
     private suspend fun createRecoverySnapshot() {
         val model = database.withTransaction {
             BackupFileModel(
-                backupFormatVersion = 1,
-                databaseVersion = 19,
+                backupFormatVersion = 5,
+                databaseVersion = 23,
                 exportedAt = System.currentTimeMillis(),
                 ledgers = backupDao.getLedgers(),
                 vouchers = backupDao.getVouchers(),
