@@ -92,6 +92,11 @@ fun OpeningBalanceScreen(initialLedgerId: String? = null) {
     var amountText by remember {
         mutableStateOf("")
     }
+    var bookName by remember { mutableStateOf("Family Personal Accounts") }
+    var referenceNo by remember { mutableStateOf("") }
+    var referenceDate by remember { mutableStateOf("") }
+    var preparedBy by remember { mutableStateOf("") }
+    var approvedBy by remember { mutableStateOf("") }
 
     var isDebit by remember {
         mutableStateOf(true)
@@ -255,6 +260,17 @@ fun OpeningBalanceScreen(initialLedgerId: String? = null) {
                         .toLocalDate()
                 }"
             )
+        }
+
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Voucher Header", style = MaterialTheme.typography.titleMedium)
+                OutlinedTextField(value = bookName, onValueChange = { bookName = it }, label = { Text("Book / Family Name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(value = referenceNo, onValueChange = { referenceNo = it }, label = { Text("Reference / Document No. (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(value = referenceDate, onValueChange = { referenceDate = it }, label = { Text("Reference Date (YYYY-MM-DD, optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(value = preparedBy, onValueChange = { preparedBy = it }, label = { Text("Prepared By (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(value = approvedBy, onValueChange = { approvedBy = it }, label = { Text("Approved By (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            }
         }
 
         Card(
@@ -564,12 +580,22 @@ fun OpeningBalanceScreen(initialLedgerId: String? = null) {
                             .toInstant()
                             .toEpochMilli()
 
+                        val referenceDateMillis = referenceDate.trim().takeIf { it.isNotBlank() }?.let {
+                            java.time.LocalDate.parse(it)
+                                .atStartOfDay(ZoneId.of("Asia/Kolkata"))
+                                .toInstant().toEpochMilli()
+                        }
                         val result = service.postOpeningBalances(
                             context = context,
                             balances = inputs,
                             openingBalanceEquityLedgerId = selectedEquityId,
                             openingDate = localOpeningDate,
-                            narration = "Opening balances"
+                            narration = "Opening balances",
+                            externalReference = referenceNo,
+                            referenceDate = referenceDateMillis,
+                            bookName = bookName,
+                            preparedBy = preparedBy,
+                            approvedBy = approvedBy
                         )
 
                         message = result.message
