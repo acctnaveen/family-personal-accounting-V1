@@ -88,10 +88,14 @@ internal object VoucherLinkedSideEffectCoordinator {
                 .trim().uppercase()
             if (purpose !in loanPurposes) continue
             val partyName = draft.merchantOrParty?.trim().orEmpty()
-            if (partyName.isBlank()) continue
 
             if (!draft.loanRegisterEffectChecked) {
-                check(findLoanEffect(database, lines, partyName, purpose) == null) {
+                val possibleLegacyEffect = if (partyName.isBlank()) {
+                    hasAnyLoanRegisterForLines(database, lines)
+                } else {
+                    findLoanEffect(database, lines, partyName, purpose) != null
+                }
+                check(!possibleLegacyEffect) {
                     "This is a legacy loan voucher without an auditable register-effect link. Reconcile the loan register manually before reversing it."
                 }
                 continue
@@ -124,10 +128,14 @@ internal object VoucherLinkedSideEffectCoordinator {
                 .trim().uppercase()
             if (purpose !in loanPurposes) continue
             val partyName = draft.merchantOrParty?.trim().orEmpty()
-            if (partyName.isBlank()) continue
 
             if (!draft.loanRegisterEffectChecked) {
-                check(findLoanEffect(database, originalLines, partyName, purpose) == null) {
+                val possibleLegacyEffect = if (partyName.isBlank()) {
+                    hasAnyLoanRegisterForLines(database, originalLines)
+                } else {
+                    findLoanEffect(database, originalLines, partyName, purpose) != null
+                }
+                check(!possibleLegacyEffect) {
                     "This is a legacy loan voucher without an auditable register-effect link. Reconcile the loan register manually before correcting it."
                 }
                 continue
@@ -148,10 +156,16 @@ internal object VoucherLinkedSideEffectCoordinator {
                 "Loan register link for voucher $originalVoucherId does not match its posted amount. Reconcile the loan entry before correcting it."
             }
 
-            val replacementEffect = findLoanEffect(database, replacementLines, partyName, purpose)
-                ?: throw IllegalStateException(
-                    "The corrected voucher must retain a matching linked loan ledger for $partyName. No changes were saved."
-                )
+            val replacementEffect = if (partyName.isBlank()) {
+                if (originalLoan.linkedLedgerId in replacementLines.map { it.ledgerId }) {
+                    LoanEffect(originalLoan)
+                } else null
+            } else {
+                findLoanEffect(database, replacementLines, partyName, purpose)
+            } ?: throw IllegalStateException(
+                "The corrected voucher must retain a matching linked loan ledger for " +
+                    (partyName.ifBlank { originalLoan.partyName }) + ". No changes were saved."
+            )
             val replacementAmount = amountOnLoanLedger(
                 replacementLines,
                 replacementEffect.loan.linkedLedgerId!!,
@@ -175,6 +189,16 @@ internal object VoucherLinkedSideEffectCoordinator {
             )
         }
         return correctedDraftAmounts
+    }
+
+    private suspend fun hasAnyLoanRegisterForLines(
+        database: AppDatabase,
+        lines: List<JournalLineEntity>
+    ): Boolean {
+        val dao = database.personalLoanAccountDao()
+        return lines.map { it.ledgerId }.distinct().any { ledgerId ->
+            dao.findAllByLedgerId(ledgerId).isNotEmpty()
+        }
     }
 
     private suspend fun findLoanEffect(
@@ -207,7 +231,7 @@ internal object VoucherLinkedSideEffectCoordinator {
     ) {
         val expectedDirection = if (purpose in setOf("LOAN_REPAYMENT", "EMI_PAYMENT")) "TAKEN" else "GIVEN"
         check(loan.loanDirection.equals(expectedDirection, ignoreCase = true) &&
-            loan.partyName.trim().equals(partyName.trim(), ignoreCase = true) &&
+            (partyName.isBlank() || loan.partyName.trim().equals(partyName.trim(), ignoreCase = true)) &&
             loan.linkedLedgerId?.let { linkedLedgerId ->
                 linkedLedgerId in lines.map { it.ledgerId }
             } == true
