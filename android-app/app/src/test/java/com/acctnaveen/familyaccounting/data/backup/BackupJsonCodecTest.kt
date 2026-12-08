@@ -100,6 +100,7 @@ class BackupJsonCodecTest {
                     narration = "Family grocery expense",
                     externalReference = "UTR-1234567890",
                     referenceDate = 1735689600000L,
+                    referenceNumber = "INV-102",
                     voucherMode = "INVOICE_SINGLE",
                     bookName = "Naveen Family",
                     preparedBy = "Naveen",
