@@ -980,7 +980,7 @@ fun SmsReviewScreen() {
                     }
                 },
                 onSaveDraft = { amountPaise, party, narration, transactionDate ->
-                    if (amountPaise <= 0L || narration.isBlank() || editedTransactionDateMillis == null) {
+                    if (amountPaise <= 0L || narration.isBlank() || transactionDate < 0L) {
                         actionMessages[draft.draftId] = "Enter a valid amount and narration."
                     } else {
                         processingDrafts[draft.draftId] = true
@@ -1068,7 +1068,7 @@ fun SmsReviewScreen() {
                                     editedNarration = narration
                                 )
                                 val scheduleMessage = if (result.success) {
-                                    advanceSelectedSchedule(draft.draftId, draft.transactionDate)
+                                    advanceSelectedSchedule(draft.draftId, transactionDate)
                                 } else null
                                 actionMessages[draft.draftId] = result.message + scheduleMessage.orEmpty()
                             } catch (exception: CancellationException) {
