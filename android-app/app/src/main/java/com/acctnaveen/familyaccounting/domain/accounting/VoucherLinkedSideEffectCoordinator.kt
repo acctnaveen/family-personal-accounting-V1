@@ -90,12 +90,26 @@ internal object VoucherLinkedSideEffectCoordinator {
             val partyName = draft.merchantOrParty?.trim().orEmpty()
             if (partyName.isBlank()) continue
 
-            val effect = findLoanEffect(database, lines, partyName, purpose) ?: continue
-            val postedAmount = amountOnLoanLedger(lines, effect.loan.linkedLedgerId!!, purpose)
-            check(postedAmount == draft.amountPaise) {
+            if (!draft.loanRegisterEffectChecked) {
+                check(findLoanEffect(database, lines, partyName, purpose) == null) {
+                    "This is a legacy loan voucher without an auditable register-effect link. Reconcile the loan register manually before reversing it."
+                }
+                continue
+            }
+            if (!draft.loanRegisterEffectApplied) continue
+
+            val loanId = draft.loanRegisterEffectLoanId
+                ?: throw IllegalStateException("The posted loan voucher is missing its loan-register link.")
+            val loan = database.personalLoanAccountDao().getById(loanId)
+                ?: throw IllegalStateException("The linked personal-loan register no longer exists.")
+            validateLoanLink(loan, lines, partyName, purpose)
+            val postedAmount = amountOnLoanLedger(lines, loan.linkedLedgerId!!, purpose)
+            check(postedAmount == draft.loanRegisterEffectAmountPaise &&
+                postedAmount == draft.amountPaise
+            ) {
                 "Loan register link for voucher $voucherId does not match its posted amount. Reconcile the loan entry before reversing."
             }
-            restoreLoan(effect.loan, postedAmount, database)
+            restoreLoan(loan, postedAmount, database)
         }
     }
 
@@ -104,9 +118,9 @@ internal object VoucherLinkedSideEffectCoordinator {
         originalVoucherId: String,
         originalLines: List<JournalLineEntity>,
         replacementLines: List<JournalLineEntity>
-    ): Map<String, Long> {
+    ): Map<String, LoanEffectUpdate> {
         val drafts = database.draftTransactionDao().getPostedByVoucherId(originalVoucherId)
-        val correctedDraftAmounts = linkedMapOf<String, Long>()
+        val correctedDraftAmounts = linkedMapOf<String, LoanEffectUpdate>()
         for (draft in drafts) {
             val purpose = (draft.confirmedPurpose ?: draft.suggestedPurpose)
                 .trim().uppercase()
@@ -114,15 +128,28 @@ internal object VoucherLinkedSideEffectCoordinator {
             val partyName = draft.merchantOrParty?.trim().orEmpty()
             if (partyName.isBlank()) continue
 
-            val originalEffect = findLoanEffect(database, originalLines, partyName, purpose)
-                ?: continue
+            if (!draft.loanRegisterEffectChecked) {
+                check(findLoanEffect(database, originalLines, partyName, purpose) == null) {
+                    "This is a legacy loan voucher without an auditable register-effect link. Reconcile the loan register manually before correcting it."
+                }
+                continue
+            }
+            if (!draft.loanRegisterEffectApplied) continue
+
+            val originalLoanId = draft.loanRegisterEffectLoanId
+                ?: throw IllegalStateException("The posted loan voucher is missing its loan-register link.")
+            val originalLoan = database.personalLoanAccountDao().getById(originalLoanId)
+                ?: throw IllegalStateException("The linked personal-loan register no longer exists.")
+            validateLoanLink(originalLoan, originalLines, partyName, purpose)
             val originalAmount = amountOnLoanLedger(
                 originalLines,
-                originalEffect.loan.linkedLedgerId!!,
+                originalLoan.linkedLedgerId!!,
                 purpose
             )
-            check(originalAmount == draft.amountPaise) {
-                "Loan register link for voucher $originalVoucherId does not match its posted amount. Correct the loan entry through a matching loan ledger."
+            check(originalAmount == draft.loanRegisterEffectAmountPaise &&
+                originalAmount == draft.amountPaise
+            ) {
+                "Loan register link for voucher $originalVoucherId does not match its posted amount. Reconcile the loan entry before correcting it."
             }
 
             val replacementEffect = findLoanEffect(database, replacementLines, partyName, purpose)
@@ -135,9 +162,12 @@ internal object VoucherLinkedSideEffectCoordinator {
                 purpose
             )
 
-            restoreLoan(originalEffect.loan, originalAmount, database)
+            restoreLoan(originalLoan, originalAmount, database)
             applyLoanMovement(replacementEffect.loan, replacementAmount, database)
-            correctedDraftAmounts[draft.draftId] = replacementAmount
+            correctedDraftAmounts[draft.draftId] = LoanEffectUpdate(
+                loanId = replacementEffect.loan.loanId,
+                amountPaise = replacementAmount
+            )
         }
         return correctedDraftAmounts
     }
@@ -162,6 +192,21 @@ internal object VoucherLinkedSideEffectCoordinator {
             "The matched personal-loan register has no linked ledger."
         }
         return LoanEffect(loan)
+    }
+
+    private fun validateLoanLink(
+        loan: PersonalLoanAccountEntity,
+        lines: List<JournalLineEntity>,
+        partyName: String,
+        purpose: String
+    ) {
+        val expectedDirection = if (purpose == "LOAN_REPAYMENT") "TAKEN" else "GIVEN"
+        check(loan.loanDirection.equals(expectedDirection, ignoreCase = true) &&
+            loan.partyName.equals(partyName, ignoreCase = true) &&
+            loan.linkedLedgerId in lines.map { it.ledgerId }
+        ) {
+            "The stored personal-loan register link no longer matches the posted voucher. Reconcile it before continuing."
+        }
     }
 
     private fun amountOnLoanLedger(
@@ -282,4 +327,5 @@ internal object VoucherLinkedSideEffectCoordinator {
     }
 
     private data class LoanEffect(val loan: PersonalLoanAccountEntity)
+    data class LoanEffectUpdate(val loanId: String, val amountPaise: Long)
 }
