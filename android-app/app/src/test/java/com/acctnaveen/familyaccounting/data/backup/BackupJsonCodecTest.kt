@@ -210,9 +210,7 @@ class BackupJsonCodecTest {
                     voucherId = "VOUCHER-001",
                     memberId = "MEMBER-HOUSEHOLD",
                     allocatedAmountPaise = 50000L,
-                    allocationType = "SHARED",
-                    isActive = false,
-                    removedAt = 1735862400000L
+                    allocationType = "SHARED"
                 )
             ),
             bankStatementTransactions = sampleBankRows(),
@@ -358,8 +356,6 @@ class BackupJsonCodecTest {
             removedAt = 1735862400000L
         )
         val reversedVoucherModel = base.copy(
-            journalEntries = emptyList(),
-            journalLines = emptyList(),
             expenseAllocations = listOf(inactiveAllocation)
         )
 
