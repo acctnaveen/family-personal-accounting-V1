@@ -283,6 +283,7 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
                         if (newType != selectedType) {
                             selectedType = newType
                             singleEntryMode = newType !in setOf(VoucherType.JOURNAL.name, VoucherType.SALES.name, VoucherType.PURCHASE.name)
+                            invoiceMode = newType in setOf(VoucherType.SALES.name, VoucherType.PURCHASE.name)
                             selectedAccountId = ""
                             lines.clear()
                             lines.add(VoucherLineInput())
