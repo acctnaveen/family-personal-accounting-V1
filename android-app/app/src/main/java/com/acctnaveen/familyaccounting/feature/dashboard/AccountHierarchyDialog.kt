@@ -182,7 +182,18 @@ fun AccountHierarchyDialog(
                                     .padding(vertical = 10.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("All transactions here", style = MaterialTheme.typography.titleSmall)
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text("All transactions here", style = MaterialTheme.typography.titleSmall)
+                                    currentParentId?.let { parentId ->
+                                        byId[parentId]?.let { parent ->
+                                            Text(
+                                                "Group total: ${formatHierarchyBalance(balances[parentId], parent)}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
                                 Text("View  ›", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                             }
                             HorizontalDivider()
