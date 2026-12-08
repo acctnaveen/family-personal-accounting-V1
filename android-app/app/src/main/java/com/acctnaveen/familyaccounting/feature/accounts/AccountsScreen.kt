@@ -54,8 +54,6 @@ fun AccountsScreen(externalRefreshKey: Int = 0) {
             0 -> AccountsOverview(onSelect = { selectedSection = it })
             1 -> LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item { OpeningBalanceScreen(initialLedgerId = openingBalanceFocusLedgerId) }
-                item { androidx.compose.material3.HorizontalDivider() }
-                item { PostedOpeningBalanceCorrectionScreen(initialLedgerId = openingBalanceFocusLedgerId) }
             }
             2 -> LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 item { SectionIntro("Chart of Accounts", "Create and manage personal ledgers under Assets, Liabilities, Equity, Income and Expenses. Group headings cannot receive postings.") }
