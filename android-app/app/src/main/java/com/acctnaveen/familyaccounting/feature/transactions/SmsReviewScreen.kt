@@ -45,6 +45,7 @@ import com.acctnaveen.familyaccounting.domain.accounting.FinancialScheduleMatch
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialScheduleMatcher
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialScheduleOccurrenceCalculator
 import com.acctnaveen.familyaccounting.domain.accounting.DraftTransactionPostingService
+import com.acctnaveen.familyaccounting.domain.accounting.IndianDateTime
 import com.acctnaveen.familyaccounting.domain.accounting.SmsCrossChannelDuplicateMatcher
 import com.acctnaveen.familyaccounting.domain.accounting.SmsDuplicateResolutionService
 import com.acctnaveen.familyaccounting.domain.accounting.MerchantCategoryRuleService
@@ -55,6 +56,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -992,8 +994,8 @@ fun SmsReviewScreen() {
                         }
                     }
                 },
-                onSaveDraft = { amountPaise, party, narration ->
-                    if (amountPaise <= 0L || narration.isBlank()) {
+                onSaveDraft = { amountPaise, party, narration, transactionDate ->
+                    if (amountPaise <= 0L || narration.isBlank() || editedTransactionDateMillis == null) {
                         actionMessages[draft.draftId] = "Enter a valid amount and narration."
                     } else {
                         processingDrafts[draft.draftId] = true
@@ -1008,6 +1010,7 @@ fun SmsReviewScreen() {
                                             amountPaise = amountPaise,
                                             merchantOrParty = party.trim().ifBlank { null },
                                             narration = narration.trim(),
+                                            transactionDate = transactionDate,
                                             updatedAt = System.currentTimeMillis()
                                         )
                                     )
@@ -1058,7 +1061,7 @@ fun SmsReviewScreen() {
                         }
                     }
                 },
-                onPostCardPurchase = { expenseLedgerId, amountPaise, party, narration ->
+                onPostCardPurchase = { expenseLedgerId, amountPaise, party, narration, transactionDate ->
                     if (selectedCategory.isBlank()) {
                         actionMessages[draft.draftId] = "Select the credit-card liability ledger first."
                     } else if (expenseLedgerId.isBlank()) {
@@ -1067,6 +1070,9 @@ fun SmsReviewScreen() {
                         processingDrafts[draft.draftId] = true
                         scope.launch {
                             try {
+                                val currentDraft = draftDao.getById(draft.draftId)
+                                if (currentDraft == null) error("SMS draft no longer exists.")
+                                draftDao.update(currentDraft.copy(transactionDate = transactionDate, updatedAt = System.currentTimeMillis()))
                                 val result = postingService.postCardPurchaseDraft(
                                     context = context,
                                     draftId = draft.draftId,
@@ -1090,7 +1096,7 @@ fun SmsReviewScreen() {
                         }
                     }
                 },
-                onPostEmi = { principal, interest, charges, interestLedgerId, chargesLedgerId, amountPaise, party, narration ->
+                onPostEmi = { principal, interest, charges, interestLedgerId, chargesLedgerId, amountPaise, party, narration, transactionDate ->
                     if (selectedBank.isBlank()) {
                         actionMessages[draft.draftId] = "Select or link the bank account first."
                     } else if (selectedCategory.isBlank()) {
@@ -1099,6 +1105,9 @@ fun SmsReviewScreen() {
                         processingDrafts[draft.draftId] = true
                         scope.launch {
                             try {
+                                val currentDraft = draftDao.getById(draft.draftId)
+                                if (currentDraft == null) error("SMS draft no longer exists.")
+                                draftDao.update(currentDraft.copy(transactionDate = transactionDate, updatedAt = System.currentTimeMillis()))
                                 val result = postingService.postEmiDraft(
                                     context = context,
                                     draftId = draft.draftId,
@@ -1127,10 +1136,13 @@ fun SmsReviewScreen() {
                         }
                     }
                 },
-                onPostManual = { debitLedgerId, creditLedgerId, amountPaise, party, narration ->
+                onPostManual = { debitLedgerId, creditLedgerId, amountPaise, party, narration, transactionDate ->
                     processingDrafts[draft.draftId] = true
                     scope.launch {
                         try {
+                            val currentDraft = draftDao.getById(draft.draftId)
+                            if (currentDraft == null) error("SMS draft no longer exists.")
+                            draftDao.update(currentDraft.copy(transactionDate = transactionDate, updatedAt = System.currentTimeMillis()))
                             val result = postingService.postDraft(
                                 context = context,
                                 draftId = draft.draftId,
@@ -1154,7 +1166,7 @@ fun SmsReviewScreen() {
                         }
                     }
                 },
-                onPost = { amountPaise, party, narration ->
+                onPost = { amountPaise, party, narration, transactionDate ->
                     if ((draft.confirmedPurpose ?: draft.suggestedPurpose) == "EMI_PAYMENT") {
                         actionMessages[draft.draftId] = "Use the EMI split panel to confirm principal, interest and charges."
                         return@SmsDraftCard
@@ -1181,6 +1193,7 @@ fun SmsReviewScreen() {
                                     amountPaise = amountPaise,
                                     merchantOrParty = party.trim().ifBlank { null },
                                     narration = narration.trim(),
+                                    transactionDate = transactionDate,
                                     updatedAt = System.currentTimeMillis()
                                 )
                                 draftDao.update(corrected)
@@ -1268,14 +1281,14 @@ private fun SmsDraftCard(
     suggestedInterestLedgerId: String?,
     onScheduleSelected: (String) -> Unit,
     onPurposeSelected: (String) -> Unit,
-    onSaveDraft: (Long, String, String) -> Unit,
+    onSaveDraft: (Long, String, String, Long) -> Unit,
     onBankSelected: (String) -> Unit,
     onCategorySelected: (String) -> Unit,
     onSaveCategoryRule: () -> Unit,
-    onPostEmi: (Long, Long, Long, String, String, Long, String, String) -> Unit,
-    onPostCardPurchase: (String, Long, String, String) -> Unit,
-    onPostManual: (String, String, Long, String, String) -> Unit,
-    onPost: (Long, String, String) -> Unit,
+    onPostEmi: (Long, Long, Long, String, String, Long, String, String, Long) -> Unit,
+    onPostCardPurchase: (String, Long, String, String, Long) -> Unit,
+    onPostManual: (String, String, Long, String, String, Long) -> Unit,
+    onPost: (Long, String, String, Long) -> Unit,
     onIgnore: () -> Unit
 ) {
 
@@ -1328,6 +1341,12 @@ private fun SmsDraftCard(
         !specialWorkflowRequired && !isEmiWorkflow && !isCardPurchaseWorkflow &&
         (!needsPurposeConfirmation || selectedPurpose.isNotBlank())
 
+    var editedTransactionDate by remember(draft.draftId) {
+        mutableStateOf(Instant.ofEpochMilli(draft.transactionDate).atZone(IndianDateTime.zone).toLocalDate().toString())
+    }
+    val editedTransactionDateMillis = runCatching {
+        LocalDate.parse(editedTransactionDate.trim()).atStartOfDay(IndianDateTime.zone).toInstant().toEpochMilli()
+    }.getOrNull()
     var editedAmount by remember(draft.draftId) {
         mutableStateOf(BigDecimal.valueOf(draft.amountPaise, 2).toPlainString())
     }
@@ -1585,6 +1604,14 @@ private fun SmsDraftCard(
 
             Text("Correct extracted details before posting", style = MaterialTheme.typography.titleSmall)
             OutlinedTextField(
+                value = editedTransactionDate,
+                onValueChange = { editedTransactionDate = it },
+                label = { Text("Transaction date (YYYY-MM-DD)") },
+                supportingText = { Text("This date will be used for voucher numbering, financial year and reports.") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
                 value = editedAmount,
                 onValueChange = { editedAmount = it },
                 label = { Text("Transaction amount (₹)") },
@@ -1609,11 +1636,11 @@ private fun SmsDraftCard(
             OutlinedButton(
                 onClick = {
                     editedAmountPaise?.let {
-                        onSaveDraft(it, editedParty, editedNarration)
+                        editedTransactionDateMillis?.let { date -> onSaveDraft(it, editedParty, editedNarration, date) }
                     }
                 },
                 enabled = !isProcessing && editedAmountPaise != null &&
-                    editedAmountPaise > 0L && editedNarration.isNotBlank(),
+                    editedAmountPaise > 0L && editedNarration.isNotBlank() && editedTransactionDateMillis != null,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Save Draft Corrections")
@@ -1716,7 +1743,8 @@ private fun SmsDraftCard(
                         onPostEmi(
                             emiPrincipalPaise!!, emiInterestPaise!!, emiChargesPaise!!,
                             emiInterestLedgerId, emiChargesLedgerId,
-                            editedAmountPaise ?: 0L, editedParty, editedNarration
+                            editedAmountPaise ?: 0L, editedParty, editedNarration,
+                            editedTransactionDateMillis ?: draft.transactionDate
                         )
                     },
                     enabled = !isProcessing && splitMatches &&
@@ -1755,7 +1783,7 @@ private fun SmsDraftCard(
                 Button(
                     onClick = {
                         val amountPaise = editedAmountPaise ?: return@Button
-                        onPostCardPurchase(selectedCardExpenseLedgerId, amountPaise, editedParty, editedNarration)
+                        onPostCardPurchase(selectedCardExpenseLedgerId, amountPaise, editedParty, editedNarration, editedTransactionDateMillis ?: draft.transactionDate)
                     },
                     enabled = !isProcessing && selectedCategoryLedgerId.isNotBlank() &&
                         selectedCardExpenseLedgerId.isNotBlank() && editedAmountPaise != null && editedAmountPaise > 0L && editedNarration.isNotBlank(),
@@ -1881,7 +1909,7 @@ private fun SmsDraftCard(
                 Button(
                     onClick = {
                         val amountPaise = editedAmountPaise ?: return@Button
-                        onPostManual(manualDebitLedgerId, manualCreditLedgerId, amountPaise, editedParty, editedNarration)
+                        onPostManual(manualDebitLedgerId, manualCreditLedgerId, amountPaise, editedParty, editedNarration, editedTransactionDateMillis ?: draft.transactionDate)
                     },
                     enabled = !isProcessing && manualDebitLedgerId.isNotBlank() &&
                         manualCreditLedgerId.isNotBlank() && manualDebitLedgerId != manualCreditLedgerId &&
@@ -1942,7 +1970,7 @@ private fun SmsDraftCard(
             Button(
                 onClick = {
                     val amountPaise = editedAmountPaise ?: return@Button
-                    onPost(amountPaise, editedParty, editedNarration)
+                    onPost(amountPaise, editedParty, editedNarration, editedTransactionDateMillis ?: draft.transactionDate)
                 },
                 enabled = !isProcessing &&
                     canPost &&
