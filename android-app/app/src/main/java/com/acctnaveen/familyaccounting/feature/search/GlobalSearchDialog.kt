@@ -104,7 +104,7 @@ fun GlobalSearchDialog(
                     term.isBlank() -> Text("Search posted vouchers, ledger names/codes and SMS drafts.")
                     rows.isEmpty() -> Text("No matching records found.")
                     else -> LazyColumn(
-                        modifier = Modifier.heightIn(max = 420.dp),
+                        modifier = Modifier.heightIn(max = 260.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         items(rows) { row ->
