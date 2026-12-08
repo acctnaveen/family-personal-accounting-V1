@@ -98,6 +98,7 @@ class VoucherCorrectionServiceTest {
         assertEquals(1L, reversalEntry.postingSequence)
         assertEquals(2L, replacementEntry.postingSequence)
         assertEquals("UTR-123456", replacement.externalReference)
+        assertEquals("INV-ORIGINAL", replacement.referenceNumber)
         assertEquals(null, database.voucherDao().getById("original")?.externalReference)
         assertEquals("ACCOUNTING_SINGLE", replacement.voucherMode)
         assertEquals("Family Ledger", replacement.bookName)
@@ -179,6 +180,7 @@ class VoucherCorrectionServiceTest {
                 voucherDate = 1_700_000_000_000L,
                 narration = "Original grocery purchase",
                 externalReference = "UTR-123456",
+                referenceNumber = "INV-ORIGINAL",
                 voucherMode = "ACCOUNTING_SINGLE",
                 bookName = "Family Ledger",
                 preparedBy = "Naveen"
