@@ -1108,7 +1108,7 @@ fun SmsReviewScreen() {
                                     editedNarration = narration
                                 )
                                 val scheduleMessage = if (result.success) {
-                                    advanceSelectedSchedule(draft.draftId, draft.transactionDate)
+                                    advanceSelectedSchedule(draft.draftId, transactionDate)
                                 } else null
                                 actionMessages[draft.draftId] = result.message + scheduleMessage.orEmpty()
                             } catch (exception: CancellationException) {
@@ -1139,7 +1139,7 @@ fun SmsReviewScreen() {
                                 editedNarration = narration
                             )
                             val scheduleMessage = if (result.success) {
-                                advanceSelectedSchedule(draft.draftId, draft.transactionDate)
+                                advanceSelectedSchedule(draft.draftId, transactionDate)
                             } else null
                             actionMessages[draft.draftId] = result.message + scheduleMessage.orEmpty()
                         } catch (exception: CancellationException) {
