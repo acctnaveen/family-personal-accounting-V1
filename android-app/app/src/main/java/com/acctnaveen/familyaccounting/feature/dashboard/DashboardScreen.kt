@@ -194,26 +194,19 @@ fun DashboardScreen(
                 try {
                     val result = withContext(Dispatchers.IO) {
                         val indiaZone = ZoneId.of("Asia/Kolkata")
-                        val today = LocalDate.now(indiaZone)
-                        val financialYearStart = if (today.monthValue >= 4) {
-                            LocalDate.of(today.year, 4, 1)
-                        } else {
-                            LocalDate.of(today.year - 1, 4, 1)
-                        }
-                        val fromDate = when (dateFilterMode) {
-                            "UP_TO_TODAY" -> financialYearStart
-                            "CUSTOM" -> selectedFromDateMillis?.let {
+                        val dateRange = resolveDashboardDateRange(
+                            mode = dateFilterMode,
+                            today = LocalDate.now(indiaZone),
+                            fromDate = selectedFromDateMillis?.let {
                                 Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()
-                            } ?: today
-                            else -> today
-                        }
-                        val toDate = if (dateFilterMode == "CUSTOM") {
-                            selectedToDateMillis?.let {
+                            },
+                            toDate = selectedToDateMillis?.let {
                                 Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()
-                            } ?: fromDate
-                        } else today
-                        val rangeStartMillis = fromDate.atStartOfDay(indiaZone).toInstant().toEpochMilli()
-                        val asOfDate = toDate.plusDays(1).atStartOfDay(indiaZone).toInstant().toEpochMilli() - 1L
+                            },
+                            zone = indiaZone
+                        )
+                        val rangeStartMillis = dateRange.startInclusiveMillis
+                        val asOfDate = dateRange.endInclusiveMillis
 
                         val reports = FinancialReportRepository(context.applicationContext)
                             .getReports(rangeStartMillis, asOfDate)
@@ -410,21 +403,21 @@ fun DashboardScreen(
     ) {
         val data = dashboardData ?: DashboardData()
         val dashboardZone = ZoneId.of("Asia/Kolkata")
-        val today = LocalDate.now(dashboardZone)
-        val financialYearStart = if (today.monthValue >= 4) LocalDate.of(today.year, 4, 1)
-            else LocalDate.of(today.year - 1, 4, 1)
-        val displayedFrom = when (dateFilterMode) {
-            "UP_TO_TODAY" -> financialYearStart
-            "CUSTOM" -> selectedFromDateMillis?.let {
+        val dateRange = resolveDashboardDateRange(
+            mode = dateFilterMode,
+            today = LocalDate.now(dashboardZone),
+            fromDate = selectedFromDateMillis?.let {
                 Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()
-            } ?: today
-            else -> today
-        }
-        val displayedTo = if (dateFilterMode == "CUSTOM") {
-            selectedToDateMillis?.let { Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() } ?: displayedFrom
-        } else today
-        val rangeStartMillis = displayedFrom.atStartOfDay(dashboardZone).toInstant().toEpochMilli()
-        val asOfDate = displayedTo.plusDays(1).atStartOfDay(dashboardZone).toInstant().toEpochMilli() - 1L
+            },
+            toDate = selectedToDateMillis?.let {
+                Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()
+            },
+            zone = dashboardZone
+        )
+        val displayedFrom = dateRange.fromDate
+        val displayedTo = dateRange.toDate
+        val rangeStartMillis = dateRange.startInclusiveMillis
+        val asOfDate = dateRange.endInclusiveMillis
         val dateFormatter = DateTimeFormatter.ofPattern("dd MMM yyyy", Locale("en", "IN"))
         val statusDateLabel = when (dateFilterMode) {
             "UP_TO_TODAY" -> "FY ${financialYearStart.year}-${(financialYearStart.year + 1).toString().takeLast(2)} • Up to ${displayedTo.format(dateFormatter)}"
@@ -459,7 +452,7 @@ fun DashboardScreen(
         }
 
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             FilterChip(selected = dateFilterMode == "TODAY", onClick = { dateFilterMode = "TODAY" }, label = { Text("Today") })
