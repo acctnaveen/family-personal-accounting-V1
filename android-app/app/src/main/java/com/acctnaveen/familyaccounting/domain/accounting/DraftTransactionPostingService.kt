@@ -536,6 +536,7 @@ class DraftTransactionPostingService(
                             )
                             loanRegisterEffectLoanId = loan.loanId
                             loanRegisterEffectApplied = true
+                            loanRegisterPreviousStatus = loan.status
                         }
                     }
                 }
