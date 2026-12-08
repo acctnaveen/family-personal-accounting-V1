@@ -67,6 +67,7 @@ fun QuickLoanTransactionSection() {
     var loanLedgerId by remember { mutableStateOf("") }
     var selectedLoanId by remember { mutableStateOf("") }
     var partyName by remember { mutableStateOf("") }
+    var transactionDate by remember { mutableStateOf(LocalDate.now(IndianDateTime.zone).toString()) }
     var amount by remember { mutableStateOf("") }
     var narration by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
@@ -239,6 +240,14 @@ fun QuickLoanTransactionSection() {
             }
 
             OutlinedTextField(
+                value = transactionDate,
+                onValueChange = { transactionDate = it; message = "" },
+                label = { Text("Transaction date (YYYY-MM-DD)") },
+                supportingText = { Text("The selected date determines the voucher number and financial year.") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
                 value = amount,
                 onValueChange = { amount = it; message = "" },
                 label = { Text("Amount (₹)") },
@@ -268,8 +277,11 @@ fun QuickLoanTransactionSection() {
                     val validAmount = amountPaise
                     val party = if (action == PersonalLoanAction.GIVEN || action == PersonalLoanAction.RECEIVED) partyName.trim()
                         else selectedLoan?.partyName.orEmpty()
+                    val selectedDate = runCatching { LocalDate.parse(transactionDate.trim()) }.getOrNull()
                     if (validAmount == null || validAmount <= 0L) {
                         message = "Enter a valid amount with up to two decimal places."
+                    } else if (selectedDate == null) {
+                        message = "Enter a valid transaction date in YYYY-MM-DD format."
                     } else if (selectedBank == null) {
                         message = "Select the bank or cash account."
                     } else if ((action == PersonalLoanAction.GIVEN || action == PersonalLoanAction.RECEIVED) && (party.isBlank() || selectedLoanLedger == null)) {
@@ -283,8 +295,7 @@ fun QuickLoanTransactionSection() {
                         message = ""
                         scope.launch {
                             try {
-                                val date = LocalDate.now(IndianDateTime.zone)
-                                val dateMillis = IndianDateTime.startOfDay(date)
+                                val dateMillis = IndianDateTime.startOfDay(selectedDate)
                                 val entryId = UUID.randomUUID().toString()
                                 val voucherId = UUID.randomUUID().toString()
                                 val loanLedger = selectedLoan?.linkedLedgerId?.let { id -> ledgers.firstOrNull { it.ledgerId == id } }

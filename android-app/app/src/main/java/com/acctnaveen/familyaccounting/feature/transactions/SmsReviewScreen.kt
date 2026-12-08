@@ -39,12 +39,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.core.ui.components.FinanceScreenHero
+import com.acctnaveen.familyaccounting.feature.accounts.LedgerPickerWithCreate
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialScheduleMatch
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialScheduleMatcher
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialScheduleOccurrenceCalculator
 import com.acctnaveen.familyaccounting.domain.accounting.DraftTransactionPostingService
+import com.acctnaveen.familyaccounting.domain.accounting.SmsBankAccountSetupService
+import com.acctnaveen.familyaccounting.domain.accounting.IndianDateTime
 import com.acctnaveen.familyaccounting.domain.accounting.SmsCrossChannelDuplicateMatcher
 import com.acctnaveen.familyaccounting.domain.accounting.SmsDuplicateResolutionService
 import com.acctnaveen.familyaccounting.domain.accounting.MerchantCategoryRuleService
@@ -55,6 +58,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -881,28 +885,11 @@ fun SmsReviewScreen() {
                 }
             }
 
-            val categoryLedgers = ledgers.filter { ledger ->
-                val correctGroup = ledger.accountType.equals(
-                    expectedCategoryType,
-                    ignoreCase = true
-                ) && ledger.ledgerId !in parentLedgerIds
-                val subtype = com.acctnaveen.familyaccounting.domain.accounting.AccountingRules.subTypeOf(ledger)
-                val correctPurposeLedger = when (purpose) {
-                    "LOAN_GIVEN", "LOAN_RECOVERY" ->
-                        subtype in setOf(
-                            com.acctnaveen.familyaccounting.domain.accounting.AccountSubType.RECEIVABLE,
-                            com.acctnaveen.familyaccounting.domain.accounting.AccountSubType.GENERAL
-                        )
-                    "CASH_WITHDRAWAL", "CASH_DEPOSIT" ->
-                        subtype == com.acctnaveen.familyaccounting.domain.accounting.AccountSubType.CASH
-                    "LOAN_RECEIVED", "LOAN_REPAYMENT" ->
-                        subtype == com.acctnaveen.familyaccounting.domain.accounting.AccountSubType.LOAN
-                    "CARD_BILL_SETTLEMENT" ->
-                        subtype == com.acctnaveen.familyaccounting.domain.accounting.AccountSubType.CREDIT_CARD
-                    else -> true
-                }
-                correctGroup && correctPurposeLedger
-            }
+            // Keep the recommended account type at the top, but never hide other
+            // postable ledgers. If the user selects a different classification,
+            // the draft switches to explicit Dr/Cr mapping instead of blocking
+            // the user behind an incorrect purpose-to-account suggestion.
+            val categoryLedgers = ledgers.filter { it.isActive }
 
             val selectedBank =
                 selectedBankLedgers[draft.draftId].orEmpty()
@@ -992,8 +979,8 @@ fun SmsReviewScreen() {
                         }
                     }
                 },
-                onSaveDraft = { amountPaise, party, narration ->
-                    if (amountPaise <= 0L || narration.isBlank()) {
+                onSaveDraft = { amountPaise, party, narration, transactionDate ->
+                    if (amountPaise <= 0L || narration.isBlank() || transactionDate < 0L) {
                         actionMessages[draft.draftId] = "Enter a valid amount and narration."
                     } else {
                         processingDrafts[draft.draftId] = true
@@ -1008,6 +995,7 @@ fun SmsReviewScreen() {
                                             amountPaise = amountPaise,
                                             merchantOrParty = party.trim().ifBlank { null },
                                             narration = narration.trim(),
+                                            transactionDate = transactionDate,
                                             updatedAt = System.currentTimeMillis()
                                         )
                                     )
@@ -1058,7 +1046,7 @@ fun SmsReviewScreen() {
                         }
                     }
                 },
-                onPostCardPurchase = { expenseLedgerId, amountPaise, party, narration ->
+                onPostCardPurchase = { expenseLedgerId, amountPaise, party, narration, transactionDate ->
                     if (selectedCategory.isBlank()) {
                         actionMessages[draft.draftId] = "Select the credit-card liability ledger first."
                     } else if (expenseLedgerId.isBlank()) {
@@ -1067,6 +1055,9 @@ fun SmsReviewScreen() {
                         processingDrafts[draft.draftId] = true
                         scope.launch {
                             try {
+                                val currentDraft = draftDao.getById(draft.draftId)
+                                if (currentDraft == null) error("SMS draft no longer exists.")
+                                draftDao.update(currentDraft.copy(transactionDate = transactionDate, updatedAt = System.currentTimeMillis()))
                                 val result = postingService.postCardPurchaseDraft(
                                     context = context,
                                     draftId = draft.draftId,
@@ -1077,7 +1068,7 @@ fun SmsReviewScreen() {
                                     editedNarration = narration
                                 )
                                 val scheduleMessage = if (result.success) {
-                                    advanceSelectedSchedule(draft.draftId, draft.transactionDate)
+                                    advanceSelectedSchedule(draft.draftId, transactionDate)
                                 } else null
                                 actionMessages[draft.draftId] = result.message + scheduleMessage.orEmpty()
                             } catch (exception: CancellationException) {
@@ -1090,7 +1081,7 @@ fun SmsReviewScreen() {
                         }
                     }
                 },
-                onPostEmi = { principal, interest, charges, interestLedgerId, chargesLedgerId, amountPaise, party, narration ->
+                onPostEmi = { principal, interest, charges, interestLedgerId, chargesLedgerId, amountPaise, party, narration, transactionDate ->
                     if (selectedBank.isBlank()) {
                         actionMessages[draft.draftId] = "Select or link the bank account first."
                     } else if (selectedCategory.isBlank()) {
@@ -1099,6 +1090,9 @@ fun SmsReviewScreen() {
                         processingDrafts[draft.draftId] = true
                         scope.launch {
                             try {
+                                val currentDraft = draftDao.getById(draft.draftId)
+                                if (currentDraft == null) error("SMS draft no longer exists.")
+                                draftDao.update(currentDraft.copy(transactionDate = transactionDate, updatedAt = System.currentTimeMillis()))
                                 val result = postingService.postEmiDraft(
                                     context = context,
                                     draftId = draft.draftId,
@@ -1114,7 +1108,7 @@ fun SmsReviewScreen() {
                                     editedNarration = narration
                                 )
                                 val scheduleMessage = if (result.success) {
-                                    advanceSelectedSchedule(draft.draftId, draft.transactionDate)
+                                    advanceSelectedSchedule(draft.draftId, transactionDate)
                                 } else null
                                 actionMessages[draft.draftId] = result.message + scheduleMessage.orEmpty()
                             } catch (exception: CancellationException) {
@@ -1127,10 +1121,13 @@ fun SmsReviewScreen() {
                         }
                     }
                 },
-                onPostManual = { debitLedgerId, creditLedgerId, amountPaise, party, narration ->
+                onPostManual = { debitLedgerId, creditLedgerId, amountPaise, party, narration, transactionDate ->
                     processingDrafts[draft.draftId] = true
                     scope.launch {
                         try {
+                            val currentDraft = draftDao.getById(draft.draftId)
+                            if (currentDraft == null) error("SMS draft no longer exists.")
+                            draftDao.update(currentDraft.copy(transactionDate = transactionDate, updatedAt = System.currentTimeMillis()))
                             val result = postingService.postDraft(
                                 context = context,
                                 draftId = draft.draftId,
@@ -1142,7 +1139,7 @@ fun SmsReviewScreen() {
                                 editedNarration = narration
                             )
                             val scheduleMessage = if (result.success) {
-                                advanceSelectedSchedule(draft.draftId, draft.transactionDate)
+                                advanceSelectedSchedule(draft.draftId, transactionDate)
                             } else null
                             actionMessages[draft.draftId] = result.message + scheduleMessage.orEmpty()
                         } catch (exception: CancellationException) {
@@ -1154,7 +1151,7 @@ fun SmsReviewScreen() {
                         }
                     }
                 },
-                onPost = { amountPaise, party, narration ->
+                onPost = { amountPaise, party, narration, transactionDate ->
                     if ((draft.confirmedPurpose ?: draft.suggestedPurpose) == "EMI_PAYMENT") {
                         actionMessages[draft.draftId] = "Use the EMI split panel to confirm principal, interest and charges."
                         return@SmsDraftCard
@@ -1181,6 +1178,7 @@ fun SmsReviewScreen() {
                                     amountPaise = amountPaise,
                                     merchantOrParty = party.trim().ifBlank { null },
                                     narration = narration.trim(),
+                                    transactionDate = transactionDate,
                                     updatedAt = System.currentTimeMillis()
                                 )
                                 draftDao.update(corrected)
@@ -1268,14 +1266,14 @@ private fun SmsDraftCard(
     suggestedInterestLedgerId: String?,
     onScheduleSelected: (String) -> Unit,
     onPurposeSelected: (String) -> Unit,
-    onSaveDraft: (Long, String, String) -> Unit,
+    onSaveDraft: (Long, String, String, Long) -> Unit,
     onBankSelected: (String) -> Unit,
     onCategorySelected: (String) -> Unit,
     onSaveCategoryRule: () -> Unit,
-    onPostEmi: (Long, Long, Long, String, String, Long, String, String) -> Unit,
-    onPostCardPurchase: (String, Long, String, String) -> Unit,
-    onPostManual: (String, String, Long, String, String) -> Unit,
-    onPost: (Long, String, String) -> Unit,
+    onPostEmi: (Long, Long, Long, String, String, Long, String, String, Long) -> Unit,
+    onPostCardPurchase: (String, Long, String, String, Long) -> Unit,
+    onPostManual: (String, String, Long, String, String, Long) -> Unit,
+    onPost: (Long, String, String, Long) -> Unit,
     onIgnore: () -> Unit
 ) {
 
@@ -1328,6 +1326,21 @@ private fun SmsDraftCard(
         !specialWorkflowRequired && !isEmiWorkflow && !isCardPurchaseWorkflow &&
         (!needsPurposeConfirmation || selectedPurpose.isNotBlank())
 
+    var editedTransactionDate by remember(draft.draftId) {
+        mutableStateOf(Instant.ofEpochMilli(draft.transactionDate).atZone(IndianDateTime.zone).toLocalDate().toString())
+    }
+    val editedTransactionDateMillis = runCatching {
+        LocalDate.parse(editedTransactionDate.trim()).atStartOfDay(IndianDateTime.zone).toInstant().toEpochMilli()
+    }.getOrNull()
+    var availableLedgers by remember(draft.draftId, categoryLedgers) {
+        mutableStateOf(categoryLedgers)
+    }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var showBankSetupDialog by remember(draft.draftId) { mutableStateOf(false) }
+    var bankLast4 by remember(draft.draftId) { mutableStateOf(draft.accountLast4.orEmpty()) }
+    var bankSetupInProgress by remember(draft.draftId) { mutableStateOf(false) }
+    var bankSetupError by remember(draft.draftId) { mutableStateOf("") }
     var editedAmount by remember(draft.draftId) {
         mutableStateOf(BigDecimal.valueOf(draft.amountPaise, 2).toPlainString())
     }
@@ -1372,6 +1385,57 @@ private fun SmsDraftCard(
         draft.amountPaise,
         2
     ).toPlainString()
+
+    if (showBankSetupDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!bankSetupInProgress) showBankSetupDialog = false },
+            title = { Text("Add detected bank account") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Bank: ${draft.bankName.orEmpty()}")
+                    OutlinedTextField(
+                        value = bankLast4,
+                        onValueChange = { bankLast4 = it.filter(Char::isDigit).take(4); bankSetupError = "" },
+                        label = { Text("Account last 4 digits") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text("Only the last four digits are stored. The full account number is never requested.", style = MaterialTheme.typography.bodySmall)
+                    if (bankSetupError.isNotBlank()) Text(bankSetupError, color = MaterialTheme.colorScheme.error)
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !bankSetupInProgress && bankLast4.length == 4,
+                    onClick = {
+                        bankSetupInProgress = true
+                        bankSetupError = ""
+                        scope.launch {
+                            try {
+                                val result = SmsBankAccountSetupService().createOrLink(
+                                    DatabaseProvider.getDatabase(context.applicationContext),
+                                    draft.bankName.orEmpty(),
+                                    bankLast4
+                                )
+                                availableLedgers = (availableLedgers + result.ledger).distinctBy { it.ledgerId }
+                                onBankSelected(result.ledger.ledgerId)
+                                showBankSetupDialog = false
+                            } catch (exception: CancellationException) {
+                                throw exception
+                            } catch (exception: Exception) {
+                                bankSetupError = exception.message ?: "Unable to add this bank account."
+                            } finally {
+                                bankSetupInProgress = false
+                            }
+                        }
+                    }
+                ) { Text(if (bankSetupInProgress) "Adding..." else "Create and link bank") }
+            },
+            dismissButton = {
+                TextButton(enabled = !bankSetupInProgress, onClick = { showBankSetupDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
 
     Card(
         modifier = Modifier.fillMaxWidth()
@@ -1585,6 +1649,14 @@ private fun SmsDraftCard(
 
             Text("Correct extracted details before posting", style = MaterialTheme.typography.titleSmall)
             OutlinedTextField(
+                value = editedTransactionDate,
+                onValueChange = { editedTransactionDate = it },
+                label = { Text("Transaction date (YYYY-MM-DD)") },
+                supportingText = { Text("This date will be used for voucher numbering, financial year and reports.") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
                 value = editedAmount,
                 onValueChange = { editedAmount = it },
                 label = { Text("Transaction amount (₹)") },
@@ -1609,11 +1681,11 @@ private fun SmsDraftCard(
             OutlinedButton(
                 onClick = {
                     editedAmountPaise?.let {
-                        onSaveDraft(it, editedParty, editedNarration)
+                        editedTransactionDateMillis?.let { date -> onSaveDraft(it, editedParty, editedNarration, date) }
                     }
                 },
                 enabled = !isProcessing && editedAmountPaise != null &&
-                    editedAmountPaise > 0L && editedNarration.isNotBlank(),
+                    editedAmountPaise > 0L && editedNarration.isNotBlank() && editedTransactionDateMillis != null,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Save Draft Corrections")
@@ -1624,17 +1696,35 @@ private fun SmsDraftCard(
                     text = "Select Bank Account",
                     style = MaterialTheme.typography.titleSmall
                 )
-                LedgerDropdown(
-                    ledgers = bankLedgers,
+                LedgerPickerWithCreate(
+                    ledgers = availableLedgers,
                     selectedLedgerId = selectedBankLedgerId,
-                    placeholder = "Select bank / cash account",
-                    onSelected = onBankSelected
+                    enabled = !isProcessing,
+                    requiredAccountType = "ASSET",
+                    initialAccountType = "ASSET",
+                    placeholder = "Select or create bank / cash ledger",
+                    onSelected = onBankSelected,
+                    onLedgerCreated = { created ->
+                        availableLedgers = (availableLedgers + created).distinctBy { it.ledgerId }
+                        onBankSelected(created.ledgerId)
+                    }
                 )
+                if (!draft.bankName.isNullOrBlank() && selectedBankLedgerId.isBlank()) {
+                    OutlinedButton(
+                        onClick = {
+                            bankLast4 = draft.accountLast4.orEmpty()
+                            bankSetupError = ""
+                            showBankSetupDialog = true
+                        },
+                        enabled = !isProcessing && !bankSetupInProgress,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("＋ Add ${draft.bankName} to Bank Accounts") }
+                }
             }
 
             if (!isCardPurchaseWorkflow && !manualMappingEnabled) {
                 Text(
-                    "SMS bank details are only a hint. Select an existing verified bank ledger; SMS cannot create or reconcile bank accounts.",
+                    "Unmapped bank accounts can be added here. Confirm the last four digits; the app creates and links a bank ledger under Assets → Current Assets → Bank Accounts.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1652,11 +1742,18 @@ private fun SmsDraftCard(
                     value = "₹" + BigDecimal.valueOf(editedAmountPaise ?: draft.amountPaise, 2).toPlainString()
                 )
                 Text("Loan liability ledger", style = MaterialTheme.typography.labelLarge)
-                LedgerDropdown(
-                    ledgers = categoryLedgers,
+                LedgerPickerWithCreate(
+                    ledgers = availableLedgers,
                     selectedLedgerId = selectedCategoryLedgerId,
-                    placeholder = "Select the linked loan payable ledger",
-                    onSelected = onCategorySelected
+                    enabled = !isProcessing,
+                    requiredAccountType = "LIABILITY",
+                    initialAccountType = "LIABILITY",
+                    placeholder = "Select or create loan liability ledger",
+                    onSelected = onCategorySelected,
+                    onLedgerCreated = { created ->
+                        availableLedgers = (availableLedgers + created).distinctBy { it.ledgerId }
+                        onCategorySelected(created.ledgerId)
+                    }
                 )
                 OutlinedTextField(
                     value = emiPrincipalText,
@@ -1674,11 +1771,18 @@ private fun SmsDraftCard(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                LedgerDropdown(
-                    ledgers = expenseLedgers,
+                LedgerPickerWithCreate(
+                    ledgers = availableLedgers,
                     selectedLedgerId = emiInterestLedgerId,
-                    placeholder = "Select interest expense ledger",
-                    onSelected = { emiInterestLedgerId = it }
+                    enabled = !isProcessing,
+                    requiredAccountType = "EXPENSE",
+                    initialAccountType = "EXPENSE",
+                    placeholder = "Select or create interest expense ledger",
+                    onSelected = { emiInterestLedgerId = it },
+                    onLedgerCreated = { created ->
+                        availableLedgers = (availableLedgers + created).distinctBy { it.ledgerId }
+                        emiInterestLedgerId = created.ledgerId
+                    }
                 )
                 OutlinedTextField(
                     value = emiChargesText,
@@ -1688,11 +1792,18 @@ private fun SmsDraftCard(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                LedgerDropdown(
-                    ledgers = expenseLedgers,
+                LedgerPickerWithCreate(
+                    ledgers = availableLedgers,
                     selectedLedgerId = emiChargesLedgerId,
-                    placeholder = "Select charges expense ledger (if charges > 0)",
-                    onSelected = { emiChargesLedgerId = it }
+                    enabled = !isProcessing,
+                    requiredAccountType = "EXPENSE",
+                    initialAccountType = "EXPENSE",
+                    placeholder = "Select or create charges expense ledger",
+                    onSelected = { emiChargesLedgerId = it },
+                    onLedgerCreated = { created ->
+                        availableLedgers = (availableLedgers + created).distinctBy { it.ledgerId }
+                        emiChargesLedgerId = created.ledgerId
+                    }
                 )
                 val splitMatches = emiSplitTotal == editedAmountPaise && (emiPrincipalPaise ?: 0L) > 0L &&
                     (emiInterestPaise ?: -1L) >= 0L && (emiChargesPaise ?: -1L) >= 0L &&
@@ -1716,7 +1827,8 @@ private fun SmsDraftCard(
                         onPostEmi(
                             emiPrincipalPaise!!, emiInterestPaise!!, emiChargesPaise!!,
                             emiInterestLedgerId, emiChargesLedgerId,
-                            editedAmountPaise ?: 0L, editedParty, editedNarration
+                            editedAmountPaise ?: 0L, editedParty, editedNarration,
+                            editedTransactionDateMillis ?: draft.transactionDate
                         )
                     },
                     enabled = !isProcessing && splitMatches &&
@@ -1734,19 +1846,33 @@ private fun SmsDraftCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text("Credit-card liability ledger", style = MaterialTheme.typography.labelLarge)
-                LedgerDropdown(
-                    ledgers = categoryLedgers,
+                LedgerPickerWithCreate(
+                    ledgers = availableLedgers,
                     selectedLedgerId = selectedCategoryLedgerId,
-                    placeholder = "Select credit-card payable ledger",
-                    onSelected = onCategorySelected
+                    enabled = !isProcessing,
+                    requiredAccountType = "LIABILITY",
+                    initialAccountType = "LIABILITY",
+                    placeholder = "Select or create credit-card liability ledger",
+                    onSelected = onCategorySelected,
+                    onLedgerCreated = { created ->
+                        availableLedgers = (availableLedgers + created).distinctBy { it.ledgerId }
+                        onCategorySelected(created.ledgerId)
+                    }
                 )
                 Text("Expense category", style = MaterialTheme.typography.labelLarge)
                 var selectedCardExpenseLedgerId by remember(draft.draftId) { mutableStateOf("") }
-                LedgerDropdown(
-                    ledgers = expenseLedgers,
+                LedgerPickerWithCreate(
+                    ledgers = availableLedgers,
                     selectedLedgerId = selectedCardExpenseLedgerId,
-                    placeholder = "Select purchase expense",
-                    onSelected = { selectedCardExpenseLedgerId = it }
+                    enabled = !isProcessing,
+                    requiredAccountType = "EXPENSE",
+                    initialAccountType = "EXPENSE",
+                    placeholder = "Select or create purchase expense",
+                    onSelected = { selectedCardExpenseLedgerId = it },
+                    onLedgerCreated = { created ->
+                        availableLedgers = (availableLedgers + created).distinctBy { it.ledgerId }
+                        selectedCardExpenseLedgerId = created.ledgerId
+                    }
                 )
                 if (selectedCategoryLedgerId.isNotBlank() && selectedCardExpenseLedgerId.isNotBlank()) {
                     Text("Dr Expense  ₹" + BigDecimal.valueOf(editedAmountPaise ?: draft.amountPaise, 2).toPlainString())
@@ -1755,7 +1881,7 @@ private fun SmsDraftCard(
                 Button(
                     onClick = {
                         val amountPaise = editedAmountPaise ?: return@Button
-                        onPostCardPurchase(selectedCardExpenseLedgerId, amountPaise, editedParty, editedNarration)
+                        onPostCardPurchase(selectedCardExpenseLedgerId, amountPaise, editedParty, editedNarration, editedTransactionDateMillis ?: draft.transactionDate)
                     },
                     enabled = !isProcessing && selectedCategoryLedgerId.isNotBlank() &&
                         selectedCardExpenseLedgerId.isNotBlank() && editedAmountPaise != null && editedAmountPaise > 0L && editedNarration.isNotBlank(),
@@ -1785,17 +1911,46 @@ private fun SmsDraftCard(
             }
 
             if (!manualMappingEnabled && (direction == "DEBIT" || direction == "CREDIT") && !specialWorkflowRequired && !isEmiWorkflow && !isCardPurchaseWorkflow) {
-                LedgerDropdown(
+                LedgerPickerWithCreate(
                     ledgers = categoryLedgers,
                     selectedLedgerId = selectedCategoryLedgerId,
-                    placeholder = "Select category",
-                    onSelected = onCategorySelected
+                    enabled = !isProcessing,
+                    initialAccountType = when (chosenPurpose) {
+                        "LOAN_GIVEN", "LOAN_RECOVERY", "CASH_WITHDRAWAL", "CASH_DEPOSIT" -> "ASSET"
+                        "LOAN_RECEIVED", "LOAN_REPAYMENT", "CARD_BILL_SETTLEMENT" -> "LIABILITY"
+                        else -> if (direction == "DEBIT") "EXPENSE" else "INCOME"
+                    },
+                    placeholder = "Select or create the correct account",
+                    onSelected = { ledgerId ->
+                        onCategorySelected(ledgerId)
+                        val selectedLedger = availableLedgers.firstOrNull { it.ledgerId == ledgerId }
+                        val expectedType = when (chosenPurpose) {
+                            "LOAN_GIVEN", "LOAN_RECOVERY", "CASH_WITHDRAWAL", "CASH_DEPOSIT" -> "ASSET"
+                            "LOAN_RECEIVED", "LOAN_REPAYMENT", "CARD_BILL_SETTLEMENT" -> "LIABILITY"
+                            else -> if (direction == "DEBIT") "EXPENSE" else "INCOME"
+                        }
+                        if (selectedLedger != null &&
+                            !selectedLedger.accountType.equals(expectedType, ignoreCase = true)
+                        ) manualMappingEnabled = true
+                    },
+                    onLedgerCreated = { created ->
+                        availableLedgers = (availableLedgers + created).distinctBy { it.ledgerId }
+                        onCategorySelected(created.ledgerId)
+                        val expectedType = when (chosenPurpose) {
+                            "LOAN_GIVEN", "LOAN_RECOVERY", "CASH_WITHDRAWAL", "CASH_DEPOSIT" -> "ASSET"
+                            "LOAN_RECEIVED", "LOAN_REPAYMENT", "CARD_BILL_SETTLEMENT" -> "LIABILITY"
+                            else -> if (direction == "DEBIT") "EXPENSE" else "INCOME"
+                        }
+                        if (!created.accountType.equals(expectedType, ignoreCase = true)) {
+                            manualMappingEnabled = true
+                        }
+                    }
                 )
 
-                val previewBankLedger = bankLedgers.firstOrNull {
+                val previewBankLedger = availableLedgers.firstOrNull {
                     it.ledgerId == selectedBankLedgerId
                 }
-                val previewCategoryLedger = categoryLedgers.firstOrNull {
+                val previewCategoryLedger = availableLedgers.firstOrNull {
                     it.ledgerId == selectedCategoryLedgerId
                 }
                 if (previewBankLedger != null && previewCategoryLedger != null) {
@@ -1863,9 +2018,31 @@ private fun SmsDraftCard(
             }
             if (manualMappingEnabled) {
                 Text("Debit ledger (Dr)", style = MaterialTheme.typography.labelLarge)
-                LedgerDropdown(allPostableLedgers, manualDebitLedgerId, "Select any debit ledger") { manualDebitLedgerId = it }
+                LedgerPickerWithCreate(
+                    ledgers = availableLedgers,
+                    selectedLedgerId = manualDebitLedgerId,
+                    enabled = !isProcessing,
+                    initialAccountType = "ASSET",
+                    placeholder = "Select or create any debit ledger",
+                    onSelected = { manualDebitLedgerId = it },
+                    onLedgerCreated = { created ->
+                        availableLedgers = (availableLedgers + created).distinctBy { it.ledgerId }
+                        manualDebitLedgerId = created.ledgerId
+                    }
+                )
                 Text("Credit ledger (Cr)", style = MaterialTheme.typography.labelLarge)
-                LedgerDropdown(allPostableLedgers, manualCreditLedgerId, "Select any credit ledger") { manualCreditLedgerId = it }
+                LedgerPickerWithCreate(
+                    ledgers = availableLedgers,
+                    selectedLedgerId = manualCreditLedgerId,
+                    enabled = !isProcessing,
+                    initialAccountType = "INCOME",
+                    placeholder = "Select or create any credit ledger",
+                    onSelected = { manualCreditLedgerId = it },
+                    onLedgerCreated = { created ->
+                        availableLedgers = (availableLedgers + created).distinctBy { it.ledgerId }
+                        manualCreditLedgerId = created.ledgerId
+                    }
+                )
                 val drName = allPostableLedgers.firstOrNull { it.ledgerId == manualDebitLedgerId }?.ledgerName
                 val crName = allPostableLedgers.firstOrNull { it.ledgerId == manualCreditLedgerId }?.ledgerName
                 if (drName != null && crName != null) {
@@ -1881,7 +2058,7 @@ private fun SmsDraftCard(
                 Button(
                     onClick = {
                         val amountPaise = editedAmountPaise ?: return@Button
-                        onPostManual(manualDebitLedgerId, manualCreditLedgerId, amountPaise, editedParty, editedNarration)
+                        onPostManual(manualDebitLedgerId, manualCreditLedgerId, amountPaise, editedParty, editedNarration, editedTransactionDateMillis ?: draft.transactionDate)
                     },
                     enabled = !isProcessing && manualDebitLedgerId.isNotBlank() &&
                         manualCreditLedgerId.isNotBlank() && manualDebitLedgerId != manualCreditLedgerId &&
@@ -1942,7 +2119,7 @@ private fun SmsDraftCard(
             Button(
                 onClick = {
                     val amountPaise = editedAmountPaise ?: return@Button
-                    onPost(amountPaise, editedParty, editedNarration)
+                    onPost(amountPaise, editedParty, editedNarration, editedTransactionDateMillis ?: draft.transactionDate)
                 },
                 enabled = !isProcessing &&
                     canPost &&
