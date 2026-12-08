@@ -124,7 +124,7 @@ This addendum records the follow-up implementation and source-level regression r
 ### Regression risks and validation boundaries
 
 - A user-edited bank/UTR reference is stored in the unique `externalReference` column. A duplicate reference is therefore rejected by the existing uniqueness rule; the UI should surface that posting error rather than silently overwrite an earlier reference.
-- Reference-date input is optional and uses ISO `YYYY-MM-DD` parsing. Confirm invalid-date feedback in UI testing; do not treat a silently empty parsed date as a valid supplied date.
+- Reference-date input is optional and uses ISO `YYYY-MM-DD` parsing. Invalid input is visibly flagged by the shared metadata field and rejected by each SMS posting service path.
 - Search is a discovery layer only. It does not change posting status, ledger balances, or report calculations.
 - Source-level review confirms that the SMS metadata change adds voucher header fields without changing Dr/Cr construction. CI is the compile/unit-test gate; physical-device validation remains separate.
 - Still required on a real phone: keyboard/IME reachability, scrolling through multiple SMS cards while retaining metadata, search dialog sizing, large result sets, touch targets and TalkBack.
