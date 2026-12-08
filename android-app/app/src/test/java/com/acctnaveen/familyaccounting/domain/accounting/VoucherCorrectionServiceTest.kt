@@ -5,7 +5,11 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.acctnaveen.familyaccounting.data.local.database.AppDatabase
 import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
+import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactionEntity
+import com.acctnaveen.familyaccounting.data.local.entity.CreditCardPaymentAllocationEntity
+import com.acctnaveen.familyaccounting.data.local.entity.CreditCardStatementEntity
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
+import com.acctnaveen.familyaccounting.data.local.entity.ExpenseAllocationEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
@@ -63,6 +67,32 @@ class VoucherCorrectionServiceTest {
                 postedVoucherId = "original"
             )
         )
+        database.expenseAllocationDao().insert(
+            ExpenseAllocationEntity("family-allocation", "original", "member", 15_000L)
+        )
+        database.creditCardStatementDao().insertStatement(
+            CreditCardStatementEntity("card-statement", "card-ledger", 1_700_000_000_000L, 1_710_000_000_000L, 15_000L)
+        )
+        database.creditCardStatementDao().insertAllocation(
+            CreditCardPaymentAllocationEntity("card-allocation", "card-statement", "original", 15_000L)
+        )
+        database.bankStatementTransactionDao().insert(
+            BankStatementTransactionEntity(
+                statementRowId = "statement-source",
+                importBatchId = "statement-batch",
+                sourceFileName = "bank.csv",
+                bankLedgerId = "bank",
+                transactionDate = 1_700_000_000_000L,
+                narration = "Original bank debit",
+                direction = "DEBIT",
+                amountPaise = 15_000L,
+                transactionReference = "UTR-123456",
+                sourceRowNumber = 2,
+                sourceFingerprint = "bank-fingerprint",
+                status = "MATCHED",
+                matchedJournalEntryId = "original-entry"
+            )
+        )
 
         val correctedLines = listOf(
             JournalLineEntity("new-bank", "preview", "bank", 0L, 17_000L),
@@ -85,6 +115,15 @@ class VoucherCorrectionServiceTest {
         }
         assertTrue(replacement.narration.contains("Corrected grocery purchase"))
         assertEquals(replacement.voucherId, database.draftTransactionDao().getById("sms-source")?.postedVoucherId)
+        assertEquals("POSTED", database.draftTransactionDao().getById("sms-source")?.status)
+        assertEquals(replacement.voucherId, database.expenseAllocationDao().getAll().single().voucherId)
+        assertTrue(database.expenseAllocationDao().getAll().single().isActive)
+        val cardAllocation = database.creditCardStatementDao().getAllAllocations().single()
+        assertEquals(replacement.voucherId, cardAllocation.voucherId)
+        assertTrue(cardAllocation.isActive)
+        val bankStatementRow = database.bankStatementTransactionDao().getById("statement-source")!!
+        assertEquals("IMPORTED", bankStatementRow.status)
+        assertNull(bankStatementRow.matchedJournalEntryId)
         assertEquals(1_690_000_000_000L, replacement.voucherDate)
         assertEquals(1_700_000_000_000L, database.voucherDao().getById("original")?.voucherDate)
         val replacementEntry = database.journalEntryDao().getByVoucherId(replacement.voucherId).single()
