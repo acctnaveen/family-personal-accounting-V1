@@ -501,7 +501,8 @@ fun DashboardScreen(
                 modifier = Modifier.fillMaxWidth().clickable {
                     accountDrill = AccountDrillRequest(
                         title = "Net worth",
-                        rootAccountTypes = setOf("ASSET", "LIABILITY")
+                        rootAccountTypes = setOf("ASSET", "LIABILITY"),
+                        toDateInclusive = asOfDate
                     )
                 },
                 shape = RoundedCornerShape(30.dp),
@@ -669,7 +670,8 @@ fun DashboardScreen(
                                         accountDrill = AccountDrillRequest(
                                             title = "Bank accounts",
                                             rootAccountTypes = setOf("ASSET"),
-                                            startLedgerId = id
+                                            startLedgerId = id,
+                                            toDateInclusive = asOfDate
                                         )
                                     }
                                 },
