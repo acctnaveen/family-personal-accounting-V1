@@ -254,6 +254,8 @@ object BackupJsonCodec {
                     put("allocationType", allocation.allocationType)
                     putNullable("notes", allocation.notes)
                     put("createdAt", allocation.createdAt)
+                    put("isActive", allocation.isActive)
+                    putNullable("removedAt", allocation.removedAt)
                 })
             }
         })
@@ -553,7 +555,9 @@ object BackupJsonCodec {
                         allocatedAmountPaise = item.getLong("allocatedAmountPaise"),
                         allocationType = item.requiredString("allocationType"),
                         notes = item.nullableString("notes"),
-                        createdAt = item.getLong("createdAt")
+                        createdAt = item.getLong("createdAt"),
+                        isActive = item.optBoolean("isActive", true),
+                        removedAt = item.nullableLong("removedAt")
                     )
                 }
             } else {
