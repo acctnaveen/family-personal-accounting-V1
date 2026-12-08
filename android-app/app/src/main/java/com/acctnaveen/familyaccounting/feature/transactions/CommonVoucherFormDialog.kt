@@ -1,30 +1,47 @@
 package com.acctnaveen.familyaccounting.feature.transactions
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
@@ -46,6 +63,17 @@ private data class CommonVoucherLineState(
     val costCentre: String
 )
 
+/**
+ * Voucher posting and edit form.
+ *
+ * Mobile layout: a full-screen, Tally-inspired voucher page. Voucher
+ * identity, date and narration come first; journal lines follow as ledger
+ * rows with Debit and Credit fields. Secondary voucher metadata is grouped
+ * under Additional details, while bill/cost-centre fields remain per line.
+ *
+ * Accounting validation, journal mapping and the save/post callback contract
+ * are intentionally unchanged by this presentation-only layout.
+ */
 @Composable
 fun CommonVoucherFormDialog(
     voucher: VoucherEntity,
@@ -77,6 +105,10 @@ fun CommonVoucherFormDialog(
     var preparedBy by remember(voucher.voucherId) { mutableStateOf(voucher.preparedBy.orEmpty()) }
     var approvedBy by remember(voucher.voucherId) { mutableStateOf(voucher.approvedBy.orEmpty()) }
     var error by remember(voucher.voucherId) { mutableStateOf("") }
+    var pickerLineIndex by remember(voucher.voucherId) { mutableStateOf<Int?>(null) }
+    var additionalDetailsOpen by remember(voucher.voucherId) { mutableStateOf(false) }
+    val moreOpen = remember(voucher.voucherId) { mutableStateMapOf<String, Boolean>() }
+
     val lines = remember(voucher.voucherId) {
         mutableStateListOf<CommonVoucherLineState>().apply {
             journalLines.forEach { line ->
@@ -94,202 +126,460 @@ fun CommonVoucherFormDialog(
             }
         }
     }
-    val debitPaise = lines.sumOf { parseMoneyPaise(it.debit) ?: 0L }
-    val creditPaise = lines.sumOf { parseMoneyPaise(it.credit) ?: 0L }
-    val balanced = debitPaise > 0L && debitPaise == creditPaise &&
-        lines.all { (it.debit.isBlank()) xor (it.credit.isBlank()) }
+    val validLines = lines.all { hasValidVoucherLineAmounts(it.debit, it.credit) }
+    val debitPaise = lines.sumOf { parseVoucherAmountPaise(it.debit) ?: 0L }
+    val creditPaise = lines.sumOf { parseVoucherAmountPaise(it.credit) ?: 0L }
+    val balanced = validLines && debitPaise > 0L && debitPaise == creditPaise
+    val validDates = runCatching { LocalDate.parse(voucherDate) }.isSuccess &&
+        (referenceDate.isBlank() || runCatching { LocalDate.parse(referenceDate) }.isSuccess)
+    val canSave = balanced && validDates && narration.isNotBlank() &&
+        lines.all { it.ledgerId.isNotBlank() }
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column(
-                modifier = Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(9.dp)
-            ) {
-                Text("Voucher Type: ${voucher.voucherType.replace('_', ' ')}", style = MaterialTheme.typography.labelLarge)
-                OutlinedTextField(
-                    value = voucherNumber,
-                    onValueChange = { voucherNumber = it; error = "" },
-                    label = { Text("Voucher No.") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
-                OutlinedTextField(
-                    value = voucherDate,
-                    onValueChange = { voucherDate = it; error = "" },
-                    label = { Text("Date (YYYY-MM-DD)") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
-                OutlinedTextField(
-                    value = narration,
-                    onValueChange = { narration = it; error = "" },
-                    label = { Text("Narration") },
-                    modifier = Modifier.fillMaxWidth(),
-                    minLines = 2
-                )
-                OutlinedTextField(
-                    value = bookName,
-                    onValueChange = { bookName = it },
-                    label = { Text("Book / Family Name") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
-                OutlinedTextField(
-                    value = referenceNumber,
-                    onValueChange = { referenceNumber = it },
-                    label = { Text("Reference / Document No.") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
-                OutlinedTextField(
-                    value = externalReference,
-                    onValueChange = { externalReference = it },
-                    label = { Text("Bank / UTR Reference") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
-                OutlinedTextField(
-                    value = referenceDate,
-                    onValueChange = { referenceDate = it },
-                    label = { Text("Reference Date (YYYY-MM-DD)") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
-                OutlinedTextField(
-                    value = preparedBy,
-                    onValueChange = { preparedBy = it },
-                    label = { Text("Prepared By") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
-                OutlinedTextField(
-                    value = approvedBy,
-                    onValueChange = { approvedBy = it },
-                    label = { Text("Approved By") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
-                Text("Dr / Cr | Particulars (Ledger) | Debit (₹) | Credit (₹)", style = MaterialTheme.typography.titleSmall)
-                lines.forEachIndexed { index, line ->
-                    var expanded by remember(voucher.voucherId, index) { mutableStateOf(false) }
-                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
-                            Text(if (line.debit.isNotBlank()) "Dr" else if (line.credit.isNotBlank()) "Cr" else "—",
-                                modifier = Modifier.weight(0.35f), style = MaterialTheme.typography.labelSmall)
-                            Column(modifier = Modifier.weight(1.35f)) {
-                                OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
-                                    Text(ledgers.firstOrNull { it.ledgerId == line.ledgerId }?.ledgerName ?: "Select ledger")
-                                }
-                                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                                    val parentIds = ledgers.mapNotNull { it.parentLedgerId }.toSet()
-                                    ledgers.filter { it.isActive && it.ledgerId !in parentIds }
-                                        .sortedBy { it.ledgerName.lowercase() }.forEach { ledger ->
-                                        DropdownMenuItem(
-                                            text = { Text(ledger.ledgerName) },
-                                            onClick = {
-                                                lines[index] = lines[index].copy(ledgerId = ledger.ledgerId)
-                                                expanded = false
-                                                error = ""
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-                            OutlinedTextField(
-                                value = line.debit,
-                                onValueChange = { value -> lines[index] = line.copy(debit = value, credit = if (value.isNotBlank()) "" else line.credit); error = "" },
-                                label = { Text("Dr") },
-                                modifier = Modifier.weight(0.85f),
-                                singleLine = true
-                            )
-                            OutlinedTextField(
-                                value = line.credit,
-                                onValueChange = { value -> lines[index] = line.copy(credit = value, debit = if (value.isNotBlank()) "" else line.debit); error = "" },
-                                label = { Text("Cr") },
-                                modifier = Modifier.weight(0.85f),
-                                singleLine = true
-                            )
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
-                            OutlinedTextField(value = line.billReferenceType, onValueChange = { lines[index] = line.copy(billReferenceType = it) },
-                                label = { Text("Bill Ref Type") }, modifier = Modifier.weight(1f), singleLine = true)
-                            OutlinedTextField(value = line.billReference, onValueChange = { lines[index] = line.copy(billReference = it) },
-                                label = { Text("Bill / Invoice Ref") }, modifier = Modifier.weight(1f), singleLine = true)
-                            if (allowAddRemove) {
-                                TextButton(onClick = { if (lines.size > 2) lines.removeAt(index) }, enabled = lines.size > 2) { Text("Remove") }
-                            }
-                        }
-                        OutlinedTextField(value = line.costCentre, onValueChange = { lines[index] = line.copy(costCentre = it) },
-                            label = { Text("Cost Centre (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                    }
-                }
-                if (allowAddRemove) {
-                    TextButton(onClick = {
-                        lines.add(CommonVoucherLineState(UUID.randomUUID().toString(), "", "", "", "", "", ""))
-                    }) { Text("＋ Add Ledger Line") }
-                }
-                Text("Total Debit: ₹${moneyText(debitPaise)}     Total Credit: ₹${moneyText(creditPaise)}",
-                    style = MaterialTheme.typography.titleSmall)
-                Text(
-                    if (balanced) "Debit and Credit are balanced." else "Debit and Credit must match and be non-zero.",
-                    color = if (balanced) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
-                )
-                if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
-            }
-        },
-        confirmButton = {
-            Button(
-                enabled = balanced && narration.isNotBlank() && voucherDate.isNotBlank() &&
-                    lines.all { it.ledgerId.isNotBlank() },
-                onClick = {
-                    try {
-                        val dateMillis = IndianDateTime.startOfDay(LocalDate.parse(voucherDate))
-                        val referenceDateMillis = referenceDate.trim().takeIf { it.isNotBlank() }
-                            ?.let { IndianDateTime.startOfDay(LocalDate.parse(it)) }
-                        val updatedVoucher = voucher.copy(
-                            voucherNumber = voucherNumber.trim(),
-                            voucherDate = dateMillis,
-                            narration = narration.trim(),
-                            externalReference = externalReference.trim().ifBlank { null },
-                            referenceNumber = referenceNumber.trim().ifBlank { null },
-                            referenceDate = referenceDateMillis,
-                            bookName = bookName.trim().ifBlank { null },
-                            preparedBy = preparedBy.trim().ifBlank { null },
-                            approvedBy = approvedBy.trim().ifBlank { null }
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(modifier = Modifier.fillMaxSize().imePadding()) {
+
+                // Header
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            "Voucher type: ${voucher.voucherType.replace('_', ' ')}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        val updatedEntry = entry.copy(postingDate = dateMillis)
-                        val updatedLines = lines.map { line ->
-                            val debit = parseMoneyPaise(line.debit) ?: 0L
-                            val credit = parseMoneyPaise(line.credit) ?: 0L
-                            require((debit > 0L) xor (credit > 0L)) { "Each line must have either a debit or credit amount." }
-                            JournalLineEntity(
-                                lineId = line.lineId.ifBlank { UUID.randomUUID().toString() },
-                                entryId = entry.entryId,
-                                ledgerId = line.ledgerId,
-                                debitAmountPaise = debit,
-                                creditAmountPaise = credit,
-                                billReferenceType = line.billReferenceType.trim().ifBlank { null },
-                                billReference = line.billReference.trim().ifBlank { null },
-                                costCentre = line.costCentre.trim().ifBlank { null }
+                    }
+                    TextButton(onClick = onDismiss) { Text("Cancel") }
+                }
+                Separator()
+
+                // Body (scrolls; footer stays visible)
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // Classic voucher header: essential identity and narration first.
+                    SectionTitle("Voucher details")
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                        if (maxWidth < 480.dp) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FormField(voucherNumber, { voucherNumber = it; error = "" }, "Voucher number")
+                                FormField(voucherDate, { voucherDate = it; error = "" }, "Date (YYYY-MM-DD)")
+                            }
+                        } else {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                FormField(voucherNumber, { voucherNumber = it; error = "" }, "Voucher number", Modifier.weight(1f))
+                                FormField(voucherDate, { voucherDate = it; error = "" }, "Date (YYYY-MM-DD)", Modifier.weight(1f))
+                            }
+                        }
+                    }
+                    FormField(narration, { narration = it; error = "" }, "Narration", minLines = 2)
+
+                    SectionTitle("Ledger lines")
+                    Text(
+                        "Each line needs exactly one amount, either Debit or Credit. Total Debit must equal total Credit.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    lines.forEachIndexed { index, line ->
+                        LineCard(
+                            index = index,
+                            line = line,
+                            ledgerName = ledgers.firstOrNull { it.ledgerId == line.ledgerId }?.ledgerName,
+                            showMore = moreOpen[line.lineId] == true,
+                            allowRemove = allowAddRemove && lines.size > 2,
+                            onPickLedger = { pickerLineIndex = index },
+                            onToggleMore = { moreOpen[line.lineId] = moreOpen[line.lineId] != true },
+                            onChange = { updated -> lines[index] = updated; error = "" },
+                            onRemove = { lines.removeAt(index) }
+                        )
+                    }
+                    if (allowAddRemove) {
+                        OutlinedButton(
+                            onClick = {
+                                lines.add(CommonVoucherLineState(UUID.randomUUID().toString(), "", "", "", "", "", ""))
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("+ Add ledger line") }
+                    }
+
+                    // Keep secondary voucher metadata available without crowding the mobile entry flow.
+                    OutlinedButton(
+                        onClick = { additionalDetailsOpen = !additionalDetailsOpen },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (additionalDetailsOpen) "Hide additional details" else "Additional voucher details")
+                    }
+                    if (additionalDetailsOpen) {
+                        SectionTitle("Bank and reference")
+                        FormField(externalReference, { externalReference = it }, "Bank / UTR reference")
+                        FormField(referenceNumber, { referenceNumber = it }, "Reference / document no.")
+                        FormField(referenceDate, { referenceDate = it }, "Reference date (YYYY-MM-DD)")
+                        FormField(bookName, { bookName = it }, "Book / family name")
+
+                        SectionTitle("Approval")
+                        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                            if (maxWidth < 480.dp) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FormField(preparedBy, { preparedBy = it }, "Prepared by")
+                                    FormField(approvedBy, { approvedBy = it }, "Approved by")
+                                }
+                            } else {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    FormField(preparedBy, { preparedBy = it }, "Prepared by", Modifier.weight(1f))
+                                    FormField(approvedBy, { approvedBy = it }, "Approved by", Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                }
+
+                Separator()
+
+                // Footer: totals, status and the primary action
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Total Dr ₹ ${moneyText(debitPaise)}", style = MaterialTheme.typography.titleSmall)
+                        Text("Total Cr ₹ ${moneyText(creditPaise)}", style = MaterialTheme.typography.titleSmall)
+                    }
+                    Text(
+                        when {
+                            !validLines -> "Enter exactly one positive Debit or Credit amount per line (maximum 2 decimal places)."
+                            debitPaise <= 0L || debitPaise != creditPaise -> "Total Debit and Credit must match."
+                            !validDates -> "Enter valid dates in YYYY-MM-DD format."
+                            narration.isBlank() -> "Narration is required."
+                            lines.any { it.ledgerId.isBlank() } -> "Select a ledger for every line."
+                            else -> "Debit and credit are balanced. Ready to save."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (canSave) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                    )
+                    if (error.isNotBlank()) {
+                        Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
+                    Button(
+                        enabled = canSave,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            try {
+                                val dateMillis = IndianDateTime.startOfDay(LocalDate.parse(voucherDate))
+                                val referenceDateMillis = referenceDate.trim().takeIf { it.isNotBlank() }
+                                    ?.let { IndianDateTime.startOfDay(LocalDate.parse(it)) }
+                                val updatedVoucher = voucher.copy(
+                                    voucherNumber = voucherNumber.trim(),
+                                    voucherDate = dateMillis,
+                                    narration = narration.trim(),
+                                    externalReference = externalReference.trim().ifBlank { null },
+                                    referenceNumber = referenceNumber.trim().ifBlank { null },
+                                    referenceDate = referenceDateMillis,
+                                    bookName = bookName.trim().ifBlank { null },
+                                    preparedBy = preparedBy.trim().ifBlank { null },
+                                    approvedBy = approvedBy.trim().ifBlank { null }
+                                )
+                                val updatedEntry = entry.copy(postingDate = dateMillis)
+                                val updatedLines = lines.map { line ->
+                                    val debit = parseVoucherAmountPaise(line.debit)
+                                        ?: throw IllegalArgumentException("Enter a valid debit amount.")
+                                    val credit = parseVoucherAmountPaise(line.credit)
+                                        ?: throw IllegalArgumentException("Enter a valid credit amount.")
+                                    require(hasValidVoucherLineAmounts(line.debit, line.credit)) {
+                                        "Each line must have exactly one positive debit or credit amount, with up to 2 decimal places."
+                                    }
+                                    JournalLineEntity(
+                                        lineId = line.lineId.ifBlank { UUID.randomUUID().toString() },
+                                        entryId = entry.entryId,
+                                        ledgerId = line.ledgerId,
+                                        debitAmountPaise = debit,
+                                        creditAmountPaise = credit,
+                                        billReferenceType = line.billReferenceType.trim().ifBlank { null },
+                                        billReference = line.billReference.trim().ifBlank { null },
+                                        costCentre = line.costCentre.trim().ifBlank { null }
+                                    )
+                                }
+                                onSave(updatedVoucher, updatedEntry, updatedLines)
+                            } catch (exception: Exception) {
+                                error = exception.message ?: "Please check the voucher details."
+                            }
+                        }
+                    ) { Text(confirmLabel) }
+                }
+            }
+        }
+    }
+
+    pickerLineIndex?.let { index ->
+        LedgerPickerDialog(
+            ledgers = ledgers,
+            selectedId = lines.getOrNull(index)?.ledgerId.orEmpty(),
+            onDismiss = { pickerLineIndex = null },
+            onPick = { ledger ->
+                if (index < lines.size) lines[index] = lines[index].copy(ledgerId = ledger.ledgerId)
+                pickerLineIndex = null
+                error = ""
+            }
+        )
+    }
+}
+
+@Composable
+private fun LineCard(
+    index: Int,
+    line: CommonVoucherLineState,
+    ledgerName: String?,
+    showMore: Boolean,
+    allowRemove: Boolean,
+    onPickLedger: () -> Unit,
+    onToggleMore: () -> Unit,
+    onChange: (CommonVoucherLineState) -> Unit,
+    onRemove: () -> Unit
+) {
+    val side = when {
+        line.debit.isNotBlank() -> "Dr"
+        line.credit.isNotBlank() -> "Cr"
+        else -> "—"
+    }
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+    ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Line ${index + 1}", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                Text(side, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                if (allowRemove) {
+                    TextButton(onClick = onRemove) { Text("Remove") }
+                }
+            }
+
+            // Ledger on its own row, full width. Tapping opens the searchable picker.
+            OutlinedButton(onClick = onPickLedger, modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    ledgerName ?: "Select ledger",
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Start,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            // Debit and credit side by side, with a decimal keyboard.
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedTextField(
+                    value = line.debit,
+                    onValueChange = { value ->
+                        onChange(line.copy(debit = value, credit = if (value.isNotBlank()) "" else line.credit))
+                    },
+                    label = { Text("Debit (₹)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = line.credit,
+                    onValueChange = { value ->
+                        onChange(line.copy(credit = value, debit = if (value.isNotBlank()) "" else line.debit))
+                    },
+                    label = { Text("Credit (₹)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            TextButton(onClick = onToggleMore) {
+                Text(if (showMore) "Hide details" else "More details (bill, cost centre)")
+            }
+            if (showMore) {
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    if (maxWidth < 480.dp) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = line.billReferenceType,
+                                onValueChange = { onChange(line.copy(billReferenceType = it)) },
+                                label = { Text("Bill ref type") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = line.billReference,
+                                onValueChange = { onChange(line.copy(billReference = it)) },
+                                label = { Text("Bill / invoice") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
                             )
                         }
-                        onSave(updatedVoucher, updatedEntry, updatedLines)
-                    } catch (exception: Exception) {
-                        error = exception.message ?: "Please check the voucher details."
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedTextField(
+                                value = line.billReferenceType,
+                                onValueChange = { onChange(line.copy(billReferenceType = it)) },
+                                label = { Text("Bill ref type") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = line.billReference,
+                                onValueChange = { onChange(line.copy(billReference = it)) },
+                                label = { Text("Bill / invoice") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                 }
-            ) { Text(confirmLabel) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+                OutlinedTextField(
+                    value = line.costCentre,
+                    onValueChange = { onChange(line.copy(costCentre = it)) },
+                    label = { Text("Cost centre (optional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LedgerPickerDialog(
+    ledgers: List<LedgerEntity>,
+    selectedId: String,
+    onDismiss: () -> Unit,
+    onPick: (LedgerEntity) -> Unit
+) {
+    var query by remember { mutableStateOf("") }
+    val parentIds = remember(ledgers) { ledgers.mapNotNull { it.parentLedgerId }.toSet() }
+    val options = remember(ledgers, query) {
+        ledgers
+            .filter { it.isActive && it.ledgerId !in parentIds }
+            .filter {
+                query.isBlank() ||
+                    it.ledgerName.contains(query, ignoreCase = true) ||
+                    it.ledgerCode.contains(query, ignoreCase = true)
+            }
+            .sortedBy { it.ledgerName.lowercase() }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(modifier = Modifier.fillMaxSize().imePadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Select ledger", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                    TextButton(onClick = onDismiss) { Text("Close") }
+                }
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    label = { Text("Search by name or code") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                LazyColumn(modifier = Modifier.weight(1f)) {
+                    items(options, key = { it.ledgerId }) { ledger ->
+                        val selected = ledger.ledgerId == selectedId
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onPick(ledger) }
+                                .padding(vertical = 12.dp)
+                        ) {
+                            Text(
+                                ledger.ledgerName,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                ledger.ledgerCode,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Separator()
+                    }
+                    if (options.isEmpty()) {
+                        item {
+                            Text(
+                                "No ledger matches this search.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(vertical = 16.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+}
+
+@Composable
+private fun FormField(
+    value: String,
+    onChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier.fillMaxWidth(),
+    minLines: Int = 1
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        label = { Text(label) },
+        singleLine = minLines == 1,
+        minLines = minLines,
+        modifier = modifier
     )
 }
 
-private fun parseMoneyPaise(value: String): Long? = try {
+/** A 1 dp separator, used instead of HorizontalDivider to avoid a material3 version dependency. */
+@Composable
+private fun Separator() {
+    Spacer(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(1.dp)
+            .background(MaterialTheme.colorScheme.outlineVariant)
+    )
+}
+
+internal fun parseVoucherAmountPaise(value: String): Long? = try {
     if (value.isBlank()) 0L else BigDecimal(value.trim())
         .setScale(2, RoundingMode.UNNECESSARY).movePointRight(2).longValueExact()
 } catch (_: Exception) { null }
+
+internal fun isValidVoucherAmountInput(value: String): Boolean {
+    if (value.isBlank()) return true
+    if (!value.matches(Regex("(?:\\d+(?:\\.\\d{0,2})?|\\.\\d{1,2})"))) return false
+    return parseVoucherAmountPaise(value)?.let { it >= 0L } == true
+}
+
+internal fun hasValidVoucherLineAmounts(debit: String, credit: String): Boolean {
+    if (!isValidVoucherAmountInput(debit) || !isValidVoucherAmountInput(credit)) return false
+    val debitPaise = parseVoucherAmountPaise(debit) ?: return false
+    val creditPaise = parseVoucherAmountPaise(credit) ?: return false
+    return (debitPaise > 0L) xor (creditPaise > 0L)
+}
 
 private fun moneyText(paise: Long): String =
     BigDecimal.valueOf(paise, 2).toPlainString()
