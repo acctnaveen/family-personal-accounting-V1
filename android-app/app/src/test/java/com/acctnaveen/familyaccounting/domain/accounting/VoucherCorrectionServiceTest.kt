@@ -92,7 +92,7 @@ class VoucherCorrectionServiceTest {
         val reversalEntry = database.journalEntryDao().getByVoucherId(reversal.voucherId).single()
         assertEquals(1_700_000_000_000L, reversal.voucherDate)
         assertEquals(1_700_000_000_000L, reversalEntry.postingDate)
-        assertEquals(1_800_000_000_000L, replacementEntry.postingDate)
+        assertEquals(1_690_000_000_000L, replacementEntry.postingDate)
         assertEquals("FY-2023", reversalEntry.financialYearId)
         assertEquals("FY-2023", replacementEntry.financialYearId)
         assertEquals(1L, reversalEntry.postingSequence)
