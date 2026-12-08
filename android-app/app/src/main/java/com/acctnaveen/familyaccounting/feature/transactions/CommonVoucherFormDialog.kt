@@ -54,6 +54,7 @@ fun CommonVoucherFormDialog(
     ledgers: List<LedgerEntity>,
     title: String = "Review and post voucher",
     confirmLabel: String = "Save and Post",
+    allowAddRemove: Boolean = true,
     onDismiss: () -> Unit,
     onSave: (VoucherEntity, JournalEntryEntity, List<JournalLineEntity>) -> Unit
 ) {
@@ -182,7 +183,9 @@ fun CommonVoucherFormDialog(
                                     Text(ledgers.firstOrNull { it.ledgerId == line.ledgerId }?.ledgerName ?: "Select ledger")
                                 }
                                 DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                                    ledgers.filter { it.isActive }.sortedBy { it.ledgerName.lowercase() }.forEach { ledger ->
+                                    val parentIds = ledgers.mapNotNull { it.parentLedgerId }.toSet()
+                                    ledgers.filter { it.isActive && it.ledgerId !in parentIds }
+                                        .sortedBy { it.ledgerName.lowercase() }.forEach { ledger ->
                                         DropdownMenuItem(
                                             text = { Text(ledger.ledgerName) },
                                             onClick = {
@@ -214,15 +217,19 @@ fun CommonVoucherFormDialog(
                                 label = { Text("Bill Ref Type") }, modifier = Modifier.weight(1f), singleLine = true)
                             OutlinedTextField(value = line.billReference, onValueChange = { lines[index] = line.copy(billReference = it) },
                                 label = { Text("Bill / Invoice Ref") }, modifier = Modifier.weight(1f), singleLine = true)
-                            TextButton(onClick = { if (lines.size > 2) lines.removeAt(index) }, enabled = lines.size > 2) { Text("Remove") }
+                            if (allowAddRemove) {
+                                TextButton(onClick = { if (lines.size > 2) lines.removeAt(index) }, enabled = lines.size > 2) { Text("Remove") }
+                            }
                         }
                         OutlinedTextField(value = line.costCentre, onValueChange = { lines[index] = line.copy(costCentre = it) },
                             label = { Text("Cost Centre (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                     }
                 }
-                TextButton(onClick = {
-                    lines.add(CommonVoucherLineState(UUID.randomUUID().toString(), "", "", "", "", "", ""))
-                }) { Text("＋ Add Ledger Line") }
+                if (allowAddRemove) {
+                    TextButton(onClick = {
+                        lines.add(CommonVoucherLineState(UUID.randomUUID().toString(), "", "", "", "", "", ""))
+                    }) { Text("＋ Add Ledger Line") }
+                }
                 Text("Total Debit: ₹${moneyText(debitPaise)}     Total Credit: ₹${moneyText(creditPaise)}",
                     style = MaterialTheme.typography.titleSmall)
                 Text(
