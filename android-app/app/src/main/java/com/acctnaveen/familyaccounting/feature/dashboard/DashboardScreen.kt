@@ -811,7 +811,7 @@ fun DashboardScreen(
                 OutlinedButton(onClick = onOpenReports, modifier = Modifier.weight(1f)) { Text("Financial reports") }
             }
             Text(
-                "Asset register: ${data.assetRegisterCount} item(s)  •  ${if (showBalances) formatRupees(data.assetRegisterValuePaise) else "₹ •••••"}",
+                "Current asset register: ${data.assetRegisterCount} item(s)  •  ${if (showBalances) formatRupees(data.assetRegisterValuePaise) else "₹ •••••"}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
