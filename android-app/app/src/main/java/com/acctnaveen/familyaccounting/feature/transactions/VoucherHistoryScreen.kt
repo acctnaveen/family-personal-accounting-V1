@@ -15,6 +15,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -22,6 +23,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -64,6 +66,14 @@ fun VoucherHistoryScreen(externalRefreshKey: Int = 0) {
     var selectedVoucherId by remember { mutableStateOf<String?>(null) }
     var editingVoucherId by remember { mutableStateOf<String?>(null) }
     var reversingVoucherId by remember { mutableStateOf<String?>(null) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    val filteredHistoryRows = remember(historyRows, searchQuery) {
+        val query = searchQuery.trim()
+        if (query.isBlank()) historyRows else historyRows.filter { row ->
+            row.voucherNo.contains(query, ignoreCase = true) ||
+                row.particulars.contains(query, ignoreCase = true)
+        }
+    }
 
     LaunchedEffect(externalRefreshKey) { refreshKey++ }
 
@@ -144,6 +154,21 @@ fun VoucherHistoryScreen(externalRefreshKey: Int = 0) {
                 Button(onClick = { refreshKey++ }, enabled = !loading) { Text("Refresh") }
             }
         }
+        item {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Search voucher history") },
+                placeholder = { Text("Voucher number, ledger or description") },
+                singleLine = true
+            )
+            Text(
+                "${filteredHistoryRows.size} of ${historyRows.size} ledger rows",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
         if (resultMessage.isNotBlank()) {
             item { Text(resultMessage, color = MaterialTheme.colorScheme.primary) }
         }
@@ -167,14 +192,16 @@ fun VoucherHistoryScreen(externalRefreshKey: Int = 0) {
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
-                StandardHistoryExcelExportActions("Voucher History", historyRows)
+                StandardHistoryExcelExportActions("Voucher History", filteredHistoryRows)
             }
             item {
                 if (historyRows.isEmpty()) {
                     Text("No posted voucher history found. Post a valid voucher to see its ledger lines here.")
+                } else if (filteredHistoryRows.isEmpty()) {
+                    Text("No voucher history matches this search. Try a voucher number, ledger name or description.")
                 } else {
                     StandardLedgerHistoryTable(
-                        rows = historyRows,
+                        rows = filteredHistoryRows,
                         onRowClick = { row ->
                             selectedVoucherId = row.voucherId
                         }
