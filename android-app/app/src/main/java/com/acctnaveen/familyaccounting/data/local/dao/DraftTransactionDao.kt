@@ -274,6 +274,7 @@ interface DraftTransactionDao {
             loanRegisterEffectApplied = 1,
             loanRegisterEffectLoanId = :loanId,
             loanRegisterEffectAmountPaise = :effectAmountPaise,
+            loanRegisterPreviousStatus = :previousStatus,
             updatedAt = :updatedAt
         WHERE draftId = :draftId
           AND status = 'POSTED'
@@ -283,6 +284,7 @@ interface DraftTransactionDao {
         loanId: String,
         draftAmountPaise: Long,
         effectAmountPaise: Long,
+        previousStatus: String?,
         updatedAt: Long = System.currentTimeMillis()
     ): Int
 
