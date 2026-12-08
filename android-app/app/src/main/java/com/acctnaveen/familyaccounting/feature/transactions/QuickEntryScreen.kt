@@ -72,6 +72,11 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
     var transactionDate by rememberSaveable { mutableStateOf(LocalDate.now(IndianDateTime.zone).toString()) }
     var narration by rememberSaveable { mutableStateOf("") }
     var externalReference by rememberSaveable { mutableStateOf("") }
+    var voucherBookName by rememberSaveable { mutableStateOf("Family Personal Accounts") }
+    var referenceNumber by rememberSaveable { mutableStateOf("") }
+    var referenceDate by rememberSaveable { mutableStateOf("") }
+    var preparedBy by rememberSaveable { mutableStateOf("") }
+    var approvedBy by rememberSaveable { mutableStateOf("") }
     var isSaving by remember { mutableStateOf(false) }
     var resultMessage by rememberSaveable { mutableStateOf("") }
     var saveSucceeded by rememberSaveable { mutableStateOf(false) }
@@ -245,6 +250,15 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
             }
         }
 
+        VoucherMetadataFields(
+            bookName = voucherBookName, onBookNameChange = { voucherBookName = it },
+            referenceNumber = referenceNumber, onReferenceNumberChange = { referenceNumber = it },
+            referenceDate = referenceDate, onReferenceDateChange = { referenceDate = it },
+            bankReference = externalReference, onBankReferenceChange = { externalReference = it },
+            preparedBy = preparedBy, onPreparedByChange = { preparedBy = it },
+            approvedBy = approvedBy, onApprovedByChange = { approvedBy = it }
+        )
+
         if (kind == QuickEntryKind.EXPENSE || kind == QuickEntryKind.INCOME) {
             Text(
                 if (kind == QuickEntryKind.EXPENSE) "Expense category" else "Income source",
@@ -402,7 +416,12 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
                             },
                             voucherDate = dateMillis,
                             narration = narration.trim(),
-                            externalReference = externalReference.trim().takeIf { it.length >= 6 }
+                            externalReference = externalReference.trim().takeIf { it.isNotBlank() },
+                            referenceNumber = referenceNumber.trim().ifBlank { null },
+                            referenceDate = referenceDate.trim().takeIf { it.isNotBlank() }?.let { IndianDateTime.startOfDay(LocalDate.parse(it)) },
+                            bookName = voucherBookName.trim().ifBlank { null },
+                            preparedBy = preparedBy.trim().ifBlank { null },
+                            approvedBy = approvedBy.trim().ifBlank { null }
                         )
                         val entry = JournalEntryEntity(
                             entryId = entryId,
@@ -421,6 +440,10 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
                             amount = ""
                             narration = ""
                             externalReference = ""
+                            referenceNumber = ""
+                            referenceDate = ""
+                            preparedBy = ""
+                            approvedBy = ""
                         }
                     } catch (exception: CancellationException) {
                         throw exception
