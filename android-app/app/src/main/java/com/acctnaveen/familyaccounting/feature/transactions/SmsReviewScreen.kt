@@ -46,7 +46,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialScheduleMatch
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialScheduleMatcher
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialScheduleOccurrenceCalculator
-import com.acctnaveen.familyaccounting.domain.accounting.DraftTransactionPostingService
+import com.acctnaveen.familyaccounting.data.repository.DraftTransactionPostingService
 import com.acctnaveen.familyaccounting.domain.accounting.SmsVoucherMetadata
 import com.acctnaveen.familyaccounting.domain.accounting.SmsBankAccountSetupService
 import com.acctnaveen.familyaccounting.domain.accounting.IndianDateTime

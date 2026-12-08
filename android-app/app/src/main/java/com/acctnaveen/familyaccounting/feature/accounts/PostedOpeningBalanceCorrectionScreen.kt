@@ -30,7 +30,7 @@ import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 import com.acctnaveen.familyaccounting.domain.accounting.OpeningBalanceCorrectionPreview
-import com.acctnaveen.familyaccounting.domain.accounting.OpeningBalanceCorrectionService
+import com.acctnaveen.familyaccounting.data.repository.OpeningBalanceCorrectionService
 import com.acctnaveen.familyaccounting.data.repository.ValidatedReportSnapshotRepository
 import com.acctnaveen.familyaccounting.data.local.projection.PostedGlLine
 import com.acctnaveen.familyaccounting.feature.reports.StandardLedgerHistoryRow

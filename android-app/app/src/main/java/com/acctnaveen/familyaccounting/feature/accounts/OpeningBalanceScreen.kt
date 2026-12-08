@@ -36,7 +36,7 @@ import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.domain.accounting.OpeningBalanceInput
-import com.acctnaveen.familyaccounting.domain.accounting.OpeningBalanceService
+import com.acctnaveen.familyaccounting.data.repository.OpeningBalanceService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
