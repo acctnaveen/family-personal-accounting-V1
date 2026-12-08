@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.data.repository.LedgerRepository
+import com.acctnaveen.familyaccounting.domain.accounting.AccountSubType
 import com.acctnaveen.familyaccounting.domain.accounting.ChartOfAccountsSeeder
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -67,9 +68,11 @@ fun CreateLedgerScreen() {
     var ledgerName by remember { mutableStateOf("") }
     var ledgerCode by remember { mutableStateOf("") }
     var selectedAccountType by remember { mutableStateOf("ASSET") }
+    var selectedAccountSubType by remember { mutableStateOf(AccountSubType.GENERAL) }
     var selectedParentLedgerId by remember { mutableStateOf<String?>(null) }
 
     var dropdownExpanded by remember { mutableStateOf(false) }
+    var subTypeDropdownExpanded by remember { mutableStateOf(false) }
     var parentDropdownExpanded by remember { mutableStateOf(false) }
 
     var ledgers by remember {
@@ -102,6 +105,7 @@ fun CreateLedgerScreen() {
         ledgerName = ""
         ledgerCode = ""
         selectedAccountType = "ASSET"
+        selectedAccountSubType = AccountSubType.GENERAL
         selectedParentLedgerId = null
         editingLedgerId = null
         editingUsageCount = 0
@@ -182,12 +186,40 @@ fun CreateLedgerScreen() {
                         text = { Text(type) },
                         onClick = {
                             selectedAccountType = type
+                            selectedAccountSubType = AccountSubType.GENERAL
                             selectedParentLedgerId = null
                             dropdownExpanded = false
                         }
                     )
                 }
             }
+
+            Text("Account Subtype", style = MaterialTheme.typography.labelLarge)
+            OutlinedButton(
+                onClick = { subTypeDropdownExpanded = true },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(AccountSubType.label(selectedAccountSubType))
+            }
+            DropdownMenu(
+                expanded = subTypeDropdownExpanded,
+                onDismissRequest = { subTypeDropdownExpanded = false }
+            ) {
+                AccountSubType.optionsFor(selectedAccountType).forEach { subtype ->
+                    DropdownMenuItem(
+                        text = { Text(AccountSubType.label(subtype)) },
+                        onClick = {
+                            selectedAccountSubType = subtype
+                            subTypeDropdownExpanded = false
+                        }
+                    )
+                }
+            }
+            Text(
+                text = "This classification drives cash-flow reporting. Changing it restates historical cash-flow categories.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
 
             Text(
                 text = "Parent group (optional)",
@@ -305,7 +337,8 @@ fun CreateLedgerScreen() {
                                             ledgerName = name,
                                             accountType = selectedAccountType,
                                             parentLedgerId = selectedParentLedgerId,
-                                            isActive = true
+                                            isActive = true,
+                                            accountSubType = selectedAccountSubType
                                         )
 
                                         repository.createLedger(ledger)
@@ -341,7 +374,8 @@ fun CreateLedgerScreen() {
                                                         // Preserve the original code for every existing ledger.
                                                         ledgerCode = existing.ledgerCode,
                                                         accountType = selectedAccountType,
-                                                        parentLedgerId = selectedParentLedgerId
+                                                        parentLedgerId = selectedParentLedgerId,
+                                                        accountSubType = selectedAccountSubType
                                                     )
                                                 )
 
@@ -496,7 +530,7 @@ fun CreateLedgerScreen() {
                         Text("Financial Statement: ${financialStatement}")
                         Text("Group: ${accountGroup}  •  Sub-Group: ${accountSubGroup}")
                         Text("Normally: ${normalBalance}")
-                        Text("Type: ${ledger.accountType}")
+                        Text("Type: ${ledger.accountType} • ${AccountSubType.label(ledger.accountSubType)}")
                         Text(
                             if (ledger.ledgerId in parentLedgerIds) "Group • cannot be posted directly" else "Postable ledger",
                             style = MaterialTheme.typography.bodySmall,
@@ -536,6 +570,7 @@ fun CreateLedgerScreen() {
                                             ledgerName = ledger.ledgerName
                                             ledgerCode = ledger.ledgerCode
                                             selectedAccountType = ledger.accountType
+                                            selectedAccountSubType = ledger.accountSubType
                                             selectedParentLedgerId = ledger.parentLedgerId
                                             editingLedgerId = ledger.ledgerId
                                             editingUsageCount = usage
