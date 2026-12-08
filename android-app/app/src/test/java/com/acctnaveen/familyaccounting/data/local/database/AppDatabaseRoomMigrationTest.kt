@@ -191,6 +191,31 @@ class AppDatabaseRoomMigrationTest {
         raw.execSQL("CREATE INDEX IF NOT EXISTS index_draft_transactions_sourceFingerprint ON draft_transactions (sourceFingerprint)")
         raw.execSQL("CREATE INDEX IF NOT EXISTS index_draft_transactions_status ON draft_transactions (status)")
         raw.execSQL("CREATE INDEX IF NOT EXISTS index_draft_transactions_transactionDate ON draft_transactions (transactionDate)")
+
+        raw.execSQL("ALTER TABLE expense_allocations RENAME TO expense_allocations_v24")
+        raw.execSQL(
+            """CREATE TABLE expense_allocations (
+                allocationId TEXT NOT NULL PRIMARY KEY,
+                voucherId TEXT NOT NULL,
+                memberId TEXT NOT NULL,
+                allocatedAmountPaise INTEGER NOT NULL,
+                allocationType TEXT NOT NULL,
+                notes TEXT,
+                createdAt INTEGER NOT NULL
+            )"""
+        )
+        raw.execSQL(
+            """INSERT INTO expense_allocations (
+                allocationId, voucherId, memberId, allocatedAmountPaise,
+                allocationType, notes, createdAt
+            )
+            SELECT allocationId, voucherId, memberId, allocatedAmountPaise,
+                allocationType, notes, createdAt
+            FROM expense_allocations_v24"""
+        )
+        raw.execSQL("DROP TABLE expense_allocations_v24")
+        raw.execSQL("CREATE INDEX IF NOT EXISTS index_expense_allocations_voucherId ON expense_allocations (voucherId)")
+        raw.execSQL("CREATE INDEX IF NOT EXISTS index_expense_allocations_memberId ON expense_allocations (memberId)")
         raw.version = 17
         raw.close()
 
