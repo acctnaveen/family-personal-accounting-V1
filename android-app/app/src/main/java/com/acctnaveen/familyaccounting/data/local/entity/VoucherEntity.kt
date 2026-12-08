@@ -1,5 +1,6 @@
 package com.acctnaveen.familyaccounting.data.local.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -19,6 +20,7 @@ data class VoucherEntity(
     val externalReference: String? = null,
     val referenceDate: Long? = null,
     val referenceNumber: String? = null,
+    @ColumnInfo(defaultValue = "'ACCOUNTING'")
     val voucherMode: String = "ACCOUNTING",
     val bookName: String? = null,
     val preparedBy: String? = null,
