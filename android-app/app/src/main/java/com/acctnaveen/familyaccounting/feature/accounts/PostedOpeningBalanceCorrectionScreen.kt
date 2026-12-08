@@ -47,7 +47,10 @@ private data class EditableOpeningLine(
     val original: JournalLineEntity,
     val ledgerName: String,
     val amountText: String,
-    val isDebit: Boolean
+    val isDebit: Boolean,
+    val billReferenceType: String,
+    val billReference: String,
+    val costCentre: String
 )
 
 @Composable
@@ -113,7 +116,10 @@ fun PostedOpeningBalanceCorrectionScreen(initialLedgerId: String? = null) {
                     original = line,
                     ledgerName = ledger.ledgerName,
                     amountText = BigDecimal.valueOf(paise, 2).toPlainString(),
-                    isDebit = debit
+                    isDebit = debit,
+                    billReferenceType = line.billReferenceType.orEmpty(),
+                    billReference = line.billReference.orEmpty(),
+                    costCentre = line.costCentre.orEmpty()
                 )
             })
             status = null
@@ -215,7 +221,10 @@ fun PostedOpeningBalanceCorrectionScreen(initialLedgerId: String? = null) {
                 row.original.copy(
                     lineId = "preview-${row.original.lineId}",
                     debitAmountPaise = if (row.isDebit) paise else 0L,
-                    creditAmountPaise = if (row.isDebit) 0L else paise
+                    creditAmountPaise = if (row.isDebit) 0L else paise,
+                    billReferenceType = row.billReferenceType.trim().ifBlank { null },
+                    billReference = row.billReference.trim().ifBlank { null },
+                    costCentre = row.costCentre.trim().ifBlank { null }
                 )
             }
         } catch (_: Exception) {
@@ -294,6 +303,27 @@ fun PostedOpeningBalanceCorrectionScreen(initialLedgerId: String? = null) {
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                 Text(row.ledgerName, style = MaterialTheme.typography.titleMedium)
+                                OutlinedTextField(
+                                    value = row.billReferenceType,
+                                    onValueChange = { value -> rows[index] = row.copy(billReferenceType = value) },
+                                    label = { Text("Bill Reference Type (New Ref / Agst Ref)") },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true
+                                )
+                                OutlinedTextField(
+                                    value = row.billReference,
+                                    onValueChange = { value -> rows[index] = row.copy(billReference = value) },
+                                    label = { Text("Bill / Invoice Reference") },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true
+                                )
+                                OutlinedTextField(
+                                    value = row.costCentre,
+                                    onValueChange = { value -> rows[index] = row.copy(costCentre = value) },
+                                    label = { Text("Cost Centre (optional)") },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true
+                                )
                                 OutlinedTextField(
                                     value = row.amountText,
                                     onValueChange = { value ->
