@@ -63,15 +63,16 @@ fun LedgerPickerWithCreate(
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
 
-    val selected = ledgers.firstOrNull { it.ledgerId == selectedLedgerId }
-    val matches = remember(ledgers, search, requiredAccountType) {
-        ledgers.filter { ledger ->
+    val parentIds = ledgers.mapNotNull { it.parentLedgerId }.toSet()
+    val postingLedgers = ledgers.filter { it.ledgerId !in parentIds && it.isActive }
+    val selected = postingLedgers.firstOrNull { it.ledgerId == selectedLedgerId }
+    val matches = remember(ledgers, search, requiredAccountType, parentIds) {
+        postingLedgers.filter { ledger ->
             (requiredAccountType == null || ledger.accountType.equals(requiredAccountType, true)) &&
                 (search.isBlank() || ledger.ledgerName.contains(search, true) ||
                     ledger.ledgerCode.contains(search, true) || ledger.accountType.contains(search, true))
         }
     }
-    val parentIds = ledgers.mapNotNull { it.parentLedgerId }.toSet()
     val parents = ledgers.filter {
         it.isActive && it.ledgerId in parentIds &&
             it.accountType.equals(accountType, true)
