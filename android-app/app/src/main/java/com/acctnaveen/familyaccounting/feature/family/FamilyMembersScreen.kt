@@ -73,10 +73,12 @@ fun FamilyMembersScreen() {
             members = database.familyMemberDao().getAll()
             allocations = database.expenseAllocationDao().getAllActive()
             val vouchers = database.voucherDao().getAll()
-            val entriesByVoucher = database.journalEntryDao().getAll().groupBy { it.voucherId }
+            val journalEntries = database.journalEntryDao().getAll()
+            val entriesByVoucher = journalEntries.groupBy { it.voucherId }
+            val reversedVoucherIds = journalEntries.mapNotNull { it.reversalOfVoucherId }.toSet()
             val lines = database.journalLineDao().getAll()
             val ledgers = database.ledgerDao().getAll().associateBy { it.ledgerId }
-            expenseOptions = vouchers.mapNotNull { voucher ->
+            expenseOptions = vouchers.filter { it.voucherId !in reversedVoucherIds }.mapNotNull { voucher ->
                 val entryIds = entriesByVoucher[voucher.voucherId].orEmpty().map { it.entryId }.toSet()
                 val amount = lines.asSequence()
                     .filter { it.entryId in entryIds }
