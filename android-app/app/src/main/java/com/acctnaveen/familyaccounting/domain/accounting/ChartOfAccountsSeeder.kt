@@ -19,7 +19,10 @@ object ChartOfAccountsSeeder {
         val type: String,
         val parentCode: String? = null,
         val accountSubType: String = when (code) {
-            "1001", "1010", "1020", "1030", "1040" -> AccountSubType.CASH_EQUIVALENT
+            "1001" -> AccountSubType.CASH_EQUIVALENT
+            "1010" -> AccountSubType.CASH
+            "1020", "1030" -> AccountSubType.BANK
+            "1040" -> AccountSubType.WALLET
             "1002", "1003", "1050", "1060", "1070", "1080", "1090", "1100", "1110" -> AccountSubType.INVESTMENT
             "1120" -> AccountSubType.FINANCING_RECEIVABLE
             "1130", "2080" -> AccountSubType.UNCLASSIFIED

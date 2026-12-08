@@ -8,6 +8,9 @@ object AccountSubType {
     const val GENERAL = "GENERAL"
     const val UNCLASSIFIED = "UNCLASSIFIED"
     const val CASH_EQUIVALENT = "CASH_EQUIVALENT"
+    const val CASH = "CASH"
+    const val BANK = "BANK"
+    const val WALLET = "WALLET"
     const val INVESTMENT = "INVESTMENT"
     const val FINANCING_RECEIVABLE = "FINANCING_RECEIVABLE"
     const val BORROWING = "BORROWING"
@@ -16,7 +19,7 @@ object AccountSubType {
     const val OPERATING = "OPERATING"
 
     fun optionsFor(accountType: String): List<String> = when (accountType.trim().uppercase()) {
-        "ASSET" -> listOf(CASH_EQUIVALENT, INVESTMENT, FINANCING_RECEIVABLE, UNCLASSIFIED, GENERAL)
+        "ASSET" -> listOf(CASH, BANK, WALLET, CASH_EQUIVALENT, INVESTMENT, FINANCING_RECEIVABLE, UNCLASSIFIED, GENERAL)
         "LIABILITY" -> listOf(BORROWING, OPERATING_PAYABLE, UNCLASSIFIED, GENERAL)
         "EQUITY" -> listOf(CAPITAL, UNCLASSIFIED, GENERAL)
         "INCOME", "EXPENSE" -> listOf(OPERATING, UNCLASSIFIED, GENERAL)
@@ -24,7 +27,9 @@ object AccountSubType {
     }
 
     fun label(value: String): String = when (value) {
-        CASH_EQUIVALENT -> "Cash & cash equivalents"
+        CASH_EQUIVALENT, CASH -> "Cash & cash equivalents"
+        BANK -> "Bank account"
+        WALLET -> "UPI / wallet balance"
         INVESTMENT -> "Investment / fixed asset"
         FINANCING_RECEIVABLE -> "Loan given / financing receivable"
         BORROWING -> "Borrowing / loan taken"

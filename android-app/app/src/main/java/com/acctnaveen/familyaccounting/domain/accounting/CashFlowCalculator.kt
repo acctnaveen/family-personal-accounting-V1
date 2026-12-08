@@ -380,7 +380,9 @@ class CashFlowCalculator {
         ledgerMap: Map<String, LedgerEntity>
     ): Boolean {
         if (ledger.accountType.trim().uppercase() !in setOf("ASSET", "ASSETS")) return false
-        return effectiveAccountSubType(ledger, ledgerMap) == AccountSubType.CASH_EQUIVALENT
+        return effectiveAccountSubType(ledger, ledgerMap) in setOf(
+            AccountSubType.CASH_EQUIVALENT, AccountSubType.CASH, AccountSubType.BANK, AccountSubType.WALLET
+        )
     }
 
     /**
