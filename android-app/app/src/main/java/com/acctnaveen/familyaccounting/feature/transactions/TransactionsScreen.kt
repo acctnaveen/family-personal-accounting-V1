@@ -73,7 +73,7 @@ fun TransactionsScreen(
     openSmsReview: Boolean = false,
     onSmsReviewOpened: () -> Unit = {},
 ) {
-    var selectedTab by remember { mutableStateOf(0) }
+    var selectedTab by remember { mutableStateOf(1) }
     var childRefreshKey by remember { mutableStateOf(0) }
 
     LaunchedEffect(openSmsReview) {
@@ -100,12 +100,12 @@ fun TransactionsScreen(
             Tab(
                 selected = selectedTab == 0,
                 onClick = { selectedTab = 0 },
-                text = { Text("Quick Entry") }
+                text = { Text("Quick Add") }
             )
             Tab(
                 selected = selectedTab == 1,
                 onClick = { selectedTab = 1 },
-                text = { Text("Vouchers") }
+                text = { Text("Voucher Form") }
             )
             Tab(
                 selected = selectedTab == 2,
