@@ -39,7 +39,7 @@
         </provider>
 
         <receiver
-            android:name=".domain.accounting.SmsReceiver"
+            android:name=".platform.android.sms.SmsReceiver"
             android:enabled="true"
             android:exported="true"
             android:permission="android.permission.BROADCAST_SMS">
