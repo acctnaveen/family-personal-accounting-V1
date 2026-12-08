@@ -20,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -83,6 +84,10 @@ fun CommonVoucherFormDialog(
     title: String = "Review and post voucher",
     confirmLabel: String = "Save and Post",
     allowAddRemove: Boolean = true,
+    allowVoucherModeEdit: Boolean = false,
+    voucherNumberEditable: Boolean = true,
+    isSaving: Boolean = false,
+    saveError: String? = null,
     onDismiss: () -> Unit,
     onSave: (VoucherEntity, JournalEntryEntity, List<JournalLineEntity>) -> Unit
 ) {
@@ -94,6 +99,7 @@ fun CommonVoucherFormDialog(
         )
     }
     var narration by remember(voucher.voucherId) { mutableStateOf(voucher.narration) }
+    var voucherMode by remember(voucher.voucherId) { mutableStateOf(voucher.voucherMode) }
     var bookName by remember(voucher.voucherId) { mutableStateOf(voucher.bookName.orEmpty()) }
     var externalReference by remember(voucher.voucherId) { mutableStateOf(voucher.externalReference.orEmpty()) }
     var referenceNumber by remember(voucher.voucherId) { mutableStateOf(voucher.referenceNumber.orEmpty()) }
@@ -155,7 +161,7 @@ fun CommonVoucherFormDialog(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    TextButton(onClick = onDismiss) { Text("Cancel") }
+                    TextButton(onClick = onDismiss, enabled = !isSaving) { Text("Cancel") }
                 }
                 Separator()
 
@@ -172,12 +178,12 @@ fun CommonVoucherFormDialog(
                     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                         if (maxWidth < 480.dp) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                FormField(voucherNumber, { voucherNumber = it; error = "" }, "Voucher number")
+                                FormField(voucherNumber, { voucherNumber = it; error = "" }, "Voucher number", enabled = voucherNumberEditable)
                                 FormField(voucherDate, { voucherDate = it; error = "" }, "Date (YYYY-MM-DD)")
                             }
                         } else {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                FormField(voucherNumber, { voucherNumber = it; error = "" }, "Voucher number", Modifier.weight(1f))
+                                FormField(voucherNumber, { voucherNumber = it; error = "" }, "Voucher number", Modifier.weight(1f), enabled = voucherNumberEditable)
                                 FormField(voucherDate, { voucherDate = it; error = "" }, "Date (YYYY-MM-DD)", Modifier.weight(1f))
                             }
                         }
@@ -220,6 +226,35 @@ fun CommonVoucherFormDialog(
                         Text(if (additionalDetailsOpen) "Hide additional details" else "Additional voucher details")
                     }
                     if (additionalDetailsOpen) {
+                        if (allowVoucherModeEdit) {
+                            SectionTitle("Voucher mode")
+                            val invoiceMode = voucherMode.startsWith("INVOICE", ignoreCase = true)
+                            val singleMode = !voucherMode.endsWith("_DOUBLE", ignoreCase = true)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                FilterChip(
+                                    selected = !invoiceMode,
+                                    onClick = { voucherMode = "ACCOUNTING" + if (singleMode) "_SINGLE" else "_DOUBLE" },
+                                    label = { Text("Accounting") }
+                                )
+                                FilterChip(
+                                    selected = invoiceMode,
+                                    onClick = { voucherMode = "INVOICE" + if (singleMode) "_SINGLE" else "_DOUBLE" },
+                                    label = { Text("Invoice") }
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                FilterChip(
+                                    selected = singleMode,
+                                    onClick = { voucherMode = (if (invoiceMode) "INVOICE" else "ACCOUNTING") + "_SINGLE" },
+                                    label = { Text("Single entry") }
+                                )
+                                FilterChip(
+                                    selected = !singleMode,
+                                    onClick = { voucherMode = (if (invoiceMode) "INVOICE" else "ACCOUNTING") + "_DOUBLE" },
+                                    label = { Text("Double entry") }
+                                )
+                            }
+                        }
                         SectionTitle("Bank and reference")
                         FormField(externalReference, { externalReference = it }, "Bank / UTR reference")
                         FormField(referenceNumber, { referenceNumber = it }, "Reference / document no.")
@@ -267,11 +302,15 @@ fun CommonVoucherFormDialog(
                         style = MaterialTheme.typography.bodySmall,
                         color = if (canSave) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
                     )
-                    if (error.isNotBlank()) {
-                        Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    if (error.isNotBlank() || !saveError.isNullOrBlank()) {
+                        Text(
+                            error.ifBlank { saveError.orEmpty() },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
                     }
                     Button(
-                        enabled = canSave,
+                        enabled = canSave && !isSaving,
                         modifier = Modifier.fillMaxWidth(),
                         onClick = {
                             try {
@@ -282,6 +321,7 @@ fun CommonVoucherFormDialog(
                                     voucherNumber = voucherNumber.trim(),
                                     voucherDate = dateMillis,
                                     narration = narration.trim(),
+                                    voucherMode = voucherMode,
                                     externalReference = externalReference.trim().ifBlank { null },
                                     referenceNumber = referenceNumber.trim().ifBlank { null },
                                     referenceDate = referenceDateMillis,
@@ -314,7 +354,7 @@ fun CommonVoucherFormDialog(
                                 error = exception.message ?: "Please check the voucher details."
                             }
                         }
-                    ) { Text(confirmLabel) }
+                    ) { Text(if (isSaving) "Saving correction..." else confirmLabel) }
                 }
             }
         }
@@ -540,7 +580,8 @@ private fun FormField(
     onChange: (String) -> Unit,
     label: String,
     modifier: Modifier = Modifier.fillMaxWidth(),
-    minLines: Int = 1
+    minLines: Int = 1,
+    enabled: Boolean = true
 ) {
     OutlinedTextField(
         value = value,
@@ -548,6 +589,7 @@ private fun FormField(
         label = { Text(label) },
         singleLine = minLines == 1,
         minLines = minLines,
+        enabled = enabled,
         modifier = modifier
     )
 }
