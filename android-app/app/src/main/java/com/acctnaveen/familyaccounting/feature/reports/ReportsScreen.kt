@@ -485,7 +485,7 @@ fun ReportsScreen(externalRefreshKey: Int = 0, initialReport: String? = null) {
 
                 ReportSection(title = "Balance Sheet", visible = selectedReport == "All Reports" || selectedReport == "Balance Sheet") {
                     Text(
-                        "Abnormal credit balances in asset ledgers are included under liabilities; abnormal debit balances in liability ledgers are included under assets.",
+                        "Assets normally carry a Debit (Dr) balance: Dr is positive/normal and Cr is negative/abnormal. Explicit credit-normal contra-assets (such as accumulated depreciation) reduce total assets. Debit balances in credit-normal liabilities reduce liabilities.",
                         style = MaterialTheme.typography.bodySmall
                     )
                     ReportValue(
@@ -546,15 +546,15 @@ fun ReportsScreen(externalRefreshKey: Int = 0, initialReport: String? = null) {
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState())
                         ) {
-                            Column(modifier = Modifier.width(690.dp)) {
+                            Column(modifier = Modifier.width(650.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Text("Ledger / Particulars", modifier = Modifier.width(260.dp), style = MaterialTheme.typography.titleSmall)
-                                    Text("Group", modifier = Modifier.width(130.dp), style = MaterialTheme.typography.titleSmall)
-                                    Text("Debit (Dr)", modifier = Modifier.width(140.dp), style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.End)
-                                    Text("Credit (Cr)", modifier = Modifier.width(140.dp), style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.End)
+                                    Text("Ledger / Particulars", modifier = Modifier.width(230.dp), style = MaterialTheme.typography.titleSmall)
+                                    Text("Group", modifier = Modifier.width(110.dp), style = MaterialTheme.typography.titleSmall)
+                                    Text("Closing balance", modifier = Modifier.width(170.dp), style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.End)
+                                    Text("Normal side", modifier = Modifier.width(110.dp), style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.End)
                                 }
                                 androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                                 data.ledgerRows.forEach { ledger ->
@@ -571,10 +571,31 @@ fun ReportsScreen(externalRefreshKey: Int = 0, initialReport: String? = null) {
                                             .padding(vertical = 9.dp),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        Text(ledger.ledgerName, modifier = Modifier.width(260.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-                                        Text(ledger.accountType, modifier = Modifier.width(130.dp), style = MaterialTheme.typography.bodySmall)
-                                        Text(formatAmount(ledger.closingDebitPaise), modifier = Modifier.width(140.dp), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End)
-                                        Text(formatAmount(ledger.closingCreditPaise), modifier = Modifier.width(140.dp), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End)
+                                        val actualSide = when {
+                                            ledger.closingDebitPaise > ledger.closingCreditPaise -> "Dr"
+                                            ledger.closingCreditPaise > ledger.closingDebitPaise -> "Cr"
+                                            else -> "Nil"
+                                        }
+                                        val balanceAmount = maxOf(ledger.closingDebitPaise, ledger.closingCreditPaise)
+                                        val normalSide = ledger.normalBalance.takeIf { it in setOf("DEBIT", "CREDIT") } ?: "UNKNOWN"
+                                        val isNormalSide = actualSide == "Nil" ||
+                                            (actualSide == "Dr" && normalSide == "DEBIT") ||
+                                            (actualSide == "Cr" && normalSide == "CREDIT")
+                                        Text(ledger.ledgerName, modifier = Modifier.width(230.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                                        Text(ledger.accountType, modifier = Modifier.width(110.dp), style = MaterialTheme.typography.bodySmall)
+                                        Text(
+                                            if (actualSide == "Nil") "₹0.00" else "${formatAmount(balanceAmount)} $actualSide",
+                                            modifier = Modifier.width(170.dp),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            textAlign = TextAlign.End
+                                        )
+                                        Text(
+                                            if (normalSide == "UNKNOWN") "Not set" else if (isNormalSide) "Normal" else "Abnormal",
+                                            modifier = Modifier.width(110.dp),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (isNormalSide) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                                            textAlign = TextAlign.End
+                                        )
                                     }
                                     androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                 }
@@ -635,6 +656,11 @@ fun ReportsScreen(externalRefreshKey: Int = 0, initialReport: String? = null) {
                 }
 
                 ReportSection(title = "Cash Flow Statement", visible = selectedReport == "All Reports" || selectedReport == "Cash Flow Statement") {
+                    Text(
+                        text = "Report period: $exportPeriodLabel",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                     Text(
                         text = "Cash and bank movements for the selected period.",
                         style = MaterialTheme.typography.bodySmall

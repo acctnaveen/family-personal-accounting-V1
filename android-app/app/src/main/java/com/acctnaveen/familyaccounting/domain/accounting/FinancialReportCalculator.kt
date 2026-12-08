@@ -14,7 +14,8 @@ data class LedgerReportRow(
     val totalCreditPaise: Long,
     val closingDebitPaise: Long,
     val closingCreditPaise: Long,
-    val ledgerCode: String = ""
+    val ledgerCode: String = "",
+    val normalBalance: String = "UNKNOWN"
 )
 
 data class TrialBalanceReport(
@@ -469,6 +470,7 @@ class FinancialReportCalculator {
                 accountType = ledger?.accountType
                     ?: "UNKNOWN",
                 ledgerCode = ledger?.ledgerCode.orEmpty(),
+                normalBalance = ledger?.let { AccountingRules.normalBalanceOf(it).name } ?: NormalBalance.UNKNOWN.name,
                 totalDebitPaise = debit,
                 totalCreditPaise = credit,
                 closingDebitPaise = if (net > 0L) {
@@ -558,21 +560,28 @@ class FinancialReportCalculator {
             when (normalAccountType(row.accountType)) {
                 AccountType.ASSET -> {
                     val netDebit = Math.subtractExact(debit, credit)
-                    if (netDebit >= 0L) {
+                    if (row.normalBalance.equals(NormalBalance.CREDIT.name, true)) {
+                        // Explicit credit-normal contra-assets (for example,
+                        // accumulated depreciation) reduce total assets.
+                        assets = Math.subtractExact(assets, Math.negateExact(netDebit))
+                    } else if (netDebit >= 0L) {
                         assets = Math.addExact(assets, netDebit)
                     } else {
-                        // A credit balance in an asset ledger (e.g. bank
-                        // overdraft) is presented as a liability.
+                        // A debit-normal asset with a credit balance (for
+                        // example, a bank overdraft) is presented as liability.
                         liabilities = Math.addExact(liabilities, Math.negateExact(netDebit))
                     }
                 }
                 AccountType.LIABILITY -> {
                     val netCredit = Math.subtractExact(credit, debit)
-                    if (netCredit >= 0L) {
+                    if (row.normalBalance.equals(NormalBalance.DEBIT.name, true)) {
+                        // Explicit debit-normal contra-liabilities reduce liabilities.
+                        liabilities = Math.subtractExact(liabilities, Math.negateExact(netCredit))
+                    } else if (netCredit >= 0L) {
                         liabilities = Math.addExact(liabilities, netCredit)
                     } else {
-                        // A debit balance in a liability ledger (e.g.
-                        // advance/prepayment) is presented as an asset.
+                        // A credit-normal liability with a debit balance is
+                        // presented as an asset (for example, an advance).
                         assets = Math.addExact(assets, Math.negateExact(netCredit))
                     }
                 }
