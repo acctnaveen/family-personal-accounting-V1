@@ -493,7 +493,10 @@ fun ReportsScreen(externalRefreshKey: Int = 0, initialReport: String? = null) {
                         formatAmount(data.balanceSheet.totalAssetsPaise),
                         onClick = { drillDownRequest = ReportDrillDownRequest("Asset transactions", data.ledgerRows.filter {
                             val type = it.accountType.trim().uppercase()
-                            type in setOf("ASSET", "ASSETS") && it.totalDebitPaise != it.totalCreditPaise
+                            (type in setOf("ASSET", "ASSETS") && it.totalDebitPaise != it.totalCreditPaise) ||
+                                (type in setOf("LIABILITY", "LIABILITIES") &&
+                                    it.normalBalance != "DEBIT" &&
+                                    it.totalDebitPaise > it.totalCreditPaise)
                         }.map { it.ledgerId }.toSet(), toDateInclusive = appliedToDate?.let(::endOfSelectedDay)) }
                     )
                     ReportValue(
@@ -501,7 +504,9 @@ fun ReportsScreen(externalRefreshKey: Int = 0, initialReport: String? = null) {
                         formatAmount(data.balanceSheet.totalLiabilitiesPaise),
                         onClick = { drillDownRequest = ReportDrillDownRequest("Liability transactions", data.ledgerRows.filter {
                             val type = it.accountType.trim().uppercase()
-                            type in setOf("LIABILITY", "LIABILITIES") && it.totalDebitPaise != it.totalCreditPaise
+                            type in setOf("LIABILITY", "LIABILITIES") &&
+                                (it.normalBalance == "DEBIT" || it.totalCreditPaise >= it.totalDebitPaise) &&
+                                it.totalDebitPaise != it.totalCreditPaise
                         }.map { it.ledgerId }.toSet(), toDateInclusive = appliedToDate?.let(::endOfSelectedDay)) }
                     )
                     ReportValue(
