@@ -49,13 +49,15 @@ import kotlinx.coroutines.withContext
  *   (e.g. setOf("ASSET") for Assets, setOf("ASSET", "LIABILITY") for Net worth).
  * startLedgerId: when set, the dialog opens directly on the branch that holds
  *   this account (e.g. tapping a bank card opens the list of bank accounts).
- * fromDateInclusive: optional period start applied to the final voucher view.
+ * fromDateInclusive / toDateInclusive: optional period bounds applied to
+ * income/expense activity and the final voucher view.
  */
 data class AccountDrillRequest(
     val title: String,
     val rootAccountTypes: Set<String>,
     val startLedgerId: String? = null,
-    val fromDateInclusive: Long? = null
+    val fromDateInclusive: Long? = null,
+    val toDateInclusive: Long? = null
 )
 
 @Composable
@@ -90,7 +92,7 @@ fun AccountHierarchyDialog(
                 val integrity = GeneralLedgerRepository(context.applicationContext)
                     .getValidatedPostedLines(
                         fromDateInclusive = if (isPeriodActivity) request.fromDateInclusive else null,
-                        toDateInclusive = System.currentTimeMillis()
+                        toDateInclusive = request.toDateInclusive ?: System.currentTimeMillis()
                     )
                 val lines = integrity.validLines.map { line ->
                     JournalLineEntity(
@@ -175,7 +177,8 @@ fun AccountHierarchyDialog(
                                             ReportDrillDownRequest(
                                                 title = "All transactions in ${breadcrumbTitle(currentParentId, byId, request.title)}",
                                                 ledgerIds = scopeIds,
-                                                fromDateInclusive = request.fromDateInclusive
+                                                fromDateInclusive = request.fromDateInclusive,
+                                                toDateInclusive = request.toDateInclusive
                                             )
                                         )
                                     }
@@ -211,7 +214,8 @@ fun AccountHierarchyDialog(
                                                 ReportDrillDownRequest(
                                                     title = "${item.ledgerName} transactions",
                                                     ledgerIds = setOf(item.ledgerId),
-                                                    fromDateInclusive = request.fromDateInclusive
+                                                    fromDateInclusive = request.fromDateInclusive,
+                                                    toDateInclusive = request.toDateInclusive
                                                 )
                                             )
                                         }
