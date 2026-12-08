@@ -26,6 +26,10 @@ object LedgerStatementCsvFormatter {
         fun record(vararg cells: String) {
             output.append(cells.joinToString(",") { escape(it) }).append("\r\n")
         }
+        record("Ledger", ledgerName)
+        record("Period", periodLabel)
+        record("Opening Balance", money(openingBalancePaise))
+        record("", "")
         record("Date", "Voucher No.", "Particulars", "Dr", "Cr", "Running Balance")
         rows.forEach { row ->
             record(
@@ -37,6 +41,8 @@ object LedgerStatementCsvFormatter {
                 money(row.runningBalancePaise)
             )
         }
+        record("", "")
+        record("Closing Balance", money(closingBalancePaise))
     }
 
     private fun money(paise: Long): String =
