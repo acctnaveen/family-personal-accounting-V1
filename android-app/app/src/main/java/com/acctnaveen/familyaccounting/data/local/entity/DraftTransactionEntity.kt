@@ -81,5 +81,6 @@ data class DraftTransactionEntity(
     @ColumnInfo(defaultValue = "0") val loanRegisterEffectChecked: Boolean = false,
     @ColumnInfo(defaultValue = "0") val loanRegisterEffectApplied: Boolean = false,
     val loanRegisterEffectLoanId: String? = null,
-    @ColumnInfo(defaultValue = "0") val loanRegisterEffectAmountPaise: Long = 0L
+    @ColumnInfo(defaultValue = "0") val loanRegisterEffectAmountPaise: Long = 0L,
+    val loanRegisterPreviousStatus: String? = null
 )
