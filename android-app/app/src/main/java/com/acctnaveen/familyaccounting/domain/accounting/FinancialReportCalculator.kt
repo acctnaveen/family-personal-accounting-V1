@@ -559,31 +559,18 @@ class FinancialReportCalculator {
 
             when (normalAccountType(row.accountType)) {
                 AccountType.ASSET -> {
-                    val netDebit = Math.subtractExact(debit, credit)
-                    if (row.normalBalance.equals(NormalBalance.CREDIT.name, true)) {
-                        // Explicit credit-normal contra-assets (for example,
-                        // accumulated depreciation) reduce total assets.
-                        assets = Math.subtractExact(assets, Math.negateExact(netDebit))
-                    } else if (netDebit >= 0L) {
-                        assets = Math.addExact(assets, netDebit)
-                    } else {
-                        // A debit-normal asset with a credit balance (for
-                        // example, a bank overdraft) is presented as liability.
-                        liabilities = Math.addExact(liabilities, Math.negateExact(netDebit))
-                    }
+                    // Keep every asset balance in the asset section, including
+                    // credit/overdrawn balances. A negative asset must remain
+                    // visible as a negative asset; never reclassify it as a
+                    // liability or take its absolute value.
+                    val signedAssetBalance = Math.subtractExact(debit, credit)
+                    assets = Math.addExact(assets, signedAssetBalance)
                 }
                 AccountType.LIABILITY -> {
-                    val netCredit = Math.subtractExact(credit, debit)
-                    if (row.normalBalance.equals(NormalBalance.DEBIT.name, true)) {
-                        // Explicit debit-normal contra-liabilities reduce liabilities.
-                        liabilities = Math.subtractExact(liabilities, Math.negateExact(netCredit))
-                    } else if (netCredit >= 0L) {
-                        liabilities = Math.addExact(liabilities, netCredit)
-                    } else {
-                        // A credit-normal liability with a debit balance is
-                        // presented as an asset (for example, an advance).
-                        assets = Math.addExact(assets, Math.negateExact(netCredit))
-                    }
+                    // Keep debit/contra balances within liabilities as signed
+                    // negative values instead of silently moving them to assets.
+                    val signedLiabilityBalance = Math.subtractExact(credit, debit)
+                    liabilities = Math.addExact(liabilities, signedLiabilityBalance)
                 }
                 AccountType.EQUITY -> {
                     equity = Math.addExact(equity, Math.subtractExact(credit, debit))
