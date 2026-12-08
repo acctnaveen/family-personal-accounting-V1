@@ -389,21 +389,42 @@ private fun LineCard(
                 Text(if (showMore) "Hide details" else "More details (bill, cost centre)")
             }
             if (showMore) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedTextField(
-                        value = line.billReferenceType,
-                        onValueChange = { onChange(line.copy(billReferenceType = it)) },
-                        label = { Text("Bill ref type") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = line.billReference,
-                        onValueChange = { onChange(line.copy(billReference = it)) },
-                        label = { Text("Bill / invoice") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    if (maxWidth < 480.dp) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = line.billReferenceType,
+                                onValueChange = { onChange(line.copy(billReferenceType = it)) },
+                                label = { Text("Bill ref type") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = line.billReference,
+                                onValueChange = { onChange(line.copy(billReference = it)) },
+                                label = { Text("Bill / invoice") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedTextField(
+                                value = line.billReferenceType,
+                                onValueChange = { onChange(line.copy(billReferenceType = it)) },
+                                label = { Text("Bill ref type") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = line.billReference,
+                                onValueChange = { onChange(line.copy(billReference = it)) },
+                                label = { Text("Bill / invoice") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
                 }
                 OutlinedTextField(
                     value = line.costCentre,
@@ -442,7 +463,7 @@ private fun LedgerPickerDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(modifier = Modifier.fillMaxSize().imePadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Select ledger", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                     TextButton(onClick = onDismiss) { Text("Close") }
