@@ -253,7 +253,7 @@ class DraftTransactionPostingService(
 
                 val allLedgers = database.ledgerDao().getAll()
                 val groupLedgerIds = allLedgers.mapNotNull { it.parentLedgerId }.toSet()
-                if (bankLedgerId in groupLedgerIds || categoryLedgerId in groupLedgerIds) {
+                if (resolvedBankLedgerId in groupLedgerIds || resolvedCategoryLedgerId in groupLedgerIds) {
                     return@withTransaction rejected(
                         "Select individual posting ledgers, not account group headings."
                     )
