@@ -282,7 +282,7 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
                     onSelected = { newType ->
                         if (newType != selectedType) {
                             selectedType = newType
-                            singleEntryMode = newType != VoucherType.JOURNAL.name
+                            singleEntryMode = newType !in setOf(VoucherType.JOURNAL.name, VoucherType.SALES.name, VoucherType.PURCHASE.name)
                             selectedAccountId = ""
                             lines.clear()
                             lines.add(VoucherLineInput())
@@ -773,6 +773,8 @@ private fun VoucherTypePicker(
                         VoucherType.PAYMENT -> "Payment"
                         VoucherType.RECEIPT -> "Receipt"
                         VoucherType.JOURNAL -> "Journal"
+                        VoucherType.SALES -> "Sales"
+                        VoucherType.PURCHASE -> "Purchase"
                         VoucherType.YEAR_END_CLOSE -> "Year-end Close"
                     }) }
                 )
