@@ -917,7 +917,12 @@ class DraftTransactionPostingService(
                 drafts.update(draft.copy(
                     status = "POSTED", amountPaise = postingAmountPaise,
                     merchantOrParty = postingPartyName, narration = postingNarrationText,
-                    postedVoucherId = voucherId, updatedAt = now
+                    postedVoucherId = voucherId,
+                    loanRegisterEffectChecked = true,
+                    loanRegisterEffectApplied = true,
+                    loanRegisterEffectLoanId = loan.loanId,
+                    loanRegisterEffectAmountPaise = principalPaise,
+                    updatedAt = now
                 ))
                 DraftPostingResult(true, "EMI posted with separate principal, interest and charges.", voucherId)
             }
