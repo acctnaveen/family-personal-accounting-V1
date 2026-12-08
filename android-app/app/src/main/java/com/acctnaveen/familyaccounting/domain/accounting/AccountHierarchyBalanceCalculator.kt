@@ -6,8 +6,8 @@ import java.math.BigInteger
 
 /**
  * Calculates normal-side balances for account hierarchy drill-downs.
- * Leaf balances are calculated from posted GL lines and rolled up once
- * to each ancestor; parent totals are never added to their child totals.
+ * Leaf debit-minus-credit balances are rolled up once to each ancestor;
+ * each displayed node then applies its own configured normal balance.
  */
 object AccountHierarchyBalanceCalculator {
     fun calculate(
@@ -17,7 +17,7 @@ object AccountHierarchyBalanceCalculator {
         val children = ledgers.filter { it.parentLedgerId != null }
             .groupBy { it.parentLedgerId.orEmpty() }
         val parentIds = ledgers.mapNotNull { it.parentLedgerId }.toSet()
-        val leafBalances = ledgers
+        val leafRawBalances = ledgers
             .filter { it.ledgerId !in parentIds }
             .associate { ledger ->
                 val raw = lines.asSequence()
@@ -26,34 +26,25 @@ object AccountHierarchyBalanceCalculator {
                         total.add(BigInteger.valueOf(line.debitAmountPaise))
                             .subtract(BigInteger.valueOf(line.creditAmountPaise))
                     }
-                val normal = when (AccountingRules.normalBalanceOf(ledger)) {
-                    NormalBalance.DEBIT -> raw
-                    NormalBalance.CREDIT -> raw.negate()
-                    NormalBalance.UNKNOWN -> null
-                }
-                val balance = try {
-                    normal?.longValueExact()
-                } catch (_: ArithmeticException) {
-                    null
-                }
-                ledger.ledgerId to balance
+                ledger.ledgerId to raw
             }
 
         return ledgers.associate { ledger ->
             val descendants = descendantLeafIds(ledger.ledgerId, children, parentIds)
-            val values = descendants.map { leafBalances[it] }
-            val total = if (values.isEmpty() || values.any { it == null }) {
-                null
-            } else {
-                try {
-                    values.fold(BigInteger.ZERO) { sum, value ->
-                        sum.add(BigInteger.valueOf(value!!))
-                    }.longValueExact()
-                } catch (_: ArithmeticException) {
-                    null
-                }
+            val rawTotal = descendants.fold(BigInteger.ZERO) { sum, leafId ->
+                sum.add(leafRawBalances[leafId] ?: BigInteger.ZERO)
             }
-            ledger.ledgerId to total
+            val normal = when (AccountingRules.normalBalanceOf(ledger)) {
+                NormalBalance.DEBIT -> rawTotal
+                NormalBalance.CREDIT -> rawTotal.negate()
+                NormalBalance.UNKNOWN -> null
+            }
+            val balance = try {
+                normal?.longValueExact()
+            } catch (_: ArithmeticException) {
+                null
+            }
+            ledger.ledgerId to balance
         }
     }
 
