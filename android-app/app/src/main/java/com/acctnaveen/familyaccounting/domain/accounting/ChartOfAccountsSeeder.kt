@@ -115,17 +115,24 @@ object ChartOfAccountsSeeder {
             }
 
             if (existing != null) {
-                // Upgrade only the app-seeded old direct-child structure.
-                // Never alter a user's custom ledger hierarchy.
-                val oldRootParent = "coa_" + definition.typeRootCode()
-                if (
-                    existing.ledgerId == "coa_" + definition.code &&
-                    existing.parentLedgerId == oldRootParent &&
-                    desiredParentId != null &&
-                    desiredParentId != oldRootParent
-                ) {
-                    ledgerDao.update(existing.copy(parentLedgerId = desiredParentId))
-                    existingByCode[definition.code] = existing.copy(parentLedgerId = desiredParentId)
+                // Reconcile only immutable app-seeded IDs to the canonical COA.
+                // User-created ledgers are never renamed, reclassified or re-parented.
+                if (existing.ledgerId == "coa_" + definition.code) {
+                    val normalBalance = when (definition.type) {
+                        "ASSET", "EXPENSE" -> "DEBIT"
+                        "LIABILITY", "EQUITY", "INCOME" -> "CREDIT"
+                        else -> ""
+                    }
+                    val canonical = existing.copy(
+                        ledgerName = definition.name,
+                        accountType = definition.type,
+                        parentLedgerId = desiredParentId,
+                        normalBalance = normalBalance
+                    )
+                    if (canonical != existing) {
+                        ledgerDao.update(canonical)
+                        existingByCode[definition.code] = canonical
+                    }
                 }
                 return@forEach
             }
@@ -136,7 +143,12 @@ object ChartOfAccountsSeeder {
                 ledgerName = definition.name,
                 accountType = definition.type,
                 parentLedgerId = desiredParentId,
-                isActive = true
+                isActive = true,
+                normalBalance = when (definition.type) {
+                    "ASSET", "EXPENSE" -> "DEBIT"
+                    "LIABILITY", "EQUITY", "INCOME" -> "CREDIT"
+                    else -> ""
+                }
             )
             ledgerDao.insert(ledger)
             existingByCode[definition.code] = ledger
