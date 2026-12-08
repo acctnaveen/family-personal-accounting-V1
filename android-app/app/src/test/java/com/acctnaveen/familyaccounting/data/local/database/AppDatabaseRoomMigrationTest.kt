@@ -136,6 +136,61 @@ class AppDatabaseRoomMigrationTest {
             "CREATE UNIQUE INDEX IF NOT EXISTS index_merchant_category_rules_merchantKey_direction " +
                 "ON merchant_category_rules (merchantKey, direction)"
         )
+
+        // Rebuild the draft table as schema 23 so the 23 -> 24 migration is
+        // genuinely exercised instead of encountering columns from the current DB.
+        raw.execSQL("ALTER TABLE draft_transactions RENAME TO draft_transactions_v24")
+        raw.execSQL(
+            """CREATE TABLE draft_transactions (
+                draftId TEXT NOT NULL PRIMARY KEY,
+                sourceType TEXT NOT NULL,
+                sourceFingerprint TEXT,
+                originalMessage TEXT,
+                senderAddress TEXT,
+                bankName TEXT,
+                accountLast4 TEXT,
+                transactionReference TEXT,
+                transactionDate INTEGER NOT NULL,
+                amountPaise INTEGER NOT NULL,
+                currencyCode TEXT NOT NULL,
+                direction TEXT NOT NULL,
+                merchantOrParty TEXT,
+                narration TEXT NOT NULL,
+                status TEXT NOT NULL,
+                confidenceScore INTEGER NOT NULL,
+                duplicateOfDraftId TEXT,
+                createdAt INTEGER NOT NULL,
+                updatedAt INTEGER NOT NULL,
+                postedVoucherId TEXT,
+                eventKind TEXT NOT NULL DEFAULT 'UNKNOWN',
+                suggestedPurpose TEXT NOT NULL DEFAULT 'UNKNOWN',
+                counterpartyType TEXT NOT NULL DEFAULT 'UNKNOWN',
+                requiresPurposeConfirmation INTEGER NOT NULL DEFAULT 0,
+                confirmedPurpose TEXT,
+                classificationReason TEXT
+            )"""
+        )
+        raw.execSQL(
+            """INSERT INTO draft_transactions (
+                draftId, sourceType, sourceFingerprint, originalMessage, senderAddress,
+                bankName, accountLast4, transactionReference, transactionDate, amountPaise,
+                currencyCode, direction, merchantOrParty, narration, status, confidenceScore,
+                duplicateOfDraftId, createdAt, updatedAt, postedVoucherId, eventKind,
+                suggestedPurpose, counterpartyType, requiresPurposeConfirmation,
+                confirmedPurpose, classificationReason
+            )
+            SELECT draftId, sourceType, sourceFingerprint, originalMessage, senderAddress,
+                bankName, accountLast4, transactionReference, transactionDate, amountPaise,
+                currencyCode, direction, merchantOrParty, narration, status, confidenceScore,
+                duplicateOfDraftId, createdAt, updatedAt, postedVoucherId, eventKind,
+                suggestedPurpose, counterpartyType, requiresPurposeConfirmation,
+                confirmedPurpose, classificationReason
+            FROM draft_transactions_v24"""
+        )
+        raw.execSQL("DROP TABLE draft_transactions_v24")
+        raw.execSQL("CREATE INDEX IF NOT EXISTS index_draft_transactions_sourceFingerprint ON draft_transactions (sourceFingerprint)")
+        raw.execSQL("CREATE INDEX IF NOT EXISTS index_draft_transactions_status ON draft_transactions (status)")
+        raw.execSQL("CREATE INDEX IF NOT EXISTS index_draft_transactions_transactionDate ON draft_transactions (transactionDate)")
         raw.version = 17
         raw.close()
 
