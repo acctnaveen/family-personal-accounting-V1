@@ -260,9 +260,13 @@ class VoucherCorrectionServiceTest {
         val replacement = database.voucherDao().getAll().single {
             it.voucherId != "original" && it.voucherType == "PAYMENT"
         }
-        val allocation = database.creditCardStatementDao().getAllAllocations().single()
-        assertTrue(allocation.isActive)
-        assertEquals(replacement.voucherId, allocation.voucherId)
+        val allocations = database.creditCardStatementDao().getAllAllocations()
+        assertEquals(2, allocations.size)
+        val originalAllocation = allocations.single { it.allocationId == "card-allocation" }
+        assertFalse(originalAllocation.isActive)
+        assertEquals("original", originalAllocation.voucherId)
+        val replacementAllocation = allocations.single { it.isActive }
+        assertEquals(replacement.voucherId, replacementAllocation.voucherId)
     }
 
     @Test
@@ -299,9 +303,13 @@ class VoucherCorrectionServiceTest {
         val replacement = database.voucherDao().getAll().single {
             it.voucherId != "original" && it.voucherType == "PAYMENT"
         }
-        val allocation = database.expenseAllocationDao().getAll().single()
-        assertTrue(allocation.isActive)
-        assertEquals(replacement.voucherId, allocation.voucherId)
+        val allocations = database.expenseAllocationDao().getAll()
+        assertEquals(2, allocations.size)
+        val originalAllocation = allocations.single { it.allocationId == "family-allocation" }
+        assertFalse(originalAllocation.isActive)
+        assertEquals("original", originalAllocation.voucherId)
+        val replacementAllocation = allocations.single { it.isActive }
+        assertEquals(replacement.voucherId, replacementAllocation.voucherId)
     }
 
     @Test
