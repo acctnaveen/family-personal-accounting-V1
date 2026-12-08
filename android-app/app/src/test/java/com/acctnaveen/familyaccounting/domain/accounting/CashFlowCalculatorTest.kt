@@ -179,6 +179,77 @@ class CashFlowCalculatorTest {
         throw AssertionError("Invalid date range was not rejected.")
     }
 
+    @Test
+    fun investmentAndLoanReceivableMovementsUseChartHierarchy() {
+        val investments = LedgerEntity(
+            ledgerId = "investments",
+            ledgerCode = "1002",
+            ledgerName = "Investments and Deposits",
+            accountType = "ASSET"
+        )
+        val mutualFunds = LedgerEntity(
+            ledgerId = "mutual-funds",
+            ledgerCode = "1060",
+            ledgerName = "ABC Fund",
+            accountType = "ASSET",
+            parentLedgerId = "investments"
+        )
+        val moneyReceivable = LedgerEntity(
+            ledgerId = "receivable-group",
+            ledgerCode = "1120",
+            ledgerName = "Money Receivable",
+            accountType = "ASSET"
+        )
+        val personalLoan = LedgerEntity(
+            ledgerId = "loan-given",
+            ledgerCode = "1121",
+            ledgerName = "Personal loan to friend",
+            accountType = "ASSET",
+            parentLedgerId = "receivable-group"
+        )
+
+        val result = calculator.calculate(
+            ledgers = listOf(cash, investments, mutualFunds, moneyReceivable, personalLoan),
+            entries = listOf(entry("fund-purchase", 100L), entry("loan-given", 101L)),
+            lines = listOf(
+                line("fund-cash", "fund-purchase", "cash", credit = 1_000L),
+                line("fund-asset", "fund-purchase", "mutual-funds", debit = 1_000L),
+                line("loan-cash", "loan-given", "cash", credit = 2_000L),
+                line("loan-asset", "loan-given", "loan-given", debit = 2_000L)
+            ),
+            fromDateInclusive = 100L,
+            toDateInclusive = 101L
+        )
+
+        assertEquals(3_000L, result.investing.totalOutflowPaise)
+        assertEquals(0L, result.unclassified.netFlowPaise)
+        assertTrue(result.isReconciled)
+    }
+
+    @Test
+    fun unknownBalanceSheetCounterpartRemainsUnclassified() {
+        val otherAsset = LedgerEntity(
+            ledgerId = "other-asset",
+            ledgerCode = "1199",
+            ledgerName = "Unmapped Personal Asset",
+            accountType = "ASSET"
+        )
+
+        val result = calculator.calculate(
+            ledgers = listOf(cash, otherAsset),
+            entries = listOf(entry("asset", 100L)),
+            lines = listOf(
+                line("cash", "asset", "cash", credit = 500L),
+                line("asset", "asset", "other-asset", debit = 500L)
+            ),
+            fromDateInclusive = 100L,
+            toDateInclusive = 100L
+        )
+
+        assertEquals(500L, result.unclassified.totalOutflowPaise)
+        assertTrue(result.isReconciled)
+    }
+
     private fun entry(
         id: String,
         date: Long
