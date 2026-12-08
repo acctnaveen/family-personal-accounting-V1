@@ -305,6 +305,18 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("AUTO VOUCHER NO.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(voucherNumberPreview.ifBlank { "Generated on posting" }, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                }
+                OutlinedTextField(
+                    value = manualVoucherNumber,
+                    onValueChange = { manualVoucherNumber = it; resultMessage = "" },
+                    label = { Text("Manual Voucher No. (optional)") },
+                    placeholder = { Text("Leave blank to use auto number") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
                 OutlinedTextField(
                     value = voucherDate,
                     onValueChange = { voucherDate = it; resultMessage = "" },
