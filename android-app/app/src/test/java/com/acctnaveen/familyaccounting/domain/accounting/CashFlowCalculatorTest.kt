@@ -17,14 +17,16 @@ class CashFlowCalculatorTest {
         ledgerId = "cash",
         ledgerCode = "1001",
         ledgerName = "Cash in Hand",
-        accountType = "ASSET"
+        accountType = "ASSET",
+        accountSubType = AccountSubType.CASH
     )
 
     private val bank = LedgerEntity(
         ledgerId = "bank",
         ledgerCode = "1002",
         ledgerName = "HDFC Bank",
-        accountType = "ASSET"
+        accountType = "ASSET",
+        accountSubType = AccountSubType.BANK
     )
 
     private val sales = LedgerEntity(
@@ -45,7 +47,8 @@ class CashFlowCalculatorTest {
         ledgerId = "capital",
         ledgerCode = "3001",
         ledgerName = "Owner Capital",
-        accountType = "EQUITY"
+        accountType = "EQUITY",
+        accountSubType = AccountSubType.CAPITAL
     )
 
     @Test
@@ -185,7 +188,8 @@ class CashFlowCalculatorTest {
             ledgerId = "investments",
             ledgerCode = "1002",
             ledgerName = "Investments and Deposits",
-            accountType = "ASSET"
+            accountType = "ASSET",
+            accountSubType = AccountSubType.INVESTMENT
         )
         val mutualFunds = LedgerEntity(
             ledgerId = "mutual-funds",
@@ -198,7 +202,8 @@ class CashFlowCalculatorTest {
             ledgerId = "receivable-group",
             ledgerCode = "1120",
             ledgerName = "Money Receivable",
-            accountType = "ASSET"
+            accountType = "ASSET",
+            accountSubType = AccountSubType.FINANCING_RECEIVABLE
         )
         val personalLoan = LedgerEntity(
             ledgerId = "loan-given",
@@ -223,6 +228,62 @@ class CashFlowCalculatorTest {
 
         assertEquals(3_000L, result.investing.totalOutflowPaise)
         assertEquals(0L, result.unclassified.netFlowPaise)
+        assertTrue(result.isReconciled)
+    }
+
+    @Test
+    fun borrowedMoneyIsFinancingAndClassificationIgnoresLedgerName() {
+        val borrowing = LedgerEntity(
+            ledgerId = "borrowed",
+            ledgerCode = "2060",
+            ledgerName = "Money Borrowed",
+            accountType = "LIABILITY",
+            accountSubType = AccountSubType.BORROWING
+        )
+        val island = LedgerEntity(
+            ledgerId = "island",
+            ledgerCode = "2099",
+            ledgerName = "Island Property Reserve",
+            accountType = "ASSET",
+            accountSubType = AccountSubType.UNCLASSIFIED
+        )
+        val result = calculator.calculate(
+            ledgers = listOf(cash, borrowing, island),
+            entries = listOf(entry("loan", 100L), entry("island", 101L)),
+            lines = listOf(
+                line("loan-cash", "loan", "cash", debit = 2_000L),
+                line("loan-liability", "loan", "borrowed", credit = 2_000L),
+                line("island-cash", "island", "cash", credit = 500L),
+                line("island-asset", "island", "island", debit = 500L)
+            ),
+            fromDateInclusive = 100L,
+            toDateInclusive = 101L
+        )
+        assertEquals(2_000L, result.financing.totalInflowPaise)
+        assertEquals(500L, result.unclassified.totalOutflowPaise)
+        assertTrue(result.isReconciled)
+    }
+
+    @Test
+    fun explicitlyTypedInvestmentCategoriesAreInvestingEvenWithRenamedLedgers() {
+        val fixedDeposit = LedgerEntity(
+            ledgerId = "fd",
+            ledgerCode = "1050",
+            ledgerName = "My renamed savings product",
+            accountType = "ASSET",
+            accountSubType = AccountSubType.INVESTMENT
+        )
+        val result = calculator.calculate(
+            ledgers = listOf(cash, fixedDeposit),
+            entries = listOf(entry("fd-purchase", 100L)),
+            lines = listOf(
+                line("fd-cash", "fd-purchase", "cash", credit = 750L),
+                line("fd-asset", "fd-purchase", "fd", debit = 750L)
+            ),
+            fromDateInclusive = 100L,
+            toDateInclusive = 100L
+        )
+        assertEquals(750L, result.investing.totalOutflowPaise)
         assertTrue(result.isReconciled)
     }
 
