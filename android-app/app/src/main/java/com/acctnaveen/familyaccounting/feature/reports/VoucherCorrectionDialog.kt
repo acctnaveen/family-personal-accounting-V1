@@ -215,24 +215,26 @@ fun VoucherCorrectionDialog(
                         singleLine = true
                     )
                     OutlinedTextField(
+                        value = narration,
+                        onValueChange = { narration = it; error = "" },
+                        label = { Text("Narration / Particulars") },
+                        placeholder = { Text("What is this voucher for?") },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 2
+                    )
+                    OutlinedTextField(
                         value = preparedBy,
                         onValueChange = { preparedBy = it; error = "" },
-                        label = { Text("Prepared By") },
+                        label = { Text("Prepared By (optional)") },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
                     )
                     OutlinedTextField(
                         value = approvedBy,
                         onValueChange = { approvedBy = it; error = "" },
-                        label = { Text("Approved By") },
+                        label = { Text("Approved By (optional)") },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
-                    )
-                    OutlinedTextField(
-                        value = narration,
-                        onValueChange = { narration = it; error = "" },
-                        label = { Text("Particulars / narration") },
-                        modifier = Modifier.fillMaxWidth()
                     )
                     Text("Journal lines", style = MaterialTheme.typography.titleSmall)
                     lines.forEachIndexed { index, line ->
