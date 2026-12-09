@@ -282,11 +282,7 @@ fun PostedOpeningBalanceCorrectionScreen(initialLedgerId: String? = null, onBack
                 OutlinedTextField(value = voucherDate, onValueChange = { voucherDate = it }, label = { Text("Opening Voucher Date (YYYY-MM-DD)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 OutlinedTextField(value = referenceNo, onValueChange = { referenceNo = it }, label = { Text("Reference / Document No.") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 OutlinedTextField(value = bankReference, onValueChange = { bankReference = it }, label = { Text("Bank / UTR Reference") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                OutlinedTextField(value = referenceDate, onValueChange = { referenceDate = it }, label = { Text("Reference Date (YYYY-MM-DD)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 OutlinedTextField(value = voucherMode, onValueChange = { voucherMode = it }, label = { Text("Voucher Mode") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                OutlinedTextField(value = bookName, onValueChange = { bookName = it }, label = { Text("Book / Family Name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                OutlinedTextField(value = preparedBy, onValueChange = { preparedBy = it }, label = { Text("Prepared By") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                OutlinedTextField(value = approvedBy, onValueChange = { approvedBy = it }, label = { Text("Approved By") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 OutlinedTextField(value = voucherNarration, onValueChange = { voucherNarration = it }, label = { Text("Narration") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
 
                 Text("Ledger balances", style = MaterialTheme.typography.titleMedium)
@@ -314,28 +310,12 @@ fun PostedOpeningBalanceCorrectionScreen(initialLedgerId: String? = null, onBack
                                         modifier = Modifier.weight(1f)
                                     ) { Text(if (!row.isDebit) "✓ Credit" else "Credit") }
                                 }
-                                OutlinedTextField(
-                                    value = row.billReferenceType,
-                                    onValueChange = { value -> rows[index] = row.copy(billReferenceType = value) },
-                                    label = { Text("Bill Reference Type") },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    singleLine = true
-                                )
-                                OutlinedTextField(
                                     value = row.billReference,
                                     onValueChange = { value -> rows[index] = row.copy(billReference = value) },
                                     label = { Text("Bill / Invoice Reference") },
                                     modifier = Modifier.fillMaxWidth(),
                                     singleLine = true
                                 )
-                                OutlinedTextField(
-                                    value = row.costCentre,
-                                    onValueChange = { value -> rows[index] = row.copy(costCentre = value) },
-                                    label = { Text("Cost Centre (optional)") },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    singleLine = true
-                                )
-                            }
                         }
                     }
                 }
