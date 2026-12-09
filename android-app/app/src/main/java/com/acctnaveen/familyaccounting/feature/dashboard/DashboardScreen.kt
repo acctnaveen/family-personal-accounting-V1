@@ -288,29 +288,24 @@ fun DashboardScreen(
                                 },
                                 lastSmsBalanceDate = account.lastSmsBalanceDate?.takeIf { it <= asOfDate },
                                 smsEstimatedBalancePaise = run {
-                                    val snapshotDate = account.lastSmsBalanceDate?.takeIf { it <= asOfDate }
-                                    val snapshotBalance = account.lastSmsBalancePaise.takeIf { snapshotDate != null }
-                                    val baseBalance = snapshotBalance ?: account.openingBalancePaise
-                                    val baseDate = snapshotDate ?: account.openingBalanceDate
-                                    val estimate = BankAccountBalanceCalculator.calculate(
-                                        account.copy(
-                                            openingBalancePaise = baseBalance,
-                                            openingBalanceDate = baseDate
-                                        ),
+                                    val estimateBase = BankAccountBalanceCalculator.latestAvailableBase(account, asOfDate)
+                                    BankAccountBalanceCalculator.calculate(
+                                        estimateBase,
                                         allSmsDrafts,
                                         asOfDate
-                                    )
-                                    estimate.calculatedBalancePaise
+                                    ).calculatedBalancePaise
                                 },
-                                smsEstimatedTransactionCount = allSmsDrafts.count { draft ->
-                                    BankIdentityNormalizer.canonicalize(draft.bankName.orEmpty()) ==
-                                        BankIdentityNormalizer.canonicalize(account.bankName) &&
-                                        draft.accountLast4 == account.accountLast4 &&
-                                        draft.transactionDate <= asOfDate &&
-                                        draft.transactionDate > (account.lastSmsBalanceDate?.takeIf { it <= asOfDate }
-                                            ?: account.openingBalanceDate ?: Long.MAX_VALUE) &&
-                                        draft.status in setOf("PENDING_REVIEW", "READY", "POSTED") &&
-                                        draft.direction.uppercase(Locale.ROOT) in setOf("DEBIT", "CREDIT", "REFUND", "REVERSAL")
+                                smsEstimatedTransactionCount = run {
+                                    val estimateBase = BankAccountBalanceCalculator.latestAvailableBase(account, asOfDate)
+                                    allSmsDrafts.count { draft ->
+                                        BankIdentityNormalizer.canonicalize(draft.bankName.orEmpty()) ==
+                                            BankIdentityNormalizer.canonicalize(account.bankName) &&
+                                            draft.accountLast4 == account.accountLast4 &&
+                                            draft.transactionDate <= asOfDate &&
+                                            estimateBase.openingBalanceDate?.let { draft.transactionDate > it } == true &&
+                                            draft.status in setOf("PENDING_REVIEW", "READY", "POSTED") &&
+                                            draft.direction.uppercase(Locale.ROOT) in setOf("DEBIT", "CREDIT", "REFUND", "REVERSAL")
+                                    }
                                 },
                                 ledgerLinked = validBankLedger != null,
                                 comparisonBookBalancePaise = comparisonBookBalance,
