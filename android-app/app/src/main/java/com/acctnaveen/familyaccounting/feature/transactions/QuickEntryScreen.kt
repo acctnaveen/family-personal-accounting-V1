@@ -66,6 +66,15 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val postingService = remember { VoucherPostingService() }
+    val preferences = remember(context) {
+        context.getSharedPreferences("family_accounting_quick_entry_preferences", android.content.Context.MODE_PRIVATE)
+    }
+    var favoriteAccountIds by rememberSaveable {
+        mutableStateOf(preferences.getStringSet("favorite_payment_accounts", emptySet())?.toSet().orEmpty())
+    }
+    val lastUsedPaymentAccountId = remember(preferences) {
+        preferences.getString("last_payment_account", "").orEmpty()
+    }
 
     var allLedgers by remember { mutableStateOf<List<LedgerEntity>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
@@ -108,7 +117,8 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
 
             allLedgers = loadedLedgers
             categoryId = postable.firstOrNull { it.accountType == "EXPENSE" }?.ledgerId.orEmpty()
-            paymentAccountId = assetAccounts.firstOrNull()?.ledgerId.orEmpty()
+            paymentAccountId = assetAccounts.firstOrNull { it.ledgerId == lastUsedPaymentAccountId }?.ledgerId
+                ?: assetAccounts.firstOrNull()?.ledgerId.orEmpty()
             transferToAccountId = assetAccounts.firstOrNull { it.ledgerId != paymentAccountId }?.ledgerId.orEmpty()
             loadError = ""
         } catch (exception: CancellationException) {
@@ -315,6 +325,38 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
             },
             style = MaterialTheme.typography.titleSmall
         )
+        val favouriteFundingAccounts = fundingAccounts.filter { it.ledgerId in favoriteAccountIds }
+        if (favouriteFundingAccounts.isNotEmpty()) {
+            Text("Favourite payment accounts", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                favouriteFundingAccounts.forEach { account ->
+                    FilterChip(
+                        selected = paymentAccountId == account.ledgerId,
+                        onClick = { paymentAccountId = account.ledgerId; resultMessage = "" },
+                        label = { Text(account.ledgerName) }
+                    )
+                }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text("Payment account", style = MaterialTheme.typography.titleSmall)
+            TextButton(onClick = {
+                favoriteAccountIds = if (paymentAccountId in favoriteAccountIds) {
+                    favoriteAccountIds - paymentAccountId
+                } else {
+                    favoriteAccountIds + paymentAccountId
+                }
+                preferences.edit().putStringSet("favorite_payment_accounts", favoriteAccountIds).apply()
+            }, enabled = paymentAccountId.isNotBlank()) {
+                Text(if (paymentAccountId in favoriteAccountIds) "★ Remove favourite" else "☆ Add favourite")
+            }
+        }
         LedgerPickerWithCreate(
             ledgers = fundingAccounts,
             selectedLedgerId = paymentAccountId,
@@ -508,6 +550,7 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
                             saveSucceeded = result.success
                             resultMessage = result.message
                             if (result.success) {
+                                preferences.edit().putString("last_payment_account", updatedLines.firstOrNull { it.debitPaise > 0L || it.creditPaise > 0L }?.ledgerId ?: paymentAccountId).apply()
                                 pendingCommonVoucher = null
                                 amount = ""
                                 narration = ""
