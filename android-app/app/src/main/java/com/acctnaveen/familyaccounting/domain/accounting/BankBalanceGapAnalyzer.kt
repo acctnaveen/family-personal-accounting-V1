@@ -117,8 +117,8 @@ object BankBalanceGapAnalyzer {
             "REVERSAL" -> {
                 val originalMessage = draft.originalMessage.orEmpty()
                 when {
-                    Regex("""(?i)\\bdebit(?:ed)?\\b""").containsMatchIn(originalMessage) -> amount
-                    Regex("""(?i)\\bcredit(?:ed)?\\b""").containsMatchIn(originalMessage) -> -amount
+                    Regex("""(?i)\bdebit(?:ed)?\b""").containsMatchIn(originalMessage) -> amount
+                    Regex("""(?i)\bcredit(?:ed)?\b""").containsMatchIn(originalMessage) -> -amount
                     else -> null
                 }
             }
