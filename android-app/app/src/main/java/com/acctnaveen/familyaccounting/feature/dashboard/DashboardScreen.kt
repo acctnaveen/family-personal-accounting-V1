@@ -725,10 +725,14 @@ fun DashboardScreen(
                                         Text(if (account.ledgerLinked) "View ledger  ↗" else "Link ledger", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                                     }
                                     if (account.lastSmsBalancePaise != null) {
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                            Text("BANK-REPORTED SMS BALANCE", style = MaterialTheme.typography.bodySmall)
+                                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            Text("BANK-REPORTED SMS BALANCE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text(
+                                                if (showBalances) formatRupees(account.lastSmsBalancePaise) else "₹ •••••",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = if (showBalances && account.lastSmsBalancePaise < 0L) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                                            )
                                             Text("Last balance reported by bank SMS; not a live bank feed.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            Text(if (showBalances) formatRupees(account.lastSmsBalancePaise) else "₹ •••••", style = MaterialTheme.typography.bodySmall, color = if (showBalances && account.lastSmsBalancePaise < 0L) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
                                         }
                                         account.lastSmsBalanceDate?.let { snapshotTime ->
                                             val snapshotDate = Instant.ofEpochMilli(snapshotTime).atZone(dashboardZone).toLocalDate()
@@ -743,6 +747,23 @@ fun DashboardScreen(
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = if (snapshotAgeDays >= 7L) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                                             )
+                                        }
+                                        account.comparisonBookBalancePaise?.let { bookAtSnapshot ->
+                                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                Text("BOOK BALANCE AT BANK SMS DATE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text(
+                                                    if (showBalances) formatRupees(bookAtSnapshot) else "₹ •••••",
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    color = if (showBalances && bookAtSnapshot < 0L) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                                                )
+                                                account.lastSmsBalanceDate?.let { comparisonDate ->
+                                                    Text(
+                                                        "Both figures above are compared as of ${formatActivityDate(comparisonDate)}. The current Book Balance may be from a later date.",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
                                         }
                                     } else {
                                         Text("No explicit bank balance received yet", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -782,9 +803,9 @@ fun DashboardScreen(
                                     account.gapAnalysis?.differencePaise?.let { difference ->
                                         val absoluteDifference = if (difference == Long.MIN_VALUE) Long.MAX_VALUE else kotlin.math.abs(difference)
                                         val differenceText = when {
-                                            difference > 0L -> "Bank is higher than books by ${formatRupees(absoluteDifference)}"
-                                            difference < 0L -> "Bank is lower than books by ${formatRupees(absoluteDifference)}"
-                                            else -> "No difference on bank SMS date"
+                                            difference > 0L -> "Bank was higher than books by ${formatRupees(absoluteDifference)} on the SMS date"
+                                            difference < 0L -> "Bank was lower than books by ${formatRupees(absoluteDifference)} on the SMS date"
+                                            else -> "Bank and books matched on the SMS date"
                                         }
                                         Text(
                                             differenceText,
