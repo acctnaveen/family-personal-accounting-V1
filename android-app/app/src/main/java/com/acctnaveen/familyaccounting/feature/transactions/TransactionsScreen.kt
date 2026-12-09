@@ -460,9 +460,6 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
                             OutlinedTextField(value = line.debit, onValueChange = { value -> lines[index] = line.copy(debit = value, credit = if (value.isNotBlank()) "" else line.credit) }, label = { Text("Debit ₹") }, modifier = Modifier.weight(1f), singleLine = true)
                             OutlinedTextField(value = line.credit, onValueChange = { value -> lines[index] = line.copy(credit = value, debit = if (value.isNotBlank()) "" else line.debit) }, label = { Text("Credit ₹") }, modifier = Modifier.weight(1f), singleLine = true)
                         }
-                        OutlinedTextField(value = line.billReferenceType, onValueChange = { lines[index] = line.copy(billReferenceType = it) }, label = { Text("Bill Reference Type (New Ref / Agst Ref)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                        OutlinedTextField(value = line.billReference, onValueChange = { lines[index] = line.copy(billReference = it) }, label = { Text("Bill / Invoice Reference") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                        OutlinedTextField(value = line.costCentre, onValueChange = { lines[index] = line.copy(costCentre = it) }, label = { Text("Cost Centre (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                     }
                 }
             }
