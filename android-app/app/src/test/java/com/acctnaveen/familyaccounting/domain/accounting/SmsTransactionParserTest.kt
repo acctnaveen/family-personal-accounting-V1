@@ -182,6 +182,18 @@ class SmsTransactionParserTest {
     }
 
     @Test
+    fun availableCreditAndCreditLimitDoNotMakeDebitSmsAmbiguous() {
+        val result = SmsTransactionParser.parse(
+            message = "Your available credit limit is Rs. 10,000. Rs. 500 debited from A/c XX1234 on 15-04-2026.",
+            senderAddress = "HDFCBK"
+        )
+
+        assertNotNull(result)
+        assertEquals("DEBIT", result!!.direction)
+        assertEquals(50_000L, result.amountPaise)
+    }
+
+    @Test
     fun parsesUpiDebitAndParty() {
         val message =
             "INR 500.00 debited from your account " +
