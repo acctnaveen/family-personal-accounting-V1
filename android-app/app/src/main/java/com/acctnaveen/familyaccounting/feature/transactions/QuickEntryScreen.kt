@@ -14,6 +14,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -21,6 +23,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -51,6 +55,8 @@ import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.Instant
 import java.util.UUID
 
 private enum class QuickEntryKind { EXPENSE, INCOME, TRANSFER, CARD_PAYMENT }
@@ -71,6 +77,10 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
     var creditCardAccountId by rememberSaveable { mutableStateOf("") }
     var amount by rememberSaveable { mutableStateOf("") }
     var transactionDate by rememberSaveable { mutableStateOf(LocalDate.now(IndianDateTime.zone).toString()) }
+    var showDatePicker by rememberSaveable { mutableStateOf(false) }
+    val datePickerState = rememberDatePickerState(
+        initialSelectedDateMillis = LocalDate.parse(transactionDate).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+    )
     var narration by rememberSaveable { mutableStateOf("") }
     var externalReference by rememberSaveable { mutableStateOf("") }
     var voucherBookName by rememberSaveable { mutableStateOf("Family Personal Accounts") }
@@ -221,13 +231,31 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true
                 )
-                OutlinedTextField(
-                    value = transactionDate,
-                    onValueChange = { transactionDate = it; resultMessage = "" },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Date (YYYY-MM-DD)") },
-                    singleLine = true
-                )
+                OutlinedButton(
+                    onClick = { showDatePicker = true },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Transaction date: " + LocalDate.parse(transactionDate).format(java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy")) + "  •  Change")
+                }
+                if (showDatePicker) {
+                    DatePickerDialog(
+                        onDismissRequest = { showDatePicker = false },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                datePickerState.selectedDateMillis?.let { selected ->
+                                    transactionDate = Instant.ofEpochMilli(selected).atZone(ZoneOffset.UTC).toLocalDate().toString()
+                                    resultMessage = ""
+                                }
+                                showDatePicker = false
+                            }) { Text("Select date") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
+                        }
+                    ) {
+                        DatePicker(state = datePickerState)
+                    }
+                }
                 OutlinedTextField(
                     value = externalReference,
                     onValueChange = { externalReference = it; resultMessage = "" },
