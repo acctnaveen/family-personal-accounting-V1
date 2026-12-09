@@ -17,6 +17,35 @@ data class BankAccountBalanceResult(
 
 object BankAccountBalanceCalculator {
 
+    /**
+     * Select the newest known opening point that is not later than the
+     * dashboard's as-of date. A newer manual opening balance supersedes an
+     * older SMS snapshot, and a newer SMS snapshot supersedes the opening.
+     */
+    fun latestAvailableBase(
+        account: BankAccountEntity,
+        asOfDateMillis: Long
+    ): BankAccountEntity {
+        val openingDate = account.openingBalanceDate
+            ?.takeIf { account.openingBalancePaise != null && it <= asOfDateMillis }
+        val smsDate = account.lastSmsBalanceDate
+            ?.takeIf { account.lastSmsBalancePaise != null && it <= asOfDateMillis }
+        val useSmsSnapshot = smsDate != null &&
+            (openingDate == null || smsDate >= openingDate)
+
+        return if (useSmsSnapshot) {
+            account.copy(
+                openingBalancePaise = account.lastSmsBalancePaise,
+                openingBalanceDate = smsDate
+            )
+        } else {
+            account.copy(
+                openingBalancePaise = account.openingBalancePaise.takeIf { openingDate != null },
+                openingBalanceDate = openingDate
+            )
+        }
+    }
+
     fun calculate(
         account: BankAccountEntity,
         transactions: List<DraftTransactionEntity>,
