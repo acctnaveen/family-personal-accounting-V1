@@ -37,7 +37,7 @@ object SmsTransactionParser {
         """(?i)\b(debited|debit|deducted|spent|withdrawn|withdrawal|paid|purchase|purchased|sent|charged)\b"""
     )
 
-        if (Regex("""(?i)\bcredit\s*card\b|\bcard\s*(?:no\.?|number|ending)\b""").containsMatchIn(message)) return null
+    private val creditRegex = Regex(
         """(?i)\b(credited|credit(?!\s+card)|received|deposited|deposit|refund|refunded|reversed|cashback)\b"""
     )
 
@@ -150,7 +150,7 @@ object SmsTransactionParser {
         if (message.isBlank() || message.length > 5000) return null
         // bank_accounts represents deposit accounts; card available-credit
         // alerts must never overwrite a savings/current account balance.
-        if (Regex("""(?i)\\bcredit\\s*card\\b|\\bcard\\s*(?:no\\.?|number|ending)\\b""").containsMatchIn(message)) return null
+        if (Regex("""(?i)\bcredit\s*card\b|\bcard\s*(?:no\.?|number|ending)\b""").containsMatchIn(message)) return null
         val balance = BankSmsBalanceParser.extractBalancePaise(message) ?: return null
         val bank = detectBankName(message, senderAddress) ?: return null
         val last4 = extractAccountLast4(message) ?: return null
