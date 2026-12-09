@@ -714,9 +714,23 @@ fun DashboardScreen(
                                     if (account.lastSmsBalancePaise != null) {
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                             Text("BANK-REPORTED SMS BALANCE", style = MaterialTheme.typography.bodySmall)
+                                            Text("Last balance reported by bank SMS; not a live bank feed.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             Text(if (showBalances) formatRupees(account.lastSmsBalancePaise) else "₹ •••••", style = MaterialTheme.typography.bodySmall, color = if (showBalances && account.lastSmsBalancePaise < 0L) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
                                         }
-                                        account.lastSmsBalanceDate?.let { Text("Latest balance SMS: ${formatActivityDate(it)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                        account.lastSmsBalanceDate?.let { snapshotTime ->
+                                            val snapshotDate = Instant.ofEpochMilli(snapshotTime).atZone(dashboardZone).toLocalDate()
+                                            val snapshotAgeDays = (LocalDate.now(dashboardZone).toEpochDay() - snapshotDate.toEpochDay()).coerceAtLeast(0L)
+                                            val ageLabel = when (snapshotAgeDays) {
+                                                0L -> "received today"
+                                                1L -> "1 day old"
+                                                else -> "${snapshotAgeDays} days old"
+                                            }
+                                            Text(
+                                                "Last bank balance SMS: ${formatActivityDate(snapshotTime)} • ${ageLabel}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (snapshotAgeDays >= 7L) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
                                     } else {
                                         Text("No explicit bank balance received yet", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
