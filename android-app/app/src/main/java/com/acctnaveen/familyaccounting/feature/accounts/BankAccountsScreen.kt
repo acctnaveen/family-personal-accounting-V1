@@ -34,6 +34,9 @@ import com.acctnaveen.familyaccounting.domain.accounting.BankLedgerBalanceCalcul
 import com.acctnaveen.familyaccounting.domain.accounting.BankIdentityNormalizer
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import java.text.NumberFormat
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -288,7 +291,7 @@ private fun BankAccountCard(
             Text(account.bankName, style = MaterialTheme.typography.titleMedium)
             Text("Account ending ${account.accountLast4}", style = MaterialTheme.typography.bodySmall)
             Text(
-                "Bank-reported SMS snapshots and the indicative SMS activity estimate are shown separately on Home. Only posted vouchers change the book balance.",
+                "Book balance and bank-reported SMS balance are separate figures. An SMS snapshot is not a reconciliation result; use Balance Check with a statement date to compare them correctly.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -301,6 +304,33 @@ private fun BankAccountCard(
                 },
                 style = MaterialTheme.typography.titleMedium
             )
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Text("Bank-reported balance (latest SMS)", style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        account.lastSmsBalancePaise?.let(::formatRupees) ?: "No verified balance SMS received",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(
+                        account.lastSmsBalanceDate?.let(::formatBankSnapshotDate)
+                            ?: "Snapshot date not available",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        "Opening balance: " + (account.openingBalancePaise?.let(::formatRupees) ?: "Not set"),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
             if (account.openingBalancePaise == null && account.lastSmsBalancePaise == null) {
                 Text(
                     "No bank opening balance or explicit bank balance SMS is available yet. The SMS activity estimate will remain unavailable until a verified starting balance is known.",
@@ -380,6 +410,14 @@ private fun BankAccountCard(
             }
         }
     }
+}
+
+private fun formatBankSnapshotDate(timestamp: Long): String = try {
+    "Received " + Instant.ofEpochMilli(timestamp)
+        .atZone(ZoneId.of("Asia/Kolkata"))
+        .format(DateTimeFormatter.ofPattern("dd MMM yyyy, hh:mm a"))
+} catch (_: Exception) {
+    "Snapshot date unavailable"
 }
 
 private fun formatRupees(amountPaise: Long): String {
