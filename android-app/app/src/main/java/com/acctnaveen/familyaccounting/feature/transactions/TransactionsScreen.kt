@@ -32,6 +32,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -73,7 +74,7 @@ fun TransactionsScreen(
     openSmsReview: Boolean = false,
     onSmsReviewOpened: () -> Unit = {},
 ) {
-    var selectedTab by remember { mutableStateOf(1) }
+    var selectedTab by rememberSaveable { mutableStateOf(1) }
     var childRefreshKey by remember { mutableStateOf(0) }
 
     LaunchedEffect(openSmsReview) {
