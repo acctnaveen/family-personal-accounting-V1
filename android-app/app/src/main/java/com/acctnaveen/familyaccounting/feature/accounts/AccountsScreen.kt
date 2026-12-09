@@ -18,9 +18,11 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -76,7 +78,14 @@ fun AccountsScreen(externalRefreshKey: Int = 0) {
     var chartTab by rememberSaveable { mutableIntStateOf(0) }
 
     if (route == AccountsRoute.HOME) {
-        AccountsHome(onOpen = goTo)
+        AccountsHome(
+            onOpen = goTo,
+            onOpenBalanceCheck = {
+                bankingTab = 1
+                goTo(AccountsRoute.BANKING)
+            },
+            externalRefreshKey = externalRefreshKey
+        )
         return
     }
 
@@ -155,66 +164,194 @@ fun AccountsScreen(externalRefreshKey: Int = 0) {
 }
 
 @Composable
-private fun AccountsHome(onOpen: (AccountsRoute) -> Unit) {
+private fun AccountsHome(
+    onOpen: (AccountsRoute) -> Unit,
+    onOpenBalanceCheck: () -> Unit,
+    externalRefreshKey: Int
+) {
+    val context = LocalContext.current
+    val database = remember(context) { DatabaseProvider.getDatabase(context.applicationContext) }
+    val bankAccounts by remember(database) { database.bankAccountDao().getActiveAccounts() }
+        .collectAsState(initial = emptyList())
+    var activeAssetCount by rememberSaveable { mutableIntStateOf(0) }
+    var postableLedgerCount by rememberSaveable { mutableIntStateOf(0) }
+    var snapshotLoadError by rememberSaveable { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+
+    LaunchedEffect(database, externalRefreshKey) {
+        try {
+            val ledgers = database.ledgerDao().getAll().filter { it.isActive }
+            val parentIds = ledgers.mapNotNull { it.parentLedgerId }.toSet()
+            postableLedgerCount = ledgers.count { it.ledgerId !in parentIds }
+            activeAssetCount = database.assetDao().getActive().size
+            snapshotLoadError = false
+        } catch (_: Exception) {
+            snapshotLoadError = true
+        }
+    }
+
+    val query = searchQuery.trim()
+    fun matches(vararg terms: String) = query.isBlank() || terms.any { it.contains(query, ignoreCase = true) }
+    val bankCount = bankAccounts.size
+    val linkedBankCount = bankAccounts.count { !it.ledgerId.isNullOrBlank() }
+
     LazyColumn(pagePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Text(
-                "Your starting balances, bank accounts, assets, loans and categories.",
+                "Manage your personal accounts, balances and financial setup from one place.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        item { SectionLabel("Start here") }
         item {
-            NavCard(
-                title = "Starting balances",
-                description = "Enter what you had on the start date in each bank, cash, asset and loan.",
-                route = AccountsRoute.START,
-                onOpen = onOpen,
-                highlighted = true
-            )
-        }
-        item { SectionLabel("Money") }
-        item {
-            NavCard(
-                title = "Bank accounts",
-                description = "Balances, statement imports and bank checks.",
-                route = AccountsRoute.BANKING,
-                onOpen = onOpen
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("Find an account section") },
+                placeholder = { Text("Search banks, assets, loans, ledgers...") }
             )
         }
         item {
-            NavCard(
-                title = "Assets",
-                description = "Property, vehicles, gold and their current values.",
-                route = AccountsRoute.ASSETS,
-                onOpen = onOpen
-            )
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text("Accounts snapshot", style = MaterialTheme.typography.titleMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SnapshotMetric("Banks", bankCount.toString(), Modifier.weight(1f))
+                        SnapshotMetric("Assets", activeAssetCount.toString(), Modifier.weight(1f))
+                        SnapshotMetric("Ledgers", postableLedgerCount.toString(), Modifier.weight(1f))
+                    }
+                    Text(
+                        "$linkedBankCount of $bankCount bank accounts linked to an accounting ledger",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (snapshotLoadError) {
+                        Text(
+                            "Some account counts could not be refreshed. Open the relevant section to retry.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            }
         }
         item {
-            NavCard(
-                title = "Loans & cards",
-                description = "Loans you owe or have given, and credit cards.",
-                route = AccountsRoute.LOANS,
-                onOpen = onOpen
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                TextButton(onClick = onOpenBalanceCheck, modifier = Modifier.weight(1f)) {
+                    Text("Check bank balances")
+                }
+                TextButton(onClick = { onOpen(AccountsRoute.CHART) }, modifier = Modifier.weight(1f)) {
+                    Text("Manage ledgers")
+                }
+            }
         }
-        item { SectionLabel("Setup") }
-        item {
-            NavCard(
-                title = "Categories & accounts",
-                description = "Create and organise the categories you spend on or earn from.",
-                route = AccountsRoute.CHART,
-                onOpen = onOpen
-            )
+        if (matches("starting balances", "opening balance", "start here")) {
+            item { SectionLabel("Start here") }
+            item {
+                NavCard(
+                    title = "Starting balances",
+                    description = "Enter and review the balances you had at the beginning of your books.",
+                    route = AccountsRoute.START,
+                    onOpen = onOpen,
+                    highlighted = true
+                )
+            }
         }
-        item {
-            NavCard(
-                title = "Family",
-                description = "Family members and how shared expenses are split.",
-                route = AccountsRoute.FAMILY,
-                onOpen = onOpen
-            )
+        val showMoney = matches("money", "bank", "assets", "loans", "cards")
+        if (showMoney) item { SectionLabel("Money") }
+        if (matches("bank", "bank accounts", "balance check", "statement", "reconciliation")) {
+            item {
+                NavCard(
+                    title = "Bank accounts",
+                    description = "Review book balances, bank-reported snapshots, statement imports and matching.",
+                    route = AccountsRoute.BANKING,
+                    onOpen = onOpen
+                )
+            }
+        }
+        if (matches("assets", "property", "vehicle", "gold")) {
+            item {
+                NavCard(
+                    title = "Assets",
+                    description = "Maintain personal assets and their recorded current values.",
+                    route = AccountsRoute.ASSETS,
+                    onOpen = onOpen
+                )
+            }
+        }
+        if (matches("loans", "cards", "credit card", "emi", "repayment")) {
+            item {
+                NavCard(
+                    title = "Loans & cards",
+                    description = "Review loans given or taken, credit-card liabilities and repayment tools.",
+                    route = AccountsRoute.LOANS,
+                    onOpen = onOpen
+                )
+            }
+        }
+        val showSetup = matches("setup", "categories", "accounts", "ledger", "family")
+        if (showSetup) item { SectionLabel("Setup") }
+        if (matches("categories", "accounts", "ledger", "chart of accounts")) {
+            item {
+                NavCard(
+                    title = "Categories & accounts",
+                    description = "Search, create and organise ledgers under Assets, Liabilities, Equity, Income and Expenses.",
+                    route = AccountsRoute.CHART,
+                    onOpen = onOpen
+                )
+            }
+        }
+        if (matches("family", "members", "shared expenses")) {
+            item {
+                NavCard(
+                    title = "Family",
+                    description = "Manage family members and shared household expense allocations.",
+                    route = AccountsRoute.FAMILY,
+                    onOpen = onOpen
+                )
+            }
+        }
+        if (query.isNotBlank() && !listOf(
+                "starting balances", "opening balance", "start here", "money", "bank", "bank accounts",
+                "balance check", "statement", "reconciliation", "assets", "property", "vehicle", "gold",
+                "loans", "cards", "credit card", "emi", "repayment", "setup", "categories", "accounts",
+                "ledger", "chart of accounts", "family", "members", "shared expenses"
+            ).any { it.contains(query, ignoreCase = true) || query.contains(it, ignoreCase = true) }) {
+            item {
+                Text(
+                    "No matching Accounts section. Try bank, assets, loans, ledgers, opening balance or family.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SnapshotMetric(label: String, value: String, modifier: Modifier = Modifier) {
+    Card(
+        modifier = modifier,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Text(value, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
