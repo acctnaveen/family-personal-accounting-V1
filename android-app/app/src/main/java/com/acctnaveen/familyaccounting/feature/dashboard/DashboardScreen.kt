@@ -256,6 +256,12 @@ fun DashboardScreen(
                             val currentLedgerBalance = validBankLedger?.let {
                                 BankLedgerBalanceCalculator.calculate(it, journalLines)
                             }
+                            val estimateBase = BankAccountBalanceCalculator.latestAvailableBase(account, asOfDate)
+                            val smsEstimate = BankAccountBalanceCalculator.calculate(
+                                estimateBase,
+                                allSmsDrafts,
+                                asOfDate
+                            )
                             val comparisonBookBalance = if (
                                 validBankLedger != null &&
                                 account.lastSmsBalanceDate != null &&
@@ -287,26 +293,8 @@ fun DashboardScreen(
                                     account.lastSmsBalanceDate != null && account.lastSmsBalanceDate <= asOfDate
                                 },
                                 lastSmsBalanceDate = account.lastSmsBalanceDate?.takeIf { it <= asOfDate },
-                                smsEstimatedBalancePaise = run {
-                                    val estimateBase = BankAccountBalanceCalculator.latestAvailableBase(account, asOfDate)
-                                    BankAccountBalanceCalculator.calculate(
-                                        estimateBase,
-                                        allSmsDrafts,
-                                        asOfDate
-                                    ).calculatedBalancePaise
-                                },
-                                smsEstimatedTransactionCount = run {
-                                    val estimateBase = BankAccountBalanceCalculator.latestAvailableBase(account, asOfDate)
-                                    allSmsDrafts.count { draft ->
-                                        BankIdentityNormalizer.canonicalize(draft.bankName.orEmpty()) ==
-                                            BankIdentityNormalizer.canonicalize(account.bankName) &&
-                                            draft.accountLast4 == account.accountLast4 &&
-                                            draft.transactionDate <= asOfDate &&
-                                            estimateBase.openingBalanceDate?.let { draft.transactionDate > it } == true &&
-                                            draft.status in setOf("PENDING_REVIEW", "READY", "POSTED") &&
-                                            draft.direction.uppercase(Locale.ROOT) in setOf("DEBIT", "CREDIT", "REFUND", "REVERSAL")
-                                    }
-                                },
+                                smsEstimatedBalancePaise = smsEstimate.calculatedBalancePaise,
+                                smsEstimatedTransactionCount = smsEstimate.includedTransactionCount,
                                 ledgerLinked = validBankLedger != null,
                                 comparisonBookBalancePaise = comparisonBookBalance,
                                 gapAnalysis = if (comparisonBookBalance != null) {
