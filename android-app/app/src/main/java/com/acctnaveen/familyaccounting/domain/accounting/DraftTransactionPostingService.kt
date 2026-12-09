@@ -793,13 +793,20 @@ class DraftTransactionPostingService(
                     !draft.postedVoucherId.isNullOrBlank()) {
                     return@withTransaction rejected("This draft is no longer available for posting.")
                 }
+                val confirmedPurpose = (draft.confirmedPurpose ?: draft.suggestedPurpose).uppercase()
+                val isSupportedSplitPurpose = confirmedPurpose in setOf(
+                    "EMI_PAYMENT", "LOAN_REPAYMENT_WITH_INTEREST"
+                )
                 if (draft.eventKind != "ACTUAL_DEBIT" ||
                     !draft.direction.equals("DEBIT", true) ||
-                    (draft.confirmedPurpose ?: draft.suggestedPurpose) != "EMI_PAYMENT") {
-                    return@withTransaction rejected("Confirm this as an actual EMI debit before posting.")
+                    !isSupportedSplitPurpose) {
+                    return@withTransaction rejected(
+                        "Confirm this as an actual loan/EMI debit before posting."
+                    )
                 }
-                if (draft.requiresPurposeConfirmation && draft.confirmedPurpose != "EMI_PAYMENT") {
-                    return@withTransaction rejected("Confirm the EMI purpose before posting.")
+                if (draft.requiresPurposeConfirmation &&
+                    draft.confirmedPurpose?.uppercase() !in setOf("EMI_PAYMENT", "LOAN_REPAYMENT_WITH_INTEREST")) {
+                    return@withTransaction rejected("Confirm the loan/EMI repayment purpose before posting.")
                 }
                 val postingAmountPaise = editedAmountPaise ?: draft.amountPaise
                 val postingPartyName = if (editedParty != null) editedParty.trim().ifBlank { null }
@@ -954,7 +961,13 @@ class DraftTransactionPostingService(
                     merchantOrParty = postingPartyName, narration = postingNarrationText,
                     postedVoucherId = voucherId, updatedAt = now
                 ))
-                DraftPostingResult(true, "EMI posted with separate principal, interest and charges.", voucherId)
+                DraftPostingResult(
+                    true,
+                    if (confirmedPurpose == "LOAN_REPAYMENT_WITH_INTEREST")
+                        "Loan repayment posted with separate principal, interest and charges."
+                    else "EMI posted with separate principal, interest and charges.",
+                    voucherId
+                )
             }
         } catch (exception: CancellationException) {
             throw exception
