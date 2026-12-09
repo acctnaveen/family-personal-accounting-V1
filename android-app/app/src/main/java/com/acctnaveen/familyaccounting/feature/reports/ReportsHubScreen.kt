@@ -20,6 +20,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -62,14 +64,32 @@ private val reportLinks = listOf(
 
 @Composable
 fun ReportsHubScreen(refreshKey: Int = 0) {
+    val context = LocalContext.current
+    val preferences = remember(context) {
+        context.getSharedPreferences("family_accounting_report_preferences", android.content.Context.MODE_PRIVATE)
+    }
     var destination by rememberSaveable { mutableStateOf(ReportDestination.CATALOGUE) }
     var searchText by rememberSaveable { mutableStateOf("") }
     var selectedCategory by rememberSaveable { mutableStateOf("All") }
+    var favoritesOnly by rememberSaveable { mutableStateOf(false) }
+    var favoriteReportNames by rememberSaveable {
+        mutableStateOf(preferences.getStringSet("favorite_reports", emptySet())?.toSet().orEmpty())
+    }
+    var recentReportNames by rememberSaveable {
+        mutableStateOf(preferences.getString("recent_reports", "")?.split("|")?.filter(String::isNotBlank).orEmpty())
+    }
     var selectedFinancialReport by rememberSaveable { mutableStateOf("All Reports") }
     val categories = listOf("All", "Financial Statements", "Accounts", "Transactions", "Activity", "Banking", "Spending", "Planning", "Family", "Merchants", "Assets", "Loans")
     val visibleReports = reportLinks.filter {
         (selectedCategory == "All" || it.category == selectedCategory) &&
+            (!favoritesOnly || it.name in favoriteReportNames) &&
             (searchText.isBlank() || it.name.contains(searchText, true) || it.description.contains(searchText, true))
+    }
+    fun openReport(report: ReportLink) {
+        if (report.destination == ReportDestination.FINANCIAL_STATEMENTS) selectedFinancialReport = report.name
+        recentReportNames = (listOf(report.name) + recentReportNames.filterNot { it == report.name }).take(5)
+        preferences.edit().putString("recent_reports", recentReportNames.joinToString("|")).apply()
+        destination = report.destination
     }
 
     Column(Modifier.fillMaxSize().padding(top = 8.dp)) {
@@ -88,6 +108,10 @@ fun ReportsHubScreen(refreshKey: Int = 0) {
                 placeholder = { Text("Balance Sheet, Cash Flow, Trial Balance…") },
                 singleLine = true
             )
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = !favoritesOnly, onClick = { favoritesOnly = false }, label = { Text("All reports") })
+                FilterChip(selected = favoritesOnly, onClick = { favoritesOnly = true }, label = { Text("★ Favourites") })
+            }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 categories.forEach { category ->
                     FilterChip(selected = selectedCategory == category, onClick = { selectedCategory = category }, label = { Text(category) })
@@ -95,13 +119,14 @@ fun ReportsHubScreen(refreshKey: Int = 0) {
             }
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(visibleReports.size.toString() + " reports listed", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                if (!favoritesOnly && searchText.isBlank() && recentReportNames.isNotEmpty()) {
+                    Text("Recently opened", style = MaterialTheme.typography.titleSmall)
+                    recentReportNames.mapNotNull { name -> reportLinks.firstOrNull { it.name == name } }.forEach { recent ->
+                        TextButton(onClick = { openReport(recent) }) { Text("↻ " + recent.name) }
+                    }
+                }
                 visibleReports.forEach { report ->
-                    Card(Modifier.fillMaxWidth().clickable {
-                        if (report.destination == ReportDestination.FINANCIAL_STATEMENTS) {
-                            selectedFinancialReport = report.name
-                        }
-                        destination = report.destination
-                    },
+                    Card(Modifier.fillMaxWidth().clickable { openReport(report) },
                         shape = RoundedCornerShape(18.dp),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
@@ -111,7 +136,15 @@ fun ReportsHubScreen(refreshKey: Int = 0) {
                             Text(report.name, style = MaterialTheme.typography.titleMedium)
                             Text(report.category, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                             Text(report.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("Open report →", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Open report →", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                TextButton(onClick = {
+                                    favoriteReportNames = if (report.name in favoriteReportNames) favoriteReportNames - report.name else favoriteReportNames + report.name
+                                    preferences.edit().putStringSet("favorite_reports", favoriteReportNames).apply()
+                                }) {
+                                    Text(if (report.name in favoriteReportNames) "★ Saved" else "☆ Favourite")
+                                }
+                            }
                         }
                     }
                 }

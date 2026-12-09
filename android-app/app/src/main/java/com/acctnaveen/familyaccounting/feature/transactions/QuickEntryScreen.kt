@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.padding
@@ -14,13 +15,18 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -51,15 +57,27 @@ import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.Instant
 import java.util.UUID
 
 private enum class QuickEntryKind { EXPENSE, INCOME, TRANSFER, CARD_PAYMENT }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QuickEntryScreen(externalRefreshKey: Int = 0) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val postingService = remember { VoucherPostingService() }
+    val preferences = remember(context) {
+        context.getSharedPreferences("family_accounting_quick_entry_preferences", android.content.Context.MODE_PRIVATE)
+    }
+    var favoriteAccountIds by rememberSaveable {
+        mutableStateOf(preferences.getStringSet("favorite_payment_accounts", emptySet())?.toSet().orEmpty())
+    }
+    var lastUsedPaymentAccountId by rememberSaveable {
+        mutableStateOf(preferences.getString("last_payment_account", "").orEmpty())
+    }
 
     var allLedgers by remember { mutableStateOf<List<LedgerEntity>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
@@ -71,6 +89,10 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
     var creditCardAccountId by rememberSaveable { mutableStateOf("") }
     var amount by rememberSaveable { mutableStateOf("") }
     var transactionDate by rememberSaveable { mutableStateOf(LocalDate.now(IndianDateTime.zone).toString()) }
+    var showDatePicker by rememberSaveable { mutableStateOf(false) }
+    val datePickerState = rememberDatePickerState(
+        initialSelectedDateMillis = LocalDate.parse(transactionDate).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+    )
     var narration by rememberSaveable { mutableStateOf("") }
     var externalReference by rememberSaveable { mutableStateOf("") }
     var voucherBookName by rememberSaveable { mutableStateOf("Family Personal Accounts") }
@@ -98,7 +120,8 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
 
             allLedgers = loadedLedgers
             categoryId = postable.firstOrNull { it.accountType == "EXPENSE" }?.ledgerId.orEmpty()
-            paymentAccountId = assetAccounts.firstOrNull()?.ledgerId.orEmpty()
+            paymentAccountId = assetAccounts.firstOrNull { it.ledgerId == lastUsedPaymentAccountId }?.ledgerId
+                ?: assetAccounts.firstOrNull()?.ledgerId.orEmpty()
             transferToAccountId = assetAccounts.firstOrNull { it.ledgerId != paymentAccountId }?.ledgerId.orEmpty()
             loadError = ""
         } catch (exception: CancellationException) {
@@ -129,6 +152,21 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
     val selectedPaymentAccount = fundingAccounts.firstOrNull { it.ledgerId == paymentAccountId }
     val selectedDestinationAccount = paymentAccounts.firstOrNull { it.ledgerId == transferToAccountId }
     val selectedCreditCardAccount = creditCardAccounts.firstOrNull { it.ledgerId == creditCardAccountId }
+    val debitPreviewLedger = when (kind) {
+        QuickEntryKind.EXPENSE -> selectedCategory?.ledgerName
+        QuickEntryKind.INCOME -> selectedPaymentAccount?.ledgerName
+        QuickEntryKind.TRANSFER -> selectedDestinationAccount?.ledgerName
+        QuickEntryKind.CARD_PAYMENT -> selectedCreditCardAccount?.ledgerName
+    }
+    val creditPreviewLedger = when (kind) {
+        QuickEntryKind.EXPENSE -> selectedPaymentAccount?.ledgerName
+        QuickEntryKind.INCOME -> selectedCategory?.ledgerName
+        QuickEntryKind.TRANSFER, QuickEntryKind.CARD_PAYMENT -> selectedPaymentAccount?.ledgerName
+    }
+    val previewAmount = amount.trim().toBigDecimalOrNull()
+        ?.takeIf { it > BigDecimal.ZERO }
+        ?.setScale(2, RoundingMode.HALF_UP)
+        ?.let { "₹" + it.toPlainString() } ?: "—"
 
     LaunchedEffect(kind, allLedgers) {
         if (categories.none { it.ledgerId == categoryId }) {
@@ -143,9 +181,13 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
     }
 
     Column(
-        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        Column(
+            modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
         FinanceScreenHero(
             eyebrow = "Quick entry • Automatic double entry",
             title = when (kind) {
@@ -221,13 +263,31 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true
                 )
-                OutlinedTextField(
-                    value = transactionDate,
-                    onValueChange = { transactionDate = it; resultMessage = "" },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Date (YYYY-MM-DD)") },
-                    singleLine = true
-                )
+                OutlinedButton(
+                    onClick = { showDatePicker = true },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Transaction date: " + LocalDate.parse(transactionDate).format(java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy")) + "  •  Change")
+                }
+                if (showDatePicker) {
+                    DatePickerDialog(
+                        onDismissRequest = { showDatePicker = false },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                datePickerState.selectedDateMillis?.let { selected ->
+                                    transactionDate = Instant.ofEpochMilli(selected).atZone(ZoneOffset.UTC).toLocalDate().toString()
+                                    resultMessage = ""
+                                }
+                                showDatePicker = false
+                            }) { Text("Select date") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
+                        }
+                    ) {
+                        DatePicker(state = datePickerState)
+                    }
+                }
                 OutlinedTextField(
                     value = externalReference,
                     onValueChange = { externalReference = it; resultMessage = "" },
@@ -287,6 +347,38 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
             },
             style = MaterialTheme.typography.titleSmall
         )
+        val favouriteFundingAccounts = fundingAccounts.filter { it.ledgerId in favoriteAccountIds }
+        if (favouriteFundingAccounts.isNotEmpty()) {
+            Text("Favourite payment accounts", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                favouriteFundingAccounts.forEach { account ->
+                    FilterChip(
+                        selected = paymentAccountId == account.ledgerId,
+                        onClick = { paymentAccountId = account.ledgerId; resultMessage = "" },
+                        label = { Text(account.ledgerName) }
+                    )
+                }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text("Payment account", style = MaterialTheme.typography.titleSmall)
+            TextButton(onClick = {
+                favoriteAccountIds = if (paymentAccountId in favoriteAccountIds) {
+                    favoriteAccountIds - paymentAccountId
+                } else {
+                    favoriteAccountIds + paymentAccountId
+                }
+                preferences.edit().putStringSet("favorite_payment_accounts", favoriteAccountIds).apply()
+            }, enabled = paymentAccountId.isNotBlank()) {
+                Text(if (paymentAccountId in favoriteAccountIds) "★ Remove favourite" else "☆ Add favourite")
+            }
+        }
         LedgerPickerWithCreate(
             ledgers = fundingAccounts,
             selectedLedgerId = paymentAccountId,
@@ -341,6 +433,24 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Accounting preview", style = MaterialTheme.typography.titleSmall)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Dr  ${debitPreviewLedger ?: "Select account"}", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                    Text(previewAmount, style = MaterialTheme.typography.bodySmall)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Cr  ${creditPreviewLedger ?: "Select account"}", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                    Text(previewAmount, style = MaterialTheme.typography.bodySmall)
+                }
+                Text("Preview only — final ledger lines can be reviewed in the voucher confirmation step.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+
         if (isLoading) Text("Loading your chart of accounts...")
         if (loadError.isNotBlank()) {
             Text(loadError, color = MaterialTheme.colorScheme.error)
@@ -352,8 +462,10 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
             )
         }
 
+        }
+
         Button(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             enabled = !isLoading && !isSaving &&
                 (kind == QuickEntryKind.TRANSFER || kind == QuickEntryKind.CARD_PAYMENT || categories.isNotEmpty()) &&
                 fundingAccounts.isNotEmpty() &&
@@ -480,6 +592,8 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
                             saveSucceeded = result.success
                             resultMessage = result.message
                             if (result.success) {
+                                lastUsedPaymentAccountId = paymentAccountId
+                                preferences.edit().putString("last_payment_account", paymentAccountId).apply()
                                 pendingCommonVoucher = null
                                 amount = ""
                                 narration = ""

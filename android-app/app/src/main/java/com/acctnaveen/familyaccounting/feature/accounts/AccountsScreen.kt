@@ -210,8 +210,14 @@ private fun AccountsHome(
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 label = { Text("Find an account section") },
-                placeholder = { Text("Search banks, assets, loans, ledgers...") }
+                placeholder = { Text("Search banks, assets, loans, ledgers...") },
+                supportingText = { Text("Try: opening balance, bank reconciliation, credit card or family.") }
             )
+            if (searchQuery.isNotBlank()) {
+                TextButton(onClick = { searchQuery = "" }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Clear account search")
+                }
+            }
         }
         item {
             Card(
