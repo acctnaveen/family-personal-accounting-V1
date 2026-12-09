@@ -149,6 +149,21 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
     val selectedPaymentAccount = fundingAccounts.firstOrNull { it.ledgerId == paymentAccountId }
     val selectedDestinationAccount = paymentAccounts.firstOrNull { it.ledgerId == transferToAccountId }
     val selectedCreditCardAccount = creditCardAccounts.firstOrNull { it.ledgerId == creditCardAccountId }
+    val debitPreviewLedger = when (kind) {
+        QuickEntryKind.EXPENSE -> selectedCategory?.ledgerName
+        QuickEntryKind.INCOME -> selectedPaymentAccount?.ledgerName
+        QuickEntryKind.TRANSFER -> selectedDestinationAccount?.ledgerName
+        QuickEntryKind.CARD_PAYMENT -> selectedCreditCardAccount?.ledgerName
+    }
+    val creditPreviewLedger = when (kind) {
+        QuickEntryKind.EXPENSE -> selectedPaymentAccount?.ledgerName
+        QuickEntryKind.INCOME -> selectedCategory?.ledgerName
+        QuickEntryKind.TRANSFER, QuickEntryKind.CARD_PAYMENT -> selectedPaymentAccount?.ledgerName
+    }
+    val previewAmount = amount.trim().toBigDecimalOrNull()
+        ?.takeIf { it > BigDecimal.ZERO }
+        ?.setScale(2, RoundingMode.HALF_UP)
+        ?.let { "₹" + it.toPlainString() } ?: "—"
 
     LaunchedEffect(kind, allLedgers) {
         if (categories.none { it.ledgerId == categoryId }) {
@@ -414,6 +429,24 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Accounting preview", style = MaterialTheme.typography.titleSmall)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Dr  ${debitPreviewLedger ?: "Select account"}", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                    Text(previewAmount, style = MaterialTheme.typography.bodySmall)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Cr  ${creditPreviewLedger ?: "Select account"}", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                    Text(previewAmount, style = MaterialTheme.typography.bodySmall)
+                }
+                Text("Preview only — final ledger lines can be reviewed in the voucher confirmation step.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
 
         if (isLoading) Text("Loading your chart of accounts...")
         if (loadError.isNotBlank()) {
