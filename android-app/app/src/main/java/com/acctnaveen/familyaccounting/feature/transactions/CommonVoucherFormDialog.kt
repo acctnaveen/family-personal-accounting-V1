@@ -219,7 +219,7 @@ fun CommonVoucherFormDialog(
                             when {
                                 isSaving -> "Saving..."
                                 confirmLabel.contains("correction", ignoreCase = true) -> "Save"
-                                else -> "Post"
+                                else -> confirmLabel
                             }
                         )
                     }
