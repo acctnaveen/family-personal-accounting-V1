@@ -18,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -32,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -142,6 +144,7 @@ fun DashboardScreen(
     val context = LocalContext.current
     var dashboardData by remember { mutableStateOf<DashboardData?>(null) }
     var isLoading by remember { mutableStateOf(true) }
+    var retryKey by remember { mutableIntStateOf(0) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var drillDownRequest by remember { mutableStateOf<ReportDrillDownRequest?>(null) }
     // Hierarchical Home-tab navigation: head -> sub-head -> account -> vouchers.
@@ -161,7 +164,7 @@ fun DashboardScreen(
         }
     }
 
-    LaunchedEffect(refreshKey, dateFilterMode, selectedFromDateMillis, selectedToDateMillis) {
+    LaunchedEffect(refreshKey, retryKey, dateFilterMode, selectedFromDateMillis, selectedToDateMillis) {
         val database = withContext(Dispatchers.IO) {
             DatabaseProvider.getDatabase(context.applicationContext)
         }
@@ -512,6 +515,16 @@ fun DashboardScreen(
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Could not refresh your books", style = MaterialTheme.typography.titleMedium)
                     Text(errorMessage.orEmpty(), style = MaterialTheme.typography.bodyMedium)
+                    Button(
+                        onClick = {
+                            isLoading = true
+                            errorMessage = null
+                            retryKey++
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Retry dashboard refresh")
+                    }
                 }
             }
         } else {
