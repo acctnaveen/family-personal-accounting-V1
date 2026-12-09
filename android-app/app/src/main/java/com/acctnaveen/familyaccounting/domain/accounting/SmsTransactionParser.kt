@@ -42,7 +42,7 @@ object SmsTransactionParser {
     )
     private val bareCreditRegex = Regex("""(?i)\bcredit\b""")
     private val nonMoneyCreditContextRegex = Regex(
-        """(?i)\b(?:available\s+credit|credit\s+limit|credit\s+available|credit\s+balance)\b"""
+        """(?i)\b(?:available\s+credit|credit\s+limit|credit\s+available|credit\s+balance|credit\s+card)\b"""
     )
 
     private val referenceRegexes = listOf(
