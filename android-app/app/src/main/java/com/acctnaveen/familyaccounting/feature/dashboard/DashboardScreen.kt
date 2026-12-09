@@ -824,7 +824,23 @@ fun DashboardScreen(
                             Text("Possible duplicates", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                    Text("Nothing is posted automatically from imported SMS. Review suggestions before confirming.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    when {
+                        data.possibleDuplicateDrafts > 0 -> Text(
+                            "Priority: review ${data.possibleDuplicateDrafts} possible duplicate(s) before posting. Open the review queue to compare matching evidence.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        data.draftsAwaitingReview > 0 -> Text(
+                            "Next step: review pending drafts and confirm only the transactions you recognise.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        else -> Text(
+                            "No SMS drafts are waiting. Imported SMS never creates a posted voucher without your confirmation.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
 
