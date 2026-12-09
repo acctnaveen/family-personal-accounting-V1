@@ -310,7 +310,7 @@ fun DashboardScreen(
                                         draft.transactionDate > (account.lastSmsBalanceDate?.takeIf { it <= asOfDate }
                                             ?: account.openingBalanceDate ?: Long.MAX_VALUE) &&
                                         draft.status in setOf("PENDING_REVIEW", "READY", "POSTED") &&
-                                        draft.direction.uppercase(Locale.ROOT) in setOf("DEBIT", "CREDIT")
+                                        draft.direction.uppercase(Locale.ROOT) in setOf("DEBIT", "CREDIT", "REFUND", "REVERSAL")
                                 },
                                 ledgerLinked = validBankLedger != null,
                                 comparisonBookBalancePaise = comparisonBookBalance,
