@@ -23,7 +23,8 @@ class BankBalanceGapAnalyzerTest {
         last4: String = "2708",
         date: Long = 900L,
         status: String = "PENDING_REVIEW",
-        source: String = "SMS"
+        source: String = "SMS",
+        originalMessage: String? = null
     ) = DraftTransactionEntity(
         draftId = id,
         sourceType = source,
@@ -34,7 +35,8 @@ class BankBalanceGapAnalyzerTest {
         narration = "Test SMS",
         bankName = bank,
         accountLast4 = last4,
-        status = status
+        status = status,
+        originalMessage = originalMessage
     )
 
     @Test
@@ -80,6 +82,57 @@ class BankBalanceGapAnalyzerTest {
 
         assertEquals(BankGapAnalysisStatus.NO_PENDING_MATCH, result.status)
         assertTrue(result.matchedDrafts.isEmpty())
+    }
+
+
+    @Test
+    fun includesRefundAndDebitReversalAsPositiveBankMovements() {
+        val cases = listOf(
+            draft("refund", 1_000_00L, "REFUND"),
+            draft("debit-reversal", 1_000_00L, "REVERSAL", originalMessage = "Your account was debited and the transaction has been reversed.")
+        )
+        cases.forEach { candidate ->
+            val result = BankBalanceGapAnalyzer.analyze(
+                account,
+                bookBalancePaise = 9_000_00L,
+                drafts = listOf(candidate)
+            )
+
+            assertEquals(BankGapAnalysisStatus.EXACT_PENDING_MATCH, result.status)
+            assertEquals(listOf(candidate.draftId), result.matchedDrafts.map { it.draftId })
+            assertEquals(1_000_00L, result.differencePaise)
+        }
+    }
+
+    @Test
+    fun creditReversalIsANegativeBankMovementAndMatchesNegativeGap() {
+        val result = BankBalanceGapAnalyzer.analyze(
+            account,
+            bookBalancePaise = 11_000_00L,
+            drafts = listOf(
+                draft(
+                    "credit-reversal",
+                    1_000_00L,
+                    "REVERSAL",
+                    originalMessage = "Your account was credited and the transaction has been reversed."
+                )
+            )
+        )
+
+        assertEquals(BankGapAnalysisStatus.EXACT_PENDING_MATCH, result.status)
+        assertEquals(listOf("credit-reversal"), result.matchedDrafts.map { it.draftId })
+        assertEquals(-1_000_00L, result.differencePaise)
+    }
+
+    @Test
+    fun doesNotGuessDirectionForUnclearReversalSms() {
+        val result = BankBalanceGapAnalyzer.analyze(
+            account,
+            bookBalancePaise = 9_000_00L,
+            drafts = listOf(draft("unclear-reversal", 1_000_00L, "REVERSAL"))
+        )
+
+        assertEquals(BankGapAnalysisStatus.NO_PENDING_MATCH, result.status)
     }
 
     @Test

@@ -63,7 +63,7 @@ object BankBalanceGapAnalyzer {
                 draft.transactionDate <= balanceDate &&
                 normalize(draft.bankName) == normalize(account.bankName) &&
                 draft.accountLast4 == account.accountLast4 &&
-                draft.direction.uppercase(Locale.ROOT) in setOf("DEBIT", "CREDIT")
+                signedMovementPaise(draft) != null
         }
 
         if (candidates.isEmpty()) {
@@ -80,11 +80,7 @@ object BankBalanceGapAnalyzer {
         states[0L] = mutableListOf(emptyList())
 
         candidates.forEachIndexed { index, draft ->
-            val signedAmount = if (draft.direction.equals("CREDIT", true)) {
-                draft.amountPaise
-            } else {
-                -draft.amountPaise
-            }
+            val signedAmount = signedMovementPaise(draft) ?: return@forEachIndexed
             val snapshot = states.entries.map { it.key to it.value.toList() }
             for ((sum, paths) in snapshot) {
                 val next = try { Math.addExact(sum, signedAmount) } catch (_: ArithmeticException) { continue }
@@ -112,8 +108,27 @@ object BankBalanceGapAnalyzer {
         }
     }
 
+    private fun signedMovementPaise(draft: DraftTransactionEntity): Long? {
+        val amount = draft.amountPaise
+        if (amount <= 0L) return null
+        return when (draft.direction.uppercase(Locale.ROOT)) {
+            "CREDIT", "REFUND" -> amount
+            "DEBIT" -> -amount
+            "REVERSAL" -> {
+                val originalMessage = draft.originalMessage.orEmpty()
+                when {
+                    Regex("""(?i)\bdebit(?:ed)?\b""").containsMatchIn(originalMessage) -> amount
+                    Regex("""(?i)\bcredit(?:ed)?\b""").containsMatchIn(originalMessage) -> -amount
+                    else -> null
+                }
+            }
+            else -> null
+        }
+    }
+
     private fun normalize(value: String?): String =
-        value?.trim()?.lowercase(Locale.ROOT)?.replace(Regex("\\s+"), " ").orEmpty()
+        BankIdentityNormalizer.canonicalize(value.orEmpty()).lowercase(Locale.ROOT)
+            .replace(Regex("\\s+"), " ").trim()
 
     private fun result(
         status: BankGapAnalysisStatus,

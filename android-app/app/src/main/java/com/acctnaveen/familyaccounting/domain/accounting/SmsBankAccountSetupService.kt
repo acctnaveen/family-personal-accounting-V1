@@ -21,7 +21,7 @@ class SmsBankAccountSetupService {
         bankName: String,
         accountLast4: String
     ): SmsBankAccountSetupResult {
-        val cleanBankName = bankName.trim()
+        val cleanBankName = BankIdentityNormalizer.canonicalize(bankName)
         val cleanLast4 = accountLast4.filter(Char::isDigit)
         require(cleanBankName.isNotBlank()) { "Bank name could not be identified from this SMS." }
         require(cleanLast4.length == 4) { "Enter the last four digits of the bank account." }
@@ -31,7 +31,15 @@ class SmsBankAccountSetupService {
 
             val bankDao = database.bankAccountDao()
             val ledgerDao = database.ledgerDao()
-            val existingAccount = bankDao.findByBankAndLast4(cleanBankName, cleanLast4)
+            val normalizedMatches = bankDao.getAllForLookup().filter {
+                it.accountLast4 == cleanLast4 &&
+                    BankIdentityNormalizer.canonicalize(it.bankName) == cleanBankName
+            }
+            require(normalizedMatches.size <= 1) {
+                "More than one existing $cleanBankName account ends in $cleanLast4. Resolve the duplicate bank records before linking SMS."
+            }
+            val existingAccount = normalizedMatches.singleOrNull()
+                ?: bankDao.findByBankAndLast4(cleanBankName, cleanLast4)
             var account = existingAccount
             var createdAccount = false
             var createdLedger = false

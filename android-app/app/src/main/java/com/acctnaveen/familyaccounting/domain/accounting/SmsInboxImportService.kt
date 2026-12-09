@@ -153,10 +153,10 @@ class SmsInboxImportService {
                             receivedAtMillis = receivedAtMillis
                         )
 
+                        if (result.balanceUpdated) balanceUpdates++
                         when {
                             result.imported -> imported++
                             result.duplicate -> duplicates++
-                            result.balanceUpdated -> balanceUpdates++
                             result.failed -> failed++
                             else -> skipped++
                         }

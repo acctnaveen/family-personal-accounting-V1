@@ -7,6 +7,7 @@ import com.acctnaveen.familyaccounting.data.local.database.AppDatabase
 import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -136,7 +137,7 @@ class SmsDraftImportServiceTest {
 
 
     @Test
-    fun balanceOnlySmsIsIgnoredAndDoesNotUpdateSavedBankAccount() = runBlocking {
+    fun balanceOnlySmsUpdatesExistingSavedBankAccountWithoutCreatingVoucher() = runBlocking {
         database.bankAccountDao().insertIfNotExists(
             BankAccountEntity(
                 accountId = "verified-hdfc-1234",
@@ -153,9 +154,57 @@ class SmsDraftImportServiceTest {
         val account = database.bankAccountDao().getById("verified-hdfc-1234")
 
         assertFalse(result.imported)
-        assertFalse(result.balanceUpdated)
-        assertTrue(result.message.contains("not used for reconciliation"))
-        assertTrue(account?.lastSmsBalancePaise == null)
+        assertTrue(result.balanceUpdated)
+        assertTrue(result.message.contains("balance SMS saved"))
+        assertTrue(account?.lastSmsBalancePaise == 4_500_000L)
+        assertTrue(account?.lastSmsBalanceDate == receivedAt)
+    }
+
+    @Test
+    fun transactionSmsWithPnbBalUpdatesSnapshotAndStillCreatesOneReviewDraft() = runBlocking {
+        database.bankAccountDao().insertIfNotExists(
+            BankAccountEntity(
+                accountId = "pnb-2708",
+                bankName = "PNB",
+                accountLast4 = "2708"
+            )
+        )
+        val sms = "A/c X2708 debited INR 14.00 Dt 29-11-26 16:14:41 to Lalita Sharma thru UPI:320262592957. Bal INR 64.94"
+        val result = service.importSms(context, sms, "PNB", receivedAt)
+        val account = database.bankAccountDao().getAllForLookup().single()
+
+        assertTrue(result.imported)
+        assertTrue(result.balanceUpdated)
+        assertTrue(account.lastSmsBalancePaise == 6_494L)
+        assertTrue(database.draftTransactionDao().getPendingForReview().first().isNotEmpty())
+    }
+
+    @Test
+    fun olderBalanceSmsCannotOverwriteNewerSnapshot() = runBlocking {
+        val account = BankAccountEntity(
+            accountId = "verified-hdfc-1234",
+            bankName = "HDFC",
+            accountLast4 = "1234"
+        )
+        database.bankAccountDao().insertIfNotExists(account)
+        val newer = service.importSms(
+            context,
+            "HDFC Bank A/c XX1234 available balance is INR 45,000.00",
+            "HDFCBK",
+            receivedAt + 10_000L
+        )
+        val older = service.importSms(
+            context,
+            "HDFC Bank A/c XX1234 available balance is INR 42,000.00",
+            "VM-HDFCBK",
+            receivedAt
+        )
+        val saved = database.bankAccountDao().getById(account.accountId)
+
+        assertTrue(newer.balanceUpdated)
+        assertFalse(older.balanceUpdated)
+        assertTrue(saved?.lastSmsBalancePaise == 4_500_000L)
+        assertTrue(saved?.lastSmsBalanceDate == receivedAt + 10_000L)
     }
 
 }

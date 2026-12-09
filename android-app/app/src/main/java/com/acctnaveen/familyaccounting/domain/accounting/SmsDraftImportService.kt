@@ -34,32 +34,62 @@ class SmsDraftImportService(
         receivedAtMillis: Long = System.currentTimeMillis()
     ): SmsDraftImportResult {
 
+        val parsedBalance = SmsTransactionParser.parseBalanceAlert(message, senderAddress)
         val parsed = SmsTransactionParser.parse(
             message = message,
             senderAddress = senderAddress,
             receivedAtMillis = receivedAtMillis
         )
-
-        if (parsed == null) {
-            return SmsDraftImportResult(
-                imported = false,
-                duplicate = false,
-                message = "Bank balance and non-transaction SMS are not used for reconciliation. Only transaction SMS can create review drafts."
-            )
-        }
-
-        val classification = SmsFinancialEventClassifier.classify(parsed.originalMessage)
-
         val database = databaseProvider(context.applicationContext)
+        var balanceUpdated = false
 
         return try {
+            // A labelled balance is an independent bank snapshot, even when the
+            // same SMS also contains a debit/credit transaction.
+            if (parsedBalance != null) {
+                balanceUpdated = database.withTransaction {
+                    val matchingAccounts = database.bankAccountDao().getAllForLookup()
+                        .filter { account ->
+                            account.isActive &&
+                                account.accountLast4 == parsedBalance.accountLast4 &&
+                                BankIdentityNormalizer.canonicalize(account.bankName) ==
+                                    BankIdentityNormalizer.canonicalize(parsedBalance.bankName)
+                        }
+                    if (matchingAccounts.size != 1) {
+                        false
+                    } else {
+                        val account = matchingAccounts.single()
+                        database.bankAccountDao().updateSmsBalance(
+                            accountId = account.accountId,
+                            balancePaise = parsedBalance.balancePaise,
+                            balanceDate = receivedAtMillis
+                        ) > 0
+                    }
+                }
+            }
+
+            if (parsed == null) {
+                return SmsDraftImportResult(
+                    imported = false,
+                    duplicate = false,
+                    message = if (balanceUpdated) {
+                        "Verified bank balance SMS saved. No voucher was posted."
+                    } else {
+                        "SMS did not contain a recognised transaction or a balance for one uniquely linked bank account."
+                    },
+                    balanceUpdated = balanceUpdated
+                )
+            }
+
+            val classification = SmsFinancialEventClassifier.classify(parsed.originalMessage)
+
             database.withTransaction {
 
                 val draftDao = database.draftTransactionDao()
                 val now = System.currentTimeMillis()
 
-                // SMS is transaction evidence only. It never creates bank
-                // masters, changes bank balances, or performs reconciliation.
+                // Transaction SMS creates review evidence only. A labelled
+                // bank balance is stored separately above; no voucher is posted.
                 // Bank identity and last-four digits remain draft metadata.
                 /* Check duplicate transaction evidence before creating a draft. */
                 val existing = draftDao.findByFingerprint(
@@ -71,7 +101,8 @@ class SmsDraftImportService(
                         imported = false,
                         duplicate = true,
                         message = "Duplicate transaction SMS. No new draft created.",
-                        draftId = existing.draftId
+                        draftId = existing.draftId,
+                        balanceUpdated = balanceUpdated
                     )
                 }
 
@@ -163,8 +194,13 @@ class SmsDraftImportService(
                 SmsDraftImportResult(
                     imported = true,
                     duplicate = false,
-                    message = "Transaction SMS saved for review. No bank account or balance was changed, and no accounting entry was posted.",
-                    draftId = draftId
+                    message = if (balanceUpdated) {
+                        "Transaction SMS saved for review and the bank-reported balance snapshot was updated. No accounting entry was posted."
+                    } else {
+                        "Transaction SMS saved for review. No accounting entry was posted."
+                    },
+                    draftId = draftId,
+                    balanceUpdated = balanceUpdated
                 )
             }
 
@@ -176,7 +212,8 @@ class SmsDraftImportService(
                 duplicate = false,
                 message = exception.message
                     ?: "Unable to save SMS draft.",
-                failed = true
+                failed = true,
+                balanceUpdated = balanceUpdated
             )
         }
     }
