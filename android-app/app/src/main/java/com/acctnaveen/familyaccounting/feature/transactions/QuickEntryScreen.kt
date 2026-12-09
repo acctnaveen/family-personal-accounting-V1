@@ -163,9 +163,13 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
     }
 
     Column(
-        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        Column(
+            modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
         FinanceScreenHero(
             eyebrow = "Quick entry • Automatic double entry",
             title = when (kind) {
@@ -422,8 +426,10 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
             )
         }
 
+        }
+
         Button(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             enabled = !isLoading && !isSaving &&
                 (kind == QuickEntryKind.TRANSFER || kind == QuickEntryKind.CARD_PAYMENT || categories.isNotEmpty()) &&
                 fundingAccounts.isNotEmpty() &&
