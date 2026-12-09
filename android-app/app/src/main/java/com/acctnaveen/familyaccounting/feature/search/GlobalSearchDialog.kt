@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -19,6 +20,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -40,7 +42,8 @@ fun GlobalSearchDialog(
     onOpenLedger: (String) -> Unit,
     onOpenDraft: (String) -> Unit
 ) {
-    var query by remember { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
+    var selectedCategory by rememberSaveable { mutableStateOf("ALL") }
     var vouchers by remember { mutableStateOf<List<VoucherEntity>>(emptyList()) }
     var ledgers by remember { mutableStateOf<List<LedgerEntity>>(emptyList()) }
     var drafts by remember { mutableStateOf<List<DraftTransactionEntity>>(emptyList()) }
@@ -92,6 +95,19 @@ fun GlobalSearchDialog(
         }.distinctBy { "${it.status}|${it.title}|${it.subtitle}" }.take(80)
     }
 
+    val categoryCounts = mapOf(
+        "ALL" to rows.size,
+        "VOUCHERS" to rows.count { it.status == "POSTED" || it.status == "POSTED SMS" },
+        "LEDGERS" to rows.count { it.status == "ACCOUNT" || it.status == "INACTIVE" },
+        "SMS" to rows.count { it.status !in setOf("POSTED", "POSTED SMS", "ACCOUNT", "INACTIVE") }
+    )
+    val visibleRows = when (selectedCategory) {
+        "VOUCHERS" -> rows.filter { it.status == "POSTED" || it.status == "POSTED SMS" }
+        "LEDGERS" -> rows.filter { it.status == "ACCOUNT" || it.status == "INACTIVE" }
+        "SMS" -> rows.filter { it.status !in setOf("POSTED", "POSTED SMS", "ACCOUNT", "INACTIVE") }
+        else -> rows
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Search your accounts") },
@@ -99,15 +115,27 @@ fun GlobalSearchDialog(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(query, { query = it }, modifier = Modifier.fillMaxWidth(),
                     singleLine = true, label = { Text("Voucher no., ledger, merchant, UTR...") })
+                if (term.isNotBlank() && !loading) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("ALL" to "All", "VOUCHERS" to "Vouchers", "LEDGERS" to "Ledgers", "SMS" to "SMS").forEach { (key, label) ->
+                            FilterChip(
+                                selected = selectedCategory == key,
+                                onClick = { selectedCategory = key },
+                                label = { Text("$label ${categoryCounts[key] ?: 0}") }
+                            )
+                        }
+                    }
+                }
                 when {
                     loading -> Text("Loading your accounting records…")
                     term.isBlank() -> Text("Search posted vouchers, ledger names/codes and SMS drafts.")
                     rows.isEmpty() -> Text("No matching records found.")
+                    visibleRows.isEmpty() -> Text("No results in this category.")
                     else -> LazyColumn(
-                        modifier = Modifier.heightIn(max = 260.dp),
+                        modifier = Modifier.heightIn(max = 340.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        items(rows) { row ->
+                        items(visibleRows) { row ->
                             Column(
                                 modifier = Modifier.fillMaxWidth().clickable(onClick = row.onOpen).padding(vertical = 8.dp),
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
