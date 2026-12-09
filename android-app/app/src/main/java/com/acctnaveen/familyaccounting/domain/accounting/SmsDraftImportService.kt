@@ -88,8 +88,8 @@ class SmsDraftImportService(
                 val draftDao = database.draftTransactionDao()
                 val now = System.currentTimeMillis()
 
-                // SMS is transaction evidence only. It never creates bank
-                // masters, changes bank balances, or performs reconciliation.
+                // Transaction SMS creates review evidence only. A labelled
+                // bank balance is stored separately above; no voucher is posted.
                 // Bank identity and last-four digits remain draft metadata.
                 /* Check duplicate transaction evidence before creating a draft. */
                 val existing = draftDao.findByFingerprint(

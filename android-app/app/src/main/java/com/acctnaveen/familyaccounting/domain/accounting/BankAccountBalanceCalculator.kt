@@ -19,7 +19,8 @@ object BankAccountBalanceCalculator {
 
     fun calculate(
         account: BankAccountEntity,
-        transactions: List<DraftTransactionEntity>
+        transactions: List<DraftTransactionEntity>,
+        asOfDateMillis: Long? = null
     ): BankAccountBalanceResult {
 
         val openingBalance = account.openingBalancePaise
@@ -48,7 +49,8 @@ object BankAccountBalanceCalculator {
 
             // Only consider transactions belonging to this account.
             if (
-                transaction.bankName != account.bankName ||
+                BankIdentityNormalizer.canonicalize(transaction.bankName.orEmpty()) !=
+                    BankIdentityNormalizer.canonicalize(account.bankName) ||
                 transaction.accountLast4 != account.accountLast4
             ) {
                 excludedCount++
@@ -56,7 +58,9 @@ object BankAccountBalanceCalculator {
             }
 
             // Only transactions strictly after the opening balance date.
-            if (transaction.transactionDate <= openingDate) {
+            if (transaction.transactionDate <= openingDate ||
+                (asOfDateMillis != null && transaction.transactionDate > asOfDateMillis)
+            ) {
                 excludedCount++
                 continue
             }
@@ -64,7 +68,7 @@ object BankAccountBalanceCalculator {
             val status = transaction.status.uppercase()
 
             // Ignore entries explicitly marked ignored or duplicate.
-            if (status == "IGNORED" || status == "DUPLICATE") {
+            if (status !in setOf("PENDING_REVIEW", "READY", "POSTED")) {
                 excludedCount++
                 continue
             }

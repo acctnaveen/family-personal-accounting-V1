@@ -90,6 +90,8 @@ private data class DashboardBankAccount(
     val ledgerBalancePaise: Long?,
     val lastSmsBalancePaise: Long?,
     val lastSmsBalanceDate: Long?,
+    val smsEstimatedBalancePaise: Long?,
+    val smsEstimatedTransactionCount: Int,
     val ledgerLinked: Boolean,
     val comparisonBookBalancePaise: Long?,
     val gapAnalysis: BankGapAnalysis?
@@ -237,6 +239,8 @@ fun DashboardScreen(
                             .filter { it.isActive }
                         val pendingDrafts = database.draftTransactionDao()
                             .getPendingForReview().first()
+                        val allSmsDrafts = database.draftTransactionDao()
+                            .getAll().first().filter { it.sourceType == "SMS" }
                         val parentLedgerIds = ledgers.mapNotNull { it.parentLedgerId }.toSet()
                         val bankAccountSummaries = bankAccounts.map { account ->
                             val linkedLedger = account.ledgerId?.let { ledgerId ->
@@ -281,6 +285,31 @@ fun DashboardScreen(
                                     account.lastSmsBalanceDate != null && account.lastSmsBalanceDate <= asOfDate
                                 },
                                 lastSmsBalanceDate = account.lastSmsBalanceDate?.takeIf { it <= asOfDate },
+                                smsEstimatedBalancePaise = run {
+                                    val snapshotDate = account.lastSmsBalanceDate?.takeIf { it <= asOfDate }
+                                    val snapshotBalance = account.lastSmsBalancePaise.takeIf { snapshotDate != null }
+                                    val baseBalance = snapshotBalance ?: account.openingBalancePaise
+                                    val baseDate = snapshotDate ?: account.openingBalanceDate
+                                    val estimate = BankAccountBalanceCalculator.calculate(
+                                        account.copy(
+                                            openingBalancePaise = baseBalance,
+                                            openingBalanceDate = baseDate
+                                        ),
+                                        allSmsDrafts,
+                                        asOfDate
+                                    )
+                                    estimate.calculatedBalancePaise
+                                },
+                                smsEstimatedTransactionCount = allSmsDrafts.count { draft ->
+                                    BankIdentityNormalizer.canonicalize(draft.bankName.orEmpty()) ==
+                                        BankIdentityNormalizer.canonicalize(account.bankName) &&
+                                        draft.accountLast4 == account.accountLast4 &&
+                                        draft.transactionDate <= asOfDate &&
+                                        draft.transactionDate > (account.lastSmsBalanceDate?.takeIf { it <= asOfDate }
+                                            ?: account.openingBalanceDate ?: Long.MAX_VALUE) &&
+                                        draft.status in setOf("PENDING_REVIEW", "READY", "POSTED") &&
+                                        draft.direction.uppercase(Locale.ROOT) in setOf("DEBIT", "CREDIT")
+                                },
                                 ledgerLinked = validBankLedger != null,
                                 comparisonBookBalancePaise = comparisonBookBalance,
                                 gapAnalysis = if (comparisonBookBalance != null) {
@@ -699,12 +728,34 @@ fun DashboardScreen(
                                     }
                                     if (account.lastSmsBalancePaise != null) {
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                            Text("Bank SMS", style = MaterialTheme.typography.bodySmall)
+                                            Text("BANK-REPORTED SMS BALANCE", style = MaterialTheme.typography.bodySmall)
                                             Text(if (showBalances) formatRupees(account.lastSmsBalancePaise) else "₹ •••••", style = MaterialTheme.typography.bodySmall, color = if (showBalances && account.lastSmsBalancePaise < 0L) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
                                         }
-                                        account.lastSmsBalanceDate?.let { Text("Statement message: ${formatActivityDate(it)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                        account.lastSmsBalanceDate?.let { Text("Latest balance SMS: ${formatActivityDate(it)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                                     } else {
-                                        Text("No bank balance SMS yet", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("No explicit bank balance received yet", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    account.smsEstimatedBalancePaise?.let { estimate ->
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Text("SMS ACTIVITY ESTIMATE", style = MaterialTheme.typography.bodySmall)
+                                            Text(if (showBalances) formatRupees(estimate) else "₹ •••••", style = MaterialTheme.typography.bodySmall)
+                                        }
+                                        Text(
+                                            "Based on opening/latest bank snapshot and ${account.smsEstimatedTransactionCount} imported SMS movement(s); not a live bank-confirmed balance.",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        account.ledgerBalancePaise?.let { book ->
+                                            val estimateGap = runCatching { Math.subtractExact(estimate, book) }.getOrNull()
+                                            estimateGap?.let { gapAmount ->
+                                                val absolute = if (gapAmount == Long.MIN_VALUE) Long.MAX_VALUE else kotlin.math.abs(gapAmount)
+                                                Text(
+                                                    if (gapAmount == 0L) "SMS estimate matches books" else "SMS estimate differs from books by ${formatRupees(absolute)}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = if (gapAmount == 0L) CreditColor else DebitColor
+                                                )
+                                            }
+                                        }
                                     }
                                     val gap = account.gapAnalysis?.status
                                     val statusText = when (gap) {
@@ -733,7 +784,7 @@ fun DashboardScreen(
                             }
                         }
                     }
-                    Text("Book balances use validated posted entries. Bank balances use the latest explicitly labelled SMS snapshot; transaction SMS without a balance do not change the reported balance. The comparison is made at the snapshot date.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Book balance = posted vouchers. Bank-reported balance = explicit balance from bank SMS. SMS activity estimate = opening/latest snapshot plus imported debit/credit SMS; it is indicative only, not a bank-confirmed real-time balance.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
 
