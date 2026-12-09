@@ -1,14 +1,17 @@
 package com.acctnaveen.familyaccounting.feature.loans
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -16,8 +19,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -47,6 +52,7 @@ fun LoansScreen(externalRefreshKey: Int = 0) {
     var result by remember { mutableStateOf<LoanEmiResult?>(null) }
     var errorMessage by remember { mutableStateOf("") }
     var showFullSchedule by remember { mutableStateOf(false) }
+    var selectedSection by rememberSaveable { mutableIntStateOf(0) }
 
     LaunchedEffect(externalRefreshKey) {
         try {
@@ -74,10 +80,25 @@ fun LoansScreen(externalRefreshKey: Int = 0) {
             }
         }
 
-        QuickLoanTransactionSection()
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf("Loans", "Credit cards", "EMI planner", "Schedules").forEachIndexed { index, label ->
+                FilterChip(
+                    selected = selectedSection == index,
+                    onClick = { selectedSection = index },
+                    label = { Text(label) }
+                )
+            }
+        }
 
-        PersonalLoanRegisterSection()
+        if (selectedSection == 0) {
+            QuickLoanTransactionSection()
+            PersonalLoanRegisterSection()
+        }
 
+        if (selectedSection == 2) {
         OutlinedTextField(
             value = principal,
             onValueChange = { principal = it; result = null; errorMessage = "" },
@@ -203,7 +224,9 @@ fun LoansScreen(externalRefreshKey: Int = 0) {
                 }
             }
         }
+        }
 
+        if (selectedSection == 1) {
         Text("Credit card outstanding", style = MaterialTheme.typography.titleMedium)
         if (cardError.isNotBlank()) {
             Text(cardError, color = MaterialTheme.colorScheme.error)
@@ -252,9 +275,13 @@ fun LoansScreen(externalRefreshKey: Int = 0) {
         }
 
         CreditCardStatementManager(externalRefreshKey)
+        }
 
-        FinancialScheduleManager()
+        if (selectedSection == 3) {
+            FinancialScheduleManager()
+        }
 
+        if (selectedSection == 0) {
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("How to record a real loan in your accounts", style = MaterialTheme.typography.titleSmall)
@@ -267,6 +294,7 @@ fun LoansScreen(externalRefreshKey: Int = 0) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+        }
         }
     }
 }
