@@ -37,7 +37,7 @@ object SmsTransactionParser {
         """(?i)\b(debited|debit|deducted|spent|withdrawn|withdrawal|paid|purchase|purchased|sent|charged)\b"""
     )
 
-    private val creditRegex = Regex(
+        if (Regex("""(?i)\bcredit\s*card\b|\bcard\s*(?:no\.?|number|ending)\b""").containsMatchIn(message)) return null
         """(?i)\b(credited|credit(?!\s+card)|received|deposited|deposit|refund|refunded|reversed|cashback)\b"""
     )
 
