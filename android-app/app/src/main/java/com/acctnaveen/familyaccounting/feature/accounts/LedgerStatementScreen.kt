@@ -20,6 +20,7 @@ import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -89,6 +90,8 @@ fun LedgerStatementScreen(onOpenOpeningBalance: (String) -> Unit = {}) {
     var loading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var expanded by remember { mutableStateOf(false) }
+    var ledgerSearchQuery by rememberSaveable { mutableStateOf("") }
+    var ledgerTypeFilter by rememberSaveable { mutableStateOf("All") }
     var refreshKey by remember { mutableIntStateOf(0) }
     var selectedFromDate by rememberSaveable { mutableStateOf<Long?>(null) }
     var selectedToDate by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -188,6 +191,12 @@ fun LedgerStatementScreen(onOpenOpeningBalance: (String) -> Unit = {}) {
     }
 
     val selectedLedger = ledgers.firstOrNull { it.ledgerId == selectedLedgerId }
+    val normalizedLedgerQuery = ledgerSearchQuery.trim()
+    val visibleLedgers = ledgers.filter { ledger ->
+        val matchesQuery = normalizedLedgerQuery.isBlank() || ledger.ledgerName.contains(normalizedLedgerQuery, ignoreCase = true) || ledger.ledgerCode.contains(normalizedLedgerQuery, ignoreCase = true)
+        val matchesType = ledgerTypeFilter == "All" || ledger.accountType.equals(ledgerTypeFilter, ignoreCase = true)
+        matchesQuery && matchesType
+    }
     Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         FinanceScreenHero(
             eyebrow = "LEDGER STATEMENT • ${selectedLedger?.accountType ?: "ACCOUNT"}",
@@ -197,11 +206,25 @@ fun LedgerStatementScreen(onOpenOpeningBalance: (String) -> Unit = {}) {
             } ?: "Select an account to review its posted transactions and ledger-wise running balance."
         )
 
-        OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), enabled = !loading && ledgers.isNotEmpty()) {
+        OutlinedTextField(
+            value = ledgerSearchQuery,
+            onValueChange = { ledgerSearchQuery = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text("Find ledger") },
+            placeholder = { Text("Search by ledger name or code") }
+        )
+        Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("All", "Asset", "Liability", "Equity", "Income", "Expense").forEach { type ->
+                FilterChip(selected = ledgerTypeFilter == type, onClick = { ledgerTypeFilter = type }, label = { Text(type) })
+            }
+        }
+        Text("Showing ${visibleLedgers.size} of ${ledgers.size} ledgers", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), enabled = !loading && visibleLedgers.isNotEmpty()) {
             Text(selectedLedger?.let { (if (it.isActive) "" else "Inactive • ") + "${it.ledgerName} • ${it.accountType}" } ?: "Select Ledger")
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            ledgers.forEach { ledger ->
+            visibleLedgers.forEach { ledger ->
                 DropdownMenuItem(
                     text = { Text((if (ledger.isActive) "" else "Inactive • ") + "${ledger.ledgerName} • ${ledger.accountType}") },
                     onClick = { selectedLedgerId = ledger.ledgerId; expanded = false }
