@@ -3,6 +3,10 @@ package com.acctnaveen.familyaccounting.feature.reports
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -49,8 +53,60 @@ fun StandardLedgerHistoryTable(
     maxHeight: androidx.compose.ui.unit.Dp = 520.dp,
     onRowClick: ((StandardLedgerHistoryRow) -> Unit)? = null
 ) {
-    Column(modifier = modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-        Column(modifier = Modifier.width(780.dp)) {
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        if (maxWidth < 700.dp) {
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().heightIn(max = maxHeight),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(rows, key = { it.id }) { row ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth().then(
+                            if (onRowClick == null) Modifier else Modifier.clickable { onRowClick(row) }
+                        ),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(historyDate(row.date), style = MaterialTheme.typography.labelMedium)
+                                Text(row.voucherNo, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            }
+                            Text(row.particulars, style = MaterialTheme.typography.bodyMedium, maxLines = 3)
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text("Debit", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    HistoryAmountCell(row.debitPaise, 104.dp)
+                                }
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text("Credit", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    HistoryAmountCell(row.creditPaise, 104.dp)
+                                }
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text("Balance", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(
+                                        historySignedMoney(row.runningBalancePaise),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (row.runningBalancePaise < 0L) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            Column(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                Column(modifier = Modifier.width(780.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -78,6 +134,8 @@ fun StandardLedgerHistoryTable(
                         Text(historySignedMoney(row.runningBalancePaise), Modifier.width(140.dp), textAlign = TextAlign.End, style = MaterialTheme.typography.bodySmall, color = if (row.runningBalancePaise < 0L) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                }
+            }
                 }
             }
         }
