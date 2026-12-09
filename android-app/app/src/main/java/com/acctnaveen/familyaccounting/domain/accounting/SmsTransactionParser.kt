@@ -298,19 +298,19 @@ object SmsTransactionParser {
             "transfer from your own account"
         ).any { lower.contains(it) }
 
-        if (isOwnAccountTransfer) return "TRANSFER"
-
+        // Preserve the actual bank-side movement direction when it is present.
+        // Contra matching needs one DEBIT draft and one CREDIT draft; returning
+        // TRANSFER before checking these words caused valid two-bank SMS pairs
+        // to be invisible to the matcher.
         val hasDebit = debitRegex.containsMatchIn(message)
         val hasCredit = creditRegex.containsMatchIn(message)
 
         if (hasDebit && hasCredit) return null
-        if (!hasDebit && !hasCredit) return null
+        if (hasDebit) return "DEBIT"
+        if (hasCredit) return "CREDIT"
+        if (isOwnAccountTransfer) return "TRANSFER"
 
-        return when {
-            hasDebit -> "DEBIT"
-            hasCredit -> "CREDIT"
-            else -> null
-        }
+        return null
     }
 
     private fun extractAmountPaise(message: String): Long? =
