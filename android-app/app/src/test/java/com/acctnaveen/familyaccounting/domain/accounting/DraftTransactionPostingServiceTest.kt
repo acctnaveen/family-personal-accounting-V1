@@ -331,6 +331,109 @@ class DraftTransactionPostingServiceTest {
 
 
     @Test
+    fun loanRepaymentAndRecoveryRequireAResolvedLoanRegister() = runBlocking {
+        database.draftTransactionDao().insert(
+            draft("missing-loan-repayment", "DEBIT").copy(
+                confirmedPurpose = "LOAN_REPAYMENT",
+                eventKind = "ACTUAL_DEBIT",
+                merchantOrParty = "Unknown lender"
+            )
+        )
+        database.draftTransactionDao().insert(
+            draft("missing-loan-recovery", "CREDIT").copy(
+                confirmedPurpose = "LOAN_RECOVERY",
+                eventKind = "ACTUAL_CREDIT",
+                merchantOrParty = "Unknown borrower"
+            )
+        )
+
+        val repayment = service.postDraft(
+            context, "missing-loan-repayment", BANK_LEDGER, LOAN_LIABILITY_LEDGER
+        )
+        val recovery = service.postDraft(
+            context, "missing-loan-recovery", BANK_LEDGER, LOAN_RECEIVABLE_LEDGER
+        )
+
+        assertFalse(repayment.success)
+        assertTrue(repayment.message.contains("loan register", ignoreCase = true))
+        assertFalse(recovery.success)
+        assertTrue(recovery.message.contains("loan register", ignoreCase = true))
+        assertTrue(database.voucherDao().getAll().isEmpty())
+        assertTrue(database.journalEntryDao().getAll().isEmpty())
+        assertEquals("READY", database.draftTransactionDao().getById("missing-loan-repayment")?.status)
+        assertEquals("READY", database.draftTransactionDao().getById("missing-loan-recovery")?.status)
+    }
+
+    @Test
+    fun loanDisbursementCreatesAndUpdatesTheLinkedLoanRegister() = runBlocking {
+        database.draftTransactionDao().insert(
+            draft("loan-given-sms", "DEBIT").copy(
+                confirmedPurpose = "LOAN_GIVEN",
+                eventKind = "ACTUAL_DEBIT",
+                merchantOrParty = "Rahul"
+            )
+        )
+
+        val first = service.postDraft(
+            context, "loan-given-sms", BANK_LEDGER, LOAN_RECEIVABLE_LEDGER
+        )
+
+        assertTrue(first.message, first.success)
+        val register = database.personalLoanAccountDao()
+            .findActiveByLedgerIdAndPartyName(LOAN_RECEIVABLE_LEDGER, "Rahul")
+        assertNotNull(register)
+        assertEquals("GIVEN", register!!.loanDirection)
+        assertEquals(25_000L, register.principalPaise)
+        assertEquals(25_000L, register.outstandingPaise)
+    }
+
+    @Test
+    fun loanRepaymentWithInterestUsesSplitWorkflowAndReducesPrincipalOnly() = runBlocking {
+        database.personalLoanAccountDao().insert(
+            PersonalLoanAccountEntity(
+                loanId = "interest-split-loan",
+                partyName = "HDFC Home Loan",
+                loanDirection = "TAKEN",
+                principalPaise = 100_000L,
+                outstandingPaise = 80_000L,
+                startDate = 1_700_000_000_000L,
+                linkedLedgerId = LOAN_LIABILITY_LEDGER
+            )
+        )
+        database.draftTransactionDao().insert(
+            draft("loan-with-interest", "DEBIT").copy(
+                eventKind = "ACTUAL_DEBIT",
+                suggestedPurpose = "LOAN_REPAYMENT_WITH_INTEREST",
+                confirmedPurpose = "LOAN_REPAYMENT_WITH_INTEREST",
+                requiresPurposeConfirmation = true,
+                merchantOrParty = "HDFC Home Loan"
+            )
+        )
+
+        val result = service.postEmiDraft(
+            context = context,
+            draftId = "loan-with-interest",
+            bankLedgerId = BANK_LEDGER,
+            loanLiabilityLedgerId = LOAN_LIABILITY_LEDGER,
+            interestExpenseLedgerId = EXPENSE_LEDGER,
+            chargesExpenseLedgerId = CHARGES_LEDGER,
+            principalPaise = 18_000L,
+            interestPaise = 6_000L,
+            chargesPaise = 1_000L
+        )
+
+        assertTrue(result.message, result.success)
+        assertEquals(4, database.journalLineDao().getAll().size)
+        assertEquals(25_000L, database.journalLineDao().getAll().sumOf { it.debitAmountPaise })
+        assertEquals(25_000L, database.journalLineDao().getAll().sumOf { it.creditAmountPaise })
+        assertEquals(
+            62_000L,
+            database.personalLoanAccountDao().getById("interest-split-loan")?.outstandingPaise
+        )
+        assertEquals("POSTED", database.draftTransactionDao().getById("loan-with-interest")?.status)
+    }
+
+    @Test
     fun closedFinancialYearRejectsSmsPostingAndRollsBackLoanRegisterUpdate() = runBlocking {
         val transactionDate = 1_700_000_000_000L
         database.financialYearDao().insert(
