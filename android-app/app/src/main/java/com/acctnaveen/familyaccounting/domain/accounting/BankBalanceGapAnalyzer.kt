@@ -113,7 +113,8 @@ object BankBalanceGapAnalyzer {
     }
 
     private fun normalize(value: String?): String =
-        value?.trim()?.lowercase(Locale.ROOT)?.replace(Regex("\\s+"), " ").orEmpty()
+        BankIdentityNormalizer.canonicalize(value.orEmpty()).lowercase(Locale.ROOT)
+            .replace(Regex("\\s+"), " ").trim()
 
     private fun result(
         status: BankGapAnalysisStatus,

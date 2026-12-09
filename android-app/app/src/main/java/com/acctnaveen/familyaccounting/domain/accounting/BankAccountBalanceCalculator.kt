@@ -74,7 +74,7 @@ object BankAccountBalanceCalculator {
             }
 
             when (transaction.direction.uppercase()) {
-                "CREDIT" -> {
+                "CREDIT", "REFUND", "REVERSAL" -> {
                     credits = credits.add(
                         BigInteger.valueOf(transaction.amountPaise)
                     )

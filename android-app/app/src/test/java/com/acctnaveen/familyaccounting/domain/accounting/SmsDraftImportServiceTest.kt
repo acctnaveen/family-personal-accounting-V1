@@ -137,7 +137,7 @@ class SmsDraftImportServiceTest {
 
 
     @Test
-    fun balanceOnlySmsIsIgnoredAndDoesNotUpdateSavedBankAccount() = runBlocking {
+    fun balanceOnlySmsUpdatesExistingSavedBankAccountWithoutCreatingVoucher() = runBlocking {
         database.bankAccountDao().insertIfNotExists(
             BankAccountEntity(
                 accountId = "verified-hdfc-1234",
