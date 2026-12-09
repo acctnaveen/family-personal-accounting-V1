@@ -82,6 +82,23 @@ class BankBalanceGapAnalyzerTest {
         assertTrue(result.matchedDrafts.isEmpty())
     }
 
+
+    @Test
+    fun includesRefundAndReversalCreditsInExactGapMatches() {
+        listOf("REFUND", "REVERSAL").forEach { direction ->
+            val draftId = direction.lowercase()
+            val result = BankBalanceGapAnalyzer.analyze(
+                account,
+                bookBalancePaise = 9_000_00L,
+                drafts = listOf(draft(draftId, 1_000_00L, direction))
+            )
+
+            assertEquals(BankGapAnalysisStatus.EXACT_PENDING_MATCH, result.status)
+            assertEquals(listOf(draftId), result.matchedDrafts.map { it.draftId })
+            assertEquals(1_000_00L, result.differencePaise)
+        }
+    }
+
     @Test
     fun reportsAmbiguousCombinationInsteadOfGuessing() {
         val result = BankBalanceGapAnalyzer.analyze(
