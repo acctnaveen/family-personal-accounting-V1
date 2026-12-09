@@ -37,6 +37,14 @@ object SmsTransactionParser {
         """(?i)\b(debited|debit|deducted|spent|withdrawn|withdrawal|paid|purchase|purchased|sent|charged)\b"""
     )
 
+    private val creditEventRegex = Regex(
+        """(?i)\b(credited|received|deposited|deposit|refund|refunded|reversed|cashback)\b"""
+    )
+    private val bareCreditRegex = Regex("""(?i)\bcredit\b""")
+    private val nonMoneyCreditContextRegex = Regex(
+        """(?i)\b(?:available\s+credit|credit\s+limit|credit\s+available|credit\s+balance)\b"""
+    )
+
     private val referenceRegexes = listOf(
         Regex(
             """(?i)\b(?:UPI\s*(?:REF(?:ERENCE)?(?:\s*NO)?|ID)|UTR(?:\s*NO)?|RRN|IMPS\s*REF|NEFT\s*REF|REF(?:ERENCE)?(?:\s*NO)?|TXN\s*ID|TRANSACTION\s*ID)\s*[:#\-]?\s*([A-Z0-9]{6,24})\b"""
@@ -299,12 +307,8 @@ object SmsTransactionParser {
         // TRANSFER before checking these words caused valid two-bank SMS pairs
         // to be invisible to the matcher.
         val hasDebit = debitRegex.containsMatchIn(message)
-        val creditEventRegex = Regex(
-            """(?i)\b(credited|received|deposited|deposit|refund|refunded|reversed|cashback)\b"""
-        )
-        val hasBareCredit = Regex("""(?i)\bcredit\b""").containsMatchIn(message) &&
-            !Regex("""(?i)\b(?:available\s+credit|credit\s+limit|credit\s+available|credit\s+balance)\b""")
-                .containsMatchIn(message)
+        val hasBareCredit = bareCreditRegex.containsMatchIn(message) &&
+            !nonMoneyCreditContextRegex.containsMatchIn(message)
         val hasCredit = creditEventRegex.containsMatchIn(message) || hasBareCredit
 
         if (hasDebit && hasCredit) return null
