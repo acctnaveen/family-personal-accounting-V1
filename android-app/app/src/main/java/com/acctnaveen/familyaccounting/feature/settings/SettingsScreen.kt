@@ -203,8 +203,10 @@ fun SettingsScreen(
             }
         }
 
+        SettingsGroupHeading("SECURITY & APP ACCESS")
         AppLockSettingsCard(onAppLockChanged = onAppLockChanged)
 
+        SettingsGroupHeading("ACCOUNTING HEALTH & DIAGNOSTICS")
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -287,9 +289,11 @@ fun SettingsScreen(
             }
         }
 
+        SettingsGroupHeading("SMS AUTOMATION")
         // Automatic bank and UPI SMS import configuration.
         SmsImportSettingsCard(onOpenReview = onOpenSmsReview)
 
+        SettingsGroupHeading("BACKUP & RESTORE")
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -389,6 +393,7 @@ fun SettingsScreen(
             }
         }
 
+        SettingsGroupHeading("FAMILY & FINANCIAL YEAR")
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -455,6 +460,7 @@ fun SettingsScreen(
             }
         }
 
+        SettingsGroupHeading("PRIVACY & SUPPORT")
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -644,4 +650,14 @@ fun SettingsScreen(
             }
         )
     }
+}
+
+
+@Composable
+private fun SettingsGroupHeading(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary
+    )
 }
