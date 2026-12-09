@@ -74,12 +74,12 @@ fun SettingsScreen(
     }
 
     var isWorking by remember { mutableStateOf(false) }
-    var securityExpanded by remember { mutableStateOf(true) }
-    var diagnosticsExpanded by remember { mutableStateOf(true) }
-    var smsExpanded by remember { mutableStateOf(true) }
-    var backupExpanded by remember { mutableStateOf(true) }
-    var familyExpanded by remember { mutableStateOf(true) }
-    var supportExpanded by remember { mutableStateOf(true) }
+    var securityExpanded by rememberSaveable { mutableStateOf(true) }
+    var diagnosticsExpanded by rememberSaveable { mutableStateOf(true) }
+    var smsExpanded by rememberSaveable { mutableStateOf(true) }
+    var backupExpanded by rememberSaveable { mutableStateOf(true) }
+    var familyExpanded by rememberSaveable { mutableStateOf(true) }
+    var supportExpanded by rememberSaveable { mutableStateOf(true) }
     var hasRecoverySnapshot by remember { mutableStateOf(false) }
     var isAuditing by remember { mutableStateOf(false) }
     var integrityReport by remember { mutableStateOf<DatabaseIntegrityReport?>(null) }
