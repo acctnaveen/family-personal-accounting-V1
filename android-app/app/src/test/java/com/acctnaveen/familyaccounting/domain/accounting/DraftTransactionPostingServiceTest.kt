@@ -385,6 +385,40 @@ class DraftTransactionPostingServiceTest {
         assertEquals("GIVEN", register!!.loanDirection)
         assertEquals(25_000L, register.principalPaise)
         assertEquals(25_000L, register.outstandingPaise)
+
+        database.draftTransactionDao().insert(
+            draft("loan-given-second-sms", "DEBIT").copy(
+                confirmedPurpose = "LOAN_GIVEN",
+                eventKind = "ACTUAL_DEBIT",
+                merchantOrParty = "Rahul"
+            )
+        )
+        val second = service.postDraft(
+            context, "loan-given-second-sms", BANK_LEDGER, LOAN_RECEIVABLE_LEDGER
+        )
+        assertTrue(second.message, second.success)
+        val updatedRegister = database.personalLoanAccountDao()
+            .findActiveByLedgerIdAndPartyName(LOAN_RECEIVABLE_LEDGER, "Rahul")
+        assertEquals(50_000L, updatedRegister?.principalPaise)
+        assertEquals(50_000L, updatedRegister?.outstandingPaise)
+
+        database.draftTransactionDao().insert(
+            draft("loan-received-sms", "CREDIT").copy(
+                confirmedPurpose = "LOAN_RECEIVED",
+                eventKind = "ACTUAL_CREDIT",
+                merchantOrParty = "ABC Finance"
+            )
+        )
+        val received = service.postDraft(
+            context, "loan-received-sms", BANK_LEDGER, LOAN_LIABILITY_LEDGER
+        )
+        assertTrue(received.message, received.success)
+        val borrowedRegister = database.personalLoanAccountDao()
+            .findActiveByLedgerIdAndPartyName(LOAN_LIABILITY_LEDGER, "ABC Finance")
+        assertNotNull(borrowedRegister)
+        assertEquals("TAKEN", borrowedRegister!!.loanDirection)
+        assertEquals(25_000L, borrowedRegister.principalPaise)
+        assertEquals(25_000L, borrowedRegister.outstandingPaise)
     }
 
     @Test
