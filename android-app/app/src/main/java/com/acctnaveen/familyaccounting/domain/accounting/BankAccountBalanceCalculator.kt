@@ -87,11 +87,11 @@ object BankAccountBalanceCalculator {
                 "REVERSAL" -> {
                     val originalMessage = transaction.originalMessage.orEmpty()
                     when {
-                        Regex("""(?i)\\bdebit(?:ed)?\\b""").containsMatchIn(originalMessage) -> {
+                        Regex("""(?i)\bdebit(?:ed)?\b""").containsMatchIn(originalMessage) -> {
                             credits = credits.add(BigInteger.valueOf(transaction.amountPaise))
                             includedCount++
                         }
-                        Regex("""(?i)\\bcredit(?:ed)?\\b""").containsMatchIn(originalMessage) -> {
+                        Regex("""(?i)\bcredit(?:ed)?\b""").containsMatchIn(originalMessage) -> {
                             debits = debits.add(BigInteger.valueOf(transaction.amountPaise))
                             includedCount++
                         }
