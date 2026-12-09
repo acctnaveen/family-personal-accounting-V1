@@ -310,12 +310,6 @@ fun PostedOpeningBalanceCorrectionScreen(initialLedgerId: String? = null, onBack
                                         modifier = Modifier.weight(1f)
                                     ) { Text(if (!row.isDebit) "✓ Credit" else "Credit") }
                                 }
-                                    value = row.billReference,
-                                    onValueChange = { value -> rows[index] = row.copy(billReference = value) },
-                                    label = { Text("Bill / Invoice Reference") },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    singleLine = true
-                                )
                         }
                     }
                 }
