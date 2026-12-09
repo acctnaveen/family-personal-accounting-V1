@@ -414,6 +414,32 @@ class SmsTransactionParserTest {
         assertFalse(result.amountPaise == 6494L)
     }
 
+    @Test
+    fun parsesPnbStandaloneBalLabelAsBankBalance() {
+        val result = SmsTransactionParser.parseBalanceAlert(
+            "A/c X2708 debited INR 14.00 Dt 29-11-26 to Lalita Sharma. Bal INR 64.94",
+            "PNB"
+        )
+        assertNotNull(result)
+        assertEquals("Punjab National Bank", result!!.bankName)
+        assertEquals("2708", result.accountLast4)
+        assertEquals(6494L, result.balancePaise)
+    }
+
+    @Test
+    fun mapsDifferentHdfcSenderFormatsToSameCanonicalBankName() {
+        val first = SmsTransactionParser.parseBalanceAlert(
+            "HDFC Bank A/c XX1234 Avl Bal INR 10,000.00",
+            "HDFCBK"
+        )
+        val second = SmsTransactionParser.parseBalanceAlert(
+            "A/c XX1234 Available Balance: Rs. 9,500.00",
+            "VM-HDFCBK"
+        )
+        assertEquals(first?.bankName, second?.bankName)
+        assertEquals("HDFC Bank", first?.bankName)
+    }
+
     // Non-transaction SMS messages must never become candidates.
 
     @Test

@@ -153,9 +153,29 @@ class SmsDraftImportServiceTest {
         val account = database.bankAccountDao().getById("verified-hdfc-1234")
 
         assertFalse(result.imported)
-        assertFalse(result.balanceUpdated)
-        assertTrue(result.message.contains("not used for reconciliation"))
-        assertTrue(account?.lastSmsBalancePaise == null)
+        assertTrue(result.balanceUpdated)
+        assertTrue(result.message.contains("balance SMS saved"))
+        assertTrue(account?.lastSmsBalancePaise == 4_500_000L)
+        assertTrue(account?.lastSmsBalanceDate == receivedAt)
+    }
+
+    @Test
+    fun transactionSmsWithPnbBalUpdatesSnapshotAndStillCreatesOneReviewDraft() = runBlocking {
+        database.bankAccountDao().insertIfNotExists(
+            BankAccountEntity(
+                accountId = "pnb-2708",
+                bankName = "PNB",
+                accountLast4 = "2708"
+            )
+        )
+        val sms = "A/c X2708 debited INR 14.00 Dt 29-11-26 16:14:41 to Lalita Sharma thru UPI:320262592957. Bal INR 64.94"
+        val result = service.importSms(context, sms, "PNB", receivedAt)
+        val account = database.bankAccountDao().getAllForLookup().single()
+
+        assertTrue(result.imported)
+        assertTrue(result.balanceUpdated)
+        assertTrue(account.lastSmsBalancePaise == 6_494L)
+        assertTrue(database.draftTransactionDao().getPendingForReview().isNotEmpty())
     }
 
 }

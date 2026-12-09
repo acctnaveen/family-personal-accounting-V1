@@ -284,7 +284,13 @@ fun DashboardScreen(
                                 ledgerLinked = validBankLedger != null,
                                 comparisonBookBalancePaise = comparisonBookBalance,
                                 gapAnalysis = if (comparisonBookBalance != null) {
-                                    BankBalanceGapAnalyzer.analyze(account, comparisonBookBalance, pendingDrafts)
+                                    val comparisonAccount = account.copy(
+                                        lastSmsBalancePaise = account.lastSmsBalancePaise.takeIf {
+                                            account.lastSmsBalanceDate != null && account.lastSmsBalanceDate <= asOfDate
+                                        },
+                                        lastSmsBalanceDate = account.lastSmsBalanceDate?.takeIf { it <= asOfDate }
+                                    )
+                                    BankBalanceGapAnalyzer.analyze(comparisonAccount, comparisonBookBalance, pendingDrafts)
                                 } else null
                             )
                         }.sortedWith(compareBy<DashboardBankAccount> { it.bankName.lowercase() }.thenBy { it.accountLast4 })
@@ -710,11 +716,24 @@ fun DashboardScreen(
                                         else -> if (account.ledgerLinked) "Not yet reconciled" else "Link a ledger to reconcile"
                                     }
                                     Text(statusText, style = MaterialTheme.typography.labelSmall, color = if (gap == BankGapAnalysisStatus.NO_GAP) CreditColor else MaterialTheme.colorScheme.primary)
+                                    account.gapAnalysis?.differencePaise?.let { difference ->
+                                        val absoluteDifference = if (difference == Long.MIN_VALUE) Long.MAX_VALUE else kotlin.math.abs(difference)
+                                        val differenceText = when {
+                                            difference > 0L -> "Bank is higher than books by ${formatRupees(absoluteDifference)}"
+                                            difference < 0L -> "Bank is lower than books by ${formatRupees(absoluteDifference)}"
+                                            else -> "No difference on bank SMS date"
+                                        }
+                                        Text(
+                                            differenceText,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (difference == 0L) CreditColor else DebitColor
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
-                    Text("Book balances use validated postings up to the selected date. SMS balances are shown only when their statement date is on or before it.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Book balances use validated posted entries. Bank balances use the latest explicitly labelled SMS snapshot; transaction SMS without a balance do not change the reported balance. The comparison is made at the snapshot date.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
 
