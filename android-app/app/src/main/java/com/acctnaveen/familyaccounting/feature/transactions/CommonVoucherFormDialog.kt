@@ -278,39 +278,39 @@ fun CommonVoucherFormDialog(
                         ) { Text("+ Add ledger line") }
                     }
 
-                    // Only references that help identify a bank transaction or supporting document remain editable.
+                    // Keep only useful optional references; legacy metadata remains stored unchanged.
+                    SectionTitle("Optional references")
+                    FormField(externalReference, { externalReference = it }, "Bank / UTR reference")
+                    FormField(referenceNumber, { referenceNumber = it }, "Document reference")
+
                     if (allowVoucherModeEdit) {
-                            SectionTitle("Voucher mode")
-                            val invoiceMode = voucherMode.startsWith("INVOICE", ignoreCase = true)
-                            val singleMode = !voucherMode.endsWith("_DOUBLE", ignoreCase = true)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                FilterChip(
-                                    selected = !invoiceMode,
-                                    onClick = { voucherMode = "ACCOUNTING" + if (singleMode) "_SINGLE" else "_DOUBLE" },
-                                    label = { Text("Accounting") }
-                                )
-                                FilterChip(
-                                    selected = invoiceMode,
-                                    onClick = { voucherMode = "INVOICE" + if (singleMode) "_SINGLE" else "_DOUBLE" },
-                                    label = { Text("Invoice") }
-                                )
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                FilterChip(
-                                    selected = singleMode,
-                                    onClick = { voucherMode = (if (invoiceMode) "INVOICE" else "ACCOUNTING") + "_SINGLE" },
-                                    label = { Text("Single entry") }
-                                )
-                                FilterChip(
-                                    selected = !singleMode,
-                                    onClick = { voucherMode = (if (invoiceMode) "INVOICE" else "ACCOUNTING") + "_DOUBLE" },
-                                    label = { Text("Double entry") }
-                                )
-                            }
+                        SectionTitle("Voucher mode")
+                        val invoiceMode = voucherMode.startsWith("INVOICE", ignoreCase = true)
+                        val singleMode = !voucherMode.endsWith("_DOUBLE", ignoreCase = true)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            FilterChip(
+                                selected = !invoiceMode,
+                                onClick = { voucherMode = "ACCOUNTING" + if (singleMode) "_SINGLE" else "_DOUBLE" },
+                                label = { Text("Accounting") }
+                            )
+                            FilterChip(
+                                selected = invoiceMode,
+                                onClick = { voucherMode = "INVOICE" + if (singleMode) "_SINGLE" else "_DOUBLE" },
+                                label = { Text("Invoice") }
+                            )
                         }
-                        SectionTitle("Bank and reference")
-                        FormField(externalReference, { externalReference = it }, "Bank / UTR reference")
-                        FormField(referenceNumber, { referenceNumber = it }, "Reference / document no.")
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            FilterChip(
+                                selected = singleMode,
+                                onClick = { voucherMode = (if (invoiceMode) "INVOICE" else "ACCOUNTING") + "_SINGLE" },
+                                label = { Text("Single entry") }
+                            )
+                            FilterChip(
+                                selected = !singleMode,
+                                onClick = { voucherMode = (if (invoiceMode) "INVOICE" else "ACCOUNTING") + "_DOUBLE" },
+                                label = { Text("Double entry") }
+                            )
+                        }
                     }
                     Spacer(modifier = Modifier.height(4.dp))
                 }
