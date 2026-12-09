@@ -1,21 +1,22 @@
 package com.acctnaveen.familyaccounting.feature.accounts
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.Button
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ScrollableTabRow
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -24,136 +25,293 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.acctnaveen.familyaccounting.core.ui.components.FinanceScreenHero
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.feature.family.FamilyMembersScreen
 import com.acctnaveen.familyaccounting.feature.loans.LoansScreen
 
+/**
+ * Accounts area.
+ *
+ * Simplified navigation: one list of plain-language cards on the home view,
+ * and each card opens its own page with a single back action. Within a page,
+ * related tools are switched with chips so only one tool is visible at a time.
+ *
+ * The underlying feature screens (OpeningBalanceScreen, BankAccountsScreen, ...)
+ * are unchanged. Accounting logic is not touched.
+ */
+private enum class AccountsRoute(val title: String) {
+    HOME("Accounts"),
+    START("Starting balances"),
+    BANKING("Bank accounts"),
+    ASSETS("Assets"),
+    LOANS("Loans & cards"),
+    CHART("Categories & accounts"),
+    FAMILY("Family")
+}
+
 @Composable
 fun AccountsScreen(externalRefreshKey: Int = 0) {
-    val accountSections = listOf("Overview", "Opening Balances", "Chart of Accounts", "Banking", "Assets", "Family", "Loans & Cards")
-    var selectedSection by rememberSaveable { mutableIntStateOf(0) }
+    var routeName by rememberSaveable { mutableStateOf(AccountsRoute.HOME.name) }
+    val route = AccountsRoute.valueOf(routeName)
+    val goTo: (AccountsRoute) -> Unit = { routeName = it.name }
+
     var openingBalanceFocusLedgerId by rememberSaveable { mutableStateOf<String?>(null) }
+    var bankingTab by rememberSaveable { mutableIntStateOf(0) }
+    var chartTab by rememberSaveable { mutableIntStateOf(0) }
+
+    if (route == AccountsRoute.HOME) {
+        AccountsHome(onOpen = goTo)
+        return
+    }
+
     Column(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            FinanceScreenHero(
-                eyebrow = "Your financial setup",
-                title = "Accounts & Balances",
-                description = "Manage opening balances, ledgers, bank accounts, assets, family records and personal loans."
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = { goTo(AccountsRoute.HOME) }) { Text("‹ Accounts") }
+            Text(
+                route.title,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(end = 12.dp)
             )
         }
-        ScrollableTabRow(selectedTabIndex = selectedSection, edgePadding = 12.dp) {
-            accountSections.forEachIndexed { index, title ->
-                Tab(selected = selectedSection == index, onClick = { selectedSection = index }, text = { Text(title) })
-            }
-        }
-        when (selectedSection) {
-            0 -> AccountsOverview(onSelect = { selectedSection = it })
-            1 -> LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+
+        when (route) {
+            AccountsRoute.HOME -> Unit
+
+            AccountsRoute.START -> LazyColumn(pagePadding(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 item { OpeningBalanceScreen(initialLedgerId = openingBalanceFocusLedgerId) }
             }
-            2 -> LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                item { SectionIntro("Chart of Accounts", "Create and manage personal ledgers under Assets, Liabilities, Equity, Income and Expenses. Group headings cannot receive postings.") }
-                item { CreateLedgerScreen() }
-                item { androidx.compose.material3.HorizontalDivider() }
-                item { Text("Account Statements", style = MaterialTheme.typography.titleLarge) }
+
+            AccountsRoute.BANKING -> LazyColumn(pagePadding(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 item {
-                    LedgerStatementScreen(onOpenOpeningBalance = { ledgerId ->
-                        openingBalanceFocusLedgerId = ledgerId
-                        selectedSection = 1
-                    })
+                    SubTabs(
+                        labels = listOf("Accounts", "Balance check", "Match entries", "Import statement"),
+                        selected = bankingTab,
+                        onSelect = { bankingTab = it }
+                    )
+                }
+                when (bankingTab) {
+                    0 -> item { BankAccountsScreen() }
+                    1 -> item { BankReconciliationScreen() }
+                    2 -> item { BankTransactionMatchingHub(onLinkAccount = { bankingTab = 0 }) }
+                    else -> item { BankStatementImportScreen() }
                 }
             }
-            3 -> LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                item { SectionIntro("Banking", "Link bank accounts, import statements and reconcile bank balances with your books.") }
-                item { BankAccountsScreen() }
-                item { androidx.compose.material3.HorizontalDivider() }
-                item { BankReconciliationScreen() }
-                item { androidx.compose.material3.HorizontalDivider() }
-                item { Text("Match Statement Transactions", style = MaterialTheme.typography.titleLarge) }
-                item { BankTransactionMatchingHub() }
-                item { androidx.compose.material3.HorizontalDivider() }
-                item { BankStatementImportScreen() }
-            }
-            4 -> LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                item { SectionIntro("Assets", "Maintain personal assets and their current values.") }
+
+            AccountsRoute.ASSETS -> LazyColumn(pagePadding(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 item { AssetRegisterScreen() }
             }
-            5 -> LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                item { SectionIntro("Family", "Manage family members and household allocation records available in this version.") }
-                item { FamilyMembersScreen() }
-            }
-            else -> LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                item { SectionIntro("Loans & Cards", "Review personal loans and related account information. Keep principal and interest separate in accounting entries.") }
+
+            AccountsRoute.LOANS -> LazyColumn(pagePadding(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 item { LoansScreen(externalRefreshKey = externalRefreshKey) }
             }
-        }
-    }
-}
 
-@Composable
-private fun AccountsOverview(onSelect: (Int) -> Unit) {
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item {
-            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Start here", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    Text("Set your starting balances first, then add or link accounts and record transactions.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    Button(onClick = { onSelect(1) }, modifier = Modifier.fillMaxWidth()) { Text("Enter Opening Balances") }
+            AccountsRoute.CHART -> LazyColumn(pagePadding(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                item {
+                    SubTabs(
+                        labels = listOf("Add new", "Statements"),
+                        selected = chartTab,
+                        onSelect = { chartTab = it }
+                    )
+                }
+                when (chartTab) {
+                    0 -> item { CreateLedgerScreen() }
+                    else -> item {
+                        LedgerStatementScreen(onOpenOpeningBalance = { ledgerId ->
+                            openingBalanceFocusLedgerId = ledgerId
+                            goTo(AccountsRoute.START)
+                        })
+                    }
                 }
             }
+
+            AccountsRoute.FAMILY -> LazyColumn(pagePadding(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                item { FamilyMembersScreen() }
+            }
         }
-        item { ManagementCard("Opening Balances", "Enter starting bank, cash, asset, loan and other ledger balances, or correct a previously posted opening batch without overwriting its history.", "Open Opening Balances & Corrections", onClick = { onSelect(1) }) }
-        item { ManagementCard("Chart of Accounts", "Create, view and organise personal ledgers.", "Manage Ledgers", onClick = { onSelect(2) }) }
-        item { ManagementCard("Banking & Reconciliation", "Link accounts, import statements and compare balances.", "Open Banking", onClick = { onSelect(3) }) }
-        item { ManagementCard("Assets", "Maintain your personal asset register.", "Manage Assets", onClick = { onSelect(4) }) }
-        item { ManagementCard("Family", "Manage family members and household allocations.", "Manage Family", onClick = { onSelect(5) }) }
-        item { ManagementCard("Loans & Cards", "View personal loan information and related accounts.", "Manage Loans & Cards", onClick = { onSelect(6) }) }
     }
 }
 
 @Composable
-private fun ManagementCard(title: String, description: String, action: String, onClick: () -> Unit) {
+private fun AccountsHome(onOpen: (AccountsRoute) -> Unit) {
+    LazyColumn(pagePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Accounts", style = MaterialTheme.typography.headlineSmall)
+                Text(
+                    "Your starting balances, bank accounts, assets, loans and categories.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        item { SectionLabel("Start here") }
+        item {
+            NavCard(
+                title = "Starting balances",
+                description = "Enter what you had on the start date in each bank, cash, asset and loan.",
+                route = AccountsRoute.START,
+                onOpen = onOpen,
+                highlighted = true
+            )
+        }
+        item { SectionLabel("Money") }
+        item {
+            NavCard(
+                title = "Bank accounts",
+                description = "Balances, statement imports and bank checks.",
+                route = AccountsRoute.BANKING,
+                onOpen = onOpen
+            )
+        }
+        item {
+            NavCard(
+                title = "Assets",
+                description = "Property, vehicles, gold and their current values.",
+                route = AccountsRoute.ASSETS,
+                onOpen = onOpen
+            )
+        }
+        item {
+            NavCard(
+                title = "Loans & cards",
+                description = "Loans you owe or have given, and credit cards.",
+                route = AccountsRoute.LOANS,
+                onOpen = onOpen
+            )
+        }
+        item { SectionLabel("Setup") }
+        item {
+            NavCard(
+                title = "Categories & accounts",
+                description = "Create and organise the categories you spend on or earn from.",
+                route = AccountsRoute.CHART,
+                onOpen = onOpen
+            )
+        }
+        item {
+            NavCard(
+                title = "Family",
+                description = "Family members and how shared expenses are split.",
+                route = AccountsRoute.FAMILY,
+                onOpen = onOpen
+            )
+        }
+    }
+}
+
+@Composable
+private fun NavCard(
+    title: String,
+    description: String,
+    route: AccountsRoute,
+    onOpen: (AccountsRoute) -> Unit,
+    highlighted: Boolean = false
+) {
     Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        modifier = Modifier.fillMaxWidth().clickable { onOpen(route) },
+        colors = CardDefaults.cardColors(
+            containerColor = if (highlighted) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerLow
+            }
+        )
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(action, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (highlighted) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                )
+            }
+            Text(
+                "›",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(start = 12.dp)
+            )
         }
     }
 }
 
 @Composable
-private fun SectionIntro(title: String, description: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(title, style = MaterialTheme.typography.headlineSmall)
-        Text(description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun SectionLabel(text: String) {
+    Text(
+        text.uppercase(),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(top = 8.dp)
+    )
+}
+
+@Composable
+private fun SubTabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        labels.forEachIndexed { index, label ->
+            FilterChip(
+                selected = selected == index,
+                onClick = { onSelect(index) },
+                label = { Text(label) }
+            )
+        }
     }
 }
 
 @Composable
-private fun BankTransactionMatchingHub() {
+private fun BankTransactionMatchingHub(onLinkAccount: () -> Unit) {
     val context = LocalContext.current
     val database = remember(context) { DatabaseProvider.getDatabase(context.applicationContext) }
-    val accounts by remember(database) { database.bankAccountDao().getActiveAccounts() }.collectAsState(initial = emptyList())
-    val importedStatementCount by remember(database) { database.bankStatementTransactionDao().observeImportedCount() }.collectAsState(initial = 0)
+    val accounts by remember(database) { database.bankAccountDao().getActiveAccounts() }
+        .collectAsState(initial = emptyList())
+    val importedStatementCount by remember(database) { database.bankStatementTransactionDao().observeImportedCount() }
+        .collectAsState(initial = 0)
     val linkedAccounts = accounts.filter { !it.ledgerId.isNullOrBlank() }
+
     if (linkedAccounts.isEmpty()) {
-        Text("No linked bank account yet. Open Banking and link a bank account to its ledger first.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                "No bank account is linked yet.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            TextButton(onClick = onLinkAccount) { Text("Link a bank account") }
+        }
     } else {
         linkedAccounts.forEach { account ->
-            Text(account.bankName + " •••• " + account.accountLast4, style = MaterialTheme.typography.titleSmall)
-            BankTransactionMatchingScreen(bankLedgerId = account.ledgerId.orEmpty(), refreshKey = importedStatementCount + account.updatedAt.toInt())
-            androidx.compose.material3.HorizontalDivider()
+            Text(
+                account.bankName + " •••• " + account.accountLast4,
+                style = MaterialTheme.typography.titleSmall
+            )
+            BankTransactionMatchingScreen(
+                bankLedgerId = account.ledgerId.orEmpty(),
+                // Combine the two change signals into one Int without the Long-to-Int truncation.
+                refreshKey = (importedStatementCount * 31 + account.updatedAt).hashCode()
+            )
+            HorizontalDivider()
         }
     }
 }
+
+private fun pagePadding() = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)
