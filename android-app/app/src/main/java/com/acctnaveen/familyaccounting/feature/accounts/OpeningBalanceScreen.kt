@@ -67,7 +67,31 @@ private data class OpeningBalanceRow(
 
 @Composable
 fun OpeningBalanceScreen(initialLedgerId: String? = null) {
+    val context = LocalContext.current
+    val database = remember(context) { DatabaseProvider.getDatabase(context.applicationContext) }
     var section by rememberSaveable { mutableStateOf("HOME") }
+    var eligibleOpeningLedgerCount by remember { mutableStateOf<Int?>(null) }
+    var postedOpeningLedgerCount by remember { mutableStateOf<Int?>(null) }
+
+    LaunchedEffect(database) {
+        try {
+            val ledgers = withContext(Dispatchers.IO) { database.ledgerDao().getAll() }
+            val parentIds = ledgers.mapNotNull { it.parentLedgerId }.toSet()
+            val eligibleTypes = setOf("ASSET", "LIABILITY", "EQUITY")
+            val eligibleIds = ledgers.filter {
+                it.isActive && it.ledgerId !in parentIds &&
+                    it.accountType.trim().uppercase() in eligibleTypes
+            }.map { it.ledgerId }.toSet()
+            val postedIds = withContext(Dispatchers.IO) {
+                database.journalLineDao().getAllLedgerIdsWithPostedOpeningBalance().toSet()
+            }
+            postedOpeningLedgerCount = eligibleIds.count { it in postedIds }
+            eligibleOpeningLedgerCount = eligibleIds.count { it !in postedIds }
+        } catch (_: Exception) {
+            eligibleOpeningLedgerCount = null
+            postedOpeningLedgerCount = null
+        }
+    }
 
     when (section) {
         "NEW" -> OpeningBalanceEntryForm(
@@ -87,6 +111,29 @@ fun OpeningBalanceScreen(initialLedgerId: String? = null) {
                 title = "Opening Balance",
                 description = "Enter starting balances or find and edit an opening-balance voucher already posted in your books."
             )
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Text("Opening balance setup status", style = MaterialTheme.typography.titleMedium)
+                    if (eligibleOpeningLedgerCount == null || postedOpeningLedgerCount == null) {
+                        Text(
+                            "Opening balance status is not available right now. Refresh this section to try again.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        Text("Ledgers still to set up: $eligibleOpeningLedgerCount")
+                        Text("Ledgers with a posted opening balance: $postedOpeningLedgerCount")
+                        Text(
+                            "Only active, postable Asset, Liability and Equity ledgers are included. Group headings are excluded.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -327,9 +374,6 @@ private fun OpeningBalanceEntryForm(initialLedgerId: String? = null, onBack: () 
             description = "Manage existing starting balances or add balances for accounts that have not been set up yet."
         )
 
-        TextButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
-            Text("← Back to Opening Balance")
-        }
         Text("Enter New Opening Balances", style = MaterialTheme.typography.titleLarge)
 
         OutlinedButton(
