@@ -311,6 +311,7 @@ fun PostedOpeningBalanceCorrectionScreen(initialLedgerId: String? = null, onBack
                                     ) { Text(if (!row.isDebit) "✓ Credit" else "Credit") }
                                 }
                         }
+                            }
                     }
                 }
 
