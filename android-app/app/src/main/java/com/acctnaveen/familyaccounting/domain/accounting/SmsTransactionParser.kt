@@ -303,7 +303,13 @@ object SmsTransactionParser {
         // TRANSFER before checking these words caused valid two-bank SMS pairs
         // to be invisible to the matcher.
         val hasDebit = debitRegex.containsMatchIn(message)
-        val hasCredit = creditRegex.containsMatchIn(message)
+        val creditEventRegex = Regex(
+            """(?i)\b(credited|received|deposited|deposit|refund|refunded|reversed|cashback)\b"""
+        )
+        val hasBareCredit = Regex("""(?i)\bcredit\b""").containsMatchIn(message) &&
+            !Regex("""(?i)\b(?:available\s+credit|credit\s+limit|credit\s+available|credit\s+balance)\b""")
+                .containsMatchIn(message)
+        val hasCredit = creditEventRegex.containsMatchIn(message) || hasBareCredit
 
         if (hasDebit && hasCredit) return null
         if (hasDebit) return "DEBIT"
