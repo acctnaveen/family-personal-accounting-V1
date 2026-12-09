@@ -550,7 +550,7 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
                             saveSucceeded = result.success
                             resultMessage = result.message
                             if (result.success) {
-                                preferences.edit().putString("last_payment_account", updatedLines.firstOrNull { it.debitPaise > 0L || it.creditPaise > 0L }?.ledgerId ?: paymentAccountId).apply()
+                                preferences.edit().putString("last_payment_account", paymentAccountId).apply()
                                 pendingCommonVoucher = null
                                 amount = ""
                                 narration = ""
