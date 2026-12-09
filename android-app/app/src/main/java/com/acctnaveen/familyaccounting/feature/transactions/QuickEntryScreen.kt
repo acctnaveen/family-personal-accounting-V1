@@ -20,6 +20,7 @@ import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -62,6 +63,7 @@ import java.util.UUID
 
 private enum class QuickEntryKind { EXPENSE, INCOME, TRANSFER, CARD_PAYMENT }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QuickEntryScreen(externalRefreshKey: Int = 0) {
     val context = LocalContext.current
