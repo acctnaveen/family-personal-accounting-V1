@@ -324,13 +324,6 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
                     label = { Text("Voucher date (YYYY-MM-DD)") },
                     singleLine = true
                 )
-                OutlinedTextField(
-                    value = bookName,
-                    onValueChange = { bookName = it; resultMessage = "" },
-                    label = { Text("Book / Family Name") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
                 Text("Voucher Mode", style = MaterialTheme.typography.labelMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = !invoiceMode, onClick = { invoiceMode = false }, label = { Text("Accounting Voucher") })
@@ -351,33 +344,12 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
                     singleLine = true
                 )
                 OutlinedTextField(
-                    value = referenceDate,
-                    onValueChange = { referenceDate = it; resultMessage = "" },
-                    label = { Text("Reference Date (YYYY-MM-DD, optional)") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
-                OutlinedTextField(
                     value = narration,
                     onValueChange = { narration = it; resultMessage = "" },
                     label = { Text("Narration / Particulars") },
                     placeholder = { Text("What is this voucher for?") },
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 2
-                )
-                OutlinedTextField(
-                    value = preparedBy,
-                    onValueChange = { preparedBy = it; resultMessage = "" },
-                    label = { Text("Prepared By (optional)") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
-                OutlinedTextField(
-                    value = approvedBy,
-                    onValueChange = { approvedBy = it; resultMessage = "" },
-                    label = { Text("Approved By (optional)") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
                 )
             }
         }
@@ -459,27 +431,6 @@ private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
                                 }
                             }
                         }
-                        OutlinedTextField(
-                            value = line.billReferenceType,
-                            onValueChange = { lines[index] = line.copy(billReferenceType = it); resultMessage = "" },
-                            label = { Text("Bill Reference Type (New Ref / Agst Ref)") },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true
-                        )
-                        OutlinedTextField(
-                            value = line.billReference,
-                            onValueChange = { lines[index] = line.copy(billReference = it); resultMessage = "" },
-                            label = { Text("Bill / Invoice Reference") },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true
-                        )
-                        OutlinedTextField(
-                            value = line.costCentre,
-                            onValueChange = { lines[index] = line.copy(costCentre = it); resultMessage = "" },
-                            label = { Text("Cost Centre (optional)") },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true
-                        )
                     }
                 }
             }
