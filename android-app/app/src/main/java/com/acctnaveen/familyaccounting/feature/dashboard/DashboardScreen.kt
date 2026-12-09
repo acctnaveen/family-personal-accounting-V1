@@ -150,6 +150,7 @@ fun DashboardScreen(
     // Hierarchical Home-tab navigation: head -> sub-head -> account -> vouchers.
     var accountDrill by remember { mutableStateOf<AccountDrillRequest?>(null) }
     var showBalances by remember { mutableStateOf(true) }
+    var expandedBankKey by rememberSaveable { mutableStateOf<String?>(null) }
     var dateFilterMode by rememberSaveable { mutableStateOf("TODAY") }
     var selectedFromDateMillis by rememberSaveable { mutableStateOf<Long?>(null) }
     var selectedToDateMillis by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -661,142 +662,175 @@ fun DashboardScreen(
                 }
             }
 
-            // Swipeable account portfolio: each bank is a compact account tile.
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            // Compact bank overview: keep the headline small and reveal reconciliation
+            // evidence only when a specific account is expanded.
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                ) {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("Your banks", style = MaterialTheme.typography.titleLarge)
-                        Text("${data.bankAccounts.size} bank account(s) • ${data.bankAccounts.count { it.ledgerLinked }} linked", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Bank accounts", style = MaterialTheme.typography.titleLarge)
+                        Text(
+                            "${data.bankAccounts.size} account(s) • ${data.bankAccounts.count { it.ledgerLinked }} linked",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                     TextButton(onClick = onOpenAccounts) { Text("Manage") }
                 }
                 if (data.bankAccounts.isEmpty()) {
                     FinanceEmptyStateCard(
                         title = "No bank accounts linked",
-                        description = "Link a bank account to see book balances and statement comparisons here.",
+                        description = "Link a bank account to see its book balance and bank SMS comparison.",
                         actionLabel = "Open accounts",
                         onAction = onOpenAccounts
                     )
                 } else {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(22.dp),
+                        shape = RoundedCornerShape(16.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
                     ) {
-                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("TOTAL BANK BALANCE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                        ) {
+                            Text("Total book balance", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
                             Text(
-                                if (showBalances) data.totalBankBalancePaise?.let(::formatRupees) ?: "Balance unavailable" else "₹ ••••••••",
-                                style = MaterialTheme.typography.headlineMedium,
+                                if (showBalances) data.totalBankBalancePaise?.let(::formatRupees) ?: "Unavailable" else "₹ •••••",
+                                style = MaterialTheme.typography.titleLarge,
                                 color = if (showBalances && (data.totalBankBalancePaise ?: 0L) < 0L) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onPrimaryContainer
                             )
-                            Text("Sum of linked bank ledger balances as of ${displayedTo.format(dateFormatter)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
                         }
                     }
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        data.bankAccounts.forEach { account ->
-                            Card(
-                                modifier = Modifier.fillMaxWidth().clickable(enabled = account.ledgerId != null) {
-                                    // Open the bank list (Savings / Current Bank Accounts branch),
-                                    // then the user taps the bank to see its vouchers.
-                                    account.ledgerId?.let { id ->
-                                        accountDrill = AccountDrillRequest(
-                                            title = "Bank accounts",
-                                            rootAccountTypes = setOf("ASSET"),
-                                            startLedgerId = id,
-                                            toDateInclusive = asOfDate
-                                        )
-                                    }
-                                },
-                                shape = RoundedCornerShape(20.dp),
-                                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                    data.bankAccounts.forEach { account ->
+                        val bankKey = account.ledgerId ?: "${account.bankName}:${account.accountLast4}"
+                        val isExpanded = expandedBankKey == bankKey
+                        val gapStatus = account.gapAnalysis?.status
+                        val statusText = when (gapStatus) {
+                            BankGapAnalysisStatus.NO_GAP -> "Matched"
+                            BankGapAnalysisStatus.EXACT_PENDING_MATCH -> "Pending item may explain difference"
+                            BankGapAnalysisStatus.MULTIPLE_POSSIBLE_MATCHES -> "Multiple possible matches"
+                            BankGapAnalysisStatus.NO_PENDING_MATCH -> "Difference needs review"
+                            BankGapAnalysisStatus.TOO_MANY_CANDIDATES -> "Manual check needed"
+                            else -> if (account.ledgerLinked) "Not reconciled" else "Ledger not linked"
+                        }
+                        Card(
+                            modifier = Modifier.fillMaxWidth().clickable {
+                                expandedBankKey = if (isExpanded) null else bankKey
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                        ) {
+                            Column(
+                                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                        Text(account.bankName, style = MaterialTheme.typography.titleMedium)
-                                        Text(if (account.ledgerLinked) "LINKED" else "UNLINKED", style = MaterialTheme.typography.labelSmall, color = if (account.ledgerLinked) CreditColor else DebitColor)
-                                    }
-                                    Text("•••• ${account.accountLast4}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                            Text("BOOK BALANCE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            Text(if (showBalances) account.ledgerBalancePaise?.let(::formatRupees) ?: "Not linked" else "₹ •••••", style = MaterialTheme.typography.titleLarge, color = if (showBalances && (account.ledgerBalancePaise ?: 0L) < 0L) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
-                                        }
-                                        Text(if (account.ledgerLinked) "View ledger  ↗" else "Link ledger", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                                    }
-                                    if (account.lastSmsBalancePaise != null) {
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                            Text("BANK-REPORTED SMS BALANCE", style = MaterialTheme.typography.bodySmall)
-                                            Text("Last balance reported by bank SMS; not a live bank feed.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            Text(if (showBalances) formatRupees(account.lastSmsBalancePaise) else "₹ •••••", style = MaterialTheme.typography.bodySmall, color = if (showBalances && account.lastSmsBalancePaise < 0L) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
-                                        }
-                                        account.lastSmsBalanceDate?.let { snapshotTime ->
-                                            val snapshotDate = Instant.ofEpochMilli(snapshotTime).atZone(dashboardZone).toLocalDate()
-                                            val snapshotAgeDays = (LocalDate.now(dashboardZone).toEpochDay() - snapshotDate.toEpochDay()).coerceAtLeast(0L)
-                                            val ageLabel = when (snapshotAgeDays) {
-                                                0L -> "received today"
-                                                1L -> "1 day old"
-                                                else -> "${snapshotAgeDays} days old"
-                                            }
-                                            Text(
-                                                "Last bank balance SMS: ${formatActivityDate(snapshotTime)} • ${ageLabel}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = if (snapshotAgeDays >= 7L) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    } else {
-                                        Text("No explicit bank balance received yet", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                    account.smsEstimatedBalancePaise?.let { estimate ->
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                            Text("SMS ACTIVITY ESTIMATE", style = MaterialTheme.typography.bodySmall)
-                                            Text(if (showBalances) formatRupees(estimate) else "₹ •••••", style = MaterialTheme.typography.bodySmall)
-                                        }
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                                ) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                        Text(account.bankName, style = MaterialTheme.typography.titleSmall)
                                         Text(
-                                            "Based on opening/latest bank snapshot and ${account.smsEstimatedTransactionCount} imported SMS movement(s); not a live bank-confirmed balance.",
+                                            "•••• ${account.accountLast4}  •  ${if (account.ledgerLinked) "Linked" else "Unlinked"}",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
-                                        account.ledgerBalancePaise?.let { book ->
-                                            val estimateGap = runCatching { Math.subtractExact(estimate, book) }.getOrNull()
-                                            estimateGap?.let { gapAmount ->
-                                                val absolute = if (gapAmount == Long.MIN_VALUE) Long.MAX_VALUE else kotlin.math.abs(gapAmount)
-                                                Text(
-                                                    if (gapAmount == 0L) "SMS estimate matches books" else "SMS estimate differs from books by ${formatRupees(absolute)}",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = if (gapAmount == 0L) CreditColor else DebitColor
-                                                )
-                                            }
+                                    }
+                                    Text(
+                                        if (showBalances) account.ledgerBalancePaise?.let(::formatRupees) ?: "Not linked" else "₹ •••••",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = if (showBalances && (account.ledgerBalancePaise ?: 0L) < 0L) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(if (isExpanded) "⌃" else "⌄", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                                }
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                                ) {
+                                    Text("Book balance", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(
+                                        statusText,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (gapStatus == BankGapAnalysisStatus.NO_GAP) CreditColor else MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                if (isExpanded) {
+                                    androidx.compose.material3.HorizontalDivider()
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text("Bank SMS balance", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(
+                                            account.lastSmsBalancePaise?.let { if (showBalances) formatRupees(it) else "₹ •••••" } ?: "Not received",
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                    }
+                                    account.lastSmsBalanceDate?.let { snapshotTime ->
+                                        Text(
+                                            "Bank SMS date: ${formatActivityDate(snapshotTime)}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    account.comparisonBookBalancePaise?.let { comparisonBook ->
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Text("Books on SMS date", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text(if (showBalances) formatRupees(comparisonBook) else "₹ •••••", style = MaterialTheme.typography.bodySmall)
                                         }
                                     }
-                                    val gap = account.gapAnalysis?.status
-                                    val statusText = when (gap) {
-                                        BankGapAnalysisStatus.NO_GAP -> "✓ Matched on statement date"
-                                        BankGapAnalysisStatus.EXACT_PENDING_MATCH -> "Pending draft may explain difference"
-                                        BankGapAnalysisStatus.MULTIPLE_POSSIBLE_MATCHES -> "Multiple possible matches"
-                                        BankGapAnalysisStatus.NO_PENDING_MATCH -> "Unmatched difference"
-                                        BankGapAnalysisStatus.TOO_MANY_CANDIDATES -> "Manual statement check needed"
-                                        else -> if (account.ledgerLinked) "Not yet reconciled" else "Link a ledger to reconcile"
-                                    }
-                                    Text(statusText, style = MaterialTheme.typography.labelSmall, color = if (gap == BankGapAnalysisStatus.NO_GAP) CreditColor else MaterialTheme.colorScheme.primary)
                                     account.gapAnalysis?.differencePaise?.let { difference ->
                                         val absoluteDifference = if (difference == Long.MIN_VALUE) Long.MAX_VALUE else kotlin.math.abs(difference)
-                                        val differenceText = when {
-                                            difference > 0L -> "Bank is higher than books by ${formatRupees(absoluteDifference)}"
-                                            difference < 0L -> "Bank is lower than books by ${formatRupees(absoluteDifference)}"
-                                            else -> "No difference on bank SMS date"
-                                        }
                                         Text(
-                                            differenceText,
+                                            when {
+                                                difference > 0L -> "Bank SMS is higher by ${if (showBalances) formatRupees(absoluteDifference) else "₹ •••••"}"
+                                                difference < 0L -> "Bank SMS is lower by ${if (showBalances) formatRupees(absoluteDifference) else "₹ •••••"}"
+                                                else -> "No difference on the bank SMS date"
+                                            },
                                             style = MaterialTheme.typography.bodySmall,
                                             color = if (difference == 0L) CreditColor else DebitColor
                                         )
+                                    }
+                                    account.smsEstimatedBalancePaise?.let { estimate ->
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Text("SMS activity estimate", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text(if (showBalances) formatRupees(estimate) else "₹ •••••", style = MaterialTheme.typography.bodySmall)
+                                        }
+                                        Text(
+                                            "Indicative only • based on ${account.smsEstimatedTransactionCount} imported SMS movement(s); not a live bank feed.",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    if (account.ledgerId != null) {
+                                        TextButton(
+                                            onClick = {
+                                                accountDrill = AccountDrillRequest(
+                                                    title = "Bank accounts",
+                                                    rootAccountTypes = setOf("ASSET"),
+                                                    startLedgerId = account.ledgerId,
+                                                    toDateInclusive = asOfDate
+                                                )
+                                            },
+                                            modifier = Modifier.align(androidx.compose.ui.Alignment.End)
+                                        ) { Text("Open ledger") }
+                                    } else {
+                                        Text("Link this bank to a ledger from Accounts.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                             }
                         }
                     }
-                    Text("Book balance = posted vouchers. Bank-reported balance = explicit balance from bank SMS. SMS activity estimate = opening/latest snapshot plus imported debit/credit SMS; it is indicative only, not a bank-confirmed real-time balance.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        "Book balance comes from posted vouchers. Bank balance is the last explicit balance received by SMS. SMS activity estimate is indicative, not real-time bank data.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
 
