@@ -805,7 +805,7 @@ class DraftTransactionPostingService(
                     )
                 }
                 if (draft.requiresPurposeConfirmation &&
-                    draft.confirmedPurpose?.uppercase() !in setOf("EMI_PAYMENT", "LOAN_REPAYMENT_WITH_INTEREST")) {
+                    (draft.confirmedPurpose?.uppercase() ?: "") !in setOf("EMI_PAYMENT", "LOAN_REPAYMENT_WITH_INTEREST")) {
                     return@withTransaction rejected("Confirm the loan/EMI repayment purpose before posting.")
                 }
                 val postingAmountPaise = editedAmountPaise ?: draft.amountPaise
