@@ -107,6 +107,68 @@ class BankAccountBalanceCalculatorTest {
     }
 
     @Test
+    fun newerOpeningBalanceTakesPrecedenceOverOlderSmsSnapshot() {
+        val account = BankAccountEntity(
+            accountId = "hdfc-1234",
+            bankName = "HDFC Bank",
+            accountLast4 = "1234",
+            openingBalancePaise = 500_000L,
+            openingBalanceDate = 4_000L,
+            lastSmsBalancePaise = 450_000L,
+            lastSmsBalanceDate = 3_000L
+        )
+        val transactions = listOf(
+            DraftTransactionEntity(
+                draftId = "after-opening",
+                sourceType = "SMS",
+                bankName = "HDFC Bank",
+                accountLast4 = "1234",
+                transactionDate = 4_500L,
+                amountPaise = 10_000L,
+                direction = "DEBIT",
+                narration = "After opening balance"
+            )
+        )
+
+        val base = BankAccountBalanceCalculator.latestAvailableBase(account, 5_000L)
+        val result = BankAccountBalanceCalculator.calculate(base, transactions, 5_000L)
+
+        assertEquals(4_000L, base.openingBalanceDate)
+        assertEquals(490_000L, result.calculatedBalancePaise)
+    }
+
+    @Test
+    fun newerSmsSnapshotTakesPrecedenceOverOlderOpeningBalance() {
+        val account = BankAccountEntity(
+            accountId = "hdfc-1234",
+            bankName = "HDFC Bank",
+            accountLast4 = "1234",
+            openingBalancePaise = 500_000L,
+            openingBalanceDate = 2_000L,
+            lastSmsBalancePaise = 450_000L,
+            lastSmsBalanceDate = 4_000L
+        )
+        val transactions = listOf(
+            DraftTransactionEntity(
+                draftId = "after-snapshot",
+                sourceType = "SMS",
+                bankName = "HDFC Bank",
+                accountLast4 = "1234",
+                transactionDate = 4_500L,
+                amountPaise = 10_000L,
+                direction = "DEBIT",
+                narration = "After SMS snapshot"
+            )
+        )
+
+        val base = BankAccountBalanceCalculator.latestAvailableBase(account, 5_000L)
+        val result = BankAccountBalanceCalculator.calculate(base, transactions, 5_000L)
+
+        assertEquals(4_000L, base.openingBalanceDate)
+        assertEquals(440_000L, result.calculatedBalancePaise)
+    }
+
+    @Test
     fun doesNotAssumeZeroWhenNoOpeningOrSnapshotBalanceExists() {
         val account = BankAccountEntity(
             accountId = "hdfc-1234",
