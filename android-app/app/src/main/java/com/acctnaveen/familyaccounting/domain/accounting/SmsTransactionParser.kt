@@ -37,8 +37,12 @@ object SmsTransactionParser {
         """(?i)\b(debited|debit|deducted|spent|withdrawn|withdrawal|paid|purchase|purchased|sent|charged)\b"""
     )
 
-    private val creditRegex = Regex(
-        """(?i)\b(credited|credit(?!\s+card)|received|deposited|deposit|refund|refunded|reversed|cashback)\b"""
+    private val creditEventRegex = Regex(
+        """(?i)\b(credited|received|deposited|deposit|refund|refunded|reversed|cashback)\b"""
+    )
+    private val bareCreditRegex = Regex("""(?i)\bcredit\b""")
+    private val nonMoneyCreditContextRegex = Regex(
+        """(?i)\b(?:available\s+credit|credit\s+limit|credit\s+available|credit\s+balance|credit\s+card)\b"""
     )
 
     private val referenceRegexes = listOf(
@@ -298,19 +302,21 @@ object SmsTransactionParser {
             "transfer from your own account"
         ).any { lower.contains(it) }
 
-        if (isOwnAccountTransfer) return "TRANSFER"
-
+        // Preserve the actual bank-side movement direction when it is present.
+        // Contra matching needs one DEBIT draft and one CREDIT draft; returning
+        // TRANSFER before checking these words caused valid two-bank SMS pairs
+        // to be invisible to the matcher.
         val hasDebit = debitRegex.containsMatchIn(message)
-        val hasCredit = creditRegex.containsMatchIn(message)
+        val hasBareCredit = bareCreditRegex.containsMatchIn(message) &&
+            !nonMoneyCreditContextRegex.containsMatchIn(message)
+        val hasCredit = creditEventRegex.containsMatchIn(message) || hasBareCredit
 
         if (hasDebit && hasCredit) return null
-        if (!hasDebit && !hasCredit) return null
+        if (hasDebit) return "DEBIT"
+        if (hasCredit) return "CREDIT"
+        if (isOwnAccountTransfer) return "TRANSFER"
 
-        return when {
-            hasDebit -> "DEBIT"
-            hasCredit -> "CREDIT"
-            else -> null
-        }
+        return null
     }
 
     private fun extractAmountPaise(message: String): Long? =

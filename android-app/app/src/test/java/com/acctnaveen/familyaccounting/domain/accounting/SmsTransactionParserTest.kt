@@ -160,6 +160,40 @@ class SmsTransactionParserTest {
     }
 
     @Test
+    fun keepsActualDebitDirectionForOwnAccountTransferSms() {
+        val result = SmsTransactionParser.parse(
+            message = "INR 2,000 debited from A/c XX1111 for transfer between your own accounts on 29-11-2026.",
+            senderAddress = "HDFCBK"
+        )
+
+        assertNotNull(result)
+        assertEquals("DEBIT", result!!.direction)
+    }
+
+    @Test
+    fun keepsActualCreditDirectionForOwnAccountTransferSms() {
+        val result = SmsTransactionParser.parse(
+            message = "INR 2,000 credited to A/c XX2222 from transfer between your own accounts on 29-11-2026.",
+            senderAddress = "PNBSMS"
+        )
+
+        assertNotNull(result)
+        assertEquals("CREDIT", result!!.direction)
+    }
+
+    @Test
+    fun availableCreditAndCreditLimitDoNotMakeDebitSmsAmbiguous() {
+        val result = SmsTransactionParser.parse(
+            message = "Your available credit limit is Rs. 10,000. Rs. 500 debited from A/c XX1234 on 15-04-2026.",
+            senderAddress = "HDFCBK"
+        )
+
+        assertNotNull(result)
+        assertEquals("DEBIT", result!!.direction)
+        assertEquals(50_000L, result.amountPaise)
+    }
+
+    @Test
     fun parsesUpiDebitAndParty() {
         val message =
             "INR 500.00 debited from your account " +

@@ -1458,7 +1458,7 @@ private fun SmsDraftCard(
     }
 
     val chosenPurpose = selectedPurpose.ifBlank { draft.suggestedPurpose }
-    val isEmiWorkflow = chosenPurpose == "EMI_PAYMENT"
+    val isEmiWorkflow = chosenPurpose in setOf("EMI_PAYMENT", "LOAN_REPAYMENT_WITH_INTEREST")
     val isCardPurchaseWorkflow = chosenPurpose == "CARD_PURCHASE"
     val specialWorkflowRequired = chosenPurpose in setOf(
         "CARD_PURCHASE", "OWN_ACCOUNT_TRANSFER",
@@ -2321,7 +2321,7 @@ private fun SmsDraftCard(
                 )
 
                 if (isEmiWorkflow) {
-                    Text("EMI split must match the SMS amount and the loan register before posting.")
+                    Text("Principal + interest + charges must match the SMS amount and the linked loan register before posting.")
                 } else if (isCardPurchaseWorkflow) {
                     Text("Credit-card purchase posts Dr Expense / Cr Card Liability.")
                 } else if (direction == "DEBIT") {

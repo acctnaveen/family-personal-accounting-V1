@@ -484,49 +484,96 @@ class DraftTransactionPostingService(
                     )
                 }
 
-                // If a personal loan register is linked to this ledger and counterparty,
-                // keep principal outstanding in step with repayments/recoveries.
-                if (!allowManualLedgerMapping) when (purpose) {
-                    "LOAN_REPAYMENT" -> {
-                        val partyName = draft.merchantOrParty?.trim().orEmpty()
-                        val loan = if (partyName.isBlank()) null else
-                            database.personalLoanAccountDao().findActiveByLedgerIdAndPartyName(resolvedCategoryLedgerId, partyName)
-                        if (loan != null) {
-                            if (loan.loanDirection != "TAKEN") {
-                                return@withTransaction rejected("The selected loan register is not a loan borrowed by you.")
-                            }
-                            if (postingAmountPaise > loan.outstandingPaise) {
-                                return@withTransaction rejected("Repayment exceeds the loan register's outstanding principal.")
-                            }
-                            val remaining = loan.outstandingPaise - postingAmountPaise
-                            database.personalLoanAccountDao().update(
-                                loan.copy(
-                                    outstandingPaise = remaining,
-                                    status = if (remaining == 0L) "SETTLED" else loan.status,
-                                    updatedAt = now
+                // Keep the personal-loan subledger in lockstep with the GL.
+                // Loan disbursements create a register when none exists; repayments
+                // and recoveries must resolve to an existing, unambiguous register.
+                if (!allowManualLedgerMapping) {
+                    val loanDao = database.personalLoanAccountDao()
+                    val partyName = postingPartyName.orEmpty()
+                    when (purpose) {
+                        "LOAN_GIVEN", "LOAN_RECEIVED" -> {
+                            if (partyName.isBlank()) {
+                                return@withTransaction rejected(
+                                    "Enter the lender/borrower name before posting a loan disbursement."
                                 )
+                            }
+                            val expectedDirection = if (purpose == "LOAN_GIVEN") "GIVEN" else "TAKEN"
+                            val candidates = loanDao.findAllActiveByLedgerId(resolvedCategoryLedgerId)
+                            val loan = loanDao.findActiveByLedgerIdAndPartyName(
+                                resolvedCategoryLedgerId, partyName
                             )
+                            if (loan == null && candidates.isNotEmpty()) {
+                                return@withTransaction rejected(
+                                    "A loan register already exists on this ledger, but none matches '$partyName'. Select the correct loan ledger or correct the party name."
+                                )
+                            }
+                            if (loan == null) {
+                                loanDao.insert(
+                                    com.acctnaveen.familyaccounting.data.local.entity.PersonalLoanAccountEntity(
+                                        loanId = UUID.randomUUID().toString(),
+                                        partyName = partyName,
+                                        loanDirection = expectedDirection,
+                                        principalPaise = postingAmountPaise,
+                                        outstandingPaise = postingAmountPaise,
+                                        startDate = draft.transactionDate,
+                                        linkedLedgerId = resolvedCategoryLedgerId
+                                    )
+                                )
+                            } else {
+                                if (loan.loanDirection != expectedDirection) {
+                                    return@withTransaction rejected(
+                                        if (expectedDirection == "GIVEN")
+                                            "The matched loan register is not a loan given by you."
+                                        else "The matched loan register is not a loan borrowed by the household."
+                                    )
+                                }
+                                val newPrincipal = Math.addExact(loan.principalPaise, postingAmountPaise)
+                                val newOutstanding = Math.addExact(loan.outstandingPaise, postingAmountPaise)
+                                loanDao.update(loan.copy(
+                                    principalPaise = newPrincipal,
+                                    outstandingPaise = newOutstanding,
+                                    status = if (newOutstanding > 0L && loan.status == "SETTLED") "ACTIVE" else loan.status,
+                                    updatedAt = now
+                                ))
+                            }
                         }
-                    }
-                    "LOAN_RECOVERY" -> {
-                        val partyName = draft.merchantOrParty?.trim().orEmpty()
-                        val loan = if (partyName.isBlank()) null else
-                            database.personalLoanAccountDao().findActiveByLedgerIdAndPartyName(resolvedCategoryLedgerId, partyName)
-                        if (loan != null) {
-                            if (loan.loanDirection != "GIVEN") {
-                                return@withTransaction rejected("The selected loan register is not a loan you gave.")
+                        "LOAN_REPAYMENT", "LOAN_RECOVERY" -> {
+                            val expectedDirection = if (purpose == "LOAN_REPAYMENT") "TAKEN" else "GIVEN"
+                            val candidates = loanDao.findAllActiveByLedgerId(resolvedCategoryLedgerId)
+                            val loan = if (partyName.isNotBlank()) {
+                                loanDao.findActiveByLedgerIdAndPartyName(resolvedCategoryLedgerId, partyName)
+                            } else {
+                                candidates.singleOrNull()
+                            } ?: return@withTransaction rejected(
+                                when {
+                                    candidates.isEmpty() ->
+                                        "No active personal-loan register is linked to this ledger. Create/link the loan register before posting."
+                                    partyName.isNotBlank() ->
+                                        "No active loan register on this ledger matches '$partyName'. Correct the party name or select the correct loan ledger."
+                                    else ->
+                                        "More than one loan uses this ledger. Identify the lender/borrower in the SMS before posting."
+                                }
+                            )
+                            if (loan.loanDirection != expectedDirection) {
+                                return@withTransaction rejected(
+                                    if (expectedDirection == "TAKEN")
+                                        "The selected loan register is not a loan borrowed by you."
+                                    else "The selected loan register is not a loan you gave."
+                                )
                             }
                             if (postingAmountPaise > loan.outstandingPaise) {
-                                return@withTransaction rejected("Recovery exceeds the loan register's outstanding principal.")
-                            }
-                            val remaining = loan.outstandingPaise - postingAmountPaise
-                            database.personalLoanAccountDao().update(
-                                loan.copy(
-                                    outstandingPaise = remaining,
-                                    status = if (remaining == 0L) "SETTLED" else loan.status,
-                                    updatedAt = now
+                                return@withTransaction rejected(
+                                    if (expectedDirection == "TAKEN")
+                                        "Repayment exceeds the loan register's outstanding principal."
+                                    else "Recovery exceeds the loan register's outstanding principal."
                                 )
-                            )
+                            }
+                            val remaining = Math.subtractExact(loan.outstandingPaise, postingAmountPaise)
+                            loanDao.update(loan.copy(
+                                outstandingPaise = remaining,
+                                status = if (remaining == 0L) "SETTLED" else loan.status,
+                                updatedAt = now
+                            ))
                         }
                     }
                 }
@@ -746,13 +793,20 @@ class DraftTransactionPostingService(
                     !draft.postedVoucherId.isNullOrBlank()) {
                     return@withTransaction rejected("This draft is no longer available for posting.")
                 }
+                val confirmedPurpose = (draft.confirmedPurpose ?: draft.suggestedPurpose).uppercase()
+                val isSupportedSplitPurpose = confirmedPurpose in setOf(
+                    "EMI_PAYMENT", "LOAN_REPAYMENT_WITH_INTEREST"
+                )
                 if (draft.eventKind != "ACTUAL_DEBIT" ||
                     !draft.direction.equals("DEBIT", true) ||
-                    (draft.confirmedPurpose ?: draft.suggestedPurpose) != "EMI_PAYMENT") {
-                    return@withTransaction rejected("Confirm this as an actual EMI debit before posting.")
+                    !isSupportedSplitPurpose) {
+                    return@withTransaction rejected(
+                        "Confirm this as an actual loan/EMI debit before posting."
+                    )
                 }
-                if (draft.requiresPurposeConfirmation && draft.confirmedPurpose != "EMI_PAYMENT") {
-                    return@withTransaction rejected("Confirm the EMI purpose before posting.")
+                if (draft.requiresPurposeConfirmation &&
+                    (draft.confirmedPurpose?.uppercase() ?: "") !in setOf("EMI_PAYMENT", "LOAN_REPAYMENT_WITH_INTEREST")) {
+                    return@withTransaction rejected("Confirm the loan/EMI repayment purpose before posting.")
                 }
                 val postingAmountPaise = editedAmountPaise ?: draft.amountPaise
                 val postingPartyName = if (editedParty != null) editedParty.trim().ifBlank { null }
@@ -907,7 +961,13 @@ class DraftTransactionPostingService(
                     merchantOrParty = postingPartyName, narration = postingNarrationText,
                     postedVoucherId = voucherId, updatedAt = now
                 ))
-                DraftPostingResult(true, "EMI posted with separate principal, interest and charges.", voucherId)
+                DraftPostingResult(
+                    true,
+                    if (confirmedPurpose == "LOAN_REPAYMENT_WITH_INTEREST")
+                        "Loan repayment posted with separate principal, interest and charges."
+                    else "EMI posted with separate principal, interest and charges.",
+                    voucherId
+                )
             }
         } catch (exception: CancellationException) {
             throw exception
