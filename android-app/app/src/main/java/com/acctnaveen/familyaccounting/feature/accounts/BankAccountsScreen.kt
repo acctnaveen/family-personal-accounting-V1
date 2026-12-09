@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -57,6 +58,7 @@ fun BankAccountsScreen() {
     var newAccountLast4 by remember { mutableStateOf("") }
     var isCreatingAccount by remember { mutableStateOf(false) }
     var createAccountMessage by remember { mutableStateOf("") }
+    var accountSearchQuery by rememberSaveable { mutableStateOf("") }
 
     LaunchedEffect(database) {
         try {
@@ -79,6 +81,12 @@ fun BankAccountsScreen() {
         .collectAsState(initial = emptyList())
     val accounts = allAccounts.filter { it.isActive }
     val archivedAccounts = allAccounts.filterNot { it.isActive }
+    val normalizedAccountQuery = accountSearchQuery.trim()
+    val visibleAccounts = accounts.filter { account ->
+        normalizedAccountQuery.isBlank() || account.bankName.contains(normalizedAccountQuery, ignoreCase = true) || account.accountLast4.contains(normalizedAccountQuery)
+    }
+    val linkedAccountCount = accounts.count { !it.ledgerId.isNullOrBlank() }
+    val accountsWithSmsBalanceCount = accounts.count { it.lastSmsBalancePaise != null }
 
     // This screen is embedded inside AccountsScreen's parent LazyColumn.
     // Keep this content non-lazy so it cannot be measured with unbounded
@@ -104,6 +112,21 @@ fun BankAccountsScreen() {
             }
         }
 
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Account health", style = MaterialTheme.typography.titleSmall)
+                Text("${accounts.size} active • $linkedAccountCount ledger-linked • ${accounts.size - linkedAccountCount} awaiting ledger link", style = MaterialTheme.typography.bodyMedium)
+                Text("$accountsWithSmsBalanceCount of ${accounts.size} accounts have a verified SMS balance snapshot. This is not a reconciliation status.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        OutlinedTextField(
+            value = accountSearchQuery,
+            onValueChange = { accountSearchQuery = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text("Search bank accounts") },
+            placeholder = { Text("Bank name or last 4 digits") }
+        )
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -196,8 +219,10 @@ fun BankAccountsScreen() {
                     )
                 }
             }
+        } else if (visibleAccounts.isEmpty()) {
+            Text("No bank accounts match this search.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
-            accounts.forEach { account ->
+            visibleAccounts.forEach { account ->
                 BankAccountCard(
                     account = account,
                     database = database,
