@@ -427,6 +427,16 @@ class SmsTransactionParserTest {
     }
 
     @Test
+    fun doesNotTreatCreditCardAvailableCreditAsBankDepositBalance() {
+        assertNull(
+            SmsTransactionParser.parseBalanceAlert(
+                "HDFC credit card ending 1234 available balance INR 20,000.00",
+                "HDFCBK"
+            )
+        )
+    }
+
+    @Test
     fun mapsDifferentHdfcSenderFormatsToSameCanonicalBankName() {
         val first = SmsTransactionParser.parseBalanceAlert(
             "HDFC Bank A/c XX1234 Avl Bal INR 10,000.00",

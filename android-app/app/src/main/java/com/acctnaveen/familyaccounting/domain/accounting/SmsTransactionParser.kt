@@ -148,6 +148,9 @@ object SmsTransactionParser {
         senderAddress: String? = null
     ): ParsedBankBalanceAlert? {
         if (message.isBlank() || message.length > 5000) return null
+        // bank_accounts represents deposit accounts; card available-credit
+        // alerts must never overwrite a savings/current account balance.
+        if (Regex("""(?i)\\bcredit\\s*card\\b|\\bcard\\s*(?:no\\.?|number|ending)\\b""").containsMatchIn(message)) return null
         val balance = BankSmsBalanceParser.extractBalancePaise(message) ?: return null
         val bank = detectBankName(message, senderAddress) ?: return null
         val last4 = extractAccountLast4(message) ?: return null
