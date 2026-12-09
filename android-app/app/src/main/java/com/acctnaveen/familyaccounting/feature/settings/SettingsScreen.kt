@@ -7,6 +7,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -36,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -72,6 +74,12 @@ fun SettingsScreen(
     }
 
     var isWorking by remember { mutableStateOf(false) }
+    var securityExpanded by remember { mutableStateOf(true) }
+    var diagnosticsExpanded by remember { mutableStateOf(true) }
+    var smsExpanded by remember { mutableStateOf(true) }
+    var backupExpanded by remember { mutableStateOf(true) }
+    var familyExpanded by remember { mutableStateOf(true) }
+    var supportExpanded by remember { mutableStateOf(true) }
     var hasRecoverySnapshot by remember { mutableStateOf(false) }
     var isAuditing by remember { mutableStateOf(false) }
     var integrityReport by remember { mutableStateOf<DatabaseIntegrityReport?>(null) }
@@ -203,10 +211,14 @@ fun SettingsScreen(
             }
         }
 
-        SettingsGroupHeading("SECURITY & APP ACCESS")
+        SettingsGroupHeading("SECURITY & APP ACCESS", securityExpanded, { securityExpanded = !securityExpanded })
+        if (securityExpanded) {
         AppLockSettingsCard(onAppLockChanged = onAppLockChanged)
 
-        SettingsGroupHeading("ACCOUNTING HEALTH & DIAGNOSTICS")
+        }
+
+        SettingsGroupHeading("ACCOUNTING HEALTH & DIAGNOSTICS", diagnosticsExpanded, { diagnosticsExpanded = !diagnosticsExpanded })
+        if (diagnosticsExpanded) {
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -289,11 +301,17 @@ fun SettingsScreen(
             }
         }
 
-        SettingsGroupHeading("SMS AUTOMATION")
+        }
+
+        SettingsGroupHeading("SMS AUTOMATION", smsExpanded, { smsExpanded = !smsExpanded })
+        if (smsExpanded) {
         // Automatic bank and UPI SMS import configuration.
         SmsImportSettingsCard(onOpenReview = onOpenSmsReview)
 
-        SettingsGroupHeading("BACKUP & RESTORE")
+        }
+
+        SettingsGroupHeading("BACKUP & RESTORE", backupExpanded, { backupExpanded = !backupExpanded })
+        if (backupExpanded) {
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -393,7 +411,10 @@ fun SettingsScreen(
             }
         }
 
-        SettingsGroupHeading("FAMILY & FINANCIAL YEAR")
+        }
+
+        SettingsGroupHeading("FAMILY & FINANCIAL YEAR", familyExpanded, { familyExpanded = !familyExpanded })
+        if (familyExpanded) {
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -460,7 +481,10 @@ fun SettingsScreen(
             }
         }
 
-        SettingsGroupHeading("PRIVACY & SUPPORT")
+        }
+
+        SettingsGroupHeading("PRIVACY & SUPPORT", supportExpanded, { supportExpanded = !supportExpanded })
+        if (supportExpanded) {
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -475,6 +499,8 @@ fun SettingsScreen(
                     Text("Open Contact Us")
                 }
             }
+        }
+
         }
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -654,10 +680,12 @@ fun SettingsScreen(
 
 
 @Composable
-private fun SettingsGroupHeading(title: String) {
-    Text(
-        text = title,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary
-    )
+private fun SettingsGroupHeading(title: String, expanded: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        Text(if (expanded) "Hide －" else "Show ＋", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+    }
 }
