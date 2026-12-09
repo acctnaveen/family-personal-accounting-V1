@@ -63,7 +63,7 @@ object BankBalanceGapAnalyzer {
                 draft.transactionDate <= balanceDate &&
                 normalize(draft.bankName) == normalize(account.bankName) &&
                 draft.accountLast4 == account.accountLast4 &&
-                draft.direction.uppercase(Locale.ROOT) in setOf("DEBIT", "CREDIT")
+                draft.direction.uppercase(Locale.ROOT) in setOf("DEBIT", "CREDIT", "REFUND", "REVERSAL")
         }
 
         if (candidates.isEmpty()) {
@@ -80,7 +80,7 @@ object BankBalanceGapAnalyzer {
         states[0L] = mutableListOf(emptyList())
 
         candidates.forEachIndexed { index, draft ->
-            val signedAmount = if (draft.direction.equals("CREDIT", true)) {
+            val signedAmount = if (draft.direction.uppercase(Locale.ROOT) in setOf("CREDIT", "REFUND", "REVERSAL")) {
                 draft.amountPaise
             } else {
                 -draft.amountPaise
