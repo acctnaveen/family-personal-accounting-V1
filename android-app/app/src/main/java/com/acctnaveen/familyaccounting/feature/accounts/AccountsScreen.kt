@@ -35,14 +35,14 @@ import com.acctnaveen.familyaccounting.feature.family.FamilyMembersScreen
 import com.acctnaveen.familyaccounting.feature.loans.LoansScreen
 
 /**
- * Accounts area.
+ * Accounts area (bottom-bar "Accounts" tab).
  *
- * Simplified navigation: one list of plain-language cards on the home view,
- * and each card opens its own page with a single back action. Within a page,
- * related tools are switched with chips so only one tool is visible at a time.
+ * The app top bar already shows the page name "Accounts", so the home view
+ * starts directly with the card list. Each card opens its own page with a
+ * single back action. Related tools inside a page are switched with chips,
+ * so only one tool is visible at a time.
  *
- * The underlying feature screens (OpeningBalanceScreen, BankAccountsScreen, ...)
- * are unchanged. Accounting logic is not touched.
+ * The underlying feature screens are unchanged. Accounting logic is not touched.
  */
 private enum class AccountsRoute(val title: String) {
     HOME("Accounts"),
@@ -145,14 +145,11 @@ fun AccountsScreen(externalRefreshKey: Int = 0) {
 private fun AccountsHome(onOpen: (AccountsRoute) -> Unit) {
     LazyColumn(pagePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Accounts", style = MaterialTheme.typography.headlineSmall)
-                Text(
-                    "Your starting balances, bank accounts, assets, loans and categories.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            Text(
+                "Your starting balances, bank accounts, assets, loans and categories.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
         item { SectionLabel("Start here") }
         item {
