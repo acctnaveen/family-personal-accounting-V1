@@ -72,8 +72,8 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
     var favoriteAccountIds by rememberSaveable {
         mutableStateOf(preferences.getStringSet("favorite_payment_accounts", emptySet())?.toSet().orEmpty())
     }
-    val lastUsedPaymentAccountId = remember(preferences) {
-        preferences.getString("last_payment_account", "").orEmpty()
+    var lastUsedPaymentAccountId by rememberSaveable {
+        mutableStateOf(preferences.getString("last_payment_account", "").orEmpty())
     }
 
     var allLedgers by remember { mutableStateOf<List<LedgerEntity>>(emptyList()) }
@@ -556,6 +556,7 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
                             saveSucceeded = result.success
                             resultMessage = result.message
                             if (result.success) {
+                                lastUsedPaymentAccountId = paymentAccountId
                                 preferences.edit().putString("last_payment_account", paymentAccountId).apply()
                                 pendingCommonVoucher = null
                                 amount = ""
