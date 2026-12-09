@@ -350,12 +350,8 @@ private fun OpeningBalanceEntryForm(initialLedgerId: String? = null, onBack: () 
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Voucher Header", style = MaterialTheme.typography.titleMedium)
-                OutlinedTextField(value = bookName, onValueChange = { bookName = it }, label = { Text("Book / Family Name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 OutlinedTextField(value = referenceNo, onValueChange = { referenceNo = it }, label = { Text("Reference / Document No. (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 OutlinedTextField(value = bankReference, onValueChange = { bankReference = it }, label = { Text("Bank / UTR Reference (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                OutlinedTextField(value = referenceDate, onValueChange = { referenceDate = it }, label = { Text("Reference Date (YYYY-MM-DD, optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                OutlinedTextField(value = preparedBy, onValueChange = { preparedBy = it }, label = { Text("Prepared By (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                OutlinedTextField(value = approvedBy, onValueChange = { approvedBy = it }, label = { Text("Approved By (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 OutlinedTextField(value = openingNarration, onValueChange = { openingNarration = it }, label = { Text("Narration") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
             }
         }
@@ -452,9 +448,6 @@ private fun OpeningBalanceEntryForm(initialLedgerId: String? = null, onBack: () 
                     }
                 }
 
-                OutlinedTextField(value = billReferenceType, onValueChange = { billReferenceType = it }, label = { Text("Bill Reference Type (New Ref / Agst Ref)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                OutlinedTextField(value = billReference, onValueChange = { billReference = it }, label = { Text("Bill / Invoice Reference") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                OutlinedTextField(value = costCentre, onValueChange = { costCentre = it }, label = { Text("Cost Centre (optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
 
                 Button(
                     onClick = {
@@ -679,11 +672,6 @@ private fun OpeningBalanceEntryForm(initialLedgerId: String? = null, onBack: () 
                             .atStartOfDay(IndianDateTime.zone)
                             .toInstant()
                             .toEpochMilli()
-                        val referenceDateMillis = referenceDate.trim().takeIf { it.isNotBlank() }?.let {
-                            java.time.LocalDate.parse(it)
-                                .atStartOfDay(IndianDateTime.zone)
-                                .toInstant().toEpochMilli()
-                        }
                         val voucherId = UUID.randomUUID().toString()
                         val entryId = UUID.randomUUID().toString()
                         val journalLines = OpeningBalanceJournalBuilder.build(
@@ -699,11 +687,7 @@ private fun OpeningBalanceEntryForm(initialLedgerId: String? = null, onBack: () 
                             narration = openingNarration.trim().ifBlank { "Opening balances" },
                             externalReference = bankReference.trim().ifBlank { null },
                             referenceNumber = referenceNo.trim().ifBlank { null },
-                            referenceDate = referenceDateMillis,
                             voucherMode = "ACCOUNTING_DOUBLE",
-                            bookName = bookName.trim().ifBlank { null },
-                            preparedBy = preparedBy.trim().ifBlank { null },
-                            approvedBy = approvedBy.trim().ifBlank { null }
                         )
                         val entry = JournalEntryEntity(
                             entryId = entryId,

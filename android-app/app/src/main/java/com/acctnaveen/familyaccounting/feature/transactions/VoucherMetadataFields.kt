@@ -16,12 +16,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import java.time.LocalDate
 
 /**
- * Optional header metadata shared by Quick Add, personal-loan and other voucher
- * entry workflows. Core transaction fields stay visible; secondary references
- * are kept behind one disclosure to avoid overwhelming mobile users.
+ * Minimal optional references shared by Quick Add, loan, SMS and contra entry.
+ * Legacy metadata parameters remain in the API for compatibility with existing
+ * callers, but are intentionally not exposed in the entry UI.
  */
 @Composable
 fun VoucherMetadataFields(
@@ -40,15 +39,13 @@ fun VoucherMetadataFields(
     modifier: Modifier = Modifier
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
-    val referenceDateValid = referenceDate.isBlank() ||
-        runCatching { LocalDate.parse(referenceDate.trim()) }.isSuccess
 
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(
             onClick = { expanded = !expanded },
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text(if (expanded) "Hide additional voucher details" else "Add additional voucher details")
+            Text(if (expanded) "Hide optional references" else "Add optional references")
         }
         if (expanded) {
             Card(modifier = Modifier.fillMaxWidth()) {
@@ -56,50 +53,18 @@ fun VoucherMetadataFields(
                     modifier = Modifier.padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text("Voucher references and audit details", style = MaterialTheme.typography.titleSmall)
-                    OutlinedTextField(
-                        value = bookName,
-                        onValueChange = onBookNameChange,
-                        label = { Text("Book / Family Name") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
+                    Text("Optional references", style = MaterialTheme.typography.titleSmall)
                     OutlinedTextField(
                         value = referenceNumber,
                         onValueChange = onReferenceNumberChange,
-                        label = { Text("Document / Invoice / Cheque Reference") },
+                        label = { Text("Document reference") },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
-                    )
-                    OutlinedTextField(
-                        value = referenceDate,
-                        onValueChange = onReferenceDateChange,
-                        label = { Text("Reference Date (YYYY-MM-DD)") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        isError = !referenceDateValid,
-                        supportingText = if (!referenceDateValid) {
-                            { Text("Use YYYY-MM-DD, or leave this field blank.") }
-                        } else null
                     )
                     OutlinedTextField(
                         value = bankReference,
                         onValueChange = onBankReferenceChange,
-                        label = { Text("Bank / UTR Reference") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
-                    OutlinedTextField(
-                        value = preparedBy,
-                        onValueChange = onPreparedByChange,
-                        label = { Text("Prepared By") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
-                    OutlinedTextField(
-                        value = approvedBy,
-                        onValueChange = onApprovedByChange,
-                        label = { Text("Approved By") },
+                        label = { Text("Bank / UTR reference") },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
                     )

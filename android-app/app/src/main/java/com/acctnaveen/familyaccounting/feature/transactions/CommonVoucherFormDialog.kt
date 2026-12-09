@@ -31,7 +31,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -103,20 +102,10 @@ fun CommonVoucherFormDialog(
     }
     var narration by remember(voucher.voucherId) { mutableStateOf(voucher.narration) }
     var voucherMode by remember(voucher.voucherId) { mutableStateOf(voucher.voucherMode) }
-    var bookName by remember(voucher.voucherId) { mutableStateOf(voucher.bookName.orEmpty()) }
     var externalReference by remember(voucher.voucherId) { mutableStateOf(voucher.externalReference.orEmpty()) }
     var referenceNumber by remember(voucher.voucherId) { mutableStateOf(voucher.referenceNumber.orEmpty()) }
-    var referenceDate by remember(voucher.voucherId) {
-        mutableStateOf(voucher.referenceDate?.let {
-            Instant.ofEpochMilli(it).atZone(IndianDateTime.zone).toLocalDate().toString()
-        }.orEmpty())
-    }
-    var preparedBy by remember(voucher.voucherId) { mutableStateOf(voucher.preparedBy.orEmpty()) }
-    var approvedBy by remember(voucher.voucherId) { mutableStateOf(voucher.approvedBy.orEmpty()) }
     var error by remember(voucher.voucherId) { mutableStateOf("") }
     var pickerLineIndex by remember(voucher.voucherId) { mutableStateOf<Int?>(null) }
-    var additionalDetailsOpen by remember(voucher.voucherId) { mutableStateOf(false) }
-    val moreOpen = remember(voucher.voucherId) { mutableStateMapOf<String, Boolean>() }
 
     val lines = remember(voucher.voucherId) {
         mutableStateListOf<CommonVoucherLineState>().apply {
@@ -139,8 +128,7 @@ fun CommonVoucherFormDialog(
     val debitPaise = lines.sumOf { parseVoucherAmountPaise(it.debit) ?: 0L }
     val creditPaise = lines.sumOf { parseVoucherAmountPaise(it.credit) ?: 0L }
     val balanced = validLines && debitPaise > 0L && debitPaise == creditPaise
-    val validDates = runCatching { LocalDate.parse(voucherDate) }.isSuccess &&
-        (referenceDate.isBlank() || runCatching { LocalDate.parse(referenceDate) }.isSuccess)
+    val validDates = runCatching { LocalDate.parse(voucherDate) }.isSuccess
     val canSave = balanced && validDates && narration.isNotBlank() &&
         lines.all { it.ledgerId.isNotBlank() }
     val validationMessage = when {
@@ -156,8 +144,6 @@ fun CommonVoucherFormDialog(
         if (!canSave || isSaving) return
         try {
             val dateMillis = IndianDateTime.startOfDay(LocalDate.parse(voucherDate))
-            val referenceDateMillis = referenceDate.trim().takeIf { it.isNotBlank() }
-                ?.let { IndianDateTime.startOfDay(LocalDate.parse(it)) }
             val updatedVoucher = voucher.copy(
                 voucherNumber = voucherNumber.trim(),
                 voucherDate = dateMillis,
@@ -165,10 +151,6 @@ fun CommonVoucherFormDialog(
                 voucherMode = voucherMode,
                 externalReference = externalReference.trim().ifBlank { null },
                 referenceNumber = referenceNumber.trim().ifBlank { null },
-                referenceDate = referenceDateMillis,
-                bookName = bookName.trim().ifBlank { null },
-                preparedBy = preparedBy.trim().ifBlank { null },
-                approvedBy = approvedBy.trim().ifBlank { null }
             )
             val updatedEntry = entry.copy(postingDate = dateMillis)
             val updatedLines = lines.map { line ->
@@ -281,10 +263,8 @@ fun CommonVoucherFormDialog(
                             index = index,
                             line = line,
                             ledgerName = ledgers.firstOrNull { it.ledgerId == line.ledgerId }?.ledgerName,
-                            showMore = moreOpen[line.lineId] == true,
                             allowRemove = allowAddRemove && lines.size > 2,
                             onPickLedger = { pickerLineIndex = index },
-                            onToggleMore = { moreOpen[line.lineId] = moreOpen[line.lineId] != true },
                             onChange = { updated -> lines[index] = updated; error = "" },
                             onRemove = { lines.removeAt(index) }
                         )
@@ -298,62 +278,38 @@ fun CommonVoucherFormDialog(
                         ) { Text("+ Add ledger line") }
                     }
 
-                    // Keep secondary voucher metadata available without crowding the mobile entry flow.
-                    OutlinedButton(
-                        onClick = { additionalDetailsOpen = !additionalDetailsOpen },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(if (additionalDetailsOpen) "Hide additional details" else "Additional voucher details")
-                    }
-                    if (additionalDetailsOpen) {
-                        if (allowVoucherModeEdit) {
-                            SectionTitle("Voucher mode")
-                            val invoiceMode = voucherMode.startsWith("INVOICE", ignoreCase = true)
-                            val singleMode = !voucherMode.endsWith("_DOUBLE", ignoreCase = true)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                FilterChip(
-                                    selected = !invoiceMode,
-                                    onClick = { voucherMode = "ACCOUNTING" + if (singleMode) "_SINGLE" else "_DOUBLE" },
-                                    label = { Text("Accounting") }
-                                )
-                                FilterChip(
-                                    selected = invoiceMode,
-                                    onClick = { voucherMode = "INVOICE" + if (singleMode) "_SINGLE" else "_DOUBLE" },
-                                    label = { Text("Invoice") }
-                                )
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                FilterChip(
-                                    selected = singleMode,
-                                    onClick = { voucherMode = (if (invoiceMode) "INVOICE" else "ACCOUNTING") + "_SINGLE" },
-                                    label = { Text("Single entry") }
-                                )
-                                FilterChip(
-                                    selected = !singleMode,
-                                    onClick = { voucherMode = (if (invoiceMode) "INVOICE" else "ACCOUNTING") + "_DOUBLE" },
-                                    label = { Text("Double entry") }
-                                )
-                            }
-                        }
-                        SectionTitle("Bank and reference")
-                        FormField(externalReference, { externalReference = it }, "Bank / UTR reference")
-                        FormField(referenceNumber, { referenceNumber = it }, "Reference / document no.")
-                        FormField(referenceDate, { referenceDate = it }, "Reference date (YYYY-MM-DD)")
-                        FormField(bookName, { bookName = it }, "Book / family name")
+                    // Keep only useful optional references; legacy metadata remains stored unchanged.
+                    SectionTitle("Optional references")
+                    FormField(externalReference, { externalReference = it }, "Bank / UTR reference")
+                    FormField(referenceNumber, { referenceNumber = it }, "Document reference")
 
-                        SectionTitle("Approval")
-                        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                            if (maxWidth < 480.dp) {
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    FormField(preparedBy, { preparedBy = it }, "Prepared by")
-                                    FormField(approvedBy, { approvedBy = it }, "Approved by")
-                                }
-                            } else {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                    FormField(preparedBy, { preparedBy = it }, "Prepared by", Modifier.weight(1f))
-                                    FormField(approvedBy, { approvedBy = it }, "Approved by", Modifier.weight(1f))
-                                }
-                            }
+                    if (allowVoucherModeEdit) {
+                        SectionTitle("Voucher mode")
+                        val invoiceMode = voucherMode.startsWith("INVOICE", ignoreCase = true)
+                        val singleMode = !voucherMode.endsWith("_DOUBLE", ignoreCase = true)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            FilterChip(
+                                selected = !invoiceMode,
+                                onClick = { voucherMode = "ACCOUNTING" + if (singleMode) "_SINGLE" else "_DOUBLE" },
+                                label = { Text("Accounting") }
+                            )
+                            FilterChip(
+                                selected = invoiceMode,
+                                onClick = { voucherMode = "INVOICE" + if (singleMode) "_SINGLE" else "_DOUBLE" },
+                                label = { Text("Invoice") }
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            FilterChip(
+                                selected = singleMode,
+                                onClick = { voucherMode = (if (invoiceMode) "INVOICE" else "ACCOUNTING") + "_SINGLE" },
+                                label = { Text("Single entry") }
+                            )
+                            FilterChip(
+                                selected = !singleMode,
+                                onClick = { voucherMode = (if (invoiceMode) "INVOICE" else "ACCOUNTING") + "_DOUBLE" },
+                                label = { Text("Double entry") }
+                            )
                         }
                     }
                     Spacer(modifier = Modifier.height(4.dp))
@@ -417,10 +373,8 @@ private fun LineCard(
     index: Int,
     line: CommonVoucherLineState,
     ledgerName: String?,
-    showMore: Boolean,
     allowRemove: Boolean,
     onPickLedger: () -> Unit,
-    onToggleMore: () -> Unit,
     onChange: (CommonVoucherLineState) -> Unit,
     onRemove: () -> Unit
 ) {
@@ -477,55 +431,6 @@ private fun LineCard(
                 )
             }
 
-            TextButton(onClick = onToggleMore) {
-                Text(if (showMore) "Hide details" else "More details (bill, cost centre)")
-            }
-            if (showMore) {
-                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    if (maxWidth < 480.dp) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
-                                value = line.billReferenceType,
-                                onValueChange = { onChange(line.copy(billReferenceType = it)) },
-                                label = { Text("Bill ref type") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            OutlinedTextField(
-                                value = line.billReference,
-                                onValueChange = { onChange(line.copy(billReference = it)) },
-                                label = { Text("Bill / invoice") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    } else {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            OutlinedTextField(
-                                value = line.billReferenceType,
-                                onValueChange = { onChange(line.copy(billReferenceType = it)) },
-                                label = { Text("Bill ref type") },
-                                singleLine = true,
-                                modifier = Modifier.weight(1f)
-                            )
-                            OutlinedTextField(
-                                value = line.billReference,
-                                onValueChange = { onChange(line.copy(billReference = it)) },
-                                label = { Text("Bill / invoice") },
-                                singleLine = true,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                }
-                OutlinedTextField(
-                    value = line.costCentre,
-                    onValueChange = { onChange(line.copy(costCentre = it)) },
-                    label = { Text("Cost centre (optional)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
         }
     }
 }
