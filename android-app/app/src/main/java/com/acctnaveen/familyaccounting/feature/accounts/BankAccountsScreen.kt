@@ -31,6 +31,7 @@ import com.acctnaveen.familyaccounting.data.local.database.AppDatabase
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
 import com.acctnaveen.familyaccounting.domain.accounting.BankLedgerBalanceCalculator
+import com.acctnaveen.familyaccounting.domain.accounting.BankIdentityNormalizer
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import java.text.NumberFormat
 import java.util.Locale
@@ -89,7 +90,7 @@ fun BankAccountsScreen() {
             FinanceScreenHero(
                 eyebrow = "PERSONAL FINANCE • BANKING",
                 title = "Bank Accounts",
-                description = "Manage verified bank accounts. SMS transactions never reconcile balances or create bank accounts."
+                description = "Manage verified bank accounts. Balance-bearing SMS update the bank-reported snapshot; transaction SMS remain review-only and never post vouchers."
             )
             if (ledgerLoadError.isNotBlank()) {
                 Text(
@@ -107,7 +108,7 @@ fun BankAccountsScreen() {
             ) {
                 Text("Add Bank Account Manually", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "Add only verified personal bank accounts here. SMS import will not create accounts or update balances.",
+                    "Add verified personal bank accounts here. SMS never creates accounts; it updates a balance only when the bank and account ending match one existing active account.",
                     style = MaterialTheme.typography.bodySmall
                 )
                 OutlinedTextField(
@@ -126,7 +127,7 @@ fun BankAccountsScreen() {
                 )
                 Button(
                     onClick = {
-                        val bankName = newBankName.trim().replace(Regex("\\s+"), " ")
+                        val bankName = BankIdentityNormalizer.canonicalize(newBankName.trim().replace(Regex("\\s+"), " "))
                         when {
                             bankName.isBlank() -> createAccountMessage = "Enter the bank name."
                             !newAccountLast4.matches(Regex("[0-9]{4}")) -> createAccountMessage = "Enter exactly four account digits."
@@ -136,9 +137,12 @@ fun BankAccountsScreen() {
                                 scope.launch {
                                     try {
                                         val existing = database.bankAccountDao().getAllForLookup()
-                                            .firstOrNull { it.bankName.equals(bankName, ignoreCase = true) && it.accountLast4 == newAccountLast4 }
+                                            .firstOrNull {
+                                                BankIdentityNormalizer.canonicalize(it.bankName) == bankName &&
+                                                    it.accountLast4 == newAccountLast4
+                                            }
                                         if (existing != null) {
-                                            createAccountMessage = "This bank account is already added."
+                                            createAccountMessage = "This bank account already exists as ${existing.bankName} ending ${existing.accountLast4}. Use the existing record instead of adding another alias."
                                         } else {
                                             val inserted = database.bankAccountDao().insertIfNotExists(
                                                 BankAccountEntity(
@@ -184,7 +188,7 @@ fun BankAccountsScreen() {
                         style = MaterialTheme.typography.titleMedium
                     )
                     Text(
-                        text = "Add a verified bank account manually above. SMS import only creates transaction drafts and never creates bank accounts.",
+                        text = "Add a verified bank account manually above. Incoming SMS will only match an account after its bank identity and last four digits are verified.",
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }
@@ -284,7 +288,7 @@ private fun BankAccountCard(
             Text(account.bankName, style = MaterialTheme.typography.titleMedium)
             Text("Account ending ${account.accountLast4}", style = MaterialTheme.typography.bodySmall)
             Text(
-                "SMS-based balance reconciliation is disabled. Only posted vouchers affect the book balance shown here.",
+                "Bank-reported SMS snapshots and the indicative SMS activity estimate are shown separately on Home. Only posted vouchers change the book balance.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -297,9 +301,9 @@ private fun BankAccountCard(
                 },
                 style = MaterialTheme.typography.titleMedium
             )
-            if (account.openingBalancePaise == null) {
+            if (account.openingBalancePaise == null && account.lastSmsBalancePaise == null) {
                 Text(
-                    "Opening balance not entered. Add the verified opening balance before relying on the book balance.",
+                    "No bank opening balance or explicit bank balance SMS is available yet. The SMS activity estimate will remain unavailable until a verified starting balance is known.",
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall
                 )
