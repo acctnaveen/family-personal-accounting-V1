@@ -269,7 +269,7 @@ private fun AccountsHome(
                 )
             }
         }
-        val showMoney = matches("money", "bank", "assets", "loans", "cards")
+        val showMoney = matches("bank", "assets", "loans", "cards")
         if (showMoney) item { SectionLabel("Money") }
         if (matches("bank", "bank accounts", "balance check", "statement", "reconciliation")) {
             item {
@@ -301,7 +301,7 @@ private fun AccountsHome(
                 )
             }
         }
-        val showSetup = matches("setup", "categories", "accounts", "ledger", "family")
+        val showSetup = matches("categories", "accounts", "ledger", "family")
         if (showSetup) item { SectionLabel("Setup") }
         if (matches("categories", "accounts", "ledger", "chart of accounts")) {
             item {
@@ -324,9 +324,9 @@ private fun AccountsHome(
             }
         }
         if (query.isNotBlank() && !listOf(
-                "starting balances", "opening balance", "start here", "money", "bank", "bank accounts",
+                "starting balances", "opening balance", "start here", "bank", "bank accounts",
                 "balance check", "statement", "reconciliation", "assets", "property", "vehicle", "gold",
-                "loans", "cards", "credit card", "emi", "repayment", "setup", "categories", "accounts",
+                "loans", "cards", "credit card", "emi", "repayment", "categories", "accounts",
                 "ledger", "chart of accounts", "family", "members", "shared expenses"
             ).any { it.contains(query, ignoreCase = true) || query.contains(it, ignoreCase = true) }) {
             item {
