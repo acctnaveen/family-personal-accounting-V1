@@ -57,7 +57,8 @@ class MoneyOutflowCalculator {
         postedLines: List<PostedGlLine>,
         ledgers: List<LedgerEntity>,
         fromDateInclusive: Long,
-        toDateInclusive: Long
+        toDateInclusive: Long,
+        linkedBankLedgerIds: Set<String> = emptySet()
     ): MoneyOutflowReport {
         require(fromDateInclusive <= toDateInclusive) {
             "Start date cannot be after end date."
@@ -66,11 +67,11 @@ class MoneyOutflowCalculator {
         val ledgerMap = ledgers.associateBy { it.ledgerId }
         val cashEquivalentIds = ledgers.filter { ledger ->
             AccountingRules.groupOf(ledger) == AccountGroup.ASSET &&
-                AccountingRules.subTypeOf(ledger) in setOf(
+                (ledger.ledgerId in linkedBankLedgerIds || AccountingRules.subTypeOf(ledger) in setOf(
                     AccountSubType.CASH,
                     AccountSubType.BANK,
                     AccountSubType.WALLET
-                )
+                ))
         }.map { it.ledgerId }.toSet()
 
         val transactions = mutableListOf<MoneyOutflowTransaction>()
