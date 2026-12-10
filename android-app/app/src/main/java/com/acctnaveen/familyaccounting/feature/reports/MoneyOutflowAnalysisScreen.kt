@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -30,7 +31,6 @@ import com.acctnaveen.familyaccounting.core.ui.components.FinanceScreenHero
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.repository.GeneralLedgerRepository
 import com.acctnaveen.familyaccounting.domain.reporting.MoneyOutflowCalculator
-import com.acctnaveen.familyaccounting.domain.reporting.MoneyOutflowCategory
 import com.acctnaveen.familyaccounting.domain.reporting.MoneyOutflowReport
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -56,10 +56,11 @@ fun MoneyOutflowAnalysisScreen(refreshKey: Int = 0) {
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var integrityIssueCount by remember { mutableStateOf(0) }
+    var localRefreshKey by rememberSaveable { mutableIntStateOf(0) }
     var expandedCategory by rememberSaveable { mutableStateOf<String?>(null) }
     var drillDownRequest by remember { mutableStateOf<ReportDrillDownRequest?>(null) }
 
-    LaunchedEffect(refreshKey, appliedFrom, appliedTo) {
+    LaunchedEffect(refreshKey, localRefreshKey, appliedFrom, appliedTo) {
         loading = true
         error = null
         try {
@@ -70,7 +71,7 @@ fun MoneyOutflowAnalysisScreen(refreshKey: Int = 0) {
             val end = endDate.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1L
             val result = withContext(Dispatchers.IO) {
                 val database = DatabaseProvider.getDatabase(context.applicationContext)
-                val integrity = repository.getValidatedPostedLines(toDateInclusive = end)
+                val integrity = repository.getValidatedPostedLines(fromDateInclusive = start, toDateInclusive = end)
                 val ledgers = database.ledgerDao().getAll()
                 calculator.calculate(integrity.validLines, ledgers, start, end) to integrity.quarantinedEntryIds.size
             }
@@ -248,7 +249,7 @@ fun MoneyOutflowAnalysisScreen(refreshKey: Int = 0) {
         ReportDrillDownDialog(
             request = request,
             onDismiss = { drillDownRequest = null },
-            onDataChanged = { drillDownRequest = null }
+            onDataChanged = { drillDownRequest = null; localRefreshKey++ }
         )
     }
 }
