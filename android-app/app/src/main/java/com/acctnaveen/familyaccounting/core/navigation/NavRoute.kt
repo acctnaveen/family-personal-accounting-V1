@@ -7,6 +7,7 @@ sealed class NavRoute(
     object Transactions : NavRoute("transactions")
     object Accounts : NavRoute("accounts")
     object Reports : NavRoute("reports")
+    object MoneyOutflow : NavRoute("money_outflow")
     object Settings : NavRoute("settings")
     object ContactUs : NavRoute("contact_us")
 }
