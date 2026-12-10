@@ -28,7 +28,7 @@ class BudgetUsageCalculator {
             val categoryLedger = ledgerById[budget.categoryLedgerId]
             val isValidCategory = categoryLedger != null &&
                 categoryLedger.isActive &&
-                categoryLedger.accountType.equals("EXPENSE", ignoreCase = true) &&
+                categoryLedger.accountType.trim().uppercase() in setOf("EXPENSE", "EXPENSES", "COST") &&
                 categoryLedger.ledgerId !in parentIds
             // Invalid legacy mappings must not turn asset/liability/group
             // movements into apparent budget spending.
