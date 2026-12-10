@@ -31,7 +31,8 @@ class BudgetRepository(context: Context) {
             val activeLedgers = allLedgers.filter { it.isActive }
             val parentIds = activeLedgers.mapNotNull { it.parentLedgerId }.toSet()
             val expenseLedgers = activeLedgers.filter {
-                it.accountType.equals("EXPENSE", ignoreCase = true) && it.ledgerId !in parentIds
+                it.accountType.trim().uppercase() in setOf("EXPENSE", "EXPENSES", "COST") &&
+                    it.ledgerId !in parentIds
             }.sortedBy { it.ledgerName.lowercase() }
 
             val postedLines = database.generalLedgerDao().getPostedLines()
