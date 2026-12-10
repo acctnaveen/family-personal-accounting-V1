@@ -775,7 +775,7 @@ fun SmsReviewScreen() {
             }
         }
 
-        if (contraCandidates.isNotEmpty()) {
+        if (selectedDraftId == null && contraCandidates.isNotEmpty()) {
             item {
                 Text("Possible transfers between your own accounts", style = MaterialTheme.typography.titleMedium)
                 Text(
@@ -809,7 +809,7 @@ fun SmsReviewScreen() {
         }
 
 
-        if (crossChannelDuplicateCandidates.isNotEmpty()) {
+        if (selectedDraftId == null && crossChannelDuplicateCandidates.isNotEmpty()) {
             item {
                 Text("Possible duplicate UPI and bank SMS", style = MaterialTheme.typography.titleMedium)
                 Text(
@@ -871,11 +871,11 @@ fun SmsReviewScreen() {
                 }
             }
         }
-        if (duplicateResolutionMessage.isNotBlank()) {
+        if (selectedDraftId == null && duplicateResolutionMessage.isNotBlank()) {
             item { Text(duplicateResolutionMessage, style = MaterialTheme.typography.bodySmall) }
         }
 
-        if (lenderPaymentConfirmations.isNotEmpty()) {
+        if (selectedDraftId == null && lenderPaymentConfirmations.isNotEmpty()) {
             item {
                 Text("Possible lender payment confirmations", style = MaterialTheme.typography.titleMedium)
                 Text(
@@ -934,7 +934,7 @@ fun SmsReviewScreen() {
             }
         }
 
-        if (duplicateDrafts.isNotEmpty()) {
+        if (selectedDraftId == null && duplicateDrafts.isNotEmpty()) {
             item {
                 Text("Duplicate / suppressed SMS evidence", style = MaterialTheme.typography.titleMedium)
                 Text(
@@ -982,7 +982,7 @@ fun SmsReviewScreen() {
                 }
             }
         }
-        if (duplicateUndoMessage.isNotBlank()) {
+        if (selectedDraftId == null && duplicateUndoMessage.isNotBlank()) {
             item { Text(duplicateUndoMessage, style = MaterialTheme.typography.bodySmall) }
         }
 
