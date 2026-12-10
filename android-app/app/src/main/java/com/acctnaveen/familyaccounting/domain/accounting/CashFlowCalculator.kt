@@ -385,11 +385,20 @@ class CashFlowCalculator {
         ledger: LedgerEntity
     ): Boolean {
         if (ledger.accountType.trim().uppercase() !in setOf("ASSET", "ASSETS")) return false
-        // Explicit COA subtype supports custom ledger names. AccountingRules
-        // retains legacy code/name inference for older ledgers.
-        return AccountingRules.subTypeOf(ledger) in setOf(
-            AccountSubType.CASH, AccountSubType.BANK, AccountSubType.WALLET
-        )
+        // Prefer explicit COA typing so custom names work reliably.
+        val subtype = AccountingRules.subTypeOf(ledger)
+        if (subtype in setOf(AccountSubType.CASH, AccountSubType.BANK, AccountSubType.WALLET)) return true
+
+        // Preserve legacy ledgers that predate explicit subtypes. Do not let
+        // an explicitly typed non-cash asset become a cash equivalent by name.
+        val explicitSubtype = ledger.accountSubType.trim().uppercase()
+        if (explicitSubtype.isNotEmpty() && explicitSubtype != AccountSubType.GENERAL.name) return false
+
+        val name = ledger.ledgerName.trim().uppercase()
+        return listOf(
+            "CASH", "BANK", "CURRENT ACCOUNT", "SAVINGS ACCOUNT",
+            "PETTY CASH", "UPI", "WALLET", "CASH IN HAND", "CASH AT BANK"
+        ).any(name::contains)
     }
 
     /**
