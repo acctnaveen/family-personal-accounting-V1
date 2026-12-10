@@ -250,6 +250,31 @@ class CashFlowCalculatorTest {
         assertTrue(result.isReconciled)
     }
 
+    @Test
+    fun customNamedBankLedgerWithExplicitSubtypeIsIncluded() {
+        val customBank = LedgerEntity(
+            ledgerId = "salary-account",
+            ledgerCode = "1999",
+            ledgerName = "Salary A/c",
+            accountType = "ASSET",
+            accountSubType = "BANK"
+        )
+        val result = calculator.calculate(
+            ledgers = listOf(customBank, sales),
+            entries = listOf(entry("custom-bank-receipt", 100L)),
+            lines = listOf(
+                line("custom-bank", "custom-bank-receipt", "salary-account", debit = 2_500L),
+                line("income", "custom-bank-receipt", "sales", credit = 2_500L)
+            ),
+            fromDateInclusive = 100L,
+            toDateInclusive = 100L
+        )
+        assertEquals(1, result.cashLedgerCount)
+        assertEquals(2_500L, result.totalInflowPaise)
+        assertEquals(2_500L, result.closingCashBalancePaise)
+        assertTrue(result.isReconciled)
+    }
+
     private fun entry(
         id: String,
         date: Long
