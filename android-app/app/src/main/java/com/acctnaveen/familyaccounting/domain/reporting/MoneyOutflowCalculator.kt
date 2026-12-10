@@ -84,14 +84,14 @@ class MoneyOutflowCalculator {
             }
             .groupBy { it.entryId }
             .values
-            .forEach { entryLines ->
+            .forEach entryLoop@ { entryLines ->
                 val cashLines = entryLines.filter { it.ledgerId in cashEquivalentIds }
-                if (cashLines.isEmpty()) return@forEach
+                if (cashLines.isEmpty()) return@entryLoop
 
                 // All-cash-equivalent entries are internal transfers (bank-to-bank,
                 // bank-to-cash or wallet movement), not external money utilisation.
                 val counterpartLines = entryLines.filterNot { it.ledgerId in cashEquivalentIds }
-                if (counterpartLines.isEmpty()) return@forEach
+                if (counterpartLines.isEmpty()) return@entryLoop
 
                 val cashDebit = cashLines.fold(0L) { sum, line ->
                     Math.addExact(sum, line.debitAmountPaise)
@@ -100,7 +100,7 @@ class MoneyOutflowCalculator {
                     Math.addExact(sum, line.creditAmountPaise)
                 }
                 val cashOutflow = Math.subtractExact(cashCredit, cashDebit)
-                if (cashOutflow <= 0L) return@forEach
+                if (cashOutflow <= 0L) return@entryLoop
 
                 val counterpartDebit = counterpartLines.fold(0L) { sum, line ->
                     Math.addExact(sum, line.debitAmountPaise)
@@ -110,7 +110,8 @@ class MoneyOutflowCalculator {
                 }
 
                 val first = entryLines.first()
-                val date = first.postingDate ?: return@forEach
+                if (first.voucherType.equals("OPENING_BALANCE", true) || first.voucherType.equals("YEAR_END_CLOSE", true)) return@entryLoop
+                val date = first.postingDate ?: return@entryLoop
                 val voucherNumber = first.voucherNumber.orEmpty()
                 val narration = first.voucherNarration.orEmpty()
                 totalOutflow = Math.addExact(totalOutflow, cashOutflow)
@@ -129,11 +130,11 @@ class MoneyOutflowCalculator {
                         first.entryId, voucherNumber, narration, date,
                         MoneyOutflowCategory.UNCLASSIFIED, "Needs accounting review", cashOutflow
                     )
-                    return@forEach
+                    return@entryLoop
                 }
 
-                counterpartLines.forEach { line ->
-                    if (line.debitAmountPaise <= 0L) return@forEach
+                counterpartLines.forEach counterpartLoop@ { line ->
+                    if (line.debitAmountPaise <= 0L) return@counterpartLoop
                     val ledger = ledgerMap[line.ledgerId]
                     val category = ledger?.let { classify(it, ledgerMap) }
                         ?: MoneyOutflowCategory.UNCLASSIFIED
@@ -155,7 +156,7 @@ class MoneyOutflowCalculator {
             if (amount <= 0L) null else MoneyOutflowCategoryTotal(
                 category = category,
                 amountPaise = amount,
-                transactionCount = transactions.count { it.category == category }
+                transactionCount = transactions.filter { it.category == category }.map { it.entryId }.distinct().size
             )
         }.sortedByDescending { it.amountPaise }
 
