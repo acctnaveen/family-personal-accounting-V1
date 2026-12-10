@@ -234,6 +234,8 @@ fun DashboardScreen(
                             postingDate in rangeStartMillis..asOfDate
                         }
                         val postedLines = integrity.validLines
+                        val bankAccounts = database.bankAccountDao().getAllForLookup()
+                            .filter { it.isActive }
                         // Home's money-utilisation summary is month-to-date and independent
                         // of the Income/Expense card's selected date filter.
                         val outflowToday = LocalDate.now(indiaZone)
@@ -249,7 +251,8 @@ fun DashboardScreen(
                             postedLines = outflowSnapshot.validLines,
                             ledgers = ledgers,
                             fromDateInclusive = outflowStart,
-                            toDateInclusive = outflowAsOf
+                            toDateInclusive = outflowAsOf,
+                            linkedBankLedgerIds = bankAccounts.mapNotNull { it.ledgerId }.toSet()
                         )
                         // Only integrity-validated posted lines may drive dashboard
                         // balances, bank comparisons and recent transaction amounts.
@@ -262,8 +265,6 @@ fun DashboardScreen(
                                 creditAmountPaise = line.creditAmountPaise
                             )
                         }
-                        val bankAccounts = database.bankAccountDao().getAllForLookup()
-                            .filter { it.isActive }
                         val pendingDrafts = database.draftTransactionDao()
                             .getPendingForReview().first()
                         val allSmsDrafts = database.draftTransactionDao()
