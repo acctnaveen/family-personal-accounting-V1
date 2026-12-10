@@ -7,7 +7,8 @@ import com.acctnaveen.familyaccounting.data.local.projection.PostedGlLine
 data class BudgetUsageResult(
     val budget: BudgetEntity,
     val categoryName: String,
-    val spentPaise: Long
+    val spentPaise: Long,
+    val isValidCategory: Boolean
 )
 
 /** Calculates budget actuals from a validated posted-GL snapshot only. */
@@ -18,27 +19,33 @@ class BudgetUsageCalculator {
         validatedLines: List<PostedGlLine>
     ): List<BudgetUsageResult> {
         val ledgerById = ledgers.associateBy { it.ledgerId }
+        val parentIds = ledgers.mapNotNull { it.parentLedgerId }.toSet()
         return budgets.map { budget ->
             require(budget.periodStart <= budget.periodEnd) {
                 "Budget period start cannot be after its end."
             }
             require(budget.limitPaise > 0L) { "Budget limit must be positive." }
-            val spent = validatedLines.asSequence()
+            val categoryLedger = ledgerById[budget.categoryLedgerId]
+            val isValidCategory = categoryLedger != null &&
+                categoryLedger.isActive &&
+                categoryLedger.accountType.equals("EXPENSE", ignoreCase = true) &&
+                categoryLedger.ledgerId !in parentIds
+            // Invalid legacy mappings must not turn asset/liability/group
+            // movements into apparent budget spending.
+            val spent = if (!isValidCategory) 0L else validatedLines.asSequence()
                 .filter { line ->
                     line.ledgerId == budget.categoryLedgerId &&
                         line.postingDate?.let { it in budget.periodStart..budget.periodEnd } == true
                 }
                 .fold(0L) { total, line ->
-                    Math.addExact(
-                        total,
-                        Math.subtractExact(line.debitAmountPaise, line.creditAmountPaise)
-                    )
+                    Math.addExact(total, Math.subtractExact(line.debitAmountPaise, line.creditAmountPaise))
                 }
                 .coerceAtLeast(0L)
             BudgetUsageResult(
                 budget = budget,
-                categoryName = ledgerById[budget.categoryLedgerId]?.ledgerName ?: "Unknown category",
-                spentPaise = spent
+                categoryName = categoryLedger?.ledgerName ?: "Unknown category",
+                spentPaise = spent,
+                isValidCategory = isValidCategory
             )
         }
     }
