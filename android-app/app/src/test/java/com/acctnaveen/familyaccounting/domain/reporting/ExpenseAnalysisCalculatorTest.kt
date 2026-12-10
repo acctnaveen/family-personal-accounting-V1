@@ -1,6 +1,7 @@
 package com.acctnaveen.familyaccounting.domain.reporting
 
 import com.acctnaveen.familyaccounting.data.local.projection.PostedGlLine
+import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -44,6 +45,27 @@ class ExpenseAnalysisCalculatorTest {
         ))
         assertEquals(1, result.paymentRows.size)
         assertEquals("Local Vendor", result.paymentRows.single().merchant)
+    }
+
+    @Test
+    fun explicitLiabilitySubtypesClassifyCustomNamedPayableLoanAndCardCorrectly() {
+        val result = calculator.calculate(
+            listOf(
+                line("1", "E1", "V1", "PAYMENT", "Asha", "LIABILITY", debit = 5_000L, credit = 0L),
+                line("2", "E1", "V1", "PAYMENT", "Salary A/c", "ASSET", debit = 0L, credit = 5_000L),
+                line("3", "E2", "V2", "PAYMENT", "Personal Finance", "LIABILITY", debit = 8_000L, credit = 0L),
+                line("4", "E2", "V2", "PAYMENT", "Salary A/c", "ASSET", debit = 0L, credit = 8_000L),
+                line("5", "E3", "V3", "PAYMENT", "Everyday Card", "LIABILITY", debit = 3_000L, credit = 0L),
+                line("6", "E3", "V3", "PAYMENT", "Salary A/c", "ASSET", debit = 0L, credit = 3_000L)
+            ),
+            ledgers = listOf(
+                LedgerEntity("Asha", "2091", "Asha", "LIABILITY", accountSubType = "PAYABLE"),
+                LedgerEntity("Personal_Finance", "2092", "Personal Finance", "LIABILITY", accountSubType = "LOAN"),
+                LedgerEntity("Everyday_Card", "2093", "Everyday Card", "LIABILITY", accountSubType = "CREDIT_CARD")
+            )
+        )
+        assertEquals(1, result.paymentRows.size)
+        assertEquals("Asha", result.paymentRows.single().merchant)
     }
 
     @Test

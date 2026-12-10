@@ -3,6 +3,7 @@ package com.acctnaveen.familyaccounting.domain.accounting
 import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
+import com.acctnaveen.familyaccounting.domain.accounting.AccountSubType
 
 enum class CashFlowCategory {
     OPERATING,
@@ -383,30 +384,21 @@ class CashFlowCalculator {
     private fun isCashOrBankLedger(
         ledger: LedgerEntity
     ): Boolean {
+        if (ledger.accountType.trim().uppercase() !in setOf("ASSET", "ASSETS")) return false
+        // Prefer explicit COA typing so custom names work reliably.
+        val subtype = AccountingRules.subTypeOf(ledger)
+        if (subtype in setOf(AccountSubType.CASH, AccountSubType.BANK, AccountSubType.WALLET)) return true
 
-        if (ledger.accountType.trim().uppercase() !in setOf("ASSET", "ASSETS")) {
-            return false
-        }
+        // Preserve legacy ledgers that predate explicit subtypes. Do not let
+        // an explicitly typed non-cash asset become a cash equivalent by name.
+        val explicitSubtype = ledger.accountSubType.trim().uppercase()
+        if (explicitSubtype.isNotEmpty() && explicitSubtype != AccountSubType.GENERAL.name) return false
 
-        val name = ledger.ledgerName
-            .trim()
-            .uppercase()
-
-        val keywords = listOf(
-            "CASH",
-            "BANK",
-            "CURRENT ACCOUNT",
-            "SAVINGS ACCOUNT",
-            "PETTY CASH",
-            "UPI",
-            "WALLET",
-            "CASH IN HAND",
-            "CASH AT BANK"
-        )
-
-        return keywords.any { keyword ->
-            name.contains(keyword)
-        }
+        val name = ledger.ledgerName.trim().uppercase()
+        return listOf(
+            "CASH", "BANK", "CURRENT ACCOUNT", "SAVINGS ACCOUNT",
+            "PETTY CASH", "UPI", "WALLET", "CASH IN HAND", "CASH AT BANK"
+        ).any(name::contains)
     }
 
     /**

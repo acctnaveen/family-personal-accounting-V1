@@ -47,7 +47,8 @@ import java.util.UUID
 private data class BudgetUsage(
     val budget: BudgetEntity,
     val categoryName: String,
-    val spentPaise: Long
+    val spentPaise: Long,
+    val isValidCategory: Boolean
 )
 
 @Composable
@@ -86,7 +87,8 @@ fun BudgetScreen(externalRefreshKey: Int = 0) {
                 BudgetUsage(
                     budget = usage.budget,
                     categoryName = usage.categoryName,
-                    spentPaise = usage.spentPaise
+                    spentPaise = usage.spentPaise,
+                    isValidCategory = usage.isValidCategory
                 )
             }
             integrityWarningCount = result.quarantinedEntryCount
@@ -271,7 +273,7 @@ fun BudgetScreen(externalRefreshKey: Int = 0) {
                 val budget = row.budget
                 listOf(
                     budget.budgetName,
-                    row.categoryName,
+                    if (row.isValidCategory) row.categoryName else "INVALID CATEGORY: ${row.categoryName}",
                     formatBudgetDate(budget.periodStart),
                     formatBudgetDate(budget.periodEnd),
                     BigDecimal.valueOf(budget.limitPaise, 2).toPlainString(),
@@ -279,6 +281,7 @@ fun BudgetScreen(externalRefreshKey: Int = 0) {
                     BigDecimal.valueOf(Math.subtractExact(budget.limitPaise, row.spentPaise), 2).toPlainString(),
                     when {
                         !budget.isActive -> "Archived"
+                        !row.isValidCategory -> "Invalid category"
                         row.spentPaise > budget.limitPaise -> "Over budget"
                         else -> "Within budget"
                     }
@@ -306,6 +309,7 @@ fun BudgetScreen(externalRefreshKey: Int = 0) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         Text(budget.budgetName, style = MaterialTheme.typography.titleMedium)
                         Text(row.categoryName, style = MaterialTheme.typography.bodySmall)
+                        if (!row.isValidCategory) Text("This budget is linked to an inactive, non-expense or group ledger. Actual spending is excluded until you edit the budget and select an active expense ledger.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                         Text(
                             "₹${formatBudgetAmount(row.spentPaise)} spent of ₹${formatBudgetAmount(budget.limitPaise)}",
                             style = MaterialTheme.typography.bodyMedium
@@ -314,6 +318,7 @@ fun BudgetScreen(externalRefreshKey: Int = 0) {
                         Text(
                             when {
                                 !budget.isActive -> "Archived"
+                                !row.isValidCategory -> "Invalid category — edit this budget to resume actuals"
                                 exceeded -> "Over budget by ₹${formatBudgetAmount(row.spentPaise - budget.limitPaise)}"
                                 alertReached -> "Alert: ${percent}% of budget used"
                                 else -> "${percent}% used • ${formatBudgetDate(budget.periodStart)} – ${formatBudgetDate(budget.periodEnd)}"

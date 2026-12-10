@@ -32,6 +32,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.data.repository.GeneralLedgerRepository
+import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
+import com.acctnaveen.familyaccounting.domain.accounting.AccountSubType
+import com.acctnaveen.familyaccounting.domain.accounting.AccountingRules
 import com.acctnaveen.familyaccounting.domain.reporting.ExpenseAnalysisCalculator
 import com.acctnaveen.familyaccounting.domain.reporting.ExpenseAnalysisRow
 import kotlinx.coroutines.CancellationException
@@ -61,6 +65,7 @@ fun ExpenseAnalysisScreen(refreshKey: Int = 0) {
     var expenseRows by remember { mutableStateOf<List<ExpenseAnalysisRow>>(emptyList()) }
     var paymentRows by remember { mutableStateOf<List<ExpenseAnalysisRow>>(emptyList()) }
     var validatedLines by remember { mutableStateOf<List<com.acctnaveen.familyaccounting.data.local.projection.PostedGlLine>>(emptyList()) }
+    var reportLedgers by remember { mutableStateOf<List<LedgerEntity>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
     var exportMessage by remember { mutableStateOf("") }
@@ -78,11 +83,12 @@ fun ExpenseAnalysisScreen(refreshKey: Int = 0) {
             // displayed ledger row can show its true cumulative running balance.
             val integrity = repository.getValidatedPostedLines(toDateInclusive = end)
             validatedLines = integrity.validLines
+            reportLedgers = DatabaseProvider.getDatabase(context.applicationContext).ledgerDao().getAll()
             val periodLines = integrity.validLines.filter {
                 val date = it.postingDate ?: return@filter false
                 date in start..end
             }
-            val result = calculator.calculate(periodLines)
+            val result = calculator.calculate(periodLines, reportLedgers)
             expenseRows = result.expenseRows
             paymentRows = result.paymentRows
             integrityWarningCount = integrity.issues.size
@@ -104,8 +110,8 @@ fun ExpenseAnalysisScreen(refreshKey: Int = 0) {
         .mapValues { (_, rows) -> rows.fold(0L) { total, row -> Math.addExact(total, row.amountPaise) } }
         .toList().sortedByDescending { it.second }
 
-    val historyRows = remember(validatedLines, visibleRows, selectedTab) {
-        buildExpenseHistoryRows(validatedLines, visibleRows, selectedTab == 0)
+    val historyRows = remember(validatedLines, visibleRows, selectedTab, reportLedgers) {
+        buildExpenseHistoryRows(validatedLines, visibleRows, selectedTab == 0, reportLedgers)
     }
 
     Column(
@@ -211,11 +217,13 @@ private fun formatDate(value: Long): String =
 private fun buildExpenseHistoryRows(
     allValidatedLines: List<com.acctnaveen.familyaccounting.data.local.projection.PostedGlLine>,
     reportRows: List<ExpenseAnalysisRow>,
-    isExpense: Boolean
+    isExpense: Boolean,
+    ledgers: List<LedgerEntity>
 ): List<StandardLedgerHistoryRow> {
     if (reportRows.isEmpty() || allValidatedLines.isEmpty()) return emptyList()
     val reportKeys = reportRows.map { it.voucherId to if (isExpense) it.category else it.merchant }.toSet()
     val linesByEntry = allValidatedLines.groupBy { it.entryId }
+    val ledgersById = ledgers.associateBy { it.ledgerId }
     val ordered = allValidatedLines.sortedWith(
         compareBy<com.acctnaveen.familyaccounting.data.local.projection.PostedGlLine> { it.postingDate ?: Long.MIN_VALUE }
             .thenBy { it.postingSequence ?: Long.MAX_VALUE }
@@ -239,11 +247,10 @@ private fun buildExpenseHistoryRows(
                 line.accountType.equals("COST", true)
         } else {
             line.accountType.equals("LIABILITY", true) &&
-                !ledgerName.contains("credit card", true) &&
-                !ledgerName.contains("loan", true) &&
-                !ledgerName.contains("borrow", true) &&
-                !ledgerName.contains("emi", true) &&
-                !ledgerName.contains("bank overdraft", true)
+                when (ledgersById[line.ledgerId]?.let(AccountingRules::subTypeOf)) {
+                    AccountSubType.PAYABLE, AccountSubType.GENERAL -> true
+                    else -> false
+                }
         }
         isTargetLedger && reportKeys.any { (id, targetName) ->
             id == voucherId && targetName.equals(ledgerName, true)
