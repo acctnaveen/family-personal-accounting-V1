@@ -52,6 +52,7 @@ import androidx.navigation.compose.rememberNavController
 import com.acctnaveen.familyaccounting.feature.accounts.AccountsScreen
 import com.acctnaveen.familyaccounting.feature.dashboard.DashboardScreen
 import com.acctnaveen.familyaccounting.feature.reports.ReportsHubScreen
+import com.acctnaveen.familyaccounting.feature.reports.MoneyOutflowAnalysisScreen
 import com.acctnaveen.familyaccounting.feature.settings.SettingsScreen
 import com.acctnaveen.familyaccounting.feature.settings.ContactUsScreen
 import com.acctnaveen.familyaccounting.feature.transactions.TransactionsScreen
@@ -128,6 +129,7 @@ fun NavigationGraph(
     var transactionsRefreshKey by remember { mutableIntStateOf(0) }
     var accountsRefreshKey by remember { mutableIntStateOf(0) }
     var reportsRefreshKey by remember { mutableIntStateOf(0) }
+    var moneyOutflowRefreshKey by remember { mutableIntStateOf(0) }
     var openSmsReviewRequested by remember { mutableStateOf(false) }
     var showGlobalSearch by remember { mutableStateOf(false) }
     LaunchedEffect(currentRoute) {
@@ -135,6 +137,7 @@ fun NavigationGraph(
         if (currentRoute == NavRoute.Transactions.route) transactionsRefreshKey++
         if (currentRoute == NavRoute.Accounts.route) accountsRefreshKey++
         if (currentRoute == NavRoute.Reports.route) reportsRefreshKey++
+        if (currentRoute == NavRoute.MoneyOutflow.route) moneyOutflowRefreshKey++
     }
 
     val pageTitle = when (currentRoute) {
@@ -142,6 +145,7 @@ fun NavigationGraph(
         NavRoute.Transactions.route -> "Activity"
         NavRoute.Accounts.route -> "Accounts"
         NavRoute.Reports.route -> "Reports Centre"
+        NavRoute.MoneyOutflow.route -> "Money Outflow Analysis"
         NavRoute.Settings.route -> "Settings"
         NavRoute.ContactUs.route -> "Contact Us"
         else -> "Overview"
@@ -246,6 +250,9 @@ fun NavigationGraph(
                     },
                     onOpenReports = {
                         navController.navigate(NavRoute.Reports.route) { launchSingleTop = true }
+                    },
+                    onOpenMoneyOutflow = {
+                        navController.navigate(NavRoute.MoneyOutflow.route) { launchSingleTop = true }
                     }
                 )
             }
@@ -256,6 +263,9 @@ fun NavigationGraph(
             ) }
             composable(NavRoute.Accounts.route) { AccountsScreen(externalRefreshKey = accountsRefreshKey) }
             composable(NavRoute.Reports.route) { ReportsHubScreen(refreshKey = reportsRefreshKey) }
+            composable(NavRoute.MoneyOutflow.route) {
+                MoneyOutflowAnalysisScreen(refreshKey = moneyOutflowRefreshKey)
+            }
             composable(NavRoute.Settings.route) {
                 SettingsScreen(
                     isDarkTheme = isDarkTheme,
