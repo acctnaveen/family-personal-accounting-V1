@@ -65,6 +65,8 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.first
 import com.acctnaveen.familyaccounting.domain.accounting.ChartOfAccountsSeeder
+import com.acctnaveen.familyaccounting.domain.reporting.MoneyOutflowCalculator
+import com.acctnaveen.familyaccounting.domain.reporting.MoneyOutflowReport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.math.BigDecimal
@@ -116,7 +118,8 @@ private data class DashboardData(
     val draftsAwaitingReview: Int = 0,
     val possibleDuplicateDrafts: Int = 0,
     val bankAccounts: List<DashboardBankAccount> = emptyList(),
-    val recentActivities: List<DashboardActivity> = emptyList()
+    val recentActivities: List<DashboardActivity> = emptyList(),
+    val moneyOutflowReport: MoneyOutflowReport? = null
 ) {
     val periodSurplusPaise: Long
         get() = periodIncomePaise - periodExpensePaise
@@ -139,7 +142,8 @@ fun DashboardScreen(
     onAddTransaction: () -> Unit = {},
     onOpenSmsReview: () -> Unit = {},
     onOpenAccounts: () -> Unit = {},
-    onOpenReports: () -> Unit = {}
+    onOpenReports: () -> Unit = {},
+    onOpenMoneyOutflow: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var dashboardData by remember { mutableStateOf<DashboardData?>(null) }
@@ -230,6 +234,26 @@ fun DashboardScreen(
                             postingDate in rangeStartMillis..asOfDate
                         }
                         val postedLines = integrity.validLines
+                        val bankAccounts = database.bankAccountDao().getAllForLookup()
+                            .filter { it.isActive }
+                        // Home's money-utilisation summary is month-to-date and independent
+                        // of the Income/Expense card's selected date filter.
+                        val outflowToday = LocalDate.now(indiaZone)
+                        val outflowStart = outflowToday.withDayOfMonth(1)
+                            .atStartOfDay(indiaZone).toInstant().toEpochMilli()
+                        val outflowAsOf = System.currentTimeMillis()
+                        val outflowSnapshot = if (asOfDate >= outflowAsOf) {
+                            integrity
+                        } else {
+                            ledgerRepository.getValidatedPostedLines(toDateInclusive = outflowAsOf)
+                        }
+                        val moneyOutflowReport = MoneyOutflowCalculator().calculate(
+                            postedLines = outflowSnapshot.validLines,
+                            ledgers = ledgers,
+                            fromDateInclusive = outflowStart,
+                            toDateInclusive = outflowAsOf,
+                            linkedBankLedgerIds = bankAccounts.mapNotNull { it.ledgerId }.toSet()
+                        )
                         // Only integrity-validated posted lines may drive dashboard
                         // balances, bank comparisons and recent transaction amounts.
                         val journalLines = postedLines.map { line ->
@@ -241,8 +265,6 @@ fun DashboardScreen(
                                 creditAmountPaise = line.creditAmountPaise
                             )
                         }
-                        val bankAccounts = database.bankAccountDao().getAllForLookup()
-                            .filter { it.isActive }
                         val pendingDrafts = database.draftTransactionDao()
                             .getPendingForReview().first()
                         val allSmsDrafts = database.draftTransactionDao()
@@ -353,7 +375,8 @@ fun DashboardScreen(
                             draftsAwaitingReview = draftsAwaitingReview,
                             possibleDuplicateDrafts = possibleDuplicateDrafts,
                             bankAccounts = bankAccountSummaries,
-                            recentActivities = recentActivities
+                            recentActivities = recentActivities,
+                            moneyOutflowReport = moneyOutflowReport
                         )
                     }
                     dashboardData = result
@@ -589,6 +612,73 @@ fun DashboardScreen(
                         Text("↳", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onTertiaryContainer)
                         Text("SMS review", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onTertiaryContainer)
                         Text("${data.draftsAwaitingReview} waiting for review", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                    }
+                }
+            }
+
+            // A separate month-to-date utilisation view: expenses are not confused
+            // with assets, loans given or liability principal repayments.
+            data.moneyOutflowReport?.let { outflow ->
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("Money out this month", style = MaterialTheme.typography.titleLarge)
+                            Text("Actual cash and bank utilisation", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        TextButton(onClick = onOpenMoneyOutflow) { Text("View details") }
+                    }
+                    Card(
+                        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenMoneyOutflow),
+                        shape = RoundedCornerShape(22.dp)
+                    ) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text("TOTAL EXTERNAL OUTFLOW", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(
+                                        if (showBalances) formatRupees(outflow.totalOutflowPaise) else "₹ •••••",
+                                        style = MaterialTheme.typography.headlineSmall
+                                    )
+                                }
+                                Column(horizontalAlignment = androidx.compose.ui.Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text("Expenses", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(
+                                        if (showBalances) formatRupees(outflow.expenseOutflowPaise) else "₹ •••••",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = DebitColor
+                                    )
+                                }
+                            }
+                            androidx.compose.material3.HorizontalDivider()
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Non-expense use", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(
+                                    if (showBalances) formatRupees(outflow.nonExpenseOutflowPaise) else "₹ •••••",
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            }
+                            outflow.categories.take(3).forEach { category ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(category.category.title, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f), maxLines = 1)
+                                    Text(if (showBalances) formatRupees(category.amountPaise) else "₹ •••••", style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                            if (outflow.unclassifiedOutflowPaise > 0L) {
+                                Text(
+                                    "Some outflow needs classification review.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+                        }
                     }
                 }
             }
