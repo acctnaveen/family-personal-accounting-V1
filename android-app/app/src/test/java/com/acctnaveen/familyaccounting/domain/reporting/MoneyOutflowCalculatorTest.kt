@@ -1,0 +1,121 @@
+package com.acctnaveen.familyaccounting.domain.reporting
+
+import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
+import com.acctnaveen.familyaccounting.data.local.projection.PostedGlLine
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class MoneyOutflowCalculatorTest {
+    private val calculator = MoneyOutflowCalculator()
+    private val bank = ledger("bank", "ASSET", "BANK", "HDFC Bank")
+    private val cash = ledger("cash", "ASSET", "CASH", "Cash in Hand")
+    private val expense = ledger("expense", "EXPENSE", "EXPENSE", "Groceries")
+    private val asset = ledger("asset", "ASSET", "FIXED_ASSET", "Laptop")
+    private val receivable = ledger("receivable", "ASSET", "RECEIVABLE", "Loan to Friend")
+    private val loan = ledger("loan", "LIABILITY", "LOAN", "Home Loan")
+    private val card = ledger("card", "LIABILITY", "CREDIT_CARD", "Credit Card Outstanding")
+
+    @Test
+    fun classifiesExpenseAssetLoanRepaymentAndCardSettlementSeparately() {
+        val lines = listOf(
+            line("e-exp", "expense", debit = 1_000, date = 100),
+            line("e-exp", "bank", credit = 1_000, date = 100),
+            line("e-asset", "asset", debit = 2_000, date = 101),
+            line("e-asset", "bank", credit = 2_000, date = 101),
+            line("e-loan", "receivable", debit = 3_000, date = 102),
+            line("e-loan", "bank", credit = 3_000, date = 102),
+            line("e-repay", "loan", debit = 4_000, date = 103),
+            line("e-repay", "bank", credit = 4_000, date = 103),
+            line("e-card", "card", debit = 5_000, date = 104),
+            line("e-card", "bank", credit = 5_000, date = 104)
+        )
+        val result = calculator.calculate(
+            lines, listOf(bank, expense, asset, receivable, loan, card), 100, 104
+        )
+        assertEquals(15_000L, result.totalOutflowPaise)
+        assertEquals(1_000L, result.expenseOutflowPaise)
+        assertEquals(14_000L, result.nonExpenseOutflowPaise)
+        assertEquals(1_000L, result.categories.single { it.category == MoneyOutflowCategory.EXPENSES }.amountPaise)
+        assertEquals(2_000L, result.categories.single { it.category == MoneyOutflowCategory.ASSET_PURCHASES }.amountPaise)
+        assertEquals(3_000L, result.categories.single { it.category == MoneyOutflowCategory.LOANS_GIVEN }.amountPaise)
+        assertEquals(4_000L, result.categories.single { it.category == MoneyOutflowCategory.LOAN_REPAYMENT }.amountPaise)
+        assertEquals(5_000L, result.categories.single { it.category == MoneyOutflowCategory.CARD_SETTLEMENT }.amountPaise)
+        assertTrue(result.isReconciled)
+    }
+
+    @Test
+    fun excludesTransferBetweenCashAndBank() {
+        val result = calculator.calculate(
+            listOf(
+                line("transfer", "cash", debit = 2_500, date = 100),
+                line("transfer", "bank", credit = 2_500, date = 100)
+            ),
+            listOf(bank, cash), 100, 100
+        )
+        assertEquals(0L, result.totalOutflowPaise)
+        assertTrue(result.isReconciled)
+    }
+
+    @Test
+    fun keepsUnknownCounterpartVisibleAsUnclassified() {
+        val unknown = ledger("other", "ASSET", "GENERAL", "Other Asset")
+        val result = calculator.calculate(
+            listOf(
+                line("unknown", "other", debit = 700, date = 100),
+                line("unknown", "bank", credit = 700, date = 100)
+            ),
+            listOf(bank, unknown), 100, 100
+        )
+        assertEquals(700L, result.unclassifiedOutflowPaise)
+        assertEquals(700L, result.totalOutflowPaise)
+        assertTrue(result.isReconciled)
+    }
+
+    @Test
+    fun excludesRowsOutsideSelectedDateRange() {
+        val result = calculator.calculate(
+            listOf(
+                line("before", "expense", debit = 300, date = 99),
+                line("before", "bank", credit = 300, date = 99),
+                line("inside", "expense", debit = 500, date = 100),
+                line("inside", "bank", credit = 500, date = 100)
+            ),
+            listOf(bank, expense), 100, 100
+        )
+        assertEquals(500L, result.totalOutflowPaise)
+    }
+
+    private fun ledger(id: String, type: String, subtype: String, name: String) =
+        LedgerEntity(
+            ledgerId = id,
+            ledgerCode = id,
+            ledgerName = name,
+            accountType = type,
+            accountSubType = subtype
+        )
+
+    private fun line(
+        entry: String,
+        ledgerId: String,
+        debit: Long = 0,
+        credit: Long = 0,
+        date: Long
+    ) = PostedGlLine(
+        lineId = "$entry-$ledgerId",
+        entryId = entry,
+        ledgerId = ledgerId,
+        debitAmountPaise = debit,
+        creditAmountPaise = credit,
+        postingDate = date,
+        postingSequence = date,
+        voucherId = "voucher-$entry",
+        financialYearId = "FY",
+        voucherNumber = "V-$entry",
+        voucherType = "PAYMENT",
+        voucherNarration = entry,
+        ledgerName = ledgerId,
+        accountType = null,
+        ledgerIsActive = true
+    )
+}
