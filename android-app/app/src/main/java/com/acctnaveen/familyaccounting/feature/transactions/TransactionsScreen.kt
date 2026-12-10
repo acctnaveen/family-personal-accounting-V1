@@ -71,66 +71,68 @@ private data class VoucherLineInput(
 @Composable
 fun TransactionsScreen(
     externalRefreshKey: Int = 0,
-    openSmsReview: Boolean = false,
-    onSmsReviewOpened: () -> Unit = {},
+    onOpenQuickAdd: () -> Unit = {},
+    onOpenVoucherForm: () -> Unit = {},
+    onOpenVoucherHistory: () -> Unit = {},
+    onOpenSmsReview: () -> Unit = {}
 ) {
-    var selectedTab by rememberSaveable { mutableStateOf(1) }
-    var childRefreshKey by remember { mutableStateOf(0) }
-
-    LaunchedEffect(openSmsReview) {
-        if (openSmsReview) {
-            selectedTab = 3
-            onSmsReviewOpened()
-        }
-    }
-
-    LaunchedEffect(externalRefreshKey, selectedTab) {
-        childRefreshKey++
-    }
-
-    Column(modifier = Modifier.fillMaxSize()) {
-
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
         FinanceScreenHero(
             eyebrow = "Activity • Vouchers • SMS automation",
-            title = "Activity & SMS Review",
-            description = "Add entries, review imported transactions and inspect your complete voucher history.",
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+            title = "Activity Centre",
+            description = "Choose one task. Each workflow opens on its own full-screen workspace so forms and transaction details have the space they need."
         )
-
-        ScrollableTabRow(selectedTabIndex = selectedTab) {
-            Tab(
-                selected = selectedTab == 0,
-                onClick = { selectedTab = 0 },
-                text = { Text("Quick Add") }
-            )
-            Tab(
-                selected = selectedTab == 1,
-                onClick = { selectedTab = 1 },
-                text = { Text("Voucher Form") }
-            )
-            Tab(
-                selected = selectedTab == 2,
-                onClick = { selectedTab = 2 },
-                text = { Text("Voucher History") }
-            )
-            Tab(
-                selected = selectedTab == 3,
-                onClick = { selectedTab = 3 },
-                text = { Text("SMS Review") }
-            )
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Quick Add", style = MaterialTheme.typography.titleLarge)
+                Text("Record a normal expense, income, transfer or other supported quick transaction.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Button(onClick = onOpenQuickAdd, modifier = Modifier.fillMaxWidth()) { Text("Open Quick Add") }
+            }
         }
-
-        when (selectedTab) {
-            0 -> QuickEntryScreen(externalRefreshKey = childRefreshKey)
-            1 -> NewVoucherScreen(externalRefreshKey = childRefreshKey)
-            2 -> VoucherHistoryScreen(externalRefreshKey = childRefreshKey)
-            3 -> SmsReviewScreen()
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("New Voucher", style = MaterialTheme.typography.titleLarge)
+                Text("Create a receipt, payment, contra or journal voucher with full debit-credit entry controls.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Button(onClick = onOpenVoucherForm, modifier = Modifier.fillMaxWidth()) { Text("Create Voucher") }
+            }
+        }
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Voucher History", style = MaterialTheme.typography.titleLarge)
+                Text("Search posted vouchers, inspect ledger lines and open correction or reversal workflows.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedButton(onClick = onOpenVoucherHistory, modifier = Modifier.fillMaxWidth()) { Text("Open Voucher History") }
+            }
+        }
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("SMS & UPI Review", style = MaterialTheme.typography.titleLarge)
+                Text("Review original bank messages, verify suggested ledgers and post confirmed transactions.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Button(onClick = onOpenSmsReview, modifier = Modifier.fillMaxWidth()) { Text("Review SMS Transactions") }
+            }
         }
     }
 }
 
 @Composable
-private fun NewVoucherScreen(externalRefreshKey: Int = 0) {
+fun NewVoucherScreen(externalRefreshKey: Int = 0) {
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
