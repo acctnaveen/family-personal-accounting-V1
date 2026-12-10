@@ -3,6 +3,7 @@ package com.acctnaveen.familyaccounting.domain.accounting
 import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
+import com.acctnaveen.familyaccounting.domain.accounting.AccountSubType
 
 enum class CashFlowCategory {
     OPERATING,
@@ -383,30 +384,12 @@ class CashFlowCalculator {
     private fun isCashOrBankLedger(
         ledger: LedgerEntity
     ): Boolean {
-
-        if (ledger.accountType.trim().uppercase() !in setOf("ASSET", "ASSETS")) {
-            return false
-        }
-
-        val name = ledger.ledgerName
-            .trim()
-            .uppercase()
-
-        val keywords = listOf(
-            "CASH",
-            "BANK",
-            "CURRENT ACCOUNT",
-            "SAVINGS ACCOUNT",
-            "PETTY CASH",
-            "UPI",
-            "WALLET",
-            "CASH IN HAND",
-            "CASH AT BANK"
+        if (ledger.accountType.trim().uppercase() !in setOf("ASSET", "ASSETS")) return false
+        // Explicit COA subtype supports custom ledger names. AccountingRules
+        // retains legacy code/name inference for older ledgers.
+        return AccountingRules.subTypeOf(ledger) in setOf(
+            AccountSubType.CASH, AccountSubType.BANK, AccountSubType.WALLET
         )
-
-        return keywords.any { keyword ->
-            name.contains(keyword)
-        }
     }
 
     /**
