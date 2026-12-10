@@ -112,6 +112,18 @@ class BudgetUsageCalculatorTest {
     }
 
     @Test
+    fun costAccountTypeIsAcceptedAsExpenseBudgetCategory() {
+        val cost = LedgerEntity("cost-ledger", "5901", "Direct Cost", "COST")
+        val result = BudgetUsageCalculator().calculate(
+            budgets = listOf(budget().copy(categoryLedgerId = "cost-ledger")),
+            ledgers = listOf(cost),
+            validatedLines = listOf(line("cost", ledgerId = "cost-ledger", date = 150L, debit = 2_500L))
+        ).single()
+        assertEquals(true, result.isValidCategory)
+        assertEquals(2_500L, result.spentPaise)
+    }
+
+    @Test
     fun rejectsInvalidBudgetPeriodAndNonPositiveLimit() {
         val calculator = BudgetUsageCalculator()
         val ledgers = listOf(LedgerEntity("groceries", "5001", "Groceries", "EXPENSE"))
