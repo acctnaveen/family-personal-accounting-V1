@@ -166,7 +166,8 @@ fun NavigationGraph(
                 NavRoute.NewVoucher.route,
                 NavRoute.VoucherHistory.route,
                 NavRoute.SmsReview.route,
-                NavRoute.Reports.route
+                NavRoute.Reports.route,
+                NavRoute.MoneyOutflow.route
             )
             TopAppBar(
                 title = {
@@ -210,7 +211,8 @@ fun NavigationGraph(
                     NavRoute.NewVoucher.route,
                     NavRoute.VoucherHistory.route,
                     NavRoute.SmsReview.route,
-                    NavRoute.Reports.route
+                    NavRoute.Reports.route,
+                    NavRoute.MoneyOutflow.route
                 )
             ) {
                 NavigationBar(
