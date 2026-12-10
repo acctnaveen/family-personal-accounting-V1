@@ -110,7 +110,7 @@ fun ExpenseAnalysisScreen(refreshKey: Int = 0) {
         .mapValues { (_, rows) -> rows.fold(0L) { total, row -> Math.addExact(total, row.amountPaise) } }
         .toList().sortedByDescending { it.second }
 
-    val historyRows = remember(validatedLines, visibleRows, selectedTab) {
+    val historyRows = remember(validatedLines, visibleRows, selectedTab, reportLedgers) {
         buildExpenseHistoryRows(validatedLines, visibleRows, selectedTab == 0, reportLedgers)
     }
 
