@@ -86,6 +86,17 @@ class MoneyOutflowCalculator {
             .groupBy { it.entryId }
             .values
             .forEach entryLoop@ { entryLines ->
+                // Opening positions and year-end closing journals change the
+                // balance-sheet starting point; they are never cash utilisation.
+                // Inspect the whole entry before any cash-flow classification so
+                // a missing/odd first line cannot leak an opening balance into
+                // Unclassified Outflow.
+                if (entryLines.any { line ->
+                        line.voucherType.equals("OPENING_BALANCE", ignoreCase = true) ||
+                            line.voucherType.equals("YEAR_END_CLOSE", ignoreCase = true)
+                    }
+                ) return@entryLoop
+
                 val cashLines = entryLines.filter { it.ledgerId in cashEquivalentIds }
                 if (cashLines.isEmpty()) return@entryLoop
 
@@ -111,7 +122,6 @@ class MoneyOutflowCalculator {
                 }
 
                 val first = entryLines.first()
-                if (first.voucherType.equals("OPENING_BALANCE", true) || first.voucherType.equals("YEAR_END_CLOSE", true)) return@entryLoop
                 val date = first.postingDate ?: return@entryLoop
                 val voucherNumber = first.voucherNumber.orEmpty()
                 val narration = first.voucherNarration.orEmpty()

@@ -51,6 +51,7 @@ import kotlinx.coroutines.withContext
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.UUID
@@ -234,8 +235,16 @@ private fun OpeningBalanceEntryForm(initialLedgerId: String? = null, onBack: () 
         mutableStateOf(false)
     }
 
+    // DatePicker uses UTC-midnight milliseconds. Keep the default calendar
+    // date aligned with India so the displayed/effective date cannot roll back
+    // to the previous day during the early IST hours.
     var openingDate by remember {
-        mutableStateOf(System.currentTimeMillis())
+        mutableStateOf(
+            LocalDate.now(IndianDateTime.zone)
+                .atStartOfDay(ZoneOffset.UTC)
+                .toInstant()
+                .toEpochMilli()
+        )
     }
 
     var datePickerState by remember {
@@ -383,13 +392,20 @@ private fun OpeningBalanceEntryForm(initialLedgerId: String? = null, onBack: () 
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(
-                "Opening Date: ${
+                "Opening Balance As Of: ${
                     Instant.ofEpochMilli(openingDate)
                         .atZone(ZoneOffset.UTC)
                         .toLocalDate()
                 }"
             )
         }
+        Text(
+            "Enter the date these balances become the starting position in your books. " +
+                "Example: 30 Nov closing balance becomes 1 Dec opening balance. " +
+                "This is an opening position, not a bank payment or money-out transaction.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
 
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

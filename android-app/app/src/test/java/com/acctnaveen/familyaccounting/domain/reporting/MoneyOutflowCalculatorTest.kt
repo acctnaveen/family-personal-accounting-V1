@@ -73,6 +73,42 @@ class MoneyOutflowCalculatorTest {
     }
 
     @Test
+    fun excludesOpeningBalanceEntriesForDebitAndCreditBankPositions() {
+        val equity = ledger("opening-equity", "EQUITY", "EQUITY", "Opening Balance Equity")
+        val result = calculator.calculate(
+            listOf(
+                // Normal positive bank opening balance.
+                line("opening-debit", "bank", debit = 8_000, date = 100, voucherType = "OPENING_BALANCE"),
+                line("opening-debit", "opening-equity", credit = 8_000, date = 100, voucherType = "OPENING_BALANCE"),
+                // Credit/overdrawn bank opening position would look like cash outflow
+                // if voucher type were not excluded before classification.
+                line("opening-credit", "bank", credit = 2_000, date = 100, voucherType = "OPENING_BALANCE"),
+                line("opening-credit", "opening-equity", debit = 2_000, date = 100, voucherType = "OPENING_BALANCE")
+            ),
+            listOf(bank, equity), 100, 100
+        )
+        assertEquals(0L, result.totalOutflowPaise)
+        assertEquals(0L, result.unclassifiedOutflowPaise)
+        assertTrue(result.transactions.isEmpty())
+        assertTrue(result.isReconciled)
+    }
+
+    @Test
+    fun excludesYearEndClosingEntriesFromMoneyOutflow() {
+        val equity = ledger("closing-equity", "EQUITY", "EQUITY", "Retained Earnings")
+        val result = calculator.calculate(
+            listOf(
+                line("year-close", "bank", credit = 1_500, date = 100, voucherType = "YEAR_END_CLOSE"),
+                line("year-close", "closing-equity", debit = 1_500, date = 100, voucherType = "YEAR_END_CLOSE")
+            ),
+            listOf(bank, equity), 100, 100
+        )
+        assertEquals(0L, result.totalOutflowPaise)
+        assertTrue(result.transactions.isEmpty())
+        assertTrue(result.isReconciled)
+    }
+
+    @Test
     fun excludesRowsOutsideSelectedDateRange() {
         val result = calculator.calculate(
             listOf(
@@ -100,7 +136,8 @@ class MoneyOutflowCalculatorTest {
         ledgerId: String,
         debit: Long = 0,
         credit: Long = 0,
-        date: Long
+        date: Long,
+        voucherType: String = "PAYMENT"
     ) = PostedGlLine(
         lineId = "$entry-$ledgerId",
         entryId = entry,
@@ -112,7 +149,7 @@ class MoneyOutflowCalculatorTest {
         voucherId = "voucher-$entry",
         financialYearId = "FY",
         voucherNumber = "V-$entry",
-        voucherType = "PAYMENT",
+        voucherType = voucherType,
         voucherNarration = entry,
         ledgerName = ledgerId,
         accountType = null,
