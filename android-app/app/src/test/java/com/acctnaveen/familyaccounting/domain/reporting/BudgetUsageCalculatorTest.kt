@@ -80,6 +80,38 @@ class BudgetUsageCalculatorTest {
     }
 
     @Test
+    fun nonExpenseInactiveAndGroupLedgersAreExcludedFromActuals() {
+        val expense = LedgerEntity("groceries", "5001", "Groceries", "EXPENSE")
+        val asset = LedgerEntity("asset", "1100", "Savings", "ASSET")
+        val inactiveExpense = LedgerEntity("inactive", "5002", "Old Expense", "EXPENSE", isActive = false)
+        val expenseGroup = LedgerEntity("expense-group", "5000", "Expenses", "EXPENSE")
+        val child = LedgerEntity("child", "5003", "Child Expense", "EXPENSE", parentLedgerId = "expense-group")
+        val budgets = listOf(
+            budget().copy(budgetId = "valid", categoryLedgerId = "groceries"),
+            budget().copy(budgetId = "asset-budget", categoryLedgerId = "asset"),
+            budget().copy(budgetId = "inactive-budget", categoryLedgerId = "inactive"),
+            budget().copy(budgetId = "group-budget", categoryLedgerId = "expense-group")
+        )
+        val results = BudgetUsageCalculator().calculate(
+            budgets = budgets,
+            ledgers = listOf(expense, asset, inactiveExpense, expenseGroup, child),
+            validatedLines = listOf(
+                line("expense", ledgerId = "groceries", date = 150L, debit = 1_000L),
+                line("asset", ledgerId = "asset", date = 150L, debit = 9_000L),
+                line("inactive", ledgerId = "inactive", date = 150L, debit = 8_000L),
+                line("group", ledgerId = "expense-group", date = 150L, debit = 7_000L)
+            )
+        )
+        assertEquals(1_000L, results.first { it.budget.budgetId == "valid" }.spentPaise)
+        assertEquals(true, results.first { it.budget.budgetId == "valid" }.isValidCategory)
+        listOf("asset-budget", "inactive-budget", "group-budget").forEach { id ->
+            val invalid = results.first { it.budget.budgetId == id }
+            assertEquals(0L, invalid.spentPaise)
+            assertEquals(false, invalid.isValidCategory)
+        }
+    }
+
+    @Test
     fun rejectsInvalidBudgetPeriodAndNonPositiveLimit() {
         val calculator = BudgetUsageCalculator()
         val ledgers = listOf(LedgerEntity("groceries", "5001", "Groceries", "EXPENSE"))
