@@ -73,7 +73,9 @@ fun MoneyOutflowAnalysisScreen(refreshKey: Int = 0) {
                 val database = DatabaseProvider.getDatabase(context.applicationContext)
                 val integrity = repository.getValidatedPostedLines(fromDateInclusive = start, toDateInclusive = end)
                 val ledgers = database.ledgerDao().getAll()
-                calculator.calculate(integrity.validLines, ledgers, start, end) to integrity.quarantinedEntryIds.size
+                val linkedBankLedgerIds = database.bankAccountDao().getAllForLookup()
+                    .filter { it.isActive }.mapNotNull { it.ledgerId }.toSet()
+                calculator.calculate(integrity.validLines, ledgers, start, end, linkedBankLedgerIds) to integrity.quarantinedEntryIds.size
             }
             report = result.first
             integrityIssueCount = result.second
