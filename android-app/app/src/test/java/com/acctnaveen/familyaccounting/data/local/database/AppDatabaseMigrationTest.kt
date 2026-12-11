@@ -41,9 +41,9 @@ class AppDatabaseMigrationTest {
 
     @Test
     fun everySupportedStartingVersionOneThroughTwentyThreeUpgradesToTwentyFourWithoutLosingCoreRows() {
-        for (startVersion in 1..22) {
+        for (startVersion in 1..23) {
             val context = ApplicationProvider.getApplicationContext<Context>()
-            val name = "migration-${startVersion}-to-23.db"
+            val name = "migration-${startVersion}-to-24.db"
             context.deleteDatabase(name)
 
             val legacyHelper = helper(
