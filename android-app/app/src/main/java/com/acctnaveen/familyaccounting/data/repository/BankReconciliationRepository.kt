@@ -44,6 +44,7 @@ class BankReconciliationRepository(context: Context) {
                 ?: throw IllegalArgumentException("Selected bank ledger was not found.")
             val allLedgers = database.ledgerDao().getAll()
             val linkedBankLedgerIds = database.bankAccountDao().getAllForLookup()
+                .filter { it.isActive }
                 .mapNotNull { it.ledgerId }
                 .toSet()
             val eligibleBankLedgerIds = BankLedgerSelector.select(
