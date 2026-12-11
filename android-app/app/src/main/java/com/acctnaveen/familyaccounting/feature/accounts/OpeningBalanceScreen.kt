@@ -752,7 +752,8 @@ private fun OpeningBalanceEntryForm(initialLedgerId: String? = null, onBack: () 
                         val entry = JournalEntryEntity(
                             entryId = entryId,
                             voucherId = voucherId,
-                            postingDate = localOpeningDate
+                            postingDate = localOpeningDate,
+                            sourceType = "OPENING_BALANCE"
                         )
                         pendingBalancingLineId = journalLines.firstOrNull {
                             it.ledgerId == selectedEquityId

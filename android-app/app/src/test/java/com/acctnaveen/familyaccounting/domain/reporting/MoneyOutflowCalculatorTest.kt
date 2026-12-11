@@ -45,6 +45,26 @@ class MoneyOutflowCalculatorTest {
     }
 
     @Test
+    fun positiveBankOpeningBalanceDebitAgainstEquityIsNeverAnOutflow() {
+        val equity = ledger("positive-opening-equity", "EQUITY", "EQUITY", "Opening Balance Equity")
+        val result = calculator.calculate(
+            listOf(
+                // Reproduce the UI metadata defect: Dr Bank / Cr Equity, but
+                // the persisted sourceType was left at JournalEntryEntity's default.
+                line("positive-opening", "bank", debit = 8_000, date = 100,
+                    voucherType = "OPENING_BALANCE", sourceType = "VOUCHER"),
+                line("positive-opening", "positive-opening-equity", credit = 8_000, date = 100,
+                    voucherType = "OPENING_BALANCE", sourceType = "VOUCHER")
+            ),
+            listOf(bank, equity), 100, 100
+        )
+        assertEquals(0L, result.totalOutflowPaise)
+        assertEquals(0L, result.unclassifiedOutflowPaise)
+        assertTrue(result.transactions.isEmpty())
+        assertTrue(result.isReconciled)
+    }
+
+    @Test
     fun excludesTransferBetweenCashAndBank() {
         val result = calculator.calculate(
             listOf(
