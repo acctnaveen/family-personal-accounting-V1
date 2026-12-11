@@ -16,7 +16,7 @@ import java.util.UUID
  */
 internal object VoucherLinkedSideEffectCoordinator {
 
-    private val loanPurposes = setOf("LOAN_REPAYMENT", "LOAN_RECOVERY", "EMI_PAYMENT")
+    private val loanPurposes = setOf("LOAN_REPAYMENT", "LOAN_RECOVERY", "EMI_PAYMENT", "LOAN_REPAYMENT_WITH_INTEREST")
 
     suspend fun reverse(
         database: AppDatabase,
@@ -229,7 +229,7 @@ internal object VoucherLinkedSideEffectCoordinator {
         purpose: String
     ): LoanEffect? {
         val loanDao = database.personalLoanAccountDao()
-        val expectedDirection = if (purpose in setOf("LOAN_REPAYMENT", "EMI_PAYMENT")) "TAKEN" else "GIVEN"
+        val expectedDirection = if (purpose in setOf("LOAN_REPAYMENT", "EMI_PAYMENT", "LOAN_REPAYMENT_WITH_INTEREST")) "TAKEN" else "GIVEN"
         val candidates = lines.map { it.ledgerId }.distinct().flatMap { ledgerId ->
             loanDao.findAllByLedgerIdAndPartyName(ledgerId, partyName)
         }.filter { it.loanDirection.equals(expectedDirection, ignoreCase = true) }
