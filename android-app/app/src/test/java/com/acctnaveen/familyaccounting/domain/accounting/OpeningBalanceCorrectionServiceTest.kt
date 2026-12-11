@@ -219,7 +219,8 @@ class OpeningBalanceCorrectionServiceTest {
             JournalEntryEntity(
                 entryId = "opening-original-entry",
                 voucherId = "opening-original",
-                postingDate = 1_700_000_000_000L
+                postingDate = 1_700_000_000_000L,
+                sourceType = "OPENING_BALANCE"
             )
         )
         database.journalLineDao().insertAll(
