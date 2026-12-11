@@ -63,7 +63,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
         CreditCardStatementEntity::class,
         CreditCardPaymentAllocationEntity::class
     ],
-    version = 23,
+    version = 24,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -401,6 +401,46 @@ abstract class AppDatabase : RoomDatabase() {
             override fun migrate(database: SupportSQLiteDatabase) {
                 // Keep invoice/cheque reference numbers distinct from bank UTR deduplication keys.
                 database.execSQL("ALTER TABLE vouchers ADD COLUMN referenceNumber TEXT")
+            }
+        }
+
+        val MIGRATION_23_24 = object : Migration(23, 24) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                // Persist the origin on the journal entry, not in a user-editable voucher label.
+                // Legacy rows are backfilled from their existing voucher type exactly once.
+                database.execSQL(
+                    "ALTER TABLE journal_entries ADD COLUMN sourceType TEXT NOT NULL DEFAULT 'VOUCHER'"
+                )
+                database.execSQL(
+                    """
+                    UPDATE journal_entries
+                    SET sourceType = 'OPENING_BALANCE'
+                    WHERE EXISTS (
+                        SELECT 1
+                        FROM vouchers AS v
+                        WHERE v.voucherId = journal_entries.voucherId
+                          AND UPPER(
+                              REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(
+                                  TRIM(v.voucherType), ' ', ''), '-', ''), '_', ''), '.', ''), '/', ''), ':', '')
+                          ) = 'OPENINGBALANCE'
+                    )
+                    """.trimIndent()
+                )
+                database.execSQL(
+                    """
+                    UPDATE journal_entries
+                    SET sourceType = 'YEAR_END_CLOSE'
+                    WHERE EXISTS (
+                        SELECT 1
+                        FROM vouchers AS v
+                        WHERE v.voucherId = journal_entries.voucherId
+                          AND UPPER(
+                              REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(
+                                  TRIM(v.voucherType), ' ', ''), '-', ''), '_', ''), '.', ''), '/', ''), ':', '')
+                          ) IN ('YEARENDCLOSE', 'YEAREND CLOSING')
+                    )
+                    """.trimIndent()
+                )
             }
         }
 
