@@ -127,7 +127,12 @@ object ChartOfAccountsSeeder {
                         ledgerName = definition.name,
                         accountType = definition.type,
                         parentLedgerId = desiredParentId,
-                        normalBalance = normalBalance
+                        normalBalance = normalBalance,
+                        cashFlowCategory = if (existing.cashFlowCategory.equals("AUTO", true)) {
+                            definition.defaultCashFlowCategory()
+                        } else {
+                            existing.cashFlowCategory
+                        }
                     )
                     if (canonical != existing) {
                         ledgerDao.update(canonical)
@@ -149,28 +154,24 @@ object ChartOfAccountsSeeder {
                     "LIABILITY", "EQUITY", "INCOME" -> "CREDIT"
                     else -> ""
                 },
-                cashFlowCategory = when {
-                    definition.type == "INCOME" || definition.type == "EXPENSE" -> "OPERATING"
-                    definition.type == "EQUITY" -> "FINANCING"
-                    definition.type == "ASSET" && (
-                        definition.code in setOf("1002", "1003", "1110", "1120") ||
-                            definition.parentCode in setOf("1002", "1003")
-                    ) -> "INVESTING"
-                    definition.type == "ASSET" && (
-                        definition.code == "1001" || definition.parentCode == "1001"
-                    ) -> "OPERATING"
-                    definition.type == "LIABILITY" && (
-                        definition.code == "2002" || definition.parentCode == "2002"
-                    ) -> "FINANCING"
-                    definition.type == "LIABILITY" && (
-                        definition.code == "2001" || definition.parentCode == "2001"
-                    ) -> "OPERATING"
-                    else -> "AUTO"
-                }
+                cashFlowCategory = definition.defaultCashFlowCategory()
             )
             ledgerDao.insert(ledger)
             existingByCode[definition.code] = ledger
         }
+    }
+
+    private fun Definition.defaultCashFlowCategory(): String = when {
+        type == "INCOME" || type == "EXPENSE" -> "OPERATING"
+        type == "EQUITY" -> "FINANCING"
+        type == "ASSET" && (
+            code in setOf("1002", "1003", "1110", "1120") ||
+                parentCode in setOf("1002", "1003")
+        ) -> "INVESTING"
+        type == "ASSET" && (code == "1001" || parentCode == "1001") -> "OPERATING"
+        type == "LIABILITY" && (code == "2002" || parentCode == "2002") -> "FINANCING"
+        type == "LIABILITY" && (code == "2001" || parentCode == "2001") -> "OPERATING"
+        else -> "AUTO"
     }
 
     private fun Definition.typeRootCode(): String = when (type) {
