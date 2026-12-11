@@ -81,7 +81,7 @@ class BackupRepository(context: Context) {
 
                 BackupFileModel(
                     backupFormatVersion = 5,
-                    databaseVersion = 25,
+                    databaseVersion = 26,
                     exportedAt = System.currentTimeMillis(),
 
                     ledgers = backupDao.getLedgers(),
@@ -221,7 +221,7 @@ class BackupRepository(context: Context) {
         val model = database.withTransaction {
             BackupFileModel(
                 backupFormatVersion = 5,
-                databaseVersion = 25,
+                databaseVersion = 26,
                 exportedAt = System.currentTimeMillis(),
                 ledgers = backupDao.getLedgers(),
                 vouchers = backupDao.getVouchers(),
