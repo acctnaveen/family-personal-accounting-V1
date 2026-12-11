@@ -47,7 +47,8 @@ class DraftTransactionPostingServiceTest {
                 ledgerId = BANK_LEDGER,
                 ledgerCode = "BANK001",
                 ledgerName = "Test Bank",
-                accountType = "ASSET"
+                accountType = "ASSET",
+                accountSubType = "BANK"
             )
         )
         database.ledgerDao().insert(
@@ -272,6 +273,49 @@ class DraftTransactionPostingServiceTest {
         assertEquals("POSTED", incoming?.status)
         assertEquals(1, database.journalEntryDao().getAll().size)
         assertAllPostedEntriesHaveFinancialYearMetadata()
+    }
+
+    @Test
+    fun contraPostingRejectsLinkedAssetWithExplicitFixedAssetSubtype() = runBlocking {
+        database.ledgerDao().insert(
+            LedgerEntity(
+                ledgerId = "fixed-bank-property",
+                ledgerCode = "BANKFIXED",
+                ledgerName = "Bank Property",
+                accountType = "ASSET",
+                accountSubType = "FIXED_ASSET"
+            )
+        )
+        database.bankAccountDao().insertIfNotExists(
+            BankAccountEntity("fixed-bank-account", "Test Bank", "1111", ledgerId = "fixed-bank-property")
+        )
+        database.bankAccountDao().insertIfNotExists(
+            BankAccountEntity("valid-bank-account", "Second Bank", "2222", ledgerId = BANK_LEDGER)
+        )
+        database.draftTransactionDao().insert(
+            draft("fixed-bank-outgoing", "DEBIT").copy(
+                bankName = "Test Bank", accountLast4 = "1111",
+                transactionReference = "UTR-FIXED-001", eventKind = "ACTUAL_DEBIT"
+            )
+        )
+        database.draftTransactionDao().insert(
+            draft("fixed-bank-incoming", "CREDIT").copy(
+                bankName = "Second Bank", accountLast4 = "2222",
+                transactionDate = 1_700_086_400_000L,
+                transactionReference = "UTR-FIXED-001", eventKind = "ACTUAL_CREDIT"
+            )
+        )
+
+        val result = service.postConfirmedContraPair(
+            context, "fixed-bank-outgoing", "fixed-bank-incoming",
+            "fixed-bank-property", BANK_LEDGER, userConfirmed = true
+        )
+
+        assertFalse(result.success)
+        assertTrue(result.message.contains("correctly classified Bank", ignoreCase = true))
+        assertTrue(database.voucherDao().getAll().isEmpty())
+        assertEquals("READY", database.draftTransactionDao().getById("fixed-bank-outgoing")?.status)
+        assertEquals("READY", database.draftTransactionDao().getById("fixed-bank-incoming")?.status)
     }
 
     @Test
@@ -754,6 +798,50 @@ class DraftTransactionPostingServiceTest {
         assertAllPostedEntriesHaveFinancialYearMetadata()
     }
 
+
+    @Test
+    fun emiPostingRejectsFixedAssetEvenWhenItsNameLooksLikeABank() = runBlocking {
+        database.ledgerDao().insert(
+            LedgerEntity(
+                ledgerId = "fixed-bank-property",
+                ledgerCode = "BANKFIXED",
+                ledgerName = "Bank Property",
+                accountType = "ASSET",
+                accountSubType = "FIXED_ASSET"
+            )
+        )
+        database.personalLoanAccountDao().insert(
+            PersonalLoanAccountEntity(
+                loanId = "fixed-bank-loan",
+                partyName = "HDFC Home Loan",
+                loanDirection = "TAKEN",
+                principalPaise = 100_000L,
+                outstandingPaise = 80_000L,
+                startDate = 1_700_000_000_000L,
+                linkedLedgerId = LOAN_LIABILITY_LEDGER
+            )
+        )
+        database.draftTransactionDao().insert(
+            draft("emi-fixed-bank", "DEBIT").copy(
+                eventKind = "ACTUAL_DEBIT",
+                suggestedPurpose = "EMI_PAYMENT",
+                confirmedPurpose = "EMI_PAYMENT",
+                requiresPurposeConfirmation = true,
+                merchantOrParty = "HDFC Home Loan"
+            )
+        )
+
+        val result = service.postEmiDraft(
+            context, "emi-fixed-bank", "fixed-bank-property", LOAN_LIABILITY_LEDGER,
+            EXPENSE_LEDGER, CHARGES_LEDGER,
+            principalPaise = 18_000L, interestPaise = 6_000L, chargesPaise = 1_000L
+        )
+
+        assertFalse(result.success)
+        assertTrue(result.message.contains("Bank ledger", ignoreCase = true))
+        assertTrue(database.voucherDao().getAll().isEmpty())
+        assertEquals(80_000L, database.personalLoanAccountDao().getById("fixed-bank-loan")?.outstandingPaise)
+    }
 
     @Test
     fun emiPostingUsesCorrectedSmsAmountPartyAndNarration() = runBlocking {

@@ -9,6 +9,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -32,6 +33,41 @@ class GeneralLedgerDaoTest {
     @After
     fun tearDown() {
         database.close()
+    }
+
+    @Test
+    fun observablePostedLinesAndEmptyEntriesTrackNewPostingRows() = runBlocking {
+        database.ledgerDao().insert(LedgerEntity("cash", "1001", "Cash", "ASSET"))
+        database.ledgerDao().insert(LedgerEntity("capital", "3001", "Capital", "EQUITY"))
+        assertTrue(database.generalLedgerDao().observePostedLines().first().isEmpty())
+
+        database.voucherDao().insert(
+            VoucherEntity("v-live", "JV-LIVE", "JOURNAL", 1_800_000_000_000L, "Live posting")
+        )
+        database.journalEntryDao().insert(
+            JournalEntryEntity("e-live", "v-live", 1_800_000_000_000L, financialYearId = "FY-2026")
+        )
+        database.journalLineDao().insertAll(
+            listOf(
+                JournalLineEntity("live-dr", "e-live", "cash", 500L, 0L),
+                JournalLineEntity("live-cr", "e-live", "capital", 0L, 500L)
+            )
+        )
+        val liveRows = database.generalLedgerDao().observePostedLines().first()
+        assertEquals(2, liveRows.size)
+        assertEquals(setOf("live-dr", "live-cr"), liveRows.map { it.lineId }.toSet())
+        assertTrue(database.generalLedgerDao().observeEntriesWithoutLines().first().isEmpty())
+
+        database.voucherDao().insert(
+            VoucherEntity("v-empty-live", "JV-EMPTY-LIVE", "JOURNAL", 1_800_000_000_001L, "Missing lines")
+        )
+        database.journalEntryDao().insert(
+            JournalEntryEntity("e-empty-live", "v-empty-live", 1_800_000_000_001L, financialYearId = "FY-2026")
+        )
+        assertEquals(
+            listOf("e-empty-live"),
+            database.generalLedgerDao().observeEntriesWithoutLines().first()
+        )
     }
 
     @Test
