@@ -23,6 +23,22 @@ object BankLedgerSelector {
         // for legacy ledgers created before subtype selection was available.
         fun subtypeAllowsBank(ledger: LedgerEntity): Boolean =
             ledger.accountSubType.trim().uppercase() in setOf("", "GENERAL", "BANK")
+
+        // A ledger cannot become a bank account merely because its name or
+        // subtype says BANK when it is nested below a Liability/Income group.
+        val ledgersById = activeLedgers.associateBy { it.ledgerId }
+        fun hasOnlyAssetAncestors(ledger: LedgerEntity): Boolean {
+            var parentId = ledger.parentLedgerId
+            val seen = mutableSetOf(ledger.ledgerId)
+            while (!parentId.isNullOrBlank()) {
+                if (!seen.add(parentId)) return false
+                val parent = ledgersById[parentId] ?: return false
+                if (!parent.accountType.equals("ASSET", ignoreCase = true)) return false
+                parentId = parent.parentLedgerId
+            }
+            return true
+        }
+
         val childrenByParent = activeLedgers
             .filter { !it.parentLedgerId.isNullOrBlank() }
             .groupBy { it.parentLedgerId!! }
@@ -62,7 +78,8 @@ object BankLedgerSelector {
                 ledger.ledgerId in bankLeafIds &&
                     ledger.ledgerId !in parentIds &&
                     ledger.accountType.equals("ASSET", ignoreCase = true) &&
-                    subtypeAllowsBank(ledger)
+                    subtypeAllowsBank(ledger) &&
+                    hasOnlyAssetAncestors(ledger)
             }
             .sortedBy { it.ledgerName.lowercase() }
     }
