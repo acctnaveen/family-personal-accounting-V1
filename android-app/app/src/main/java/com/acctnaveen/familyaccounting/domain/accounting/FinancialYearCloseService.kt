@@ -74,9 +74,13 @@ class FinancialYearCloseService(
                 // FY registry row has not yet been created. Detect it before
                 // generating a carry-forward voucher to prevent duplicate
                 // opening balances and accidental double counting.
+                val openingVoucherIds = database.journalEntryDao().getAll()
+                    .filter { it.sourceType.equals("OPENING_BALANCE", ignoreCase = true) }
+                    .map { it.voucherId }
+                    .toSet()
                 val allVouchers = database.voucherDao().getAll()
                 val preExistingNextYearOpening = allVouchers.firstOrNull { voucher ->
-                    voucher.voucherType.equals("OPENING_BALANCE", ignoreCase = true) &&
+                    voucher.voucherId in openingVoucherIds &&
                         voucher.voucherDate in expectedNextYear.startDate..expectedNextYear.endDate
                 }
                 require(preExistingNextYearOpening == null) {
@@ -156,8 +160,7 @@ class FinancialYearCloseService(
                 // balance-sheet snapshot. If no snapshot exists, closing is
                 // permitted only when this is the first recorded activity.
                 val openingCandidates = entriesThroughYearEnd.filter { entry ->
-                    val voucher = voucherMap[entry.voucherId]
-                    voucher?.voucherType.equals("OPENING_BALANCE", ignoreCase = true) &&
+                    entry.sourceType.equals("OPENING_BALANCE", ignoreCase = true) &&
                         entry.postingDate <= year.startDate
                 }
                 val latestOpeningDate = openingCandidates.maxOfOrNull { it.postingDate }
