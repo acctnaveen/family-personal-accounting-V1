@@ -113,6 +113,29 @@ class MoneyOutflowCalculatorTest {
     }
 
     @Test
+    fun persistedOpeningBalanceSourceOverridesMisleadingVoucherTypeAtAnyDateInRange() {
+        val equity = ledger("source-opening-equity", "EQUITY", "EQUITY", "Opening Balance Equity")
+        val result = calculator.calculate(
+            listOf(
+                // Source metadata is authoritative even if the voucher label resembles a payment.
+                line("source-ob-early", "bank", credit = 2_000, date = 100, voucherType = "PAYMENT", sourceType = "OPENING_BALANCE"),
+                line("source-ob-early", "source-opening-equity", debit = 2_000, date = 100, voucherType = "PAYMENT", sourceType = "OPENING_BALANCE"),
+                line("source-ob-late", "bank", credit = 3_000, date = 300, voucherType = "PAYMENT", sourceType = "OPENING_BALANCE"),
+                line("source-ob-late", "source-opening-equity", debit = 3_000, date = 300, voucherType = "PAYMENT", sourceType = "OPENING_BALANCE"),
+                // A genuine payment in the same selected period must remain reportable.
+                line("real-payment", "expense", debit = 700, date = 200, voucherType = "PAYMENT", sourceType = "VOUCHER"),
+                line("real-payment", "bank", credit = 700, date = 200, voucherType = "PAYMENT", sourceType = "VOUCHER")
+            ),
+            listOf(bank, expense, equity), 100, 300
+        )
+        assertEquals(700L, result.totalOutflowPaise)
+        assertEquals(0L, result.unclassifiedOutflowPaise)
+        assertEquals(1, result.transactions.size)
+        assertEquals("real-payment", result.transactions.single().entryId)
+        assertTrue(result.isReconciled)
+    }
+
+    @Test
     fun excludesYearEndClosingEntriesFromMoneyOutflow() {
         val equity = ledger("closing-equity", "EQUITY", "EQUITY", "Retained Earnings")
         val result = calculator.calculate(
@@ -156,7 +179,8 @@ class MoneyOutflowCalculatorTest {
         debit: Long = 0,
         credit: Long = 0,
         date: Long,
-        voucherType: String = "PAYMENT"
+        voucherType: String = "PAYMENT",
+        sourceType: String? = null
     ) = PostedGlLine(
         lineId = "$entry-$ledgerId",
         entryId = entry,
@@ -172,6 +196,7 @@ class MoneyOutflowCalculatorTest {
         voucherNarration = entry,
         ledgerName = ledgerId,
         accountType = null,
-        ledgerIsActive = true
+        ledgerIsActive = true,
+        sourceType = sourceType
     )
 }
