@@ -67,7 +67,8 @@ class CashFlowCalculator {
         lines: List<JournalLineEntity>,
         fromDateInclusive: Long? = null,
         toDateInclusive: Long? = null,
-        cashLedgerIds: Set<String>? = null
+        cashLedgerIds: Set<String>? = null,
+        voucherTypesById: Map<String, String> = emptyMap()
     ): CashFlowReport {
 
         require(
@@ -108,18 +109,28 @@ class CashFlowCalculator {
             it.entryId
         }
 
+        // Opening-balance and year-end-close journals establish or adjust
+        // the balance-sheet baseline; they are never period cash receipts/payments.
+        // Include them in the baseline even when their effective date equals (or
+        // falls inside) the selected report window, so the cash reconciliation
+        // remains independent of the period's genuine operating/investing flows.
+        val baselineEntryIds = entries.asSequence()
+            .filter { entry ->
+                (toDateInclusive == null || entry.postingDate <= toDateInclusive) &&
+                    isBaselineVoucher(voucherTypesById[entry.voucherId])
+            }
+            .map { it.entryId }
+            .toSet()
+
         val openingEntries = entries.filter { entry ->
-            fromDateInclusive != null &&
-                entry.postingDate < fromDateInclusive
+            (fromDateInclusive != null && entry.postingDate < fromDateInclusive) ||
+                entry.entryId in baselineEntryIds
         }
 
         val periodEntries = entries.filter { entry ->
-
-            (fromDateInclusive == null ||
-                entry.postingDate >= fromDateInclusive) &&
-
-                (toDateInclusive == null ||
-                    entry.postingDate <= toDateInclusive)
+            entry.entryId !in baselineEntryIds &&
+                (fromDateInclusive == null || entry.postingDate >= fromDateInclusive) &&
+                (toDateInclusive == null || entry.postingDate <= toDateInclusive)
         }
 
         val openingBalance = calculateCashBalance(
@@ -296,6 +307,14 @@ class CashFlowCalculator {
             openingBalanceEntryIds = openingBalanceEntryIds,
             closingBalanceEntryIds = closingBalanceEntryIds
         )
+    }
+
+    private fun isBaselineVoucher(voucherType: String?): Boolean {
+        val normalized = voucherType.orEmpty()
+            .trim()
+            .uppercase()
+            .replace(Regex("[^A-Z0-9]"), "")
+        return normalized in setOf("OPENINGBALANCE", "YEARENDCLOSE")
     }
 
     private fun calculateCashBalance(
