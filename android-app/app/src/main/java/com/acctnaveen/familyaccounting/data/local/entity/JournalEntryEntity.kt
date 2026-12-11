@@ -1,5 +1,6 @@
 package com.acctnaveen.familyaccounting.data.local.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -24,5 +25,9 @@ data class JournalEntryEntity(
     val reversalOfVoucherId: String? = null,
 
     /** Stable link from a corrected replacement entry to its original voucher. */
-    val correctsVoucherId: String? = null
+    val correctsVoucherId: String? = null,
+
+    /** Persisted origin of this journal entry; independent of editable voucher labels. */
+    @ColumnInfo(defaultValue = "'VOUCHER'")
+    val sourceType: String = "VOUCHER"
 )

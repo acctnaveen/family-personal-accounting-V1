@@ -147,7 +147,8 @@ class OpeningBalanceService {
             val entry = JournalEntryEntity(
                 entryId = entryId,
                 voucherId = voucherId,
-                postingDate = openingDate
+                postingDate = openingDate,
+                sourceType = "OPENING_BALANCE"
             )
 
             postingService.postVoucher(

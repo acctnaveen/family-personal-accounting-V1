@@ -120,7 +120,9 @@ class BackupJsonCodecTest {
                     voucherId = "VOUCHER-001",
                     postingDate = 1735776000000L,
                     financialYearId = "FY-2024",
-                    postingSequence = 1L
+                    postingSequence = 1L,
+                    // Source metadata must survive even when a voucher label is misleading.
+                    sourceType = "OPENING_BALANCE"
                 ),
                 JournalEntryEntity(
                     entryId = "ENTRY-CARD-PAY",
@@ -380,6 +382,18 @@ class BackupJsonCodecTest {
             7500000L,
             restored.bankStatementTransactions[1].balancePaise
         )
+    }
+
+    @Test
+    fun legacyBackupWithoutJournalSourceTypeInfersOpeningBalanceFromVoucherType() {
+        val json = JSONObject(BackupJsonCodec.toJson(sampleModel()))
+        json.put("databaseVersion", 23)
+        json.getJSONArray("vouchers").getJSONObject(0).put("voucherType", "OPENING BALANCE")
+        json.getJSONArray("journalEntries").getJSONObject(0).remove("sourceType")
+
+        val restored = BackupJsonCodec.fromJson(json.toString())
+
+        assertEquals("OPENING_BALANCE", restored.journalEntries.first().sourceType)
     }
 
     @Test

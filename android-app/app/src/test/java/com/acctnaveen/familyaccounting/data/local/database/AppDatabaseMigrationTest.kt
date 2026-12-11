@@ -35,14 +35,15 @@ class AppDatabaseMigrationTest {
         AppDatabase.MIGRATION_19_20,
         AppDatabase.MIGRATION_20_21,
         AppDatabase.MIGRATION_21_22,
-        AppDatabase.MIGRATION_22_23
+        AppDatabase.MIGRATION_22_23,
+        AppDatabase.MIGRATION_23_24
     ).associateBy { it.startVersion }
 
     @Test
-    fun everySupportedStartingVersionOneThroughTwentyTwoUpgradesToTwentyThreeWithoutLosingCoreRows() {
-        for (startVersion in 1..22) {
+    fun everySupportedStartingVersionOneThroughTwentyThreeUpgradesToTwentyFourWithoutLosingCoreRows() {
+        for (startVersion in 1..23) {
             val context = ApplicationProvider.getApplicationContext<Context>()
-            val name = "migration-${startVersion}-to-23.db"
+            val name = "migration-${startVersion}-to-24.db"
             context.deleteDatabase(name)
 
             val legacyHelper = helper(
@@ -55,6 +56,9 @@ class AppDatabaseMigrationTest {
                         db.execSQL("INSERT INTO vouchers VALUES ('V1','PAY-001','PAYMENT',1000,'Opening cash')")
                         db.execSQL("INSERT INTO journal_entries VALUES ('E1','V1',1000)")
                         db.execSQL("INSERT INTO journal_lines VALUES ('J1','E1','L1',5000,0)")
+                        db.execSQL("INSERT INTO vouchers VALUES ('VOB','OB-001','OPENING BALANCE',1000,'Legacy opening position')")
+                        db.execSQL("INSERT INTO journal_entries VALUES ('EOB','VOB',1000)")
+                        db.execSQL("INSERT INTO journal_lines VALUES ('JOB','EOB','L1',7000,0)")
                     }
 
                     override fun onUpgrade(
@@ -89,7 +93,7 @@ class AppDatabaseMigrationTest {
             val upgradedHelper = helper(
                 context,
                 name,
-                object : SupportSQLiteOpenHelper.Callback(23) {
+                object : SupportSQLiteOpenHelper.Callback(24) {
                     override fun onCreate(db: SupportSQLiteDatabase) {
                         createVersionOneSchema(db)
                     }
@@ -112,11 +116,20 @@ class AppDatabaseMigrationTest {
 
             try {
                 val upgraded = upgradedHelper.writableDatabase
-                assertEquals(23, upgraded.version)
+                assertEquals(24, upgraded.version)
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM ledgers WHERE ledgerId='L1'"))
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM vouchers WHERE voucherId='V1'"))
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM journal_entries WHERE entryId='E1'"))
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM journal_lines WHERE lineId='J1'"))
+                assertTrue(columns(upgraded, "journal_entries").contains("sourceType"))
+                upgraded.query("SELECT sourceType FROM journal_entries WHERE entryId='E1'").use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("VOUCHER", cursor.getString(0))
+                }
+                upgraded.query("SELECT sourceType FROM journal_entries WHERE entryId='EOB'").use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("OPENING_BALANCE", cursor.getString(0))
+                }
 
                 listOf(
                     "draft_transactions",

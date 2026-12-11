@@ -79,6 +79,13 @@ class VoucherCorrectionService(
                 if (originalEntries.isEmpty()) {
                     return@withTransaction failure("No journal entry exists for this voucher.")
                 }
+                val originalSourceTypes = originalEntries.map { it.sourceType }.distinct()
+                if (originalSourceTypes.size != 1) {
+                    return@withTransaction failure(
+                        "The original voucher has inconsistent journal source metadata. Reconcile its posting history before correcting it."
+                    )
+                }
+                val originalSourceType = originalSourceTypes.single()
 
                 val originalPostingDates = originalEntries.map { it.postingDate }.distinct()
                 if (originalPostingDates.size != 1) {
@@ -156,7 +163,8 @@ class VoucherCorrectionService(
                     entryId = reversalEntryId,
                     voucherId = reversalVoucherId,
                     postingDate = reversalDate,
-                    reversalOfVoucherId = originalVoucherId
+                    reversalOfVoucherId = originalVoucherId,
+                    sourceType = originalSourceType
                 )
                 val reversalLines = originalLines.map { line ->
                     JournalLineEntity(
@@ -196,7 +204,8 @@ class VoucherCorrectionService(
                     entryId = replacementEntryId,
                     voucherId = replacementVoucherId,
                     postingDate = replacementDate,
-                    correctsVoucherId = originalVoucherId
+                    correctsVoucherId = originalVoucherId,
+                    sourceType = originalSourceType
                 )
 
                 // Both records use the canonical validated posting boundary.

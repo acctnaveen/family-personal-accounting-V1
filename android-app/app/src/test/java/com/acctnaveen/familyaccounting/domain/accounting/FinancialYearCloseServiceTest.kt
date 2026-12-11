@@ -95,6 +95,8 @@ class FinancialYearCloseServiceTest {
         val openingEntry = database.journalEntryDao().getAll()
             .single { it.entryId == result.openingEntryId }
         assertEquals("YEAR_END_CLOSE", database.voucherDao().getById(closingEntry.voucherId)?.voucherType)
+        assertEquals("YEAR_END_CLOSE", closingEntry.sourceType)
+        assertEquals("OPENING_BALANCE", openingEntry.sourceType)
         assertEquals("FY-2026", closingEntry.financialYearId)
         assertEquals("FY-2027", openingEntry.financialYearId)
         assertTrue((closingEntry.postingSequence ?: 0L) > 0L)
