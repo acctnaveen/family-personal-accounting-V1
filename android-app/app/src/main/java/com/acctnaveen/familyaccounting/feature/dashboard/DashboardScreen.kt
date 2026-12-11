@@ -160,16 +160,20 @@ fun DashboardScreen(
     var selectedToDateMillis by rememberSaveable { mutableStateOf<Long?>(null) }
     var showFromDatePicker by rememberSaveable { mutableStateOf(false) }
     var showToDatePicker by rememberSaveable { mutableStateOf(false) }
-    var currentHour by remember { mutableStateOf(LocalTime.now(ZoneId.of("Asia/Kolkata")).hour) }
+    val indiaZone = remember { ZoneId.of("Asia/Kolkata") }
+    var currentHour by remember { mutableStateOf(LocalTime.now(indiaZone).hour) }
+    var currentIndiaDate by remember { mutableStateOf(LocalDate.now(indiaZone)) }
 
     LaunchedEffect(Unit) {
         while (true) {
             delay(60_000)
-            currentHour = LocalTime.now(ZoneId.of("Asia/Kolkata")).hour
+            currentHour = LocalTime.now(indiaZone).hour
+            val today = LocalDate.now(indiaZone)
+            if (today != currentIndiaDate) currentIndiaDate = today
         }
     }
 
-    LaunchedEffect(refreshKey, retryKey, dateFilterMode, selectedFromDateMillis, selectedToDateMillis) {
+    LaunchedEffect(refreshKey, retryKey, dateFilterMode, selectedFromDateMillis, selectedToDateMillis, currentIndiaDate) {
         val database = withContext(Dispatchers.IO) {
             DatabaseProvider.getDatabase(context.applicationContext)
         }
@@ -205,10 +209,9 @@ fun DashboardScreen(
             .collectLatest {
                 try {
                     val result = withContext(Dispatchers.IO) {
-                        val indiaZone = ZoneId.of("Asia/Kolkata")
                         val dateRange = resolveDashboardDateRange(
                             mode = dateFilterMode,
-                            today = LocalDate.now(indiaZone),
+                            today = currentIndiaDate,
                             fromDate = selectedFromDateMillis?.let {
                                 Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()
                             },
@@ -393,7 +396,7 @@ fun DashboardScreen(
     if (showFromDatePicker) {
         val pickerState = rememberDatePickerState(
             initialSelectedDateMillis = selectedFromDateMillis
-                ?: Instant.now().atZone(ZoneOffset.UTC).toLocalDate()
+                ?: LocalDate.now(indiaZone)
                     .atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
         )
         DatePickerDialog(
@@ -419,7 +422,7 @@ fun DashboardScreen(
     if (showToDatePicker) {
         val pickerState = rememberDatePickerState(
             initialSelectedDateMillis = selectedToDateMillis ?: selectedFromDateMillis
-                ?: Instant.now().atZone(ZoneOffset.UTC).toLocalDate()
+                ?: LocalDate.now(indiaZone)
                     .atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
         )
         DatePickerDialog(
