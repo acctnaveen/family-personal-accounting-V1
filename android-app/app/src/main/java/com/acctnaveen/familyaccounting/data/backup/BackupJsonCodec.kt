@@ -1043,6 +1043,11 @@ object BackupJsonCodec {
             require(ledger.ledgerId.isNotBlank()) {
                 "A ledger has an empty ID."
             }
+            require(ledger.cashFlowCategory.trim().uppercase() in setOf(
+                "AUTO", "OPERATING", "INVESTING", "FINANCING", "UNCLASSIFIED"
+            )) {
+                "A ledger has an invalid cash-flow classification."
+            }
 
             require(
                 ledger.parentLedgerId == null ||
