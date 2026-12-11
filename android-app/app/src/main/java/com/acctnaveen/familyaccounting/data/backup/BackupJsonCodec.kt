@@ -27,7 +27,7 @@ import java.util.Locale
 object BackupJsonCodec {
 
     private const val CURRENT_BACKUP_FORMAT_VERSION = 5
-    private const val CURRENT_DATABASE_VERSION = 23
+    private const val CURRENT_DATABASE_VERSION = 24
 
     fun toJson(model: BackupFileModel): String {
         validateModel(model)
@@ -82,6 +82,7 @@ object BackupJsonCodec {
                     put("postingSequence", entry.postingSequence ?: JSONObject.NULL)
                     putNullable("reversalOfVoucherId", entry.reversalOfVoucherId)
                     putNullable("correctsVoucherId", entry.correctsVoucherId)
+                    put("sourceType", entry.sourceType)
                 })
             }
         })
@@ -368,6 +369,13 @@ object BackupJsonCodec {
         val formatVersion = root.getInt("backupFormatVersion")
         val databaseVersion = root.getInt("databaseVersion")
         val exportedAt = root.getLong("exportedAt")
+
+        // Older backup files do not contain journal source metadata. Reconstruct
+        // the baseline origin from the voucher type instead of treating old OB rows
+        // as ordinary vouchers after restore.
+        val voucherTypeById = root.requiredArray("vouchers").toList { item ->
+            item.requiredString("voucherId") to item.requiredString("voucherType")
+        }.toMap()
 
         require(formatVersion in 1..CURRENT_BACKUP_FORMAT_VERSION) {
             "Unsupported backup format version: $formatVersion."
@@ -745,7 +753,14 @@ object BackupJsonCodec {
                     financialYearId = item.nullableString("financialYearId"),
                     postingSequence = item.nullableLong("postingSequence"),
                     reversalOfVoucherId = item.nullableString("reversalOfVoucherId"),
-                    correctsVoucherId = item.nullableString("correctsVoucherId")
+                    correctsVoucherId = item.nullableString("correctsVoucherId"),
+                    sourceType = item.nullableString("sourceType")
+                        ?: when (voucherTypeById[item.requiredString("voucherId")].orEmpty()
+                            .uppercase(Locale.ROOT).replace(Regex("[^A-Z0-9]"), "")) {
+                            "OPENINGBALANCE" -> "OPENING_BALANCE"
+                            "YEARENDCLOSE" -> "YEAR_END_CLOSE"
+                            else -> "VOUCHER"
+                        }
                 )
             },
 
