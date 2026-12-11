@@ -186,7 +186,7 @@ class AppDatabaseRoomMigrationTest {
         raw.version = 17
         raw.close()
 
-        // Room runs migrations through version 20 and validates the generated schema.
+        // Room runs the full migration chain through version 24 and validates the generated schema.
         val migrated = Room.databaseBuilder(
             context,
             AppDatabase::class.java,
@@ -212,6 +212,11 @@ class AppDatabaseRoomMigrationTest {
         assertEquals(1, migrated.journalEntryDao().getByVoucherId("VOUCHER-17").size)
         assertEquals("VOUCHER", migrated.journalEntryDao().getByVoucherId("VOUCHER-17").single().sourceType)
         assertEquals("OPENING_BALANCE", migrated.journalEntryDao().getByVoucherId("VOUCHER-OB").single().sourceType)
+        assertTrue(
+            migrated.generalLedgerDao().getPostedLines()
+                .filter { it.entryId == "ENTRY-OB" }
+                .all { it.sourceType == "OPENING_BALANCE" }
+        )
         val migratedLines = migrated.journalLineDao().getByEntryIds(listOf("ENTRY-17"))
         assertEquals(2, migratedLines.size)
         assertNull(migratedLines.first().billReference)
