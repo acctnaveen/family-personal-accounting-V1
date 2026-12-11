@@ -484,6 +484,10 @@ class DraftTransactionPostingService(
                     )
                 }
 
+                var loanRegisterEffectLoanId: String? = null
+                var loanRegisterEffectApplied = false
+                var loanRegisterPreviousStatus: String? = null
+
                 // Keep the personal-loan subledger in lockstep with the GL.
                 // Loan disbursements create a register when none exists; repayments
                 // and recoveries must resolve to an existing, unambiguous register.
@@ -574,6 +578,9 @@ class DraftTransactionPostingService(
                                 status = if (remaining == 0L) "SETTLED" else loan.status,
                                 updatedAt = now
                             ))
+                            loanRegisterEffectLoanId = loan.loanId
+                            loanRegisterEffectApplied = true
+                            loanRegisterPreviousStatus = loan.status
                         }
                     }
                 }
@@ -594,6 +601,12 @@ class DraftTransactionPostingService(
                         merchantOrParty = postingPartyName,
                         narration = postingNarrationText,
                         postedVoucherId = voucherId,
+                        loanRegisterEffectChecked = allowManualLedgerMapping ||
+                            purpose in setOf("LOAN_REPAYMENT", "LOAN_RECOVERY"),
+                        loanRegisterEffectApplied = loanRegisterEffectApplied,
+                        loanRegisterEffectLoanId = loanRegisterEffectLoanId,
+                        loanRegisterEffectAmountPaise = if (loanRegisterEffectApplied) postingAmountPaise else 0L,
+                        loanRegisterPreviousStatus = loanRegisterPreviousStatus,
                         updatedAt = now
                     )
                 )
@@ -959,7 +972,13 @@ class DraftTransactionPostingService(
                 drafts.update(draft.copy(
                     status = "POSTED", amountPaise = postingAmountPaise,
                     merchantOrParty = postingPartyName, narration = postingNarrationText,
-                    postedVoucherId = voucherId, updatedAt = now
+                    postedVoucherId = voucherId,
+                    loanRegisterEffectChecked = true,
+                    loanRegisterEffectApplied = true,
+                    loanRegisterEffectLoanId = loan.loanId,
+                    loanRegisterEffectAmountPaise = principalPaise,
+                    loanRegisterPreviousStatus = loan.status,
+                    updatedAt = now
                 ))
                 DraftPostingResult(
                     true,
