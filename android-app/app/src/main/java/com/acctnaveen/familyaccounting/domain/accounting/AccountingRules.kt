@@ -102,6 +102,7 @@ object AccountingRules {
         amountPaise: Long
     ): SuggestedJournalSide? {
         if (amountPaise <= 0L || groupOf(bankLedger) != AccountGroup.ASSET) return null
+        if (subTypeOf(bankLedger) != AccountSubType.BANK) return null
         if (validateDraftPurpose(direction, purpose, categoryLedger) != null) return null
         return if (direction.equals("DEBIT", true)) {
             SuggestedJournalSide(categoryLedger.ledgerId, bankLedger.ledgerId, amountPaise)

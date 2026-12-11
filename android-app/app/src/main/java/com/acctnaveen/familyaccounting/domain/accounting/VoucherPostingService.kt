@@ -142,12 +142,24 @@ class VoucherPostingService {
             "Voucher number already exists. Please use a unique number."
         }
 
+        val ledgerDao = database.ledgerDao()
         val requestedLedgerIds = lines.map { it.ledgerId }.distinct()
-        val availableLedgerIds = database.ledgerDao()
+        val availableLedgerIds = ledgerDao
             .getActivePostableLedgerIds(requestedLedgerIds)
             .toSet()
         require(requestedLedgerIds.all { it in availableLedgerIds }) {
             "One or more selected accounts do not exist, are inactive or are group accounts."
+        }
+
+        val allLedgers = ledgerDao.getAll()
+        val ledgersById = allLedgers.associateBy { it.ledgerId }
+        requestedLedgerIds.forEach { ledgerId ->
+            val ledger = ledgersById[ledgerId]
+                ?: error("Selected account $ledgerId no longer exists.")
+            val classificationIssues = LedgerClassificationValidator.validate(ledger, allLedgers)
+            require(classificationIssues.isEmpty()) {
+                classificationIssues.joinToString(separator = " ")
+            }
         }
 
         beforePost?.invoke(database)
