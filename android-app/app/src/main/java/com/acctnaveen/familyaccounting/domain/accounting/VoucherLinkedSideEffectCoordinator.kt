@@ -250,7 +250,7 @@ internal object VoucherLinkedSideEffectCoordinator {
         partyName: String,
         purpose: String
     ) {
-        val expectedDirection = if (purpose in setOf("LOAN_REPAYMENT", "EMI_PAYMENT")) "TAKEN" else "GIVEN"
+        val expectedDirection = if (purpose in setOf("LOAN_REPAYMENT", "EMI_PAYMENT", "LOAN_REPAYMENT_WITH_INTEREST")) "TAKEN" else "GIVEN"
         check(loan.loanDirection.equals(expectedDirection, ignoreCase = true) &&
             (partyName.isBlank() || loan.partyName.trim().equals(partyName.trim(), ignoreCase = true)) &&
             loan.linkedLedgerId?.let { linkedLedgerId ->
@@ -273,7 +273,7 @@ internal object VoucherLinkedSideEffectCoordinator {
         val credit = linkedLines.fold(0L) { total, line ->
             Math.addExact(total, line.creditAmountPaise)
         }
-        val amount = if (purpose in setOf("LOAN_REPAYMENT", "EMI_PAYMENT")) {
+        val amount = if (purpose in setOf("LOAN_REPAYMENT", "EMI_PAYMENT", "LOAN_REPAYMENT_WITH_INTEREST")) {
             check(debit > 0L && credit == 0L) {
                 "Loan repayment must debit its linked loan liability ledger."
             }
