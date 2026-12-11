@@ -292,11 +292,17 @@ class FinancialReportCalculator {
         // JOURNAL + narration form so historical closes remain correct.
         val profitLossEntryIds = periodEntries
             .filterNot { entry ->
-                val voucher = voucherMap[entry.voucherId]
-                AccountingVoucherClassification.isYearEndClosingVoucher(
-                    voucher?.voucherType,
-                    voucher?.narration
-                )
+                val source = entry.sourceType.trim().uppercase()
+                    .replace(Regex("[^A-Z0-9]"), "")
+                if (source.isNotEmpty()) {
+                    source in setOf("OPENINGBALANCE", "YEARENDCLOSE")
+                } else {
+                    val voucher = voucherMap[entry.voucherId]
+                    AccountingVoucherClassification.isYearEndClosingVoucher(
+                        voucher?.voucherType,
+                        voucher?.narration
+                    )
+                }
             }
             .map { it.entryId }
             .toSet()
