@@ -136,6 +136,39 @@ class MoneyOutflowCalculatorTest {
     }
 
     @Test
+    fun persistedOrdinaryVoucherSourceOverridesOpeningBalanceLikeLabel() {
+        val equity = ledger("ordinary-source-equity", "EQUITY", "EQUITY", "Opening Balance Equity")
+        val result = calculator.calculate(
+            listOf(
+                // A user-editable voucher label must not override the persisted posting origin.
+                line("real-payment-labelled-ob", "expense", debit = 900, date = 100, voucherType = "OPENING BALANCE", sourceType = "VOUCHER"),
+                line("real-payment-labelled-ob", "bank", credit = 900, date = 100, voucherType = "OPENING BALANCE", sourceType = "VOUCHER")
+            ),
+            listOf(bank, expense, equity), 100, 100
+        )
+        assertEquals(900L, result.totalOutflowPaise)
+        assertEquals(900L, result.expenseOutflowPaise)
+        assertEquals(0L, result.unclassifiedOutflowPaise)
+        assertEquals(1, result.transactions.size)
+        assertTrue(result.isReconciled)
+    }
+
+    @Test
+    fun legacyProjectionWithoutSourceMetadataStillUsesVoucherTypeFallback() {
+        val equity = ledger("legacy-source-equity", "EQUITY", "EQUITY", "Opening Balance Equity")
+        val result = calculator.calculate(
+            listOf(
+                line("legacy-opening", "bank", credit = 1_100, date = 100, voucherType = "OPENING BALANCE"),
+                line("legacy-opening", "legacy-source-equity", debit = 1_100, date = 100, voucherType = "OPENING BALANCE")
+            ),
+            listOf(bank, equity), 100, 100
+        )
+        assertEquals(0L, result.totalOutflowPaise)
+        assertTrue(result.transactions.isEmpty())
+        assertTrue(result.isReconciled)
+    }
+
+    @Test
     fun excludesYearEndClosingEntriesFromMoneyOutflow() {
         val equity = ledger("closing-equity", "EQUITY", "EQUITY", "Retained Earnings")
         val result = calculator.calculate(
