@@ -148,6 +148,24 @@ object ChartOfAccountsSeeder {
                     "ASSET", "EXPENSE" -> "DEBIT"
                     "LIABILITY", "EQUITY", "INCOME" -> "CREDIT"
                     else -> ""
+                },
+                cashFlowCategory = when {
+                    definition.type == "INCOME" || definition.type == "EXPENSE" -> "OPERATING"
+                    definition.type == "EQUITY" -> "FINANCING"
+                    definition.type == "ASSET" && (
+                        definition.code in setOf("1002", "1003", "1110", "1120") ||
+                            definition.parentCode in setOf("1002", "1003")
+                    ) -> "INVESTING"
+                    definition.type == "ASSET" && (
+                        definition.code == "1001" || definition.parentCode == "1001"
+                    ) -> "OPERATING"
+                    definition.type == "LIABILITY" && (
+                        definition.code == "2002" || definition.parentCode == "2002"
+                    ) -> "FINANCING"
+                    definition.type == "LIABILITY" && (
+                        definition.code == "2001" || definition.parentCode == "2001"
+                    ) -> "OPERATING"
+                    else -> "AUTO"
                 }
             )
             ledgerDao.insert(ledger)
