@@ -17,6 +17,12 @@ object BankLedgerSelector {
     ): List<LedgerEntity> {
         val activeLedgers = ledgers.filter { it.isActive }
         val parentIds = ledgers.mapNotNull { it.parentLedgerId }.toSet()
+
+        // Explicit non-bank subtypes always win over a bank-looking name or
+        // an accidental placement below a bank group. GENERAL is retained
+        // for legacy ledgers created before subtype selection was available.
+        fun subtypeAllowsBank(ledger: LedgerEntity): Boolean =
+            ledger.accountSubType.trim().uppercase() in setOf("", "GENERAL", "BANK")
         val childrenByParent = activeLedgers
             .filter { !it.parentLedgerId.isNullOrBlank() }
             .groupBy { it.parentLedgerId!! }
@@ -44,12 +50,19 @@ object BankLedgerSelector {
 
         bankGroupIds.forEach(::visit)
         bankLeafIds += linkedBankLedgerIds
+        // Explicit BANK subtype supports custom COA groups without relying
+        // on ledger names or hard-coded account codes.
+        activeLedgers.filter {
+            it.accountType.equals("ASSET", ignoreCase = true) &&
+                it.accountSubType.equals("BANK", ignoreCase = true)
+        }.forEach { bankLeafIds += it.ledgerId }
 
         return activeLedgers
             .filter { ledger ->
                 ledger.ledgerId in bankLeafIds &&
                     ledger.ledgerId !in parentIds &&
-                    ledger.accountType.equals("ASSET", ignoreCase = true)
+                    ledger.accountType.equals("ASSET", ignoreCase = true) &&
+                    subtypeAllowsBank(ledger)
             }
             .sortedBy { it.ledgerName.lowercase() }
     }
