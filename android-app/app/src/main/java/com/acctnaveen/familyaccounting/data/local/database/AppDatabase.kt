@@ -437,7 +437,7 @@ abstract class AppDatabase : RoomDatabase() {
                           AND UPPER(
                               REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(
                                   TRIM(v.voucherType), ' ', ''), '-', ''), '_', ''), '.', ''), '/', ''), ':', '')
-                          ) IN ('YEARENDCLOSE', 'YEAREND CLOSING')
+                          ) IN ('YEARENDCLOSE', 'YEARENDCLOSING')
                     )
                     """.trimIndent()
                 )
