@@ -62,6 +62,8 @@ class AppDatabaseMigrationTest {
                         db.execSQL("INSERT INTO vouchers VALUES ('VOB','OB-001','OPENING BALANCE',1000,'Legacy opening position')")
                         db.execSQL("INSERT INTO journal_entries VALUES ('EOB','VOB',1000)")
                         db.execSQL("INSERT INTO journal_lines VALUES ('JOB','EOB','L1',7000,0)")
+                        db.execSQL("INSERT INTO vouchers VALUES ('VYC','JV-CLOSE','JOURNAL',1000,'Year-end P&L closing for FY 2025-2026')")
+                        db.execSQL("INSERT INTO journal_entries VALUES ('EYC','VYC',1000)")
                     }
 
                     override fun onUpgrade(
@@ -130,6 +132,10 @@ class AppDatabaseMigrationTest {
                 assertTrue(columns(upgraded, "expense_allocations").contains("isActive"))
                 assertTrue(columns(upgraded, "expense_allocations").contains("removedAt"))
                 assertTrue(columns(upgraded, "ledgers").contains("cashFlowCategory"))
+                upgraded.query("SELECT sourceType FROM journal_entries WHERE entryId='EYC'").use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("YEAR_END_CLOSE", cursor.getString(0))
+                }
                 assertTrue(indexExists(upgraded, "index_journal_entries_postingDate"))
                 assertTrue(indexExists(upgraded, "index_journal_entries_voucherId"))
                 assertTrue(indexExists(upgraded, "index_journal_lines_ledgerId_entryId"))
