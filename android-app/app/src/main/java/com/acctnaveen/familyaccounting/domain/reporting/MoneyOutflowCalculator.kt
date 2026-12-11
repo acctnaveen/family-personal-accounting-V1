@@ -92,7 +92,7 @@ class MoneyOutflowCalculator {
                 // a missing/odd first line cannot leak an opening balance into
                 // Unclassified Outflow.
                 if (entryLines.any { line ->
-                        isNonCashBaselineVoucher(line.voucherType)
+                        isNonCashBaselineVoucher(line.sourceType, line.voucherType)
                     }
                 ) return@entryLoop
 
@@ -192,12 +192,20 @@ class MoneyOutflowCalculator {
      * baselines, never cash utilisation. Normalize legacy formatting variants
      * (spaces, hyphens, casing) so they cannot leak into Unclassified Outflow.
      */
-    private fun isNonCashBaselineVoucher(voucherType: String?): Boolean {
-        val normalized = voucherType.orEmpty()
+    private fun isNonCashBaselineVoucher(
+        sourceType: String?,
+        voucherType: String?
+    ): Boolean {
+        fun normalize(value: String?): String = value.orEmpty()
             .trim()
             .uppercase()
             .replace(Regex("[^A-Z0-9]"), "")
-        return normalized in setOf("OPENINGBALANCE", "YEARENDCLOSE")
+
+        // Persisted origin is authoritative. Voucher type remains a compatibility
+        // fallback for legacy/test projections that have no source metadata.
+        val source = normalize(sourceType)
+        if (source in setOf("OPENINGBALANCE", "YEARENDCLOSE")) return true
+        return normalize(voucherType) in setOf("OPENINGBALANCE", "YEARENDCLOSE")
     }
 
     private fun classify(
