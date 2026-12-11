@@ -55,7 +55,8 @@ class BankReconciliationCalculator {
         entries: List<JournalEntryEntity>,
         lines: List<JournalLineEntity>,
         statementDate: Long,
-        statementBalancePaise: Long
+        statementBalancePaise: Long,
+        bankClassificationValidated: Boolean = false
     ): BankReconciliationResult {
 
         require(statementDate >= 0L) {
@@ -63,10 +64,9 @@ class BankReconciliationCalculator {
         }
 
         require(
-            ledger.accountType.equals(
-                "ASSET",
-                ignoreCase = true
-            ) && AccountingRules.subTypeOf(ledger) == AccountSubType.BANK
+            ledger.accountType.equals("ASSET", ignoreCase = true) &&
+                (bankClassificationValidated ||
+                    AccountingRules.subTypeOf(ledger) == AccountSubType.BANK)
         ) {
             "Bank reconciliation is available only for Bank asset ledgers."
         }
