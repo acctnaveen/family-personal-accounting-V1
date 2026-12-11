@@ -377,7 +377,6 @@ class CreditCardStatementRepository(
     }
 
     private fun isCreditCardLedger(ledger: LedgerEntity): Boolean =
-        AccountingRules.subTypeOf(ledger) == AccountSubType.CREDIT_CARD ||
-            ledger.ledgerName.contains("credit card", ignoreCase = true) ||
-            ledger.ledgerCode.startsWith("CC", ignoreCase = true)
+        // Explicit subtype is authoritative; GENERAL/blank legacy ledgers may still be inferred.
+        AccountingRules.subTypeOf(ledger) == AccountSubType.CREDIT_CARD
 }

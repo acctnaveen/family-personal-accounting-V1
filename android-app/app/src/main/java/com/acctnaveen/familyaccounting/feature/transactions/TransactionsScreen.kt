@@ -44,6 +44,8 @@ import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 import com.acctnaveen.familyaccounting.domain.accounting.VoucherPostingService
+import com.acctnaveen.familyaccounting.domain.accounting.AccountingRules
+import com.acctnaveen.familyaccounting.domain.accounting.AccountSubType
 import com.acctnaveen.familyaccounting.domain.accounting.VoucherNumberGenerator
 import com.acctnaveen.familyaccounting.domain.accounting.ChartOfAccountsSeeder
 import com.acctnaveen.familyaccounting.domain.accounting.VoucherType
@@ -375,7 +377,12 @@ fun NewVoucherScreen(externalRefreshKey: Int = 0) {
 
 
         if (singleEntryMode && selectedType != VoucherType.JOURNAL.name) {
-            val cashBankLedgers = ledgers.filter { ledger -> ledger.accountType == "ASSET" && (ledger.ledgerCode in setOf("1010", "1020", "1030", "1040") || ledger.ledgerName.contains("cash", true) || ledger.ledgerName.contains("bank", true) || ledger.ledgerName.contains("wallet", true) || ledger.ledgerName.contains("upi", true)) }
+            val parentLedgerIds = ledgers.mapNotNull { it.parentLedgerId }.toSet()
+            val cashBankLedgers = ledgers.filter { ledger ->
+                ledger.isActive && ledger.ledgerId !in parentLedgerIds &&
+                    AccountingRules.groupOf(ledger) == com.acctnaveen.familyaccounting.domain.accounting.AccountGroup.ASSET &&
+                    AccountingRules.subTypeOf(ledger) in setOf(AccountSubType.CASH, AccountSubType.BANK, AccountSubType.WALLET)
+            }
             Text(if (selectedType == VoucherType.PAYMENT.name) "Account (Credit)" else "Account (Debit)", style = MaterialTheme.typography.titleSmall)
             LedgerPicker(cashBankLedgers, selectedAccountId, !loadingLedgers && cashBankLedgers.isNotEmpty()) {
                 selectedAccountId = it

@@ -73,9 +73,9 @@ fun LedgerBookScreen(bookType: String, externalRefreshKey: Int = 0) {
                 val matches = allLedgers.filter {
                     val subtype = AccountingRules.subTypeOf(it)
                     if (bookType.equals("Cash", true)) {
-                        subtype == AccountSubType.CASH || it.ledgerName.contains("cash", true)
+                        subtype == AccountSubType.CASH
                     } else if (bookType.equals("Bank", true)) {
-                        subtype == AccountSubType.BANK || it.ledgerName.contains("bank", true)
+                        subtype == AccountSubType.BANK
                     } else true
                 }
                 val candidates = (if (bookType.equals("Ledger", true)) allLedgers else matches)
