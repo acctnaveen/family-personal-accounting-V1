@@ -94,6 +94,25 @@ class MoneyOutflowCalculatorTest {
     }
 
     @Test
+    fun excludesOpeningBalanceFormattingVariantsFromUnclassifiedOutflow() {
+        val equity = ledger("opening-equity-variants", "EQUITY", "EQUITY", "Opening Balance Equity")
+        val result = calculator.calculate(
+            listOf(
+                // Legacy/display variants must be treated identically to the canonical enum value.
+                line("opening-space", "bank", credit = 1_200, date = 100, voucherType = "OPENING BALANCE"),
+                line("opening-space", "opening-equity-variants", debit = 1_200, date = 100, voucherType = "OPENING BALANCE"),
+                line("opening-hyphen", "bank", credit = 800, date = 100, voucherType = " opening-balance "),
+                line("opening-hyphen", "opening-equity-variants", debit = 800, date = 100, voucherType = " opening-balance ")
+            ),
+            listOf(bank, equity), 100, 100
+        )
+        assertEquals(0L, result.totalOutflowPaise)
+        assertEquals(0L, result.unclassifiedOutflowPaise)
+        assertTrue(result.transactions.isEmpty())
+        assertTrue(result.isReconciled)
+    }
+
+    @Test
     fun excludesYearEndClosingEntriesFromMoneyOutflow() {
         val equity = ledger("closing-equity", "EQUITY", "EQUITY", "Retained Earnings")
         val result = calculator.calculate(
