@@ -183,7 +183,7 @@ class VoucherReversalServiceTest {
         database.journalEntryDao().insert(
             JournalEntryEntity(
                 "original-entry", "original", 1_700_000_000_000L,
-                sourceType = if (type == "OPENING_BALANCE") "OPENING_BALANCE" else if (type == "YEAR_END_CLOSE") "YEAR_END_CLOSE" else "VOUCHER"
+                sourceType = "VOUCHER"
             )
         )
         database.journalLineDao().insertAll(
@@ -356,7 +356,13 @@ class VoucherReversalServiceTest {
             JournalEntryEntity(
                 entryId = "original-entry",
                 voucherId = "original",
-                postingDate = 1_700_000_000_000L
+                postingDate = 1_700_000_000_000L,
+                sourceType = when (type.uppercase()) {
+                    "OPENING_BALANCE" -> "OPENING_BALANCE"
+                    "YEAR_END_CLOSE" -> "YEAR_END_CLOSE"
+                    "REVERSAL" -> "REVERSAL"
+                    else -> "VOUCHER"
+                }
             )
         )
         database.journalLineDao().insertAll(
