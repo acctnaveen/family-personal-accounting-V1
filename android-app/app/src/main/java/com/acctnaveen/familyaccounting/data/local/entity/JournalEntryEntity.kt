@@ -24,5 +24,8 @@ data class JournalEntryEntity(
     val reversalOfVoucherId: String? = null,
 
     /** Stable link from a corrected replacement entry to its original voucher. */
-    val correctsVoucherId: String? = null
+    val correctsVoucherId: String? = null,
+
+    /** Persisted origin of this journal entry; independent of editable voucher labels. */
+    val sourceType: String = "VOUCHER"
 )
