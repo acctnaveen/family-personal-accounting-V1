@@ -68,6 +68,28 @@ class AppDatabaseRoomMigrationTest {
                 purpose = "PERSONAL_EXPENSE"
             )
         )
+        initial.voucherDao().insert(
+            VoucherEntity(
+                voucherId = "VOUCHER-OB",
+                voucherNumber = "OB-17-001",
+                voucherType = "OPENING BALANCE",
+                voucherDate = postingDate,
+                narration = "Legacy opening position"
+            )
+        )
+        initial.journalEntryDao().insert(
+            JournalEntryEntity(
+                entryId = "ENTRY-OB",
+                voucherId = "VOUCHER-OB",
+                postingDate = postingDate
+            )
+        )
+        initial.journalLineDao().insertAll(
+            listOf(
+                JournalLineEntity("LINE-OB-DR", "ENTRY-OB", "EXPENSE-1", 5_000L, 0L),
+                JournalLineEntity("LINE-OB-CR", "ENTRY-OB", "BANK-1", 0L, 5_000L)
+            )
+        )
         initial.close()
 
         // Reconstruct the two schema changes after version 17:
@@ -111,6 +133,31 @@ class AppDatabaseRoomMigrationTest {
                FROM journal_lines_v23"""
         )
         raw.execSQL("DROP TABLE journal_lines_v23")
+        // Reconstruct the pre-24 journal_entries shape so MIGRATION_23_24
+        // genuinely adds and backfills sourceType instead of seeing a new-schema column.
+        raw.execSQL("ALTER TABLE journal_entries RENAME TO journal_entries_v24")
+        raw.execSQL(
+            """CREATE TABLE journal_entries (
+                entryId TEXT NOT NULL PRIMARY KEY,
+                voucherId TEXT NOT NULL,
+                postingDate INTEGER NOT NULL,
+                financialYearId TEXT,
+                postingSequence INTEGER,
+                reversalOfVoucherId TEXT,
+                correctsVoucherId TEXT
+            )"""
+        )
+        raw.execSQL(
+            """INSERT INTO journal_entries
+               (entryId, voucherId, postingDate, financialYearId, postingSequence, reversalOfVoucherId, correctsVoucherId)
+               SELECT entryId, voucherId, postingDate, financialYearId, postingSequence, reversalOfVoucherId, correctsVoucherId
+               FROM journal_entries_v24"""
+        )
+        raw.execSQL("DROP TABLE journal_entries_v24")
+        raw.execSQL("CREATE INDEX index_journal_entries_financialYearId ON journal_entries(financialYearId)")
+        raw.execSQL("CREATE UNIQUE INDEX index_journal_entries_postingSequence ON journal_entries(postingSequence)")
+        raw.execSQL("CREATE INDEX index_journal_entries_reversalOfVoucherId ON journal_entries(reversalOfVoucherId)")
+        raw.execSQL("CREATE INDEX index_journal_entries_correctsVoucherId ON journal_entries(correctsVoucherId)")
         raw.execSQL("DROP INDEX IF EXISTS index_merchant_category_rules_merchantKey_direction")
         raw.execSQL("ALTER TABLE merchant_category_rules RENAME TO merchant_category_rules_v20")
         raw.execSQL(
@@ -151,17 +198,20 @@ class AppDatabaseRoomMigrationTest {
                 AppDatabase.MIGRATION_19_20,
                 AppDatabase.MIGRATION_20_21,
                 AppDatabase.MIGRATION_21_22,
-                AppDatabase.MIGRATION_22_23
+                AppDatabase.MIGRATION_22_23,
+                AppDatabase.MIGRATION_23_24
             )
             .allowMainThreadQueries()
             .build()
 
-        val voucher = migrated.voucherDao().getAll().single()
+        val voucher = migrated.voucherDao().getAll().first { it.voucherId == "VOUCHER-17" }
         assertEquals("VOUCHER-17", voucher.voucherId)
         assertNull(voucher.externalReference)
         assertNull(voucher.referenceNumber)
         assertEquals("ACCOUNTING", voucher.voucherMode)
         assertEquals(1, migrated.journalEntryDao().getByVoucherId("VOUCHER-17").size)
+        assertEquals("VOUCHER", migrated.journalEntryDao().getByVoucherId("VOUCHER-17").single().sourceType)
+        assertEquals("OPENING_BALANCE", migrated.journalEntryDao().getByVoucherId("VOUCHER-OB").single().sourceType)
         val migratedLines = migrated.journalLineDao().getByEntryIds(listOf("ENTRY-17"))
         assertEquals(2, migratedLines.size)
         assertNull(migratedLines.first().billReference)
@@ -193,6 +243,6 @@ class AppDatabaseRoomMigrationTest {
     }
 
     private companion object {
-        const val TEST_DATABASE_NAME = "room-migration-17-to-23.db"
+        const val TEST_DATABASE_NAME = "room-migration-17-to-24.db"
     }
 }
