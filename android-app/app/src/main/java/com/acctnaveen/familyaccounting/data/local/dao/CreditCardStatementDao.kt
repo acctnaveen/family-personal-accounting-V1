@@ -50,6 +50,15 @@ interface CreditCardStatementDao {
     @Query("SELECT * FROM credit_card_payment_allocations WHERE statementId = :statementId AND voucherId = :voucherId AND isActive = 1 LIMIT 1")
     suspend fun getActiveAllocationForStatementAndVoucher(statementId: String, voucherId: String): CreditCardPaymentAllocationEntity?
 
+    @Query("SELECT * FROM credit_card_payment_allocations WHERE voucherId = :voucherId AND isActive = 1 ORDER BY createdAt ASC, allocationId ASC")
+    suspend fun getActiveAllocationsForVoucher(voucherId: String): List<CreditCardPaymentAllocationEntity>
+
+    @Query("UPDATE credit_card_payment_allocations SET voucherId = :replacementVoucherId WHERE voucherId = :originalVoucherId AND isActive = 1")
+    suspend fun relinkActiveAllocations(originalVoucherId: String, replacementVoucherId: String): Int
+
+    @Query("UPDATE credit_card_payment_allocations SET isActive = 0, removedAt = :removedAt WHERE voucherId = :voucherId AND isActive = 1")
+    suspend fun deactivateActiveAllocationsForVoucher(voucherId: String, removedAt: Long = System.currentTimeMillis()): Int
+
     @Query("UPDATE credit_card_payment_allocations SET isActive = 0, removedAt = :removedAt WHERE allocationId = :allocationId AND isActive = 1")
     suspend fun deactivateAllocation(allocationId: String, removedAt: Long = System.currentTimeMillis()): Int
 
