@@ -44,11 +44,11 @@ class OpeningBalanceCorrectionService(
             val database = databaseProvider(context.applicationContext)
             val voucher = database.voucherDao().getById(originalVoucherId)
                 ?: return failure("Opening-balance voucher was not found.")
-            if (!voucher.voucherType.equals("OPENING_BALANCE", ignoreCase = true)) {
-                return failure("The selected voucher is not an opening-balance voucher.")
-            }
             val entries = database.journalEntryDao().getByVoucherId(originalVoucherId)
             if (entries.isEmpty()) return failure("The original voucher has no journal entry.")
+            if (entries.any { !it.sourceType.equals("OPENING_BALANCE", ignoreCase = true) }) {
+                return failure("The selected voucher is not a consistently classified opening-balance voucher.")
+            }
             val originalLines = database.journalLineDao().getByEntryIds(entries.map { it.entryId })
             if (!validator.validate(originalLines)) {
                 return failure("The original opening balance is not balanced; correction is blocked.")
