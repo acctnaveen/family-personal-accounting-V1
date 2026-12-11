@@ -63,7 +63,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
         CreditCardStatementEntity::class,
         CreditCardPaymentAllocationEntity::class
     ],
-    version = 26,
+    version = 27,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -401,6 +401,27 @@ abstract class AppDatabase : RoomDatabase() {
             override fun migrate(database: SupportSQLiteDatabase) {
                 // Keep invoice/cheque reference numbers distinct from bank UTR deduplication keys.
                 database.execSQL("ALTER TABLE vouchers ADD COLUMN referenceNumber TEXT")
+            }
+        }
+
+        val MIGRATION_26_27 = object : Migration(26, 27) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE ledgers ADD COLUMN cashFlowCategory TEXT NOT NULL DEFAULT 'AUTO'")
+                // Historical year-end closes used JOURNAL plus a stable system narration.
+                // Backfill that legacy system origin once; future report logic uses sourceType.
+                database.execSQL(
+                    """
+                    UPDATE journal_entries
+                    SET sourceType = 'YEAR_END_CLOSE'
+                    WHERE sourceType = 'VOUCHER'
+                      AND EXISTS (
+                          SELECT 1 FROM vouchers AS v
+                          WHERE v.voucherId = journal_entries.voucherId
+                            AND UPPER(TRIM(v.voucherType)) = 'JOURNAL'
+                            AND LOWER(TRIM(v.narration)) LIKE 'year-end p&l closing for%'
+                      )
+                    """.trimIndent()
+                )
             }
         }
 
