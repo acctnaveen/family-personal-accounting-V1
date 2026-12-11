@@ -11,18 +11,18 @@ import java.util.Locale
  */
 object SmsAmountExtractor {
     private val amountNumberPattern =
-        """((?:\\d{1,2}(?:,\\d{2})*,\\d{3}|\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d{1,2})?)"""
+        """((?:\d{1,2}(?:,\d{2})*,\d{3}|\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)"""
 
     // Explicit currency markers remain the strongest signal.
     private val amountRegex = Regex(
-        """(?i)(?:INR|Rs\\.?|₹)\\s*$amountNumberPattern"""
+        """(?i)(?:INR|Rs\.?|₹)\s*$amountNumberPattern"""
     )
 
     // Some banks omit the currency marker entirely (e.g. "debited by 1.00").
     // Accept a bare number only when it is immediately tied to a completed
     // money-movement verb; never scan arbitrary numbers as transaction amounts.
     private val contextualBareAmountRegex = Regex(
-        """(?i)\\b(?:debited|debit|deducted|credited|credit|paid|sent|received|spent|withdrawn|transferred|charged)\\s+(?:(?:by|with|of|for)\\s+)?$amountNumberPattern\\b"""
+        """(?i)\b(?:debited|debit|deducted|credited|credit|paid|sent|received|spent|withdrawn|transferred|charged)\s+(?:(?:by|with|of|for)\s+)?$amountNumberPattern\b"""
     )
 
     private val excludedContext = listOf(
@@ -49,7 +49,7 @@ object SmsAmountExtractor {
             .distinctBy { match ->
                 // Both patterns can identify the same numeric token. Deduplicate
                 // by the captured amount's absolute character range.
-                (match.groups.getOrNull(1)?.range?.first ?: match.range.first) to
+                (match.groups[1]?.range?.first ?: match.range.first) to
                     (match.groups.getOrNull(1)?.range?.last ?: match.range.last)
             }
 
