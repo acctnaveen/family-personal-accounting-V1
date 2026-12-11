@@ -187,7 +187,7 @@ class AppDatabaseRoomMigrationTest {
         raw.version = 17
         raw.close()
 
-        // Room runs the full migration chain through version 26 and validates the generated schema.
+        // Room runs the full migration chain through version 27 and validates the generated schema.
         val migrated = Room.databaseBuilder(
             context,
             AppDatabase::class.java,
@@ -202,7 +202,8 @@ class AppDatabaseRoomMigrationTest {
                 AppDatabase.MIGRATION_22_23,
                 AppDatabase.MIGRATION_23_24,
                 AppDatabase.MIGRATION_24_25,
-                AppDatabase.MIGRATION_25_26
+                AppDatabase.MIGRATION_25_26,
+                AppDatabase.MIGRATION_26_27
             )
             .allowMainThreadQueries()
             .build()
