@@ -117,7 +117,7 @@ class CashFlowCalculator {
         val baselineEntryIds = entries.asSequence()
             .filter { entry ->
                 (toDateInclusive == null || entry.postingDate <= toDateInclusive) &&
-                    isBaselineVoucher(voucherTypesById[entry.voucherId])
+                    isBaselineEntry(entry, voucherTypesById[entry.voucherId])
             }
             .map { it.entryId }
             .toSet()
@@ -307,6 +307,20 @@ class CashFlowCalculator {
             openingBalanceEntryIds = openingBalanceEntryIds,
             closingBalanceEntryIds = closingBalanceEntryIds
         )
+    }
+
+    private fun isBaselineEntry(
+        entry: JournalEntryEntity,
+        legacyVoucherType: String?
+    ): Boolean {
+        // Persisted origin is authoritative. A user-editable voucher label
+        // must never hide an ordinary posted receipt/payment from cash flow.
+        val source = entry.sourceType.trim().uppercase()
+            .replace(Regex("[^A-Z0-9]"), "")
+        if (source.isNotEmpty()) {
+            return source in setOf("OPENINGBALANCE", "YEARENDCLOSE")
+        }
+        return isBaselineVoucher(legacyVoucherType)
     }
 
     private fun isBaselineVoucher(voucherType: String?): Boolean {
