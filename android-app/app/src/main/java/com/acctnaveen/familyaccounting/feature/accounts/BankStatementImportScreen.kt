@@ -89,6 +89,7 @@ fun BankStatementImportScreen() {
             bankLedgers = withContext(Dispatchers.IO) {
                 val all = database.ledgerDao().getAll()
                 val linkedBankLedgerIds = database.bankAccountDao().getAllForLookup()
+                    .filter { it.isActive }
                     .mapNotNull { it.ledgerId }
                     .toSet()
                 BankLedgerSelector.select(all, linkedBankLedgerIds)
