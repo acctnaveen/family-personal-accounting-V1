@@ -63,7 +63,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
         CreditCardStatementEntity::class,
         CreditCardPaymentAllocationEntity::class
     ],
-    version = 25,
+    version = 26,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -401,6 +401,19 @@ abstract class AppDatabase : RoomDatabase() {
             override fun migrate(database: SupportSQLiteDatabase) {
                 // Keep invoice/cheque reference numbers distinct from bank UTR deduplication keys.
                 database.execSQL("ALTER TABLE vouchers ADD COLUMN referenceNumber TEXT")
+            }
+        }
+
+        val MIGRATION_25_26 = object : Migration(25, 26) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                // Record exact subsidiary-register effects so reversal/correction can safely undo them.
+                database.execSQL("ALTER TABLE draft_transactions ADD COLUMN loanRegisterEffectChecked INTEGER NOT NULL DEFAULT 0")
+                database.execSQL("ALTER TABLE draft_transactions ADD COLUMN loanRegisterEffectApplied INTEGER NOT NULL DEFAULT 0")
+                database.execSQL("ALTER TABLE draft_transactions ADD COLUMN loanRegisterEffectLoanId TEXT")
+                database.execSQL("ALTER TABLE draft_transactions ADD COLUMN loanRegisterEffectAmountPaise INTEGER NOT NULL DEFAULT 0")
+                database.execSQL("ALTER TABLE draft_transactions ADD COLUMN loanRegisterPreviousStatus TEXT")
+                database.execSQL("ALTER TABLE expense_allocations ADD COLUMN isActive INTEGER NOT NULL DEFAULT 1")
+                database.execSQL("ALTER TABLE expense_allocations ADD COLUMN removedAt INTEGER")
             }
         }
 
