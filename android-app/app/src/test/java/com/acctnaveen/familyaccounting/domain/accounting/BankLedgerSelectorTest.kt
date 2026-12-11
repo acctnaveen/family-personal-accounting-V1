@@ -58,6 +58,20 @@ class BankLedgerSelectorTest {
     }
 
     @Test
+    fun excludesExplicitNonBankSubtypeEvenWhenNestedUnderBankGroup() {
+        val ledgers = listOf(
+            ledger("assets", "1000", "Assets"),
+            ledger("savings", "1020", "Savings Bank Accounts", "assets"),
+            ledger("real-estate", "102099", "Bank Property", "savings").copy(accountSubType = "FIXED_ASSET"),
+            ledger("pnb", "102001", "PNB Savings", "savings"),
+            ledger("custom-bank", "9001", "My Account").copy(accountSubType = "BANK")
+        )
+
+        assertEquals(listOf("custom-bank", "pnb"),
+            BankLedgerSelector.select(ledgers).map { it.ledgerId })
+    }
+
+    @Test
     fun doesNotSelectLiabilityOrIncomeLedgersEvenIfTheyHaveBankGroupCode() {
         val ledgers = listOf(
             ledger("liability", "1020", "Wrong Type", type = "LIABILITY"),
