@@ -6,7 +6,7 @@ import androidx.room.PrimaryKey
 
 @Entity(
     tableName = "journal_lines",
-    indices = [Index(value = ["entryId"]), Index(value = ["ledgerId"])]
+    indices = [Index(value = ["entryId"]), Index(value = ["ledgerId"]), Index(value = ["ledgerId", "entryId"])]
 )
 data class JournalLineEntity(
 
