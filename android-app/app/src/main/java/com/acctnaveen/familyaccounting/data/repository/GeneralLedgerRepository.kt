@@ -7,6 +7,8 @@ import com.acctnaveen.familyaccounting.data.local.projection.PostedGlLine
 import com.acctnaveen.familyaccounting.domain.accounting.GeneralLedgerIntegrityResult
 import com.acctnaveen.familyaccounting.domain.accounting.GeneralLedgerIntegrityValidator
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.withContext
 
 /**
@@ -49,6 +51,18 @@ class GeneralLedgerRepository(context: Context) {
             )
         }
     }
+
+    /**
+     * Live validated GL snapshot. Room invalidates this flow when journal lines,
+     * entries, vouchers or ledgers in the joined projection change.
+     */
+    fun observeValidatedPostedLines(): Flow<GeneralLedgerIntegrityResult> =
+        combine(
+            database.generalLedgerDao().observePostedLines(),
+            database.generalLedgerDao().observeEntriesWithoutLines()
+        ) { lines, entriesWithoutLines ->
+            integrityValidator.validate(lines, entriesWithoutLines)
+        }
 
     suspend fun getValidatedPostedLines(
         fromDateInclusive: Long? = null,
