@@ -181,7 +181,10 @@ class VoucherReversalServiceTest {
             VoucherEntity("original", "PV-LOAN-1", "PAYMENT", 1_700_000_000_000L, "Loan repayment")
         )
         database.journalEntryDao().insert(
-            JournalEntryEntity("original-entry", "original", 1_700_000_000_000L)
+            JournalEntryEntity(
+                "original-entry", "original", 1_700_000_000_000L,
+                sourceType = if (type == "OPENING_BALANCE") "OPENING_BALANCE" else if (type == "YEAR_END_CLOSE") "YEAR_END_CLOSE" else "VOUCHER"
+            )
         )
         database.journalLineDao().insertAll(
             listOf(
