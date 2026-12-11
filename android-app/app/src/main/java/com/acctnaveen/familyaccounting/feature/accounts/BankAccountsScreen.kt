@@ -34,6 +34,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.BankAccountEntity
 import com.acctnaveen.familyaccounting.domain.accounting.BankLedgerBalanceCalculator
 import com.acctnaveen.familyaccounting.domain.accounting.BankIdentityNormalizer
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
+import com.acctnaveen.familyaccounting.domain.accounting.BankLedgerSelector
 import java.text.NumberFormat
 import java.time.Instant
 import java.time.ZoneId
@@ -62,12 +63,9 @@ fun BankAccountsScreen() {
 
     LaunchedEffect(database) {
         try {
-            val allLedgers = database.ledgerDao().getAll().filter { it.isActive }
-            val groupIds = allLedgers.mapNotNull { it.parentLedgerId }.toSet()
-            assetLedgers = allLedgers.filter {
-                it.accountType.equals("ASSET", ignoreCase = true) &&
-                    it.ledgerId !in groupIds
-            }.sortedBy { it.ledgerName.lowercase() }
+            val allLedgers = database.ledgerDao().getAll()
+            assetLedgers = BankLedgerSelector.select(allLedgers)
+            ledgerLoadError = ""
             ledgerLoadError = ""
         } catch (exception: CancellationException) {
             throw exception
