@@ -27,7 +27,7 @@ interface JournalLineDao {
         FROM journal_lines AS jl
         INNER JOIN journal_entries AS je ON je.entryId = jl.entryId
         INNER JOIN vouchers AS v ON v.voucherId = je.voucherId
-        WHERE UPPER(v.voucherType) = 'OPENING_BALANCE'
+        WHERE UPPER(je.sourceType) = 'OPENING_BALANCE'
           AND jl.ledgerId IN (:ledgerIds)
         """
     )
@@ -41,7 +41,7 @@ interface JournalLineDao {
         FROM journal_lines AS jl
         INNER JOIN journal_entries AS je ON je.entryId = jl.entryId
         INNER JOIN vouchers AS v ON v.voucherId = je.voucherId
-        WHERE UPPER(v.voucherType) = 'OPENING_BALANCE'
+        WHERE UPPER(je.sourceType) = 'OPENING_BALANCE'
         """
     )
     suspend fun getAllLedgerIdsWithPostedOpeningBalance(): List<String>
