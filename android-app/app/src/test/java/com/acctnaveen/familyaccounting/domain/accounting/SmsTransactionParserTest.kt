@@ -808,6 +808,41 @@ class SmsTransactionParserTest {
         assertFalse(result.originalMessage.isBlank())
     }
 
+    @Test
+    fun parsesSbiUpiSmsWithCurrencylessAmountAndCompactDate() {
+        val message = "Dear UPI user A/C X4014 debited by 1.00 on date 11Dec26 trf to Bisander Singh Refno 222634377855 If not u? call-1800111109 for other services-18001234-SBI"
+
+        val result = SmsTransactionParser.parse(
+            message = message,
+            senderAddress = "SBIBNK"
+        )
+
+        assertNotNull(result)
+        assertEquals(100L, result!!.amountPaise)
+        assertEquals("DEBIT", result.direction)
+        assertEquals("4014", result.accountLast4)
+        assertEquals("222634377855", result.transactionReference)
+        assertEquals("Bisander Singh", result.merchantOrParty)
+        assertEquals("UPI", result.paymentRail)
+        assertEquals("State Bank of India", result.bankName)
+        assertEquals(expectedDateTime(2026, 12, 11, 0, 0, 0), result.transactionDate)
+        assertEquals(message, result.originalMessage)
+    }
+
+    @Test
+    fun supportsCurrencylessAmountOnlyWhenTiedToMovementVerb() {
+        assertEquals(
+            100L,
+            SmsAmountExtractor.extractPaise("A/c X4014 debited by 1.00 on 11Dec26")
+        )
+        assertEquals(
+            25_000L,
+            SmsAmountExtractor.extractPaise("Your account was credited with 250.00 today")
+        )
+        assertNull(SmsAmountExtractor.extractPaise("Reference 222634377855 on 11Dec26"))
+        assertNull(SmsAmountExtractor.extractPaise("Call 1800111109 for service 18001234"))
+    }
+
     private fun expectedDateTime(
         year: Int,
         month: Int,

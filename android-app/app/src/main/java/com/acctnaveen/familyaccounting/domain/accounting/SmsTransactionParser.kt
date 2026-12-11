@@ -71,7 +71,7 @@ object SmsTransactionParser {
     )
 
     private val dateRegex = Regex(
-        """\b(?:\d{2}[-/]\d{2}[-/]\d{2,4}|\d{4}-\d{2}-\d{2}|\d{2}-[A-Za-z]{3}-\d{2,4})\b"""
+        """\b(?:\d{2}[-/]\d{2}[-/]\d{2,4}|\d{4}-\d{2}-\d{2}|\d{2}-[A-Za-z]{3}-\d{2,4}|\d{2}[A-Za-z]{3}\d{2,4})\b"""
     )
 
     private val timeRegex = Regex(
@@ -86,7 +86,9 @@ object SmsTransactionParser {
         DateTimeFormatter.ofPattern("dd/MM/yy", Locale.ENGLISH),
         DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.ENGLISH),
         DateTimeFormatter.ofPattern("dd-MMM-yyyy", Locale.ENGLISH),
-        DateTimeFormatter.ofPattern("dd-MMM-yy", Locale.ENGLISH)
+        DateTimeFormatter.ofPattern("dd-MMM-yy", Locale.ENGLISH),
+        DateTimeFormatter.ofPattern("ddMMMyyyy", Locale.ENGLISH),
+        DateTimeFormatter.ofPattern("ddMMMyy", Locale.ENGLISH)
     )
 
     private val debitMerchantRegexes = listOf(

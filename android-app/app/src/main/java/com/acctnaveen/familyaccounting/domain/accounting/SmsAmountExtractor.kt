@@ -10,8 +10,19 @@ import java.util.Locale
  * Ambiguous messages are retained for manual review instead of guessed.
  */
 object SmsAmountExtractor {
+    private val amountNumberPattern =
+        """((?:\d{1,2}(?:,\d{2})*,\d{3}|\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)"""
+
+    // Explicit currency markers remain the strongest signal.
     private val amountRegex = Regex(
-        """(?i)(?:INR|Rs\.?|₹)\s*((?:\d{1,2}(?:,\d{2})*,\d{3}|\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)"""
+        """(?i)(?:INR|Rs\.?|₹)\s*$amountNumberPattern"""
+    )
+
+    // Some banks omit the currency marker entirely (e.g. "debited by 1.00").
+    // Accept a bare number only when it is immediately tied to a completed
+    // money-movement verb; never scan arbitrary numbers as transaction amounts.
+    private val contextualBareAmountRegex = Regex(
+        """(?i)\b(?:debited|debit|deducted|credited|credit|paid|sent|received|spent|withdrawn|transferred|charged)\s+(?:(?:by|with|of|for)\s+)?$amountNumberPattern\b"""
     )
 
     private val excludedContext = listOf(
@@ -33,7 +44,16 @@ object SmsAmountExtractor {
     fun extractPaise(message: String): Long? {
         if (message.isBlank() || message.length > 5000) return null
 
-        val candidates = amountRegex.findAll(message).mapNotNull { match ->
+        val matches = (amountRegex.findAll(message).toList() +
+            contextualBareAmountRegex.findAll(message).toList())
+            .distinctBy { match ->
+                // Both patterns can identify the same numeric token. Deduplicate
+                // by the captured amount's absolute character range.
+                (match.groups[1]?.range?.first ?: match.range.first) to
+                    (match.groups[1]?.range?.last ?: match.range.last)
+            }
+
+        val candidates = matches.mapNotNull { match ->
             val raw = match.groupValues.getOrNull(1)?.replace(",", "")?.trim()
                 ?: return@mapNotNull null
             val amount = try {
