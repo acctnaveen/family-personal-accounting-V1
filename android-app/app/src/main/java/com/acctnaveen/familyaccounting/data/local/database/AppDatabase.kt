@@ -63,7 +63,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
         CreditCardStatementEntity::class,
         CreditCardPaymentAllocationEntity::class
     ],
-    version = 24,
+    version = 25,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -401,6 +401,16 @@ abstract class AppDatabase : RoomDatabase() {
             override fun migrate(database: SupportSQLiteDatabase) {
                 // Keep invoice/cheque reference numbers distinct from bank UTR deduplication keys.
                 database.execSQL("ALTER TABLE vouchers ADD COLUMN referenceNumber TEXT")
+            }
+        }
+
+        val MIGRATION_24_25 = object : Migration(24, 25) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                // Query-path indexes only; no financial rows or balances are changed.
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_journal_entries_postingDate ON journal_entries (postingDate)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_journal_entries_voucherId ON journal_entries (voucherId)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_journal_lines_ledgerId_entryId ON journal_lines (ledgerId, entryId)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_vouchers_voucherNumber ON vouchers (voucherNumber)")
             }
         }
 
