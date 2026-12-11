@@ -28,14 +28,14 @@ This work is intentionally tracked in one pull request so the accounting rules, 
 - [x] Port the existing side-effect work into this branch and add a new Room 25->26 migration; the old 23->24 migration was not reused.
 
 ### Chart of Accounts and classification
-- [ ] Replace ledger-name/code inference with explicit account subtype and explicit cash-flow classification.
+- [ ] Remove remaining legacy ledger-name/code inference for custom ledgers after their explicit subtype review; new/edit ledgers now expose Account Subtype and Cash Flow Classification, and the standard COA/SMS bank setup seeds explicit values.
 - [x] Add safe Room 26->27 migration/defaulting for explicit cash-flow category and retain AUTO for ambiguous legacy ledgers. Visible review of GENERAL account subtypes remains open.
 - [ ] Validate parent/child account-type consistency and prevent posting to inactive/non-postable parents.
 
 ### Database and data store
 - [ ] Add database-enforced relationships and uniqueness only after auditing existing orphan/duplicate rows.
 - [x] Add posting-date, voucher-id, ledger-entry and voucher-number indexes through Room 24->25 migration. Statement-matching index review remains open.
-- [x] Extend migration chain tests through Room 26 and add side-effect metadata backup round-trip tests. Populated-device restore acceptance remains open.
+- [x] Extend migration chain tests through Room 27 and add side-effect metadata and cash-flow-category backup round-trip tests. Populated-device restore acceptance remains open.
 - [ ] Add pre-restore validation and recovery-backup acceptance.
 
 ### Reports and exports
@@ -51,11 +51,11 @@ This work is intentionally tracked in one pull request so the accounting rules, 
 - [ ] Complete SMS permission and Google Play policy review; manual entry and CSV import must remain available without SMS access.
 
 ## Acceptance gates
-1. Full unit and Room migration test suite passes.
+1. Full unit and Room migration test suite passed on PR head e8b96946 (CI run #1801); rerun after any further code changes.
 2. Golden accounting fixtures prove every journal is balanced and all reports reconcile.
 3. Source-type regression cases prove labels cannot override persisted origin.
 4. Screen/export parity tests pass for every supported report.
-5. Release APK/AAB builds and artifact verification pass.
+5. Debug APK and Room schema artifacts were produced in CI; signed Release APK/AAB verification remains a release-branch gate.
 6. Physical-device acceptance is recorded separately; CI success alone is not device acceptance.
 
 ## Important limitation
