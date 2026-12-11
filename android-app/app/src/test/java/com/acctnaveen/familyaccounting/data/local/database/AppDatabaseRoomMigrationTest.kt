@@ -92,8 +92,8 @@ class AppDatabaseRoomMigrationTest {
         )
         initial.close()
 
-        // Reconstruct the two schema changes after version 17:
-        // reconstruct version-17 voucher and journal-line tables and remove later indexes.
+        // Reconstruct the version-17 voucher, journal-line and journal-entry tables
+        // so every migration in the 17→24 chain is exercised against its real prior shape.
         val raw = SQLiteDatabase.openDatabase(
             context.getDatabasePath(TEST_DATABASE_NAME).absolutePath,
             null,
