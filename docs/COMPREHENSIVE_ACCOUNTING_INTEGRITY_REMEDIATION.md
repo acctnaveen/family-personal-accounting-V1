@@ -4,7 +4,7 @@ This work is intentionally tracked in one pull request so the accounting rules, 
 
 ## Baseline
 - Main commit: fd3bfd81b26b6983a4d621ca372e8dcffcc39944
-- Room schema: 24
+- Room schema: 26
 - Target: one coordinated PR; do not merge until CI and accounting regression tests pass.
 
 ## Completed in this PR branch
@@ -16,16 +16,16 @@ This work is intentionally tracked in one pull request so the accounting rules, 
 ## Required work before this PR is considered complete
 
 ### Accounting source and posting integrity
-- [ ] Apply persisted source classification consistently to every report, reconciliation, register, correction and reversal path.
+- [ ] Apply persisted source classification consistently to every report, reconciliation, register, correction and reversal path (Cash Flow and P&L are now updated; bank reconciliation/register paths remain).
 - [ ] Verify manual and automatic opening balances, financial-year carry-forward, year-end close, correction and reversal.
 - [ ] Audit all voucher creation paths and enforce idempotency across SMS, statement import, manual entry and restore.
 
 ### Reversal and correction side effects
-- [ ] In the same Room transaction, restore/reapply loan-register effects.
-- [ ] Release/relink bank statement matches.
-- [ ] Deactivate/recreate credit-card and family allocations while retaining audit history.
-- [ ] Preserve SMS draft linkage and backup/restore semantics.
-- [ ] Port and rebase the existing side-effect work against Room v24; do not reuse its obsolete 23->24 migration unchanged.
+- [x] In the same Room transaction, restore/reapply loan-register effects for tracked loan repayments/recoveries and EMI principal.
+- [x] Release bank statement matches for reversed/corrected journal entries.
+- [x] Deactivate/relink credit-card and family allocations while retaining audit history.
+- [x] Preserve SMS draft linkage and backup/restore semantics with explicit loan-effect metadata.
+- [x] Port the existing side-effect work into this branch and add a new Room 25->26 migration; the old 23->24 migration was not reused.
 
 ### Chart of Accounts and classification
 - [ ] Replace ledger-name/code inference with explicit account subtype and explicit cash-flow classification.
@@ -34,8 +34,8 @@ This work is intentionally tracked in one pull request so the accounting rules, 
 
 ### Database and data store
 - [ ] Add database-enforced relationships and uniqueness only after auditing existing orphan/duplicate rows.
-- [ ] Add indexes for posting-date, ledger, voucher and statement matching query patterns.
-- [ ] Check every supported Room migration and backup-format round trip from populated databases.
+- [x] Add posting-date, voucher-id, ledger-entry and voucher-number indexes through Room 24->25 migration. Statement-matching index review remains open.
+- [x] Extend migration chain tests through Room 26 and add side-effect metadata backup round-trip tests. Populated-device restore acceptance remains open.
 - [ ] Add pre-restore validation and recovery-backup acceptance.
 
 ### Reports and exports
