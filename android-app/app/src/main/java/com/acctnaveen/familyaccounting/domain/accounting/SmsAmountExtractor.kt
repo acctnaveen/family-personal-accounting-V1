@@ -50,7 +50,7 @@ object SmsAmountExtractor {
                 // Both patterns can identify the same numeric token. Deduplicate
                 // by the captured amount's absolute character range.
                 (match.groups[1]?.range?.first ?: match.range.first) to
-                    (match.groups.getOrNull(1)?.range?.last ?: match.range.last)
+                    (match.groups[1]?.range?.last ?: match.range.last)
             }
 
         val candidates = matches.mapNotNull { match ->
