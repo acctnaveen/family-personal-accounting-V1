@@ -57,16 +57,23 @@ class VoucherCorrectionService(
                 val voucherDao = database.voucherDao()
                 val original = voucherDao.getById(originalVoucherId)
                     ?: return@withTransaction failure("Original voucher was not found.")
+                val persistedSourceTypes = database.journalEntryDao()
+                    .getByVoucherId(originalVoucherId)
+                    .map { it.sourceType.trim().uppercase() }
+                    .distinct()
+                val effectiveSourceType = persistedSourceTypes.singleOrNull()
+                    ?.takeIf { it.isNotBlank() }
+                    ?: original.voucherType.trim().uppercase()
 
-                if (original.voucherType.equals("REVERSAL", true)) {
+                if (effectiveSourceType == "REVERSAL") {
                     return@withTransaction failure("A reversal voucher cannot be edited.")
                 }
-                if (original.voucherType.equals("YEAR_END_CLOSE", true)) {
+                if (effectiveSourceType == "YEAR_END_CLOSE") {
                     return@withTransaction failure(
                         "Year-end close vouchers are system-generated. Reopen the financial year and run the close workflow again."
                     )
                 }
-                if (original.voucherType.equals("OPENING_BALANCE", true) && !allowOpeningBalance) {
+                if (effectiveSourceType == "OPENING_BALANCE" && !allowOpeningBalance) {
                     return@withTransaction failure("Use the dedicated opening-balance correction workflow.")
                 }
                 val reversalMarker = "Reversal of ${original.voucherNumber} |"
