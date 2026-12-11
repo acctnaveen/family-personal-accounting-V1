@@ -214,11 +214,26 @@ class VoucherCorrectionService(
                 if (!original.externalReference.isNullOrBlank()) {
                     voucherDao.clearExternalReference(originalVoucherId)
                 }
+                // Release old statement matches before posting the replacement;
+                // the canonical posting boundary can then match the new entry.
+                VoucherLinkedSideEffectCoordinator.unmatchBankStatementRows(
+                    database = database,
+                    originalEntryIds = originalEntries.map { it.entryId }
+                )
                 postingService.postVoucherInTransaction(
                     database, reversalVoucher, reversalEntry, reversalLines
                 )
                 postingService.postVoucherInTransaction(
                     database, replacementVoucher, replacementEntry, replacementLines
+                )
+
+                val correctedLoanAmounts = VoucherLinkedSideEffectCoordinator.correct(
+                    database = database,
+                    originalVoucherId = originalVoucherId,
+                    originalLines = originalLines,
+                    replacementVoucherId = replacementVoucherId,
+                    replacementVoucherType = replacementVoucher.voucherType,
+                    replacementLines = replacementLines
                 )
                 // Keep source drill-downs and posted-SMS metadata attached to the
                 // live corrected voucher while retaining the original journal as audit history.
@@ -226,6 +241,15 @@ class VoucherCorrectionService(
                     originalVoucherId = originalVoucherId,
                     replacementVoucherId = replacementVoucherId
                 )
+                correctedLoanAmounts.forEach { (draftId, effect) ->
+                    database.draftTransactionDao().updatePostedDraftLoanEffect(
+                        draftId = draftId,
+                        loanId = effect.loanId,
+                        draftAmountPaise = effect.draftAmountPaise,
+                        effectAmountPaise = effect.effectAmountPaise,
+                        previousStatus = effect.previousStatus
+                    )
+                }
 
                 VoucherCorrectionResult(
                     success = true,
