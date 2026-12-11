@@ -100,6 +100,23 @@ class SmsDraftImportServiceTest {
         assertFalse(draft?.classificationReason.orEmpty().contains("bank statement row"))
     }
     @Test
+    fun importsSbiCurrencylessUpiSmsAsReviewDraft() = runBlocking {
+        val sms = "Dear UPI user A/C X4014 debited by 1.00 on date 11Dec26 trf to Bisander Singh Refno 222634377855 If not u? call-1800111109 for other services-18001234-SBI"
+
+        val result = service.importSms(
+            context = context,
+            message = sms,
+            senderAddress = "SBIBNK",
+            receivedAtMillis = receivedAt
+        )
+
+        assertTrue(result.imported)
+        assertTrue(result.draftId != null)
+        assertTrue(database.draftTransactionDao().getPendingForReview().first()
+            .any { it.draftId == result.draftId && it.amountPaise == 100L && it.direction == "DEBIT" })
+    }
+
+    @Test
     fun refundDraftShowsUniqueOriginalSuggestionButRemainsReviewOnly() = runBlocking {
         val refundMessage =
             "INR 500.00 refund credited from AMAZON on 17-04-2026. A/c XX1234. UPI Ref No 987654321012."
