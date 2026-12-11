@@ -5,7 +5,7 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "journal_entries", indices = [Index(value = ["financialYearId"]), Index(value = ["postingSequence"], unique = true), Index(value = ["reversalOfVoucherId"]), Index(value = ["correctsVoucherId"])])
+@Entity(tableName = "journal_entries", indices = [Index(value = ["financialYearId"]), Index(value = ["postingSequence"], unique = true), Index(value = ["reversalOfVoucherId"]), Index(value = ["correctsVoucherId"]), Index(value = ["postingDate"]), Index(value = ["voucherId"])])
 data class JournalEntryEntity(
 
     @PrimaryKey
