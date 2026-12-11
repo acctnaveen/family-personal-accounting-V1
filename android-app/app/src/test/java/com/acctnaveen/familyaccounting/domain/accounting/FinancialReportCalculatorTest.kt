@@ -203,6 +203,57 @@ class FinancialReportCalculatorTest {
     }
 
     @Test
+    fun persistedOrdinaryVoucherSourceOverridesYearEndCloseLikeLabelInProfitAndLoss() {
+        val entries = listOf(entry("ordinary", "v-close-label", 100L).copy(sourceType = "VOUCHER"))
+        val vouchers = listOf(
+            voucher("v-close-label", "JV-001", 100L, "Ordinary receipt")
+                .copy(voucherType = VoucherType.YEAR_END_CLOSE.name)
+        )
+        val lines = listOf(
+            line("ordinary-cash", "ordinary", "cash", debit = 2_500L),
+            line("ordinary-income", "ordinary", "sales", credit = 2_500L)
+        )
+
+        val result = calculator.calculate(
+            ledgers = listOf(cash, sales),
+            vouchers = vouchers,
+            entries = entries,
+            lines = lines,
+            fromDateInclusive = 100L,
+            toDateInclusive = 200L
+        )
+
+        assertEquals(2_500L, result.profitLoss.totalIncomePaise)
+        assertEquals(2_500L, result.profitLoss.netProfitPaise)
+    }
+
+    @Test
+    fun persistedOpeningBalanceSourceIsExcludedFromProfitAndLossRegardlessOfVoucherLabel() {
+        val entries = listOf(entry("opening", "v-payment-label", 100L).copy(sourceType = "OPENING_BALANCE"))
+        val vouchers = listOf(
+            voucher("v-payment-label", "OB-001", 100L, "Opening position")
+                .copy(voucherType = VoucherType.PAYMENT.name)
+        )
+        val lines = listOf(
+            line("opening-cash", "opening", "cash", debit = 3_000L),
+            line("opening-income", "opening", "sales", credit = 3_000L)
+        )
+
+        val result = calculator.calculate(
+            ledgers = listOf(cash, sales),
+            vouchers = vouchers,
+            entries = entries,
+            lines = lines,
+            fromDateInclusive = 100L,
+            toDateInclusive = 200L
+        )
+
+        assertEquals(0L, result.profitLoss.totalIncomePaise)
+        assertEquals(0L, result.profitLoss.netProfitPaise)
+        assertEquals(3_000L, result.trialBalance.totalDebitPaise)
+    }
+
+    @Test
     fun trialBalance_balancedEntriesProduceBalancedReport() {
         val entries = listOf(entry("e1", "v1", 100L))
 
