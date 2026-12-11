@@ -65,12 +65,12 @@ fun BankAccountsScreen() {
 
     LaunchedEffect(database) {
         try {
-            val allLedgers = database.ledgerDao().getAll().filter { it.isActive }
-            val groupIds = allLedgers.mapNotNull { it.parentLedgerId }.toSet()
-            assetLedgers = allLedgers.filter {
-                it.accountType.equals("ASSET", ignoreCase = true) &&
-                    it.ledgerId !in groupIds
-            }.sortedBy { it.ledgerName.lowercase() }
+            val allLedgers = database.ledgerDao().getAll()
+            val linkedBankLedgerIds = database.bankAccountDao().getAllForLookup()
+                .filter { it.isActive }
+                .mapNotNull { it.ledgerId }
+                .toSet()
+            assetLedgers = BankLedgerSelector.select(allLedgers, linkedBankLedgerIds)
             ledgerLoadError = ""
         } catch (exception: CancellationException) {
             throw exception
