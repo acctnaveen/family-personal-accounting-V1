@@ -209,4 +209,3 @@ fun PostedVoucherDetailDialog(
         }
     }
 }
-}
