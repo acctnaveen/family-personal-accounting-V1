@@ -827,12 +827,12 @@ class BackupJsonCodecTest {
     @Test
     fun cashFlowCategoryIsPreservedInBackupRoundTrip() {
         val original = sampleModel()
-        val ledger = original.ledgers.single().copy(cashFlowCategory = "INVESTING")
-        val model = original.copy(ledgers = listOf(ledger))
+        val ledger = original.ledgers.first().copy(cashFlowCategory = "INVESTING")
+        val model = original.copy(ledgers = listOf(ledger) + original.ledgers.drop(1))
 
         val restored = BackupJsonCodec.fromJson(BackupJsonCodec.toJson(model))
 
-        assertEquals("INVESTING", restored.ledgers.single().cashFlowCategory)
+        assertEquals("INVESTING", restored.ledgers.first().cashFlowCategory)
     }
 
     @Test
