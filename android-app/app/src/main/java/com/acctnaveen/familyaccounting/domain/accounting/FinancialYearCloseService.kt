@@ -277,7 +277,8 @@ class FinancialYearCloseService(
                     val entry = JournalEntryEntity(
                         entryId = UUID.randomUUID().toString(),
                         voucherId = voucher.voucherId,
-                        postingDate = year.endDate
+                        postingDate = year.endDate,
+                        sourceType = "YEAR_END_CLOSE"
                     )
                     val persistedLines = closingLines.map { it.copy(entryId = entry.entryId) }
                     postingService.postVoucherInTransaction(
@@ -355,7 +356,8 @@ class FinancialYearCloseService(
                     val entry = JournalEntryEntity(
                         entryId = UUID.randomUUID().toString(),
                         voucherId = voucher.voucherId,
-                        postingDate = nextYear.startDate
+                        postingDate = nextYear.startDate,
+                        sourceType = "OPENING_BALANCE"
                     )
                     val persistedLines = openingLines.map { it.copy(entryId = entry.entryId) }
                     postingService.postVoucherInTransaction(
