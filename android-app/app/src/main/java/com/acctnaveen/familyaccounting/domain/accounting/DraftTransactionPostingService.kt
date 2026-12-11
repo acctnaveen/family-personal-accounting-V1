@@ -876,8 +876,19 @@ class DraftTransactionPostingService(
                     ?: return@withTransaction rejected("Bank ledger not found.")
                 val loanLedger = ledgerDao.getById(loanLiabilityLedgerId)
                     ?: return@withTransaction rejected("Loan liability ledger not found.")
-                if (!bank.accountType.equals("ASSET", true)) {
-                    return@withTransaction rejected("The bank ledger must be an Asset.")
+                val allLedgers = ledgerDao.getAll()
+                val linkedBankLedgerIds = database.bankAccountDao().getAllForLookup()
+                    .filter { it.isActive }
+                    .mapNotNull { it.ledgerId }
+                    .toSet()
+                val eligibleBankLedgerIds = BankLedgerSelector.select(
+                    allLedgers,
+                    linkedBankLedgerIds
+                ).map { it.ledgerId }.toSet()
+                if (bankLedgerId !in eligibleBankLedgerIds) {
+                    return@withTransaction rejected(
+                        "Select an active Bank ledger. Fixed assets, receivables and other Asset ledgers cannot be used as a bank account."
+                    )
                 }
                 if (!loanLedger.accountType.equals("LIABILITY", true)) {
                     return@withTransaction rejected("The loan ledger must be a Liability.")
@@ -1097,6 +1108,11 @@ class DraftTransactionPostingService(
                     return@withTransaction rejected("These SMS records share a duplicate fingerprint and cannot be paired.")
                 }
 
+                if (outgoing.sourceFingerprint == incoming.sourceFingerprint &&
+                    !outgoing.sourceFingerprint.isNullOrBlank()) {
+                    return@withTransaction rejected("These SMS records share a duplicate fingerprint and cannot be paired.")
+                }
+
                 val bankAccounts = database.bankAccountDao()
                 val outgoingAccount = bankAccounts.findByBankAndLast4(outgoing.bankName!!, outgoing.accountLast4!!)
                 val incomingAccount = bankAccounts.findByBankAndLast4(incoming.bankName!!, incoming.accountLast4!!)
@@ -1117,9 +1133,19 @@ class DraftTransactionPostingService(
                     return@withTransaction rejected("Both selected bank ledgers must be active ASSET posting ledgers.")
                 }
                 val allLedgers = ledgers.getAll()
-                val groupIds = allLedgers.mapNotNull { it.parentLedgerId }.toSet()
-                if (outgoingBankLedgerId in groupIds || incomingBankLedgerId in groupIds) {
-                    return@withTransaction rejected("Select individual bank ledgers, not account group headings.")
+                val linkedBankLedgerIds = bankAccounts.getAllForLookup()
+                    .filter { it.isActive }
+                    .mapNotNull { it.ledgerId }
+                    .toSet()
+                val eligibleBankLedgerIds = BankLedgerSelector.select(
+                    allLedgers,
+                    linkedBankLedgerIds
+                ).map { it.ledgerId }.toSet()
+                if (outgoingBankLedgerId !in eligibleBankLedgerIds ||
+                    incomingBankLedgerId !in eligibleBankLedgerIds) {
+                    return@withTransaction rejected(
+                        "Both transfer accounts must be active, correctly classified Bank ledgers."
+                    )
                 }
 
                 val now = System.currentTimeMillis()
