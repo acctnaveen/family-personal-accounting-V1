@@ -23,7 +23,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -35,6 +34,9 @@ import com.acctnaveen.familyaccounting.domain.accounting.BankLedgerBalanceCalcul
 import com.acctnaveen.familyaccounting.domain.accounting.BankIdentityNormalizer
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.domain.accounting.BankLedgerSelector
+import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
+import com.acctnaveen.familyaccounting.data.repository.GeneralLedgerRepository
+import com.acctnaveen.familyaccounting.domain.accounting.GeneralLedgerIntegrityResult
 import java.text.NumberFormat
 import java.time.Instant
 import java.time.ZoneId
@@ -77,6 +79,30 @@ fun BankAccountsScreen() {
         }
     }
 
+    val validatedGl by remember(database) {
+        GeneralLedgerRepository(context.applicationContext).observeValidatedPostedLines()
+    }.collectAsState(
+        initial = GeneralLedgerIntegrityResult(
+            validLines = emptyList(),
+            quarantinedEntryIds = emptySet(),
+            issues = emptyList()
+        )
+    )
+    val bankLedgerBalances = remember(validatedGl, assetLedgers) {
+        val postedJournalLines = validatedGl.validLines.map { line ->
+            JournalLineEntity(
+                lineId = line.lineId,
+                entryId = line.entryId,
+                ledgerId = line.ledgerId,
+                debitAmountPaise = line.debitAmountPaise,
+                creditAmountPaise = line.creditAmountPaise
+            )
+        }
+        assetLedgers.associate { ledger ->
+            ledger.ledgerId to BankLedgerBalanceCalculator.calculate(ledger, postedJournalLines)
+        }
+    }
+
     val allAccounts by database.bankAccountDao()
         .getAll()
         .collectAsState(initial = emptyList())
@@ -107,6 +133,13 @@ fun BankAccountsScreen() {
             if (ledgerLoadError.isNotBlank()) {
                 Text(
                     text = ledgerLoadError,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+            if (validatedGl.issues.isNotEmpty()) {
+                Text(
+                    text = "${validatedGl.quarantinedEntryIds.size} journal entries are excluded from bank book balances because they failed General Ledger integrity checks. Review the accounting integrity report before reconciliation.",
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall
                 )
@@ -228,6 +261,7 @@ fun BankAccountsScreen() {
                     account = account,
                     database = database,
                     assetLedgers = assetLedgers,
+                    bookBalancePaise = account.ledgerId?.let { bankLedgerBalances[it] },
                     onArchive = {
                         scope.launch {
                             database.bankAccountDao().setActive(account.accountId, false)
@@ -277,6 +311,7 @@ private fun BankAccountCard(
     account: BankAccountEntity,
     database: AppDatabase,
     assetLedgers: List<LedgerEntity>,
+    bookBalancePaise: Long?,
     onArchive: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
@@ -286,23 +321,6 @@ private fun BankAccountCard(
     var ledgerMenuExpanded by remember { mutableStateOf(false) }
     var isSavingLink by remember { mutableStateOf(false) }
     var linkMessage by remember { mutableStateOf("") }
-
-    // Bank balances on this screen come only from posted accounting vouchers.
-    // SMS amounts and SMS-reported balances are deliberately excluded.
-    val bookBalancePaise by produceState<Long?>(initialValue = null, account.ledgerId) {
-        value = try {
-            val ledgerId = account.ledgerId
-            if (ledgerId.isNullOrBlank()) {
-                null
-            } else {
-                val ledger = database.ledgerDao().getById(ledgerId)
-                val postedLines = database.journalLineDao().getAll()
-                ledger?.let { BankLedgerBalanceCalculator.calculate(it, postedLines) }
-            }
-        } catch (_: Exception) {
-            null
-        }
-    }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
