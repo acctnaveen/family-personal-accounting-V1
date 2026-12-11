@@ -308,7 +308,18 @@ class FinancialYearCloseServiceTest {
             VoucherEntity(voucherId, number, voucherType, date, narration)
         )
         database.journalEntryDao().insert(
-            JournalEntryEntity(entryId, voucherId, date, financialYearId)
+            JournalEntryEntity(
+                entryId = entryId,
+                voucherId = voucherId,
+                postingDate = date,
+                financialYearId = financialYearId,
+                sourceType = when (voucherType.uppercase()) {
+                    "OPENING_BALANCE" -> "OPENING_BALANCE"
+                    "YEAR_END_CLOSE" -> "YEAR_END_CLOSE"
+                    "REVERSAL" -> "REVERSAL"
+                    else -> "VOUCHER"
+                }
+            )
         )
         database.journalLineDao().insertAll(
             lines.mapIndexed { index, line ->
