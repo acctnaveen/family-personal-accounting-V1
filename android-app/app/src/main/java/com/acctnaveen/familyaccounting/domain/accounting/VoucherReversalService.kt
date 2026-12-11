@@ -64,6 +64,13 @@ class VoucherReversalService(
                 if (originalEntries.isEmpty()) {
                     return@withTransaction failure("No journal entry exists for this voucher.")
                 }
+                val originalSourceTypes = originalEntries.map { it.sourceType }.distinct()
+                if (originalSourceTypes.size != 1) {
+                    return@withTransaction failure(
+                        "The original voucher has inconsistent journal source metadata. Reconcile its posting history before reversing it."
+                    )
+                }
+                val originalSourceType = originalSourceTypes.single()
 
                 val originalLines = database.journalLineDao()
                     .getByEntryIds(originalEntries.map { it.entryId })
@@ -105,7 +112,8 @@ class VoucherReversalService(
                     entryId = reversalEntryId,
                     voucherId = reversalVoucherId,
                     postingDate = reversalDate,
-                    reversalOfVoucherId = originalVoucherId
+                    reversalOfVoucherId = originalVoucherId,
+                    sourceType = originalSourceType
                 )
                 val reversalLines = originalLines.map { line ->
                     JournalLineEntity(
