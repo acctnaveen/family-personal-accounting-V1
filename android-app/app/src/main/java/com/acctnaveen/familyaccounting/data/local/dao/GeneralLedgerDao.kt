@@ -3,6 +3,7 @@ package com.acctnaveen.familyaccounting.data.local.dao
 import androidx.room.Dao
 import androidx.room.Query
 import com.acctnaveen.familyaccounting.data.local.projection.PostedGlLine
+import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface GeneralLedgerDao {
@@ -58,6 +59,47 @@ interface GeneralLedgerDao {
         toDateInclusive: Long? = null,
         financialYearId: String? = null
     ): List<PostedGlLine>
+
+    @Query(
+        """
+        SELECT
+            jl.lineId AS lineId,
+            jl.entryId AS entryId,
+            jl.ledgerId AS ledgerId,
+            jl.debitAmountPaise AS debitAmountPaise,
+            jl.creditAmountPaise AS creditAmountPaise,
+            je.postingDate AS postingDate,
+            je.postingSequence AS postingSequence,
+            je.voucherId AS voucherId,
+            je.reversalOfVoucherId AS reversalOfVoucherId,
+            je.correctsVoucherId AS correctsVoucherId,
+            je.sourceType AS sourceType,
+            je.financialYearId AS financialYearId,
+            v.voucherNumber AS voucherNumber,
+            v.voucherType AS voucherType,
+            v.narration AS voucherNarration,
+            l.ledgerName AS ledgerName,
+            l.accountType AS accountType,
+            l.isActive AS ledgerIsActive
+        FROM journal_lines AS jl
+        LEFT JOIN journal_entries AS je ON je.entryId = jl.entryId
+        LEFT JOIN vouchers AS v ON v.voucherId = je.voucherId
+        LEFT JOIN ledgers AS l ON l.ledgerId = jl.ledgerId
+        ORDER BY je.postingDate ASC, COALESCE(je.postingSequence, 0) ASC, je.entryId ASC, jl.lineId ASC
+        """
+    )
+    fun observePostedLines(): Flow<List<PostedGlLine>>
+
+    @Query(
+        """
+        SELECT je.entryId
+        FROM journal_entries AS je
+        LEFT JOIN journal_lines AS jl ON jl.entryId = je.entryId
+        WHERE jl.lineId IS NULL
+        ORDER BY je.postingDate, je.entryId
+        """
+    )
+    fun observeEntriesWithoutLines(): Flow<List<String>>
 
     /**
      * Small, date-ordered slice for dashboard recent activity. This query is
