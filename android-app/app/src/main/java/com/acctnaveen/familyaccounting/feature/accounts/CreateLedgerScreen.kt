@@ -68,9 +68,12 @@ fun CreateLedgerScreen() {
     var ledgerCode by remember { mutableStateOf("") }
     var selectedAccountType by remember { mutableStateOf("ASSET") }
     var selectedParentLedgerId by remember { mutableStateOf<String?>(null) }
+    val cashFlowCategories = listOf("AUTO", "OPERATING", "INVESTING", "FINANCING", "UNCLASSIFIED")
+    var selectedCashFlowCategory by remember { mutableStateOf("AUTO") }
 
     var dropdownExpanded by remember { mutableStateOf(false) }
     var parentDropdownExpanded by remember { mutableStateOf(false) }
+    var cashFlowDropdownExpanded by remember { mutableStateOf(false) }
 
     var ledgers by remember {
         mutableStateOf<List<LedgerEntity>>(emptyList())
@@ -103,6 +106,7 @@ fun CreateLedgerScreen() {
         ledgerCode = ""
         selectedAccountType = "ASSET"
         selectedParentLedgerId = null
+        selectedCashFlowCategory = "AUTO"
         editingLedgerId = null
         editingUsageCount = 0
     }
@@ -188,6 +192,35 @@ fun CreateLedgerScreen() {
                     )
                 }
             }
+
+        Column {
+            Text("Cash Flow Classification", style = MaterialTheme.typography.labelLarge)
+            OutlinedButton(
+                onClick = { cashFlowDropdownExpanded = true },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(selectedCashFlowCategory)
+            }
+            DropdownMenu(
+                expanded = cashFlowDropdownExpanded,
+                onDismissRequest = { cashFlowDropdownExpanded = false }
+            ) {
+                cashFlowCategories.forEach { category ->
+                    DropdownMenuItem(
+                        text = { Text(category) },
+                        onClick = {
+                            selectedCashFlowCategory = category
+                            cashFlowDropdownExpanded = false
+                        }
+                    )
+                }
+            }
+            Text(
+                "AUTO keeps the legacy hierarchy-based suggestion. Choose a category to override it explicitly for Cash Flow reports.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
 
             Text(
                 text = "Parent group (optional)",
@@ -305,7 +338,8 @@ fun CreateLedgerScreen() {
                                             ledgerName = name,
                                             accountType = selectedAccountType,
                                             parentLedgerId = selectedParentLedgerId,
-                                            isActive = true
+                                            isActive = true,
+                                            cashFlowCategory = selectedCashFlowCategory
                                         )
 
                                         repository.createLedger(ledger)
@@ -341,7 +375,8 @@ fun CreateLedgerScreen() {
                                                         // Preserve the original code for every existing ledger.
                                                         ledgerCode = existing.ledgerCode,
                                                         accountType = selectedAccountType,
-                                                        parentLedgerId = selectedParentLedgerId
+                                                        parentLedgerId = selectedParentLedgerId,
+                                                        cashFlowCategory = selectedCashFlowCategory
                                                     )
                                                 )
 
@@ -497,6 +532,7 @@ fun CreateLedgerScreen() {
                         Text("Group: ${accountGroup}  •  Sub-Group: ${accountSubGroup}")
                         Text("Normally: ${normalBalance}")
                         Text("Type: ${ledger.accountType}")
+                        Text("Cash Flow: ${ledger.cashFlowCategory}")
                         Text(
                             if (ledger.ledgerId in parentLedgerIds) "Group • cannot be posted directly" else "Postable ledger",
                             style = MaterialTheme.typography.bodySmall,
@@ -537,6 +573,7 @@ fun CreateLedgerScreen() {
                                             ledgerCode = ledger.ledgerCode
                                             selectedAccountType = ledger.accountType
                                             selectedParentLedgerId = ledger.parentLedgerId
+                                            selectedCashFlowCategory = ledger.cashFlowCategory
                                             editingLedgerId = ledger.ledgerId
                                             editingUsageCount = usage
                                             message = null
