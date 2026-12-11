@@ -221,6 +221,74 @@ class VoucherReversalServiceTest {
     }
 
     @Test
+    fun reversalRestoresPrincipalForLoanRepaymentWithInterest() = runBlocking {
+        database.ledgerDao().insert(
+            LedgerEntity(
+                ledgerId = "loan",
+                ledgerCode = "LOAN01",
+                ledgerName = "ABC Finance Loan",
+                accountType = "LIABILITY",
+                accountSubType = "LOAN",
+                normalBalance = "CREDIT"
+            )
+        )
+        database.ledgerDao().insert(
+            LedgerEntity(
+                ledgerId = "interest",
+                ledgerCode = "EXP02",
+                ledgerName = "Loan Interest",
+                accountType = "EXPENSE"
+            )
+        )
+        database.personalLoanAccountDao().insert(
+            PersonalLoanAccountEntity(
+                loanId = "loan-register",
+                partyName = "ABC Finance",
+                loanDirection = "TAKEN",
+                principalPaise = 100_000L,
+                outstandingPaise = 82_000L,
+                startDate = 1_690_000_000_000L,
+                linkedLedgerId = "loan"
+            )
+        )
+        database.voucherDao().insert(
+            VoucherEntity("original", "PV-LOAN-INT-1", "PAYMENT", 1_700_000_000_000L, "Loan repayment with interest")
+        )
+        database.journalEntryDao().insert(
+            JournalEntryEntity("original-entry", "original", 1_700_000_000_000L)
+        )
+        database.journalLineDao().insertAll(
+            listOf(
+                JournalLineEntity("bank-line", "original-entry", "bank", 0L, 25_000L),
+                JournalLineEntity("loan-line", "original-entry", "loan", 18_000L, 0L),
+                JournalLineEntity("interest-line", "original-entry", "interest", 7_000L, 0L)
+            )
+        )
+        database.draftTransactionDao().insert(
+            DraftTransactionEntity(
+                draftId = "loan-interest-sms",
+                sourceType = "SMS",
+                transactionDate = 1_700_000_000_000L,
+                amountPaise = 25_000L,
+                direction = "DEBIT",
+                narration = "Loan repayment with interest",
+                status = "POSTED",
+                postedVoucherId = "original",
+                confirmedPurpose = "LOAN_REPAYMENT_WITH_INTEREST",
+                loanRegisterEffectChecked = true,
+                loanRegisterEffectApplied = true,
+                loanRegisterEffectLoanId = "loan-register",
+                loanRegisterEffectAmountPaise = 18_000L
+            )
+        )
+
+        val result = service.reverseVoucher(context, "original", 1_800_000_000_000L)
+
+        assertTrue(result.message, result.success)
+        assertEquals(100_000L, database.personalLoanAccountDao().getById("loan-register")?.outstandingPaise)
+    }
+
+    @Test
     fun reversalRestoresOnlyPrincipalForLinkedEmiVoucher() = runBlocking {
         database.ledgerDao().insert(
             LedgerEntity(
