@@ -27,7 +27,7 @@ import java.util.Locale
 object BackupJsonCodec {
 
     private const val CURRENT_BACKUP_FORMAT_VERSION = 5
-    private const val CURRENT_DATABASE_VERSION = 24
+    private const val CURRENT_DATABASE_VERSION = 25
 
     fun toJson(model: BackupFileModel): String {
         validateModel(model)
