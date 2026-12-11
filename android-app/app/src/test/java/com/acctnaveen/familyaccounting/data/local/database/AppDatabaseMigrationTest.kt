@@ -37,14 +37,15 @@ class AppDatabaseMigrationTest {
         AppDatabase.MIGRATION_21_22,
         AppDatabase.MIGRATION_22_23,
         AppDatabase.MIGRATION_23_24,
-        AppDatabase.MIGRATION_24_25
+        AppDatabase.MIGRATION_24_25,
+        AppDatabase.MIGRATION_25_26
     ).associateBy { it.startVersion }
 
     @Test
-    fun everySupportedStartingVersionOneThroughTwentyFourUpgradesToTwentyFiveWithoutLosingCoreRows() {
-        for (startVersion in 1..24) {
+    fun everySupportedStartingVersionOneThroughTwentyFiveUpgradesToTwentySixWithoutLosingCoreRows() {
+        for (startVersion in 1..25) {
             val context = ApplicationProvider.getApplicationContext<Context>()
-            val name = "migration-${startVersion}-to-25.db"
+            val name = "migration-${startVersion}-to-26.db"
             context.deleteDatabase(name)
 
             val legacyHelper = helper(
@@ -94,7 +95,7 @@ class AppDatabaseMigrationTest {
             val upgradedHelper = helper(
                 context,
                 name,
-                object : SupportSQLiteOpenHelper.Callback(25) {
+                object : SupportSQLiteOpenHelper.Callback(26) {
                     override fun onCreate(db: SupportSQLiteDatabase) {
                         createVersionOneSchema(db)
                     }
@@ -117,7 +118,7 @@ class AppDatabaseMigrationTest {
 
             try {
                 val upgraded = upgradedHelper.writableDatabase
-                assertEquals(25, upgraded.version)
+                assertEquals(26, upgraded.version)
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM ledgers WHERE ledgerId='L1'"))
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM vouchers WHERE voucherId='V1'"))
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM journal_entries WHERE entryId='E1'"))
