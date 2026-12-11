@@ -38,14 +38,15 @@ class AppDatabaseMigrationTest {
         AppDatabase.MIGRATION_22_23,
         AppDatabase.MIGRATION_23_24,
         AppDatabase.MIGRATION_24_25,
-        AppDatabase.MIGRATION_25_26
+        AppDatabase.MIGRATION_25_26,
+        AppDatabase.MIGRATION_26_27
     ).associateBy { it.startVersion }
 
     @Test
-    fun everySupportedStartingVersionOneThroughTwentyFiveUpgradesToTwentySixWithoutLosingCoreRows() {
-        for (startVersion in 1..25) {
+    fun everySupportedStartingVersionOneThroughTwentySixUpgradesToTwentySevenWithoutLosingCoreRows() {
+        for (startVersion in 1..26) {
             val context = ApplicationProvider.getApplicationContext<Context>()
-            val name = "migration-${startVersion}-to-26.db"
+            val name = "migration-${startVersion}-to-27.db"
             context.deleteDatabase(name)
 
             val legacyHelper = helper(
@@ -95,7 +96,7 @@ class AppDatabaseMigrationTest {
             val upgradedHelper = helper(
                 context,
                 name,
-                object : SupportSQLiteOpenHelper.Callback(26) {
+                object : SupportSQLiteOpenHelper.Callback(27) {
                     override fun onCreate(db: SupportSQLiteDatabase) {
                         createVersionOneSchema(db)
                     }
@@ -118,7 +119,7 @@ class AppDatabaseMigrationTest {
 
             try {
                 val upgraded = upgradedHelper.writableDatabase
-                assertEquals(26, upgraded.version)
+                assertEquals(27, upgraded.version)
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM ledgers WHERE ledgerId='L1'"))
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM vouchers WHERE voucherId='V1'"))
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM journal_entries WHERE entryId='E1'"))
@@ -128,6 +129,7 @@ class AppDatabaseMigrationTest {
                 assertTrue(columns(upgraded, "draft_transactions").contains("loanRegisterEffectLoanId"))
                 assertTrue(columns(upgraded, "expense_allocations").contains("isActive"))
                 assertTrue(columns(upgraded, "expense_allocations").contains("removedAt"))
+                assertTrue(columns(upgraded, "ledgers").contains("cashFlowCategory"))
                 assertTrue(indexExists(upgraded, "index_journal_entries_postingDate"))
                 assertTrue(indexExists(upgraded, "index_journal_entries_voucherId"))
                 assertTrue(indexExists(upgraded, "index_journal_lines_ledgerId_entryId"))
