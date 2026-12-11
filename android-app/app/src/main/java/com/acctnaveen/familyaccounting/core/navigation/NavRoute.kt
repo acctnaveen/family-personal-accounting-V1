@@ -5,6 +5,10 @@ sealed class NavRoute(
 ) {
     object Dashboard : NavRoute("dashboard")
     object Transactions : NavRoute("transactions")
+    object QuickAdd : NavRoute("task/quick_add")
+    object NewVoucher : NavRoute("task/new_voucher")
+    object VoucherHistory : NavRoute("task/voucher_history")
+    object SmsReview : NavRoute("task/sms_review")
     object Accounts : NavRoute("accounts")
     object Reports : NavRoute("reports")
     object MoneyOutflow : NavRoute("money_outflow")

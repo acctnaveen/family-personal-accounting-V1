@@ -1,5 +1,7 @@
 package com.acctnaveen.familyaccounting.feature.reports
 
+import androidx.activity.compose.BackHandler
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -69,6 +71,9 @@ fun ReportsHubScreen(refreshKey: Int = 0) {
         context.getSharedPreferences("family_accounting_report_preferences", android.content.Context.MODE_PRIVATE)
     }
     var destination by rememberSaveable { mutableStateOf(ReportDestination.CATALOGUE) }
+    BackHandler(enabled = destination != ReportDestination.CATALOGUE) {
+        destination = ReportDestination.CATALOGUE
+    }
     var searchText by rememberSaveable { mutableStateOf("") }
     var selectedCategory by rememberSaveable { mutableStateOf("All") }
     var favoritesOnly by rememberSaveable { mutableStateOf(false) }

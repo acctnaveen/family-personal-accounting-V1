@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -56,6 +57,10 @@ import com.acctnaveen.familyaccounting.feature.reports.MoneyOutflowAnalysisScree
 import com.acctnaveen.familyaccounting.feature.settings.SettingsScreen
 import com.acctnaveen.familyaccounting.feature.settings.ContactUsScreen
 import com.acctnaveen.familyaccounting.feature.transactions.TransactionsScreen
+import com.acctnaveen.familyaccounting.feature.transactions.QuickEntryScreen
+import com.acctnaveen.familyaccounting.feature.transactions.NewVoucherScreen
+import com.acctnaveen.familyaccounting.feature.transactions.VoucherHistoryScreen
+import com.acctnaveen.familyaccounting.feature.transactions.SmsReviewScreen
 import com.acctnaveen.familyaccounting.feature.search.GlobalSearchDialog
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -130,7 +135,6 @@ fun NavigationGraph(
     var accountsRefreshKey by remember { mutableIntStateOf(0) }
     var reportsRefreshKey by remember { mutableIntStateOf(0) }
     var moneyOutflowRefreshKey by remember { mutableIntStateOf(0) }
-    var openSmsReviewRequested by remember { mutableStateOf(false) }
     var showGlobalSearch by remember { mutableStateOf(false) }
     LaunchedEffect(currentRoute) {
         if (currentRoute == NavRoute.Dashboard.route) dashboardRefreshKey++
@@ -148,32 +152,52 @@ fun NavigationGraph(
         NavRoute.MoneyOutflow.route -> "Money Outflow Analysis"
         NavRoute.Settings.route -> "Settings"
         NavRoute.ContactUs.route -> "Contact Us"
+        NavRoute.QuickAdd.route -> "Quick Add"
+        NavRoute.NewVoucher.route -> "New Voucher"
+        NavRoute.VoucherHistory.route -> "Voucher History"
+        NavRoute.SmsReview.route -> "SMS & UPI Review"
         else -> "Overview"
     }
 
     Scaffold(
         topBar = {
+            val isTaskRoute = currentRoute in setOf(
+                NavRoute.QuickAdd.route,
+                NavRoute.NewVoucher.route,
+                NavRoute.VoucherHistory.route,
+                NavRoute.SmsReview.route,
+                NavRoute.Reports.route,
+                NavRoute.MoneyOutflow.route
+            )
             TopAppBar(
                 title = {
                     Column {
-                        Text("Family & Personal", style = MaterialTheme.typography.titleLarge)
+                        if (!isTaskRoute) Text("Family & Personal", style = MaterialTheme.typography.titleLarge)
                         Text(
                             pageTitle,
-                            style = MaterialTheme.typography.labelMedium,
+                            style = if (isTaskRoute) MaterialTheme.typography.titleLarge else MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 },
                 navigationIcon = {
-                    Icon(
-                        imageVector = Icons.Outlined.AccountBalanceWallet,
-                        contentDescription = "Family Ledger",
-                        tint = MaterialTheme.colorScheme.primary
-                    )
+                    if (isTaskRoute) {
+                        IconButton(onClick = { navController.popBackStack() }) {
+                            Icon(Icons.Outlined.ArrowBack, contentDescription = "Back")
+                        }
+                    } else {
+                        Icon(
+                            imageVector = Icons.Outlined.AccountBalanceWallet,
+                            contentDescription = "Family Ledger",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 },
                 actions = {
-                    IconButton(onClick = { showGlobalSearch = true }) {
-                        Icon(Icons.Outlined.Search, contentDescription = "Search vouchers, accounts and SMS drafts")
+                    if (!isTaskRoute) {
+                        IconButton(onClick = { showGlobalSearch = true }) {
+                            Icon(Icons.Outlined.Search, contentDescription = "Search vouchers, accounts and SMS drafts")
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -182,35 +206,41 @@ fun NavigationGraph(
             )
         },
         bottomBar = {
-            NavigationBar(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                tonalElevation = 2.dp
+            if (currentRoute !in setOf(
+                    NavRoute.QuickAdd.route,
+                    NavRoute.NewVoucher.route,
+                    NavRoute.VoucherHistory.route,
+                    NavRoute.SmsReview.route,
+                    NavRoute.Reports.route,
+                    NavRoute.MoneyOutflow.route
+                )
             ) {
-                val navigationItems = BottomNavItem.items.map { item ->
-                    when (item.route) {
-                        NavRoute.Transactions.route -> item.copy(label = "Activity")
-                        NavRoute.Accounts.route -> item.copy(label = "Accounts")
-                        NavRoute.Settings.route -> item.copy(label = "Settings")
-                        else -> item
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    tonalElevation = 2.dp
+                ) {
+                    val navigationItems = BottomNavItem.items.map { item ->
+                        when (item.route) {
+                            NavRoute.Transactions.route -> item.copy(label = "Activity")
+                            NavRoute.Accounts.route -> item.copy(label = "Accounts")
+                            NavRoute.Settings.route -> item.copy(label = "Settings")
+                            else -> item
+                        }
                     }
-                }
-                navigationItems.forEach { item ->
-                    NavigationBarItem(
-                        selected = currentRoute == item.route,
-                        onClick = {
-                            navController.navigate(item.route) {
-                                popUpTo(navController.graph.startDestinationId) {
-                                    saveState = true
+                    navigationItems.forEach { item ->
+                        NavigationBarItem(
+                            selected = currentRoute == item.route,
+                            onClick = {
+                                navController.navigate(item.route) {
+                                    popUpTo(navController.graph.startDestinationId) { saveState = true }
+                                    launchSingleTop = true
+                                    restoreState = true
                                 }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
-                        icon = {
-                            Icon(imageVector = item.icon, contentDescription = item.label)
-                        },
-                        label = { Text(item.label) }
-                    )
+                            },
+                            icon = { Icon(imageVector = item.icon, contentDescription = item.label) },
+                            label = { Text(item.label) }
+                        )
+                    }
                 }
             }
         },
@@ -218,7 +248,7 @@ fun NavigationGraph(
             if (currentRoute == NavRoute.Dashboard.route) {
                 FloatingActionButton(
                     onClick = {
-                        navController.navigate(NavRoute.Transactions.route) {
+                        navController.navigate(NavRoute.QuickAdd.route) {
                             launchSingleTop = true
                         }
                     },
@@ -242,8 +272,7 @@ fun NavigationGraph(
                         navController.navigate(NavRoute.Transactions.route) { launchSingleTop = true }
                     },
                     onOpenSmsReview = {
-                        openSmsReviewRequested = true
-                        navController.navigate(NavRoute.Transactions.route) { launchSingleTop = true }
+                        navController.navigate(NavRoute.SmsReview.route) { launchSingleTop = true }
                     },
                     onOpenAccounts = {
                         navController.navigate(NavRoute.Accounts.route) { launchSingleTop = true }
@@ -256,11 +285,19 @@ fun NavigationGraph(
                     }
                 )
             }
-            composable(NavRoute.Transactions.route) { TransactionsScreen(
-                externalRefreshKey = transactionsRefreshKey,
-                openSmsReview = openSmsReviewRequested,
-                onSmsReviewOpened = { openSmsReviewRequested = false }
-            ) }
+            composable(NavRoute.Transactions.route) {
+                TransactionsScreen(
+                    externalRefreshKey = transactionsRefreshKey,
+                    onOpenQuickAdd = { navController.navigate(NavRoute.QuickAdd.route) },
+                    onOpenVoucherForm = { navController.navigate(NavRoute.NewVoucher.route) },
+                    onOpenVoucherHistory = { navController.navigate(NavRoute.VoucherHistory.route) },
+                    onOpenSmsReview = { navController.navigate(NavRoute.SmsReview.route) }
+                )
+            }
+            composable(NavRoute.QuickAdd.route) { QuickEntryScreen(externalRefreshKey = transactionsRefreshKey) }
+            composable(NavRoute.NewVoucher.route) { NewVoucherScreen(externalRefreshKey = transactionsRefreshKey) }
+            composable(NavRoute.VoucherHistory.route) { VoucherHistoryScreen(externalRefreshKey = transactionsRefreshKey) }
+            composable(NavRoute.SmsReview.route) { SmsReviewScreen() }
             composable(NavRoute.Accounts.route) { AccountsScreen(externalRefreshKey = accountsRefreshKey) }
             composable(NavRoute.Reports.route) { ReportsHubScreen(refreshKey = reportsRefreshKey) }
             composable(NavRoute.MoneyOutflow.route) {
@@ -271,10 +308,7 @@ fun NavigationGraph(
                     isDarkTheme = isDarkTheme,
                     onThemeChanged = onThemeChanged,
                     onOpenSmsReview = {
-                        openSmsReviewRequested = true
-                        navController.navigate(NavRoute.Transactions.route) {
-                            launchSingleTop = true
-                        }
+                        navController.navigate(NavRoute.SmsReview.route) { launchSingleTop = true }
                     },
                     onOpenContactUs = {
                         navController.navigate(NavRoute.ContactUs.route)
@@ -302,8 +336,7 @@ fun NavigationGraph(
             },
             onOpenDraft = {
                 showGlobalSearch = false
-                openSmsReviewRequested = true
-                navController.navigate(NavRoute.Transactions.route) { launchSingleTop = true }
+                navController.navigate(NavRoute.SmsReview.route) { launchSingleTop = true }
             }
         )
     }

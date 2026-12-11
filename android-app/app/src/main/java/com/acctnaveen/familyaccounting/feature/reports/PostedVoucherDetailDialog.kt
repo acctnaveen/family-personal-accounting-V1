@@ -4,6 +4,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Surface
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Dialog
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -120,83 +127,85 @@ fun PostedVoucherDetailDialog(
         "REVERSAL", "OPENING_BALANCE", "YEAR_END_CLOSE"
     )
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        title = {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Voucher details")
-                Text(
-                    detail?.voucherNumber ?: if (loading) "Loading voucher..." else "Voucher",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-        },
-        text = {
-            Column(
-                modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (loading) {
-                    CircularProgressIndicator()
-                    Text("Loading validated journal lines...")
-                } else if (error != null) {
-                    Text(error.orEmpty(), color = MaterialTheme.colorScheme.error)
-                } else {
-                    detail?.let { voucher ->
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.surface
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Voucher details", style = MaterialTheme.typography.titleLarge)
                         Text(
-                            "${voucher.voucherType} • ${historyDate(voucher.voucherDate)}",
-                            style = MaterialTheme.typography.labelLarge
+                            detail?.voucherNumber ?: if (loading) "Loading voucher..." else "Voucher",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary
                         )
-                        Text(voucher.narration, style = MaterialTheme.typography.bodyMedium)
-                        voucher.bookName?.takeIf { it.isNotBlank() }?.let { Text("Book: $it", style = MaterialTheme.typography.bodySmall) }
-                        Text("Mode: ${voucher.voucherMode.replace('_', ' ')}", style = MaterialTheme.typography.bodySmall)
-                        voucher.referenceNumber?.takeIf { it.isNotBlank() }?.let { Text("Document reference: $it", style = MaterialTheme.typography.bodySmall) }
-                        voucher.externalReference?.takeIf { it.isNotBlank() }?.let { Text("Bank / UTR reference: $it", style = MaterialTheme.typography.bodySmall) }
-                        voucher.referenceDate?.let {
-                            Text("Reference date: ${historyDate(it)}", style = MaterialTheme.typography.bodySmall)
-                        }
-                        voucher.preparedBy?.takeIf { it.isNotBlank() }?.let { Text("Prepared by: $it", style = MaterialTheme.typography.bodySmall) }
-                        voucher.approvedBy?.takeIf { it.isNotBlank() }?.let { Text("Approved by: $it", style = MaterialTheme.typography.bodySmall) }
-                        if (voucher.integrityIssueCount > 0) {
+                    }
+                    TextButton(onClick = onDismiss) { Text("Close") }
+                }
+                androidx.compose.material3.HorizontalDivider()
+                Column(
+                    modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (loading) {
+                        CircularProgressIndicator()
+                        Text("Loading validated journal lines...")
+                    } else if (error != null) {
+                        Text(error.orEmpty(), color = MaterialTheme.colorScheme.error)
+                    } else {
+                        detail?.let { voucher ->
                             Text(
-                                "${voucher.integrityIssueCount} other integrity issue(s) were found in the books.",
-                                color = MaterialTheme.colorScheme.error,
-                                style = MaterialTheme.typography.bodySmall
+                                "${voucher.voucherType} • ${historyDate(voucher.voucherDate)}",
+                                style = MaterialTheme.typography.labelLarge
                             )
+                            Text(voucher.narration, style = MaterialTheme.typography.bodyMedium)
+                            voucher.bookName?.takeIf { it.isNotBlank() }?.let { Text("Book: $it", style = MaterialTheme.typography.bodySmall) }
+                            Text("Mode: ${voucher.voucherMode.replace('_', ' ')}", style = MaterialTheme.typography.bodySmall)
+                            voucher.referenceNumber?.takeIf { it.isNotBlank() }?.let { Text("Document reference: $it", style = MaterialTheme.typography.bodySmall) }
+                            voucher.externalReference?.takeIf { it.isNotBlank() }?.let { Text("Bank / UTR reference: $it", style = MaterialTheme.typography.bodySmall) }
+                            voucher.referenceDate?.let {
+                                Text("Reference date: ${historyDate(it)}", style = MaterialTheme.typography.bodySmall)
+                            }
+                            voucher.preparedBy?.takeIf { it.isNotBlank() }?.let { Text("Prepared by: $it", style = MaterialTheme.typography.bodySmall) }
+                            voucher.approvedBy?.takeIf { it.isNotBlank() }?.let { Text("Approved by: $it", style = MaterialTheme.typography.bodySmall) }
+                            if (voucher.integrityIssueCount > 0) {
+                                Text(
+                                    "${voucher.integrityIssueCount} other integrity issue(s) were found in the books.",
+                                    color = MaterialTheme.colorScheme.error,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                            StandardHistoryExcelExportActions(
+                                reportTitle = "Voucher-${voucher.voucherNumber}",
+                                rows = voucher.rows
+                            )
+                            Text("Posted journal lines", style = MaterialTheme.typography.titleSmall)
+                            StandardLedgerHistoryTable(rows = voucher.rows, maxHeight = 420.dp)
                         }
-                        StandardHistoryExcelExportActions(
-                            reportTitle = "Voucher-${voucher.voucherNumber}",
-                            rows = voucher.rows
-                        )
-                        Text(
-                            "Posted journal lines",
-                            style = MaterialTheme.typography.titleSmall
-                        )
-                        StandardLedgerHistoryTable(
-                            rows = voucher.rows,
-                            maxHeight = 300.dp
-                        )
                     }
                 }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Close") }
-        },
-        dismissButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (onEditRequested != null && canEdit && !loading && error == null) {
-                    TextButton(onClick = onEditRequested) {
-                        Text("Edit / Correct")
+                androidx.compose.material3.HorizontalDivider()
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    if (onEditRequested != null && canEdit && !loading && error == null) {
+                        TextButton(onClick = onEditRequested) { Text("Edit / Correct") }
                     }
-                }
-                if (onReverseRequested != null && canReverse && !loading && error == null) {
-                    TextButton(onClick = onReverseRequested) {
-                        Text("Reverse voucher")
+                    if (onReverseRequested != null && canReverse && !loading && error == null) {
+                        TextButton(onClick = onReverseRequested) { Text("Reverse voucher") }
                     }
+                    TextButton(onClick = onDismiss) { Text("Close") }
                 }
             }
         }
-    )
+    }
 }

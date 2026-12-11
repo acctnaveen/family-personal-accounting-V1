@@ -4,6 +4,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Dialog
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -147,51 +151,56 @@ fun ReportDrillDownDialog(
         }
     }
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        title = { Text(request.title) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    request.helperText ?: "Transactions contributing to this report value. Open a voucher below to review its complete debit and credit lines.",
-                    style = MaterialTheme.typography.bodySmall
-                )
-                resultMessage?.let {
-                    Text(it, color = MaterialTheme.colorScheme.primary)
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(request.title, style = MaterialTheme.typography.titleLarge)
+                    TextButton(onClick = onDismiss) { Text("Close") }
                 }
-                if (integrityIssueCount > 0) {
+                androidx.compose.material3.HorizontalDivider()
+                Column(
+                    modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     Text(
-                        "$integrityIssueCount invalid or incomplete journal record(s) were excluded from these details. Review Accounting Data Integrity in Settings.",
-                        color = MaterialTheme.colorScheme.error,
+                        request.helperText ?: "Transactions contributing to this report value. Open a voucher below to review its complete debit and credit lines.",
                         style = MaterialTheme.typography.bodySmall
                     )
-                }
-                if (loading) {
-                    CircularProgressIndicator()
-                    Text("Loading transaction details...")
-                } else if (error != null) {
-                    Text(error.orEmpty(), color = MaterialTheme.colorScheme.error)
-                } else if (rows.isEmpty()) {
-                    Text("No posted transactions found for this value and reporting period.")
-                } else {
-                    Text("Transaction details use the standard ledger columns. Select a row to open the voucher correction workflow where correction is allowed.", style = MaterialTheme.typography.bodySmall)
-                    StandardHistoryExcelExportActions(request.title, historyRows)
-                    StandardLedgerHistoryTable(
-                        rows = historyRows,
-                        maxHeight = 390.dp,
-                        onRowClick = { historyRow ->
-                            // First open the same read-only voucher detail used by
-                            // Voucher History. Editing is an explicit second action.
-                            selectedVoucherId = historyRow.voucherId
-                        }
-                    )
+                    resultMessage?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+                    if (integrityIssueCount > 0) {
+                        Text(
+                            "$integrityIssueCount invalid or incomplete journal record(s) were excluded from these details. Review Accounting Data Integrity in Settings.",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    if (loading) {
+                        CircularProgressIndicator()
+                        Text("Loading transaction details...")
+                    } else if (error != null) {
+                        Text(error.orEmpty(), color = MaterialTheme.colorScheme.error)
+                    } else if (rows.isEmpty()) {
+                        Text("No posted transactions found for this value and reporting period.")
+                    } else {
+                        Text("Transaction details use the standard ledger columns. Select a row to open the voucher correction workflow where correction is allowed.", style = MaterialTheme.typography.bodySmall)
+                        StandardHistoryExcelExportActions(request.title, historyRows)
+                        StandardLedgerHistoryTable(
+                            rows = historyRows,
+                            maxHeight = 520.dp,
+                            onRowClick = { historyRow -> selectedVoucherId = historyRow.voucherId }
+                        )
+                    }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Close") }
         }
-    )
+    }
 
     selectedVoucherId?.let { voucherId ->
         PostedVoucherDetailDialog(

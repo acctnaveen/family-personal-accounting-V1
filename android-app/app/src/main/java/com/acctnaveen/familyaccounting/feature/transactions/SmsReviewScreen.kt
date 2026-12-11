@@ -1,6 +1,8 @@
 
 package com.acctnaveen.familyaccounting.feature.transactions
 
+import androidx.activity.compose.BackHandler
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -81,6 +83,7 @@ fun SmsReviewScreen() {
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var selectedDraftId by rememberSaveable { mutableStateOf<String?>(null) }
 
     val database = remember {
         DatabaseProvider.getDatabase(context.applicationContext)
@@ -103,6 +106,14 @@ fun SmsReviewScreen() {
     val pendingDrafts by draftDao.getPendingForReview().collectAsState(
         initial = emptyList()
     )
+    BackHandler(enabled = selectedDraftId != null) {
+        selectedDraftId = null
+    }
+    LaunchedEffect(pendingDrafts, selectedDraftId) {
+        if (selectedDraftId != null && pendingDrafts.none { it.draftId == selectedDraftId }) {
+            selectedDraftId = null
+        }
+    }
     val schedules by database.financialScheduleDao().observeAll().collectAsState(initial = emptyList())
     val scheduleMatchesByDraft = remember(pendingDrafts, schedules) {
         pendingDrafts.associate { draft ->
@@ -730,10 +741,19 @@ fun SmsReviewScreen() {
     ) {
         item {
             FinanceScreenHero(
-                eyebrow = "Automation • Human confirmation",
-                title = "SMS & UPI Review",
-                description = "Check the original bank messages, suggested categories and accounting treatment before anything is posted."
+                eyebrow = if (selectedDraftId == null) "Automation • Human confirmation" else "SMS • Transaction workspace",
+                title = if (selectedDraftId == null) "SMS & UPI Review" else "Review Transaction",
+                description = if (selectedDraftId == null)
+                    "Select one message to open its full-screen review form. Original SMS evidence and accounting controls stay together."
+                else
+                    "Review the original message, correct its details, verify ledger mapping and confirm the voucher before posting."
             )
+            if (selectedDraftId != null) {
+                OutlinedButton(
+                    onClick = { selectedDraftId = null },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("← Back to SMS Review list") }
+            }
         }
 
         item {
@@ -755,7 +775,7 @@ fun SmsReviewScreen() {
             }
         }
 
-        if (contraCandidates.isNotEmpty()) {
+        if (selectedDraftId == null && contraCandidates.isNotEmpty()) {
             item {
                 Text("Possible transfers between your own accounts", style = MaterialTheme.typography.titleMedium)
                 Text(
@@ -789,7 +809,7 @@ fun SmsReviewScreen() {
         }
 
 
-        if (crossChannelDuplicateCandidates.isNotEmpty()) {
+        if (selectedDraftId == null && crossChannelDuplicateCandidates.isNotEmpty()) {
             item {
                 Text("Possible duplicate UPI and bank SMS", style = MaterialTheme.typography.titleMedium)
                 Text(
@@ -851,11 +871,11 @@ fun SmsReviewScreen() {
                 }
             }
         }
-        if (duplicateResolutionMessage.isNotBlank()) {
+        if (selectedDraftId == null && duplicateResolutionMessage.isNotBlank()) {
             item { Text(duplicateResolutionMessage, style = MaterialTheme.typography.bodySmall) }
         }
 
-        if (lenderPaymentConfirmations.isNotEmpty()) {
+        if (selectedDraftId == null && lenderPaymentConfirmations.isNotEmpty()) {
             item {
                 Text("Possible lender payment confirmations", style = MaterialTheme.typography.titleMedium)
                 Text(
@@ -914,7 +934,7 @@ fun SmsReviewScreen() {
             }
         }
 
-        if (duplicateDrafts.isNotEmpty()) {
+        if (selectedDraftId == null && duplicateDrafts.isNotEmpty()) {
             item {
                 Text("Duplicate / suppressed SMS evidence", style = MaterialTheme.typography.titleMedium)
                 Text(
@@ -962,7 +982,7 @@ fun SmsReviewScreen() {
                 }
             }
         }
-        if (duplicateUndoMessage.isNotBlank()) {
+        if (selectedDraftId == null && duplicateUndoMessage.isNotBlank()) {
             item { Text(duplicateUndoMessage, style = MaterialTheme.typography.bodySmall) }
         }
 
@@ -996,7 +1016,7 @@ fun SmsReviewScreen() {
         }
 
         items(
-            items = pendingDrafts,
+            items = pendingDrafts.filter { selectedDraftId == null || it.draftId == selectedDraftId },
             key = { it.draftId }
         ) { draft ->
 
@@ -1034,6 +1054,35 @@ fun SmsReviewScreen() {
             val isProcessing =
                 processingDrafts[draft.draftId] == true
 
+            if (selectedDraftId == null) {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            "₹" + BigDecimal.valueOf(draft.amountPaise, 2).toPlainString(),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(draft.merchantOrParty ?: draft.senderAddress ?: "Unknown party", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            draft.originalMessage ?: draft.narration,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            listOfNotNull(draft.bankName, draft.accountLast4?.let { "XXXX" + it }, draft.suggestedPurpose.takeIf { it.isNotBlank() })
+                                .joinToString(" • "),
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                        Button(
+                            onClick = { selectedDraftId = draft.draftId },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Open full-screen review") }
+                    }
+                }
+            } else {
             SmsDraftCard(
                 draft = draft,
                 allPostableLedgers = ledgers.filter { it.isActive && it.ledgerId !in parentLedgerIds },
@@ -1388,6 +1437,7 @@ fun SmsReviewScreen() {
                     }
                 }
             )
+            }
         }
     }
 }
