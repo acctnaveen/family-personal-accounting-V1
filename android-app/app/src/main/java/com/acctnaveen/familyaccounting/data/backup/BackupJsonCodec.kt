@@ -27,7 +27,7 @@ import java.util.Locale
 object BackupJsonCodec {
 
     private const val CURRENT_BACKUP_FORMAT_VERSION = 5
-    private const val CURRENT_DATABASE_VERSION = 26
+    private const val CURRENT_DATABASE_VERSION = 27
 
     fun toJson(model: BackupFileModel): String {
         validateModel(model)
@@ -49,6 +49,7 @@ object BackupJsonCodec {
                     put("isActive", ledger.isActive)
                     put("accountSubType", ledger.accountSubType)
                     put("normalBalance", ledger.normalBalance)
+                    put("cashFlowCategory", ledger.cashFlowCategory)
                 })
             }
         })
@@ -734,7 +735,8 @@ object BackupJsonCodec {
                     parentLedgerId = item.nullableString("parentLedgerId"),
                     isActive = item.getBoolean("isActive"),
                     accountSubType = item.optString("accountSubType", "GENERAL"),
-                    normalBalance = item.optString("normalBalance", "")
+                    normalBalance = item.optString("normalBalance", ""),
+                    cashFlowCategory = item.optString("cashFlowCategory", "AUTO")
                 )
             },
 
