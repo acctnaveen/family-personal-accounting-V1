@@ -18,5 +18,7 @@ data class LedgerEntity(
     @ColumnInfo(defaultValue = "'GENERAL'")
     val accountSubType: String = "GENERAL",
     @ColumnInfo(defaultValue = "''")
-    val normalBalance: String = ""
+    val normalBalance: String = "",
+    @ColumnInfo(defaultValue = "'AUTO'")
+    val cashFlowCategory: String = "AUTO"
 )
