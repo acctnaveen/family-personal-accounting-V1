@@ -54,7 +54,7 @@ object BankLedgerSelector {
         // on ledger names or hard-coded account codes.
         activeLedgers.filter {
             it.accountType.equals("ASSET", ignoreCase = true) &&
-                it.accountSubType.equals("BANK", ignoreCase = true)
+                AccountingRules.subTypeOf(it) == AccountSubType.BANK
         }.forEach { bankLeafIds += it.ledgerId }
 
         return activeLedgers
