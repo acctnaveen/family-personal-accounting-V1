@@ -154,7 +154,7 @@ class VoucherCorrectionServiceTest {
         database.journalEntryDao().insert(
             JournalEntryEntity(
                 "original-entry", "original", 1_699_000_000_000L,
-                sourceType = if (type == "OPENING_BALANCE") "OPENING_BALANCE" else if (type == "YEAR_END_CLOSE") "YEAR_END_CLOSE" else "VOUCHER"
+                sourceType = "VOUCHER"
             )
         )
         database.journalLineDao().insertAll(
@@ -393,7 +393,13 @@ class VoucherCorrectionServiceTest {
                 entryId = "original-entry",
                 voucherId = "original",
                 // GL posting date is authoritative for historical balances.
-                postingDate = 1_699_000_000_000L
+                postingDate = 1_699_000_000_000L,
+                sourceType = when (type.uppercase()) {
+                    "OPENING_BALANCE" -> "OPENING_BALANCE"
+                    "YEAR_END_CLOSE" -> "YEAR_END_CLOSE"
+                    "REVERSAL" -> "REVERSAL"
+                    else -> "VOUCHER"
+                }
             )
         )
         database.journalLineDao().insertAll(
