@@ -4,7 +4,7 @@ This work is intentionally tracked in one pull request so the accounting rules, 
 
 ## Baseline
 - Main commit: fd3bfd81b26b6983a4d621ca372e8dcffcc39944
-- Room schema: 26
+- Room schema: 27
 - Target: one coordinated PR; do not merge until CI and accounting regression tests pass.
 
 ## Completed in this PR branch
@@ -16,7 +16,7 @@ This work is intentionally tracked in one pull request so the accounting rules, 
 ## Required work before this PR is considered complete
 
 ### Accounting source and posting integrity
-- [ ] Apply persisted source classification consistently to every report, reconciliation, register, correction and reversal path (Cash Flow and P&L are now updated; bank reconciliation/register paths remain).
+- [x] Apply persisted source classification to Cash Flow, P&L, bank reconciliation, bank matching, opening-balance register/correction and financial-year close paths.
 - [ ] Verify manual and automatic opening balances, financial-year carry-forward, year-end close, correction and reversal.
 - [ ] Audit all voucher creation paths and enforce idempotency across SMS, statement import, manual entry and restore.
 
@@ -29,7 +29,7 @@ This work is intentionally tracked in one pull request so the accounting rules, 
 
 ### Chart of Accounts and classification
 - [ ] Replace ledger-name/code inference with explicit account subtype and explicit cash-flow classification.
-- [ ] Add safe migration/defaulting and visible review for ambiguous legacy ledgers.
+- [x] Add safe Room 26->27 migration/defaulting for explicit cash-flow category and retain AUTO for ambiguous legacy ledgers. Visible review of GENERAL account subtypes remains open.
 - [ ] Validate parent/child account-type consistency and prevent posting to inactive/non-postable parents.
 
 ### Database and data store
@@ -39,7 +39,7 @@ This work is intentionally tracked in one pull request so the accounting rules, 
 - [ ] Add pre-restore validation and recovery-backup acceptance.
 
 ### Reports and exports
-- [ ] Reconcile Trial Balance, P&L, Balance Sheet, Cash Flow, Day Book, Ledger, Money Outflow and bank/card reports against one validated posted-GL snapshot.
+- [ ] Reconcile Trial Balance, P&L, Balance Sheet, Cash Flow, Day Book, Ledger, Money Outflow and bank/card reports against one validated posted-GL snapshot. Cash Flow and P&L source metadata alignment is implemented; full report certification remains.
 - [ ] Assert screen rows, drill-down rows and XLSX rows/totals are identical for the same filter.
 - [ ] Verify opening/closing balances, financial-year boundaries, reversal entries, negative asset balances and future-dated postings.
 
