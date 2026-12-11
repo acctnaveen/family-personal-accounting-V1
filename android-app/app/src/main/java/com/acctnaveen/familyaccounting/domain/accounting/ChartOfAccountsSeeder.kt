@@ -175,7 +175,7 @@ object ChartOfAccountsSeeder {
         code in setOf("1020", "1030") -> "BANK"
         code == "1040" -> "WALLET"
         code == "1120" -> "RECEIVABLE"
-        code in setOf("1050", "1060", "1070", "1080", "1090", "1100", "1110", "1130") -> "INVESTMENT"
+        code in setOf("1050", "1060", "1070", "1080", "1090", "1100", "1110") -> "INVESTMENT"
         code == "2010" -> "CREDIT_CARD"
         code in setOf("2020", "2030", "2040", "2050") -> "LOAN"
         code in setOf("2060", "2070", "2080") -> "PAYABLE"
