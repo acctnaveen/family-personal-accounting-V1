@@ -210,6 +210,26 @@ class CashFlowCalculatorTest {
     }
 
     @Test
+    fun persistedOrdinaryVoucherSourceOverridesOpeningBalanceLikeVoucherLabel() {
+        val result = calculator.calculate(
+            ledgers = listOf(cash, expense),
+            entries = listOf(entry("payment", 150L).copy(sourceType = "VOUCHER")),
+            lines = listOf(
+                line("payment-expense", "payment", "expense", debit = 900L),
+                line("payment-cash", "payment", "cash", credit = 900L)
+            ),
+            fromDateInclusive = 100L,
+            toDateInclusive = 200L,
+            voucherTypesById = mapOf("voucher_payment" to "OPENING BALANCE")
+        )
+
+        assertEquals(900L, result.totalOutflowPaise)
+        assertEquals(900L, result.operating.totalOutflowPaise)
+        assertTrue(result.outflowEntryIds.contains("payment"))
+        assertTrue(result.isReconciled)
+    }
+
+    @Test
     fun invalidDateRangeIsRejected() {
 
         try {
