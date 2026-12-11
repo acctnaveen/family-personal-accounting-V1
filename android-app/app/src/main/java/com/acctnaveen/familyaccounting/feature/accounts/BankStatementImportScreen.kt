@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
+import com.acctnaveen.familyaccounting.domain.accounting.BankLedgerSelector
 import com.acctnaveen.familyaccounting.domain.accounting.BankStatementImportService
 import com.acctnaveen.familyaccounting.domain.accounting.BankStatementColumnMapping
 import com.acctnaveen.familyaccounting.domain.accounting.BankStatementCsv
@@ -87,9 +88,11 @@ fun BankStatementImportScreen() {
         try {
             bankLedgers = withContext(Dispatchers.IO) {
                 val all = database.ledgerDao().getAll()
-                val parentIds = all.mapNotNull { it.parentLedgerId }.toSet()
-                all.filter { it.isActive && it.ledgerId !in parentIds && it.accountType.equals("ASSET", true) }
-                    .sortedBy { it.ledgerName.lowercase() }
+                val linkedBankLedgerIds = database.bankAccountDao().getAllForLookup()
+                    .filter { it.isActive }
+                    .mapNotNull { it.ledgerId }
+                    .toSet()
+                BankLedgerSelector.select(all, linkedBankLedgerIds)
             }
         } catch (exception: CancellationException) {
             throw exception

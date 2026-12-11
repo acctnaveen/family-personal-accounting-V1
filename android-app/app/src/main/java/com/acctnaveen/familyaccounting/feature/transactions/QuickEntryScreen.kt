@@ -46,6 +46,9 @@ import com.acctnaveen.familyaccounting.domain.accounting.IndianDateTime
 import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
+import com.acctnaveen.familyaccounting.domain.accounting.AccountingRules
+import com.acctnaveen.familyaccounting.domain.accounting.AccountSubType
+import com.acctnaveen.familyaccounting.domain.accounting.BankLedgerSelector
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 import com.acctnaveen.familyaccounting.domain.accounting.ChartOfAccountsSeeder
 import com.acctnaveen.familyaccounting.domain.accounting.VoucherPostingService
@@ -116,7 +119,13 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
             }
             val parentIds = loadedLedgers.mapNotNull { it.parentLedgerId }.toSet()
             val postable = loadedLedgers.filter { it.ledgerId !in parentIds }
-            val assetAccounts = postable.filter { it.accountType == "ASSET" }
+            val eligibleBankIds = BankLedgerSelector.select(loadedLedgers)
+                .map { it.ledgerId }.toSet()
+            val assetAccounts = postable.filter {
+                it.accountType.equals("ASSET", true) &&
+                    (AccountingRules.subTypeOf(it) in setOf(AccountSubType.CASH, AccountSubType.WALLET) ||
+                        it.ledgerId in eligibleBankIds)
+            }
 
             allLedgers = loadedLedgers
             categoryId = postable.firstOrNull { it.accountType == "EXPENSE" }?.ledgerId.orEmpty()
@@ -138,14 +147,18 @@ fun QuickEntryScreen(externalRefreshKey: Int = 0) {
     val categories = if (kind == QuickEntryKind.TRANSFER || kind == QuickEntryKind.CARD_PAYMENT) emptyList() else postableLedgers.filter {
         it.accountType == if (kind == QuickEntryKind.EXPENSE) "EXPENSE" else "INCOME"
     }
-    val paymentAccounts = postableLedgers.filter { it.accountType == "ASSET" }
+    val eligibleBankIds = BankLedgerSelector.select(allLedgers)
+        .map { it.ledgerId }.toSet()
+    val paymentAccounts = postableLedgers.filter {
+        it.accountType.equals("ASSET", true) &&
+            (AccountingRules.subTypeOf(it) in setOf(AccountSubType.CASH, AccountSubType.WALLET) ||
+                it.ledgerId in eligibleBankIds)
+    }
     val creditCardAccounts = postableLedgers.filter {
-        it.accountType == "LIABILITY" &&
-            (it.accountSubType.equals("CREDIT_CARD", ignoreCase = true) || it.ledgerName.contains("credit card", ignoreCase = true) || it.ledgerCode.startsWith("CC", ignoreCase = true))
+        it.accountType.equals("LIABILITY", true) &&
+            AccountingRules.subTypeOf(it) == AccountSubType.CREDIT_CARD
     }
-    val expenseFundingAccounts = postableLedgers.filter {
-        it.accountType == "ASSET" || it in creditCardAccounts
-    }
+    val expenseFundingAccounts = paymentAccounts + creditCardAccounts
     val fundingAccounts = if (kind == QuickEntryKind.EXPENSE) expenseFundingAccounts else paymentAccounts
     val destinationAccounts = paymentAccounts.filter { it.ledgerId != paymentAccountId }
     val selectedCategory = categories.firstOrNull { it.ledgerId == categoryId }

@@ -7,6 +7,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.dao.BankStatementUnmatchedTotals
 import com.acctnaveen.familyaccounting.domain.accounting.BankReconciliationCalculator
 import com.acctnaveen.familyaccounting.domain.accounting.BankReconciliationResult
+import com.acctnaveen.familyaccounting.domain.accounting.BankLedgerSelector
 import com.acctnaveen.familyaccounting.domain.accounting.GeneralLedgerIntegrityValidator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -41,8 +42,17 @@ class BankReconciliationRepository(context: Context) {
         database.withTransaction {
             val ledger = database.ledgerDao().getById(ledgerId)
                 ?: throw IllegalArgumentException("Selected bank ledger was not found.")
-            require(ledger.isActive && ledger.accountType.equals("ASSET", ignoreCase = true)) {
-                "Bank reconciliation is available only for active Asset ledgers."
+            val allLedgers = database.ledgerDao().getAll()
+            val linkedBankLedgerIds = database.bankAccountDao().getAllForLookup()
+                .filter { it.isActive }
+                .mapNotNull { it.ledgerId }
+                .toSet()
+            val eligibleBankLedgerIds = BankLedgerSelector.select(
+                allLedgers,
+                linkedBankLedgerIds
+            ).map { it.ledgerId }.toSet()
+            require(ledger.isActive && ledger.ledgerId in eligibleBankLedgerIds) {
+                "Bank reconciliation is available only for active Bank asset ledgers. Check the ledger subtype or bank-account link."
             }
 
             val unmatchedStatementTotals = database.bankStatementTransactionDao()
@@ -85,7 +95,8 @@ class BankReconciliationRepository(context: Context) {
                     entries = entries,
                     lines = lines,
                     statementDate = statementDate,
-                    statementBalancePaise = statementBalancePaise
+                    statementBalancePaise = statementBalancePaise,
+                    bankClassificationValidated = true
                 ),
                 integrityIssueCount = integrity.quarantinedEntryIds.size,
                 unmatchedStatementTotals = unmatchedStatementTotals

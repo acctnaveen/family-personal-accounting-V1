@@ -53,6 +53,7 @@ import com.acctnaveen.familyaccounting.data.repository.GeneralLedgerRepository
 import com.acctnaveen.familyaccounting.feature.reports.ReportDrillDownDialog
 import com.acctnaveen.familyaccounting.feature.reports.ReportDrillDownRequest
 import com.acctnaveen.familyaccounting.domain.accounting.BankLedgerBalanceCalculator
+import com.acctnaveen.familyaccounting.domain.accounting.BankLedgerSelector
 import com.acctnaveen.familyaccounting.domain.accounting.BankAccountBalanceCalculator
 import com.acctnaveen.familyaccounting.domain.accounting.BankIdentityNormalizer
 import com.acctnaveen.familyaccounting.domain.accounting.BankBalanceGapAnalyzer
@@ -160,16 +161,20 @@ fun DashboardScreen(
     var selectedToDateMillis by rememberSaveable { mutableStateOf<Long?>(null) }
     var showFromDatePicker by rememberSaveable { mutableStateOf(false) }
     var showToDatePicker by rememberSaveable { mutableStateOf(false) }
-    var currentHour by remember { mutableStateOf(LocalTime.now(ZoneId.of("Asia/Kolkata")).hour) }
+    val indiaZone = remember { ZoneId.of("Asia/Kolkata") }
+    var currentHour by remember { mutableStateOf(LocalTime.now(indiaZone).hour) }
+    var currentIndiaDate by remember { mutableStateOf(LocalDate.now(indiaZone)) }
 
     LaunchedEffect(Unit) {
         while (true) {
             delay(60_000)
-            currentHour = LocalTime.now(ZoneId.of("Asia/Kolkata")).hour
+            currentHour = LocalTime.now(indiaZone).hour
+            val today = LocalDate.now(indiaZone)
+            if (today != currentIndiaDate) currentIndiaDate = today
         }
     }
 
-    LaunchedEffect(refreshKey, retryKey, dateFilterMode, selectedFromDateMillis, selectedToDateMillis) {
+    LaunchedEffect(refreshKey, retryKey, dateFilterMode, selectedFromDateMillis, selectedToDateMillis, currentIndiaDate) {
         val database = withContext(Dispatchers.IO) {
             DatabaseProvider.getDatabase(context.applicationContext)
         }
@@ -205,10 +210,9 @@ fun DashboardScreen(
             .collectLatest {
                 try {
                     val result = withContext(Dispatchers.IO) {
-                        val indiaZone = ZoneId.of("Asia/Kolkata")
                         val dateRange = resolveDashboardDateRange(
                             mode = dateFilterMode,
-                            today = LocalDate.now(indiaZone),
+                            today = currentIndiaDate,
                             fromDate = selectedFromDateMillis?.let {
                                 Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()
                             },
@@ -269,15 +273,16 @@ fun DashboardScreen(
                             .getPendingForReview().first()
                         val allSmsDrafts = database.draftTransactionDao()
                             .getAll().first().filter { it.sourceType == "SMS" }
-                        val parentLedgerIds = ledgers.mapNotNull { it.parentLedgerId }.toSet()
+                        val eligibleBankLedgerIds = BankLedgerSelector.select(
+                            ledgers,
+                            bankAccounts.mapNotNull { it.ledgerId }.toSet()
+                        ).map { it.ledgerId }.toSet()
                         val bankAccountSummaries = bankAccounts.map { account ->
                             val linkedLedger = account.ledgerId?.let { ledgerId ->
                                 ledgers.firstOrNull { it.ledgerId == ledgerId }
                             }
                             val validBankLedger = linkedLedger?.takeIf {
-                                it.isActive &&
-                                    it.accountType.equals("ASSET", ignoreCase = true) &&
-                                    it.ledgerId !in parentLedgerIds
+                                it.ledgerId in eligibleBankLedgerIds
                             }
                             val currentLedgerBalance = validBankLedger?.let {
                                 BankLedgerBalanceCalculator.calculate(it, journalLines)
@@ -393,7 +398,7 @@ fun DashboardScreen(
     if (showFromDatePicker) {
         val pickerState = rememberDatePickerState(
             initialSelectedDateMillis = selectedFromDateMillis
-                ?: Instant.now().atZone(ZoneOffset.UTC).toLocalDate()
+                ?: LocalDate.now(indiaZone)
                     .atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
         )
         DatePickerDialog(
@@ -419,7 +424,7 @@ fun DashboardScreen(
     if (showToDatePicker) {
         val pickerState = rememberDatePickerState(
             initialSelectedDateMillis = selectedToDateMillis ?: selectedFromDateMillis
-                ?: Instant.now().atZone(ZoneOffset.UTC).toLocalDate()
+                ?: LocalDate.now(indiaZone)
                     .atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
         )
         DatePickerDialog(
