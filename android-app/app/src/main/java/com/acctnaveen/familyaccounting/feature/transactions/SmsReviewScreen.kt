@@ -52,6 +52,7 @@ import com.acctnaveen.familyaccounting.domain.accounting.FinancialScheduleMatch
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialScheduleMatcher
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialScheduleOccurrenceCalculator
 import com.acctnaveen.familyaccounting.domain.accounting.DraftTransactionPostingService
+import com.acctnaveen.familyaccounting.domain.accounting.BankLedgerSelector
 import com.acctnaveen.familyaccounting.domain.accounting.SmsVoucherMetadata
 import com.acctnaveen.familyaccounting.domain.accounting.SmsBankAccountSetupService
 import com.acctnaveen.familyaccounting.domain.accounting.IndianDateTime
@@ -162,6 +163,7 @@ fun SmsReviewScreen() {
     var ledgers by remember {
         mutableStateOf<List<LedgerEntity>>(emptyList())
     }
+    var linkedBankLedgerIds by remember { mutableStateOf<Set<String>>(emptySet()) }
 
     var loadingLedgers by remember {
         mutableStateOf(true)
@@ -238,6 +240,8 @@ fun SmsReviewScreen() {
         // Load bank accounts once for the whole review list instead of
         // issuing one database query for every pending SMS draft.
         val bankAccounts = database.bankAccountDao().getAllForLookup()
+        linkedBankLedgerIds = bankAccounts.filter { it.isActive }
+            .mapNotNull { it.ledgerId }.toSet()
         val accountsByBank = bankAccounts.groupBy {
             it.bankName.trim().lowercase(Locale.ROOT)
         }
@@ -282,10 +286,10 @@ fun SmsReviewScreen() {
                 learnedCategories.getOrPut(key) { mutableSetOf() }.add(categoryIds.single())
             }
         }
-        val activeAssetLedgerIds = ledgers.asSequence()
-            .filter { it.accountType.equals("ASSET", ignoreCase = true) && it.ledgerId !in parentLedgerIds }
-            .map { it.ledgerId }
-            .toSet()
+        val activeAssetLedgerIds = BankLedgerSelector.select(
+            ledgers,
+            bankAccounts.filter { it.isActive }.mapNotNull { it.ledgerId }.toSet()
+        ).map { it.ledgerId }.toSet()
 
         pendingDrafts.forEach { draft ->
             val savedRule = merchantRuleService.findEnabledRule(
@@ -675,7 +679,7 @@ fun SmsReviewScreen() {
             voucher = form.first,
             entry = form.second,
             journalLines = form.third,
-            ledgers = ledgers.filter { it.isActive && it.accountType.equals("ASSET", true) },
+            ledgers = BankLedgerSelector.select(ledgers, linkedBankLedgerIds),
             title = "Review Contra Voucher",
             confirmLabel = "Confirm and Post Contra",
             allowAddRemove = false,
@@ -1023,10 +1027,7 @@ fun SmsReviewScreen() {
             val direction = draft.direction.uppercase()
 
             val parentLedgerIds = ledgers.mapNotNull { it.parentLedgerId }.toSet()
-            val bankLedgers = ledgers.filter {
-                it.accountType.equals("ASSET", ignoreCase = true) &&
-                    it.ledgerId !in parentLedgerIds
-            }
+            val bankLedgers = BankLedgerSelector.select(ledgers, linkedBankLedgerIds)
 
             val purpose = draft.confirmedPurpose ?: draft.suggestedPurpose
             val expectedCategoryType = when (purpose) {
