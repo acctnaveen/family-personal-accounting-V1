@@ -164,7 +164,7 @@ class CashFlowCalculatorTest {
     fun openingBalanceOnSelectedStartDateIsBaselineNotMoneyInOrOut() {
         val result = calculator.calculate(
             ledgers = listOf(cash, capital, expense),
-            entries = listOf(entry("opening", 100L), entry("payment", 150L)),
+            entries = listOf(entry("opening", 100L).copy(sourceType = "OPENING_BALANCE"), entry("payment", 150L)),
             lines = listOf(
                 line("opening-cash", "opening", "cash", debit = 5_000L),
                 line("opening-equity", "opening", "capital", credit = 5_000L),
@@ -189,7 +189,7 @@ class CashFlowCalculatorTest {
     fun yearEndCloseInsideSelectedRangeIsNotReportedAsMoneyInOrOut() {
         val result = calculator.calculate(
             ledgers = listOf(cash, capital),
-            entries = listOf(entry("year-close", 150L)),
+            entries = listOf(entry("year-close", 150L).copy(sourceType = "YEAR_END_CLOSE")),
             lines = listOf(
                 line("closing-cash", "year-close", "cash", debit = 7_500L),
                 line("closing-equity", "year-close", "capital", credit = 7_500L)
@@ -206,6 +206,58 @@ class CashFlowCalculatorTest {
         assertEquals(setOf("year-close"), result.openingBalanceEntryIds)
         assertTrue(result.inflowEntryIds.isEmpty())
         assertTrue(result.outflowEntryIds.isEmpty())
+        assertTrue(result.isReconciled)
+    }
+
+    @Test
+    fun persistedOrdinaryVoucherSourceOverridesOpeningBalanceLikeVoucherLabel() {
+        val result = calculator.calculate(
+            ledgers = listOf(cash, expense),
+            entries = listOf(entry("payment", 150L).copy(sourceType = "VOUCHER")),
+            lines = listOf(
+                line("payment-expense", "payment", "expense", debit = 900L),
+                line("payment-cash", "payment", "cash", credit = 900L)
+            ),
+            fromDateInclusive = 100L,
+            toDateInclusive = 200L,
+            voucherTypesById = mapOf("voucher_payment" to "OPENING BALANCE")
+        )
+
+        assertEquals(900L, result.totalOutflowPaise)
+        assertEquals(900L, result.operating.totalOutflowPaise)
+        assertTrue(result.outflowEntryIds.contains("payment"))
+        assertTrue(result.isReconciled)
+    }
+
+    @Test
+    fun explicitLedgerCashFlowCategoryOverridesHierarchySuggestion() {
+        val currentLiabilities = LedgerEntity(
+            ledgerId = "current-liabilities",
+            ledgerCode = "2001",
+            ledgerName = "Current Liabilities",
+            accountType = "LIABILITY"
+        )
+        val utilityPayable = LedgerEntity(
+            ledgerId = "utility-payable",
+            ledgerCode = "2071",
+            ledgerName = "Electricity Payable",
+            accountType = "LIABILITY",
+            parentLedgerId = "current-liabilities",
+            cashFlowCategory = "FINANCING"
+        )
+        val result = calculator.calculate(
+            ledgers = listOf(cash, currentLiabilities, utilityPayable),
+            entries = listOf(entry("payment", 150L)),
+            lines = listOf(
+                line("payable-dr", "payment", "utility-payable", debit = 1_250L),
+                line("cash-cr", "payment", "cash", credit = 1_250L)
+            ),
+            fromDateInclusive = 100L,
+            toDateInclusive = 200L
+        )
+
+        assertEquals(1_250L, result.financing.totalOutflowPaise)
+        assertEquals(0L, result.operating.totalOutflowPaise)
         assertTrue(result.isReconciled)
     }
 

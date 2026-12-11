@@ -102,11 +102,14 @@ class BankReconciliationCalculator {
 
             val voucher = voucherMap[entry.voucherId]
 
-            val isOpeningBalance =
-                voucher?.voucherType.equals(
-                    "OPENING_BALANCE",
-                    ignoreCase = true
-                )
+            // The journal's persisted origin is authoritative; voucher labels are editable.
+            val persistedSource = entry.sourceType.trim().uppercase()
+                .replace(Regex("[^A-Z0-9]"), "")
+            val isOpeningBalance = if (persistedSource.isNotEmpty()) {
+                persistedSource == "OPENINGBALANCE"
+            } else {
+                voucher?.voucherType.equals("OPENING_BALANCE", ignoreCase = true)
+            }
 
             // Opening balances are effective-dated too. A statement before
             // the opening-balance date must not include that later balance.

@@ -73,7 +73,9 @@ class SmsBankAccountSetupService {
                     ledgerName = "$cleanBankName Savings XXXX$cleanLast4",
                     accountType = "ASSET",
                     parentLedgerId = savingsParent.ledgerId,
-                    isActive = true
+                    isActive = true,
+                    accountSubType = "BANK",
+                    cashFlowCategory = "OPERATING"
                 )
                 ledgerDao.insert(newLedger)
                 bankDao.linkLedger(account.accountId, newLedger.ledgerId)

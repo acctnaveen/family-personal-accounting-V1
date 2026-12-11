@@ -127,7 +127,17 @@ object ChartOfAccountsSeeder {
                         ledgerName = definition.name,
                         accountType = definition.type,
                         parentLedgerId = desiredParentId,
-                        normalBalance = normalBalance
+                        normalBalance = normalBalance,
+                        accountSubType = if (existing.accountSubType.equals("GENERAL", true)) {
+                            definition.defaultAccountSubType()
+                        } else {
+                            existing.accountSubType
+                        },
+                        cashFlowCategory = if (existing.cashFlowCategory.equals("AUTO", true)) {
+                            definition.defaultCashFlowCategory()
+                        } else {
+                            existing.cashFlowCategory
+                        }
                     )
                     if (canonical != existing) {
                         ledgerDao.update(canonical)
@@ -144,15 +154,45 @@ object ChartOfAccountsSeeder {
                 accountType = definition.type,
                 parentLedgerId = desiredParentId,
                 isActive = true,
+                accountSubType = definition.defaultAccountSubType(),
                 normalBalance = when (definition.type) {
                     "ASSET", "EXPENSE" -> "DEBIT"
                     "LIABILITY", "EQUITY", "INCOME" -> "CREDIT"
                     else -> ""
-                }
+                },
+                cashFlowCategory = definition.defaultCashFlowCategory()
             )
             ledgerDao.insert(ledger)
             existingByCode[definition.code] = ledger
         }
+    }
+
+    private fun Definition.defaultAccountSubType(): String = when {
+        type == "EQUITY" -> "CAPITAL"
+        type == "INCOME" -> "INCOME"
+        type == "EXPENSE" -> "EXPENSE"
+        code == "1010" -> "CASH"
+        code in setOf("1020", "1030") -> "BANK"
+        code == "1040" -> "WALLET"
+        code == "1120" -> "RECEIVABLE"
+        code in setOf("1050", "1060", "1070", "1080", "1090", "1100", "1110") -> "INVESTMENT"
+        code == "2010" -> "CREDIT_CARD"
+        code in setOf("2020", "2030", "2040", "2050") -> "LOAN"
+        code in setOf("2060", "2070", "2080") -> "PAYABLE"
+        else -> "GENERAL"
+    }
+
+    private fun Definition.defaultCashFlowCategory(): String = when {
+        type == "INCOME" || type == "EXPENSE" -> "OPERATING"
+        type == "EQUITY" -> "FINANCING"
+        type == "ASSET" && (
+            code in setOf("1002", "1003", "1110", "1120") ||
+                parentCode in setOf("1002", "1003")
+        ) -> "INVESTING"
+        type == "ASSET" && (code == "1001" || parentCode == "1001") -> "OPERATING"
+        type == "LIABILITY" && (code == "2002" || parentCode == "2002") -> "FINANCING"
+        type == "LIABILITY" && (code == "2001" || parentCode == "2001") -> "OPERATING"
+        else -> "AUTO"
     }
 
     private fun Definition.typeRootCode(): String = when (type) {

@@ -67,10 +67,15 @@ fun CreateLedgerScreen() {
     var ledgerName by remember { mutableStateOf("") }
     var ledgerCode by remember { mutableStateOf("") }
     var selectedAccountType by remember { mutableStateOf("ASSET") }
+    var selectedAccountSubType by remember { mutableStateOf("GENERAL") }
     var selectedParentLedgerId by remember { mutableStateOf<String?>(null) }
+    var accountSubTypeDropdownExpanded by remember { mutableStateOf(false) }
+    val cashFlowCategories = listOf("AUTO", "OPERATING", "INVESTING", "FINANCING", "UNCLASSIFIED")
+    var selectedCashFlowCategory by remember { mutableStateOf("AUTO") }
 
     var dropdownExpanded by remember { mutableStateOf(false) }
     var parentDropdownExpanded by remember { mutableStateOf(false) }
+    var cashFlowDropdownExpanded by remember { mutableStateOf(false) }
 
     var ledgers by remember {
         mutableStateOf<List<LedgerEntity>>(emptyList())
@@ -102,7 +107,9 @@ fun CreateLedgerScreen() {
         ledgerName = ""
         ledgerCode = ""
         selectedAccountType = "ASSET"
+        selectedAccountSubType = "GENERAL"
         selectedParentLedgerId = null
+        selectedCashFlowCategory = "AUTO"
         editingLedgerId = null
         editingUsageCount = 0
     }
@@ -182,12 +189,71 @@ fun CreateLedgerScreen() {
                         text = { Text(type) },
                         onClick = {
                             selectedAccountType = type
+                            selectedAccountSubType = accountSubTypeOptions(type).last()
                             selectedParentLedgerId = null
                             dropdownExpanded = false
                         }
                     )
                 }
             }
+
+        Column {
+            Text("Account Subtype", style = MaterialTheme.typography.labelLarge)
+            OutlinedButton(
+                onClick = { accountSubTypeDropdownExpanded = true },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(selectedAccountSubType)
+            }
+            DropdownMenu(
+                expanded = accountSubTypeDropdownExpanded,
+                onDismissRequest = { accountSubTypeDropdownExpanded = false }
+            ) {
+                accountSubTypeOptions(selectedAccountType).forEach { subtype ->
+                    DropdownMenuItem(
+                        text = { Text(subtype) },
+                        onClick = {
+                            selectedAccountSubType = subtype
+                            accountSubTypeDropdownExpanded = false
+                        }
+                    )
+                }
+            }
+            Text(
+                "Choose the actual account nature. This is used for bank, cash, loan, receivable and card accounting rules; GENERAL retains legacy inference.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        Column {
+            Text("Cash Flow Classification", style = MaterialTheme.typography.labelLarge)
+            OutlinedButton(
+                onClick = { cashFlowDropdownExpanded = true },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(selectedCashFlowCategory)
+            }
+            DropdownMenu(
+                expanded = cashFlowDropdownExpanded,
+                onDismissRequest = { cashFlowDropdownExpanded = false }
+            ) {
+                cashFlowCategories.forEach { category ->
+                    DropdownMenuItem(
+                        text = { Text(category) },
+                        onClick = {
+                            selectedCashFlowCategory = category
+                            cashFlowDropdownExpanded = false
+                        }
+                    )
+                }
+            }
+            Text(
+                "AUTO keeps the legacy hierarchy-based suggestion. Choose a category to override it explicitly for Cash Flow reports.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
 
             Text(
                 text = "Parent group (optional)",
@@ -305,7 +371,9 @@ fun CreateLedgerScreen() {
                                             ledgerName = name,
                                             accountType = selectedAccountType,
                                             parentLedgerId = selectedParentLedgerId,
-                                            isActive = true
+                                            isActive = true,
+                                            accountSubType = selectedAccountSubType,
+                                            cashFlowCategory = selectedCashFlowCategory
                                         )
 
                                         repository.createLedger(ledger)
@@ -341,7 +409,9 @@ fun CreateLedgerScreen() {
                                                         // Preserve the original code for every existing ledger.
                                                         ledgerCode = existing.ledgerCode,
                                                         accountType = selectedAccountType,
-                                                        parentLedgerId = selectedParentLedgerId
+                                                        parentLedgerId = selectedParentLedgerId,
+                                                        accountSubType = selectedAccountSubType,
+                                                        cashFlowCategory = selectedCashFlowCategory
                                                     )
                                                 )
 
@@ -497,6 +567,8 @@ fun CreateLedgerScreen() {
                         Text("Group: ${accountGroup}  •  Sub-Group: ${accountSubGroup}")
                         Text("Normally: ${normalBalance}")
                         Text("Type: ${ledger.accountType}")
+                        Text("Subtype: ${ledger.accountSubType}")
+                        Text("Cash Flow: ${ledger.cashFlowCategory}")
                         Text(
                             if (ledger.ledgerId in parentLedgerIds) "Group • cannot be posted directly" else "Postable ledger",
                             style = MaterialTheme.typography.bodySmall,
@@ -536,7 +608,9 @@ fun CreateLedgerScreen() {
                                             ledgerName = ledger.ledgerName
                                             ledgerCode = ledger.ledgerCode
                                             selectedAccountType = ledger.accountType
+                                            selectedAccountSubType = ledger.accountSubType
                                             selectedParentLedgerId = ledger.parentLedgerId
+                                            selectedCashFlowCategory = ledger.cashFlowCategory
                                             editingLedgerId = ledger.ledgerId
                                             editingUsageCount = usage
                                             message = null
@@ -618,3 +692,13 @@ private fun nextAutomaticLedgerCode(
     require(candidate < root + 1000) { "No automatic ledger codes remain for $accountType." }
     return candidate.toString()
 }
+
+private fun accountSubTypeOptions(type: String): List<String> = when (type.uppercase()) {
+    "ASSET" -> listOf("BANK", "CASH", "WALLET", "RECEIVABLE", "INVESTMENT", "FIXED_ASSET", "GENERAL")
+    "LIABILITY" -> listOf("LOAN", "CREDIT_CARD", "PAYABLE", "GENERAL")
+    "EQUITY" -> listOf("CAPITAL", "GENERAL")
+    "INCOME" -> listOf("INCOME", "GENERAL")
+    "EXPENSE" -> listOf("EXPENSE", "GENERAL")
+    else -> listOf("GENERAL")
+}
+

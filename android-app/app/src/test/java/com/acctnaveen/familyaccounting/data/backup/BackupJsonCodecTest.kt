@@ -824,4 +824,47 @@ class BackupJsonCodecTest {
     }
 
 
+    @Test
+    fun cashFlowCategoryIsPreservedInBackupRoundTrip() {
+        val original = sampleModel()
+        val ledger = original.ledgers.first().copy(cashFlowCategory = "INVESTING")
+        val model = original.copy(ledgers = listOf(ledger) + original.ledgers.drop(1))
+
+        val restored = BackupJsonCodec.fromJson(BackupJsonCodec.toJson(model))
+
+        assertEquals("INVESTING", restored.ledgers.first().cashFlowCategory)
+    }
+
+    @Test
+    fun inactiveFamilyAllocationHistoryCanBeBackedUpAfterVoucherReversal() {
+        val base = sampleModel()
+        val inactiveAllocation = base.expenseAllocations.single().copy(
+            isActive = false,
+            removedAt = 1735862400000L
+        )
+        val reversedVoucherModel = base.copy(expenseAllocations = listOf(inactiveAllocation))
+
+        val restored = BackupJsonCodec.fromJson(BackupJsonCodec.toJson(reversedVoucherModel))
+
+        assertEquals(inactiveAllocation, restored.expenseAllocations.single())
+    }
+
+    @Test
+    fun loanRegisterEffectMetadataRoundTrips() {
+        val draft = sampleModel().draftTransactions.single().copy(
+            postedVoucherId = "VOUCHER-001",
+            loanRegisterEffectChecked = true,
+            loanRegisterEffectApplied = true,
+            loanRegisterEffectLoanId = "LOAN-001",
+            loanRegisterEffectAmountPaise = 125_000L,
+            loanRegisterPreviousStatus = "OVERDUE"
+        )
+        val original = sampleModel().copy(draftTransactions = listOf(draft))
+
+        val restored = BackupJsonCodec.fromJson(BackupJsonCodec.toJson(original))
+
+        assertEquals(draft, restored.draftTransactions.single())
+    }
+
+
 }

@@ -36,14 +36,17 @@ class AppDatabaseMigrationTest {
         AppDatabase.MIGRATION_20_21,
         AppDatabase.MIGRATION_21_22,
         AppDatabase.MIGRATION_22_23,
-        AppDatabase.MIGRATION_23_24
+        AppDatabase.MIGRATION_23_24,
+        AppDatabase.MIGRATION_24_25,
+        AppDatabase.MIGRATION_25_26,
+        AppDatabase.MIGRATION_26_27
     ).associateBy { it.startVersion }
 
     @Test
-    fun everySupportedStartingVersionOneThroughTwentyThreeUpgradesToTwentyFourWithoutLosingCoreRows() {
-        for (startVersion in 1..23) {
+    fun everySupportedStartingVersionOneThroughTwentySixUpgradesToTwentySevenWithoutLosingCoreRows() {
+        for (startVersion in 1..26) {
             val context = ApplicationProvider.getApplicationContext<Context>()
-            val name = "migration-${startVersion}-to-24.db"
+            val name = "migration-${startVersion}-to-27.db"
             context.deleteDatabase(name)
 
             val legacyHelper = helper(
@@ -59,6 +62,8 @@ class AppDatabaseMigrationTest {
                         db.execSQL("INSERT INTO vouchers VALUES ('VOB','OB-001','OPENING BALANCE',1000,'Legacy opening position')")
                         db.execSQL("INSERT INTO journal_entries VALUES ('EOB','VOB',1000)")
                         db.execSQL("INSERT INTO journal_lines VALUES ('JOB','EOB','L1',7000,0)")
+                        db.execSQL("INSERT INTO vouchers VALUES ('VYC','JV-CLOSE','JOURNAL',1000,'Year-end P&L closing for FY 2025-2026')")
+                        db.execSQL("INSERT INTO journal_entries VALUES ('EYC','VYC',1000)")
                     }
 
                     override fun onUpgrade(
@@ -93,7 +98,7 @@ class AppDatabaseMigrationTest {
             val upgradedHelper = helper(
                 context,
                 name,
-                object : SupportSQLiteOpenHelper.Callback(24) {
+                object : SupportSQLiteOpenHelper.Callback(27) {
                     override fun onCreate(db: SupportSQLiteDatabase) {
                         createVersionOneSchema(db)
                     }
@@ -116,12 +121,25 @@ class AppDatabaseMigrationTest {
 
             try {
                 val upgraded = upgradedHelper.writableDatabase
-                assertEquals(24, upgraded.version)
+                assertEquals(27, upgraded.version)
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM ledgers WHERE ledgerId='L1'"))
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM vouchers WHERE voucherId='V1'"))
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM journal_entries WHERE entryId='E1'"))
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM journal_lines WHERE lineId='J1'"))
                 assertTrue(columns(upgraded, "journal_entries").contains("sourceType"))
+                assertTrue(columns(upgraded, "draft_transactions").contains("loanRegisterEffectChecked"))
+                assertTrue(columns(upgraded, "draft_transactions").contains("loanRegisterEffectLoanId"))
+                assertTrue(columns(upgraded, "expense_allocations").contains("isActive"))
+                assertTrue(columns(upgraded, "expense_allocations").contains("removedAt"))
+                assertTrue(columns(upgraded, "ledgers").contains("cashFlowCategory"))
+                upgraded.query("SELECT sourceType FROM journal_entries WHERE entryId='EYC'").use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("YEAR_END_CLOSE", cursor.getString(0))
+                }
+                assertTrue(indexExists(upgraded, "index_journal_entries_postingDate"))
+                assertTrue(indexExists(upgraded, "index_journal_entries_voucherId"))
+                assertTrue(indexExists(upgraded, "index_journal_lines_ledgerId_entryId"))
+                assertTrue(indexExists(upgraded, "index_vouchers_voucherNumber"))
                 upgraded.query("SELECT sourceType FROM journal_entries WHERE entryId='E1'").use { cursor ->
                     assertTrue(cursor.moveToFirst())
                     assertEquals("VOUCHER", cursor.getString(0))
@@ -304,6 +322,12 @@ class AppDatabaseMigrationTest {
                 while (cursor.moveToNext()) add(cursor.getString(1))
             }
         }
+
+    private fun indexExists(db: SupportSQLiteDatabase, indexName: String): Boolean =
+        db.query(
+            "SELECT 1 FROM sqlite_master WHERE type='index' AND name=?",
+            arrayOf(indexName)
+        ).use { it.moveToFirst() }
 
     private fun tableExists(db: SupportSQLiteDatabase, table: String): Boolean =
         db.query(

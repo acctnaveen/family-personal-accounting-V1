@@ -869,18 +869,27 @@ fun DashboardScreen(
                                         )
                                     }
                                     account.comparisonBookBalancePaise?.let { comparisonBook ->
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                            Text("Books on SMS date", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            Text(if (showBalances) formatRupees(comparisonBook) else "₹ •••••", style = MaterialTheme.typography.bodySmall)
+                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                                Text("Books on SMS date", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text(if (showBalances) formatRupees(comparisonBook) else "₹ •••••", style = MaterialTheme.typography.bodySmall)
+                                            }
+                                            account.lastSmsBalanceDate?.let { snapshotDate ->
+                                                Text(
+                                                    "Both figures are compared as of ${formatActivityDate(snapshotDate)}. Current Book Balance may be from a later date.",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
                                         }
                                     }
                                     account.gapAnalysis?.differencePaise?.let { difference ->
                                         val absoluteDifference = if (difference == Long.MIN_VALUE) Long.MAX_VALUE else kotlin.math.abs(difference)
                                         Text(
                                             when {
-                                                difference > 0L -> "Bank SMS is higher by ${if (showBalances) formatRupees(absoluteDifference) else "₹ •••••"}"
-                                                difference < 0L -> "Bank SMS is lower by ${if (showBalances) formatRupees(absoluteDifference) else "₹ •••••"}"
-                                                else -> "No difference on the bank SMS date"
+                                                difference > 0L -> "Bank was higher than books by ${if (showBalances) formatRupees(absoluteDifference) else "₹ •••••"} on the SMS date"
+                                                difference < 0L -> "Bank was lower than books by ${if (showBalances) formatRupees(absoluteDifference) else "₹ •••••"} on the SMS date"
+                                                else -> "Bank and books matched on the SMS date"
                                             },
                                             style = MaterialTheme.typography.bodySmall,
                                             color = if (difference == 0L) CreditColor else DebitColor

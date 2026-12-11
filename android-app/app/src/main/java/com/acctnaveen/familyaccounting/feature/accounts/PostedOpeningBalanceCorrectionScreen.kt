@@ -132,8 +132,12 @@ fun PostedOpeningBalanceCorrectionScreen(initialLedgerId: String? = null, onBack
         scope.launch {
             loading = true
             try {
+                val openingVoucherIds = database.journalEntryDao().getAll()
+                    .filter { it.sourceType.equals("OPENING_BALANCE", ignoreCase = true) }
+                    .map { it.voucherId }
+                    .toSet()
                 val allBatches = database.voucherDao().getAll()
-                    .filter { it.voucherType.equals("OPENING_BALANCE", true) }
+                    .filter { it.voucherId in openingVoucherIds }
                     .sortedByDescending { it.voucherDate }
                 val ledgerBatchIds = initialLedgerId
                     ?.takeIf { it.isNotBlank() }

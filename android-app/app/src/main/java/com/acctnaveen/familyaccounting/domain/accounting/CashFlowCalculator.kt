@@ -117,7 +117,7 @@ class CashFlowCalculator {
         val baselineEntryIds = entries.asSequence()
             .filter { entry ->
                 (toDateInclusive == null || entry.postingDate <= toDateInclusive) &&
-                    isBaselineVoucher(voucherTypesById[entry.voucherId])
+                    isBaselineEntry(entry, voucherTypesById[entry.voucherId])
             }
             .map { it.entryId }
             .toSet()
@@ -309,6 +309,20 @@ class CashFlowCalculator {
         )
     }
 
+    private fun isBaselineEntry(
+        entry: JournalEntryEntity,
+        legacyVoucherType: String?
+    ): Boolean {
+        // Persisted origin is authoritative. A user-editable voucher label
+        // must never hide an ordinary posted receipt/payment from cash flow.
+        val source = entry.sourceType.trim().uppercase()
+            .replace(Regex("[^A-Z0-9]"), "")
+        if (source.isNotEmpty()) {
+            return source in setOf("OPENINGBALANCE", "YEARENDCLOSE")
+        }
+        return isBaselineVoucher(legacyVoucherType)
+    }
+
     private fun isBaselineVoucher(voucherType: String?): Boolean {
         val normalized = voucherType.orEmpty()
             .trim()
@@ -430,6 +444,17 @@ class CashFlowCalculator {
         ledger: LedgerEntity,
         ledgerMap: Map<String, LedgerEntity>
     ): CashFlowCategory {
+        // Explicit ledger configuration always wins. AUTO preserves legacy
+        // hierarchy-based behaviour until the user reviews a custom ledger.
+        when (ledger.cashFlowCategory.trim().uppercase()) {
+            "OPERATING" -> return CashFlowCategory.OPERATING
+            "INVESTING" -> return CashFlowCategory.INVESTING
+            "FINANCING" -> return CashFlowCategory.FINANCING
+            "UNCLASSIFIED" -> return CashFlowCategory.UNCLASSIFIED
+            "AUTO", "" -> Unit
+            else -> return CashFlowCategory.UNCLASSIFIED
+        }
+
         val type = ledger.accountType.trim().uppercase()
         if (type in setOf("INCOME", "REVENUE", "SALES", "EXPENSE", "EXPENSES", "COST")) {
             return CashFlowCategory.OPERATING

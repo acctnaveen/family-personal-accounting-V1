@@ -118,7 +118,7 @@ class FinancialReportCalculatorTest {
         val entries = listOf(
             entry("sale", "v-sale", 100L),
             entry("expense-entry", "v-expense", 200L),
-            entry("year-close", "v-close", 300L)
+            entry("year-close", "v-close", 300L).copy(sourceType = "YEAR_END_CLOSE")
         )
         val vouchers = listOf(
             voucher("v-sale", "RV-001", 100L, "Income"),
@@ -174,7 +174,7 @@ class FinancialReportCalculatorTest {
         )
         val entries = listOf(
             entry("sale", "v-sale", 100L),
-            entry("legacy-close", "v-close", 200L)
+            entry("legacy-close", "v-close", 200L).copy(sourceType = "YEAR_END_CLOSE")
         )
         val vouchers = listOf(
             voucher("v-sale", "RV-001", 100L, "Income"),
@@ -200,6 +200,57 @@ class FinancialReportCalculatorTest {
         assertEquals(10_000L, result.profitLoss.netProfitPaise)
         assertTrue(result.trialBalance.isBalanced)
         assertTrue(result.balanceSheet.isBalanced)
+    }
+
+    @Test
+    fun persistedOrdinaryVoucherSourceOverridesYearEndCloseLikeLabelInProfitAndLoss() {
+        val entries = listOf(entry("ordinary", "v-close-label", 100L).copy(sourceType = "VOUCHER"))
+        val vouchers = listOf(
+            voucher("v-close-label", "JV-001", 100L, "Ordinary receipt")
+                .copy(voucherType = VoucherType.YEAR_END_CLOSE.name)
+        )
+        val lines = listOf(
+            line("ordinary-cash", "ordinary", "cash", debit = 2_500L),
+            line("ordinary-income", "ordinary", "sales", credit = 2_500L)
+        )
+
+        val result = calculator.calculate(
+            ledgers = listOf(cash, sales),
+            vouchers = vouchers,
+            entries = entries,
+            lines = lines,
+            fromDateInclusive = 100L,
+            toDateInclusive = 200L
+        )
+
+        assertEquals(2_500L, result.profitLoss.totalIncomePaise)
+        assertEquals(2_500L, result.profitLoss.netProfitPaise)
+    }
+
+    @Test
+    fun persistedOpeningBalanceSourceIsExcludedFromProfitAndLossRegardlessOfVoucherLabel() {
+        val entries = listOf(entry("opening", "v-payment-label", 100L).copy(sourceType = "OPENING_BALANCE"))
+        val vouchers = listOf(
+            voucher("v-payment-label", "OB-001", 100L, "Opening position")
+                .copy(voucherType = VoucherType.PAYMENT.name)
+        )
+        val lines = listOf(
+            line("opening-cash", "opening", "cash", debit = 3_000L),
+            line("opening-income", "opening", "sales", credit = 3_000L)
+        )
+
+        val result = calculator.calculate(
+            ledgers = listOf(cash, sales),
+            vouchers = vouchers,
+            entries = entries,
+            lines = lines,
+            fromDateInclusive = 100L,
+            toDateInclusive = 200L
+        )
+
+        assertEquals(0L, result.profitLoss.totalIncomePaise)
+        assertEquals(0L, result.profitLoss.netProfitPaise)
+        assertEquals(3_000L, result.trialBalance.totalDebitPaise)
     }
 
     @Test

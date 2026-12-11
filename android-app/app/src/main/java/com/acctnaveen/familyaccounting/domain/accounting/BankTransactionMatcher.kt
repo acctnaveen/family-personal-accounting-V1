@@ -77,9 +77,14 @@ class BankTransactionMatcher {
                         val entryLines = linesByEntry[entry.entryId].orEmpty()
                         if (!isBalancedEntry(entryLines)) return@mapNotNull null
                         val voucher = voucherById[entry.voucherId]
-                        if (voucher?.voucherType.equals("OPENING_BALANCE", ignoreCase = true)) {
-                            return@mapNotNull null
+                        val persistedSource = entry.sourceType.trim().uppercase()
+                            .replace(Regex("[^A-Z0-9]"), "")
+                        val isOpeningBalance = if (persistedSource.isNotEmpty()) {
+                            persistedSource == "OPENINGBALANCE"
+                        } else {
+                            voucherById[entry.voucherId]?.voucherType.equals("OPENING_BALANCE", true)
                         }
+                        if (isOpeningBalance) return@mapNotNull null
 
                         val bankMovement = entryLines.asSequence()
                             .filter { it.ledgerId == bankLedgerId }

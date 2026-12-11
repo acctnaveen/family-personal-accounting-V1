@@ -27,7 +27,7 @@ import java.util.Locale
 object BackupJsonCodec {
 
     private const val CURRENT_BACKUP_FORMAT_VERSION = 5
-    private const val CURRENT_DATABASE_VERSION = 24
+    private const val CURRENT_DATABASE_VERSION = 27
 
     fun toJson(model: BackupFileModel): String {
         validateModel(model)
@@ -49,6 +49,7 @@ object BackupJsonCodec {
                     put("isActive", ledger.isActive)
                     put("accountSubType", ledger.accountSubType)
                     put("normalBalance", ledger.normalBalance)
+                    put("cashFlowCategory", ledger.cashFlowCategory)
                 })
             }
         })
@@ -148,6 +149,11 @@ object BackupJsonCodec {
                     put("requiresPurposeConfirmation", draft.requiresPurposeConfirmation)
                     putNullable("confirmedPurpose", draft.confirmedPurpose)
                     putNullable("classificationReason", draft.classificationReason)
+                    put("loanRegisterEffectChecked", draft.loanRegisterEffectChecked)
+                    put("loanRegisterEffectApplied", draft.loanRegisterEffectApplied)
+                    putNullable("loanRegisterEffectLoanId", draft.loanRegisterEffectLoanId)
+                    put("loanRegisterEffectAmountPaise", draft.loanRegisterEffectAmountPaise)
+                    putNullable("loanRegisterPreviousStatus", draft.loanRegisterPreviousStatus)
                 })
             }
         })
@@ -251,6 +257,8 @@ object BackupJsonCodec {
                     put("allocationType", allocation.allocationType)
                     putNullable("notes", allocation.notes)
                     put("createdAt", allocation.createdAt)
+                    put("isActive", allocation.isActive)
+                    put("removedAt", allocation.removedAt ?: JSONObject.NULL)
                 })
             }
         })
@@ -414,7 +422,12 @@ object BackupJsonCodec {
                         counterpartyType = item.optString("counterpartyType", "UNKNOWN"),
                         requiresPurposeConfirmation = item.optBoolean("requiresPurposeConfirmation", false),
                         confirmedPurpose = item.nullableString("confirmedPurpose"),
-                        classificationReason = item.nullableString("classificationReason")
+                        classificationReason = item.nullableString("classificationReason"),
+                        loanRegisterEffectChecked = item.optBoolean("loanRegisterEffectChecked", false),
+                        loanRegisterEffectApplied = item.optBoolean("loanRegisterEffectApplied", false),
+                        loanRegisterEffectLoanId = item.nullableString("loanRegisterEffectLoanId"),
+                        loanRegisterEffectAmountPaise = item.optLong("loanRegisterEffectAmountPaise", 0L),
+                        loanRegisterPreviousStatus = item.nullableString("loanRegisterPreviousStatus")
                     )
                 }
             } else {
@@ -553,7 +566,9 @@ object BackupJsonCodec {
                         allocatedAmountPaise = item.getLong("allocatedAmountPaise"),
                         allocationType = item.requiredString("allocationType"),
                         notes = item.nullableString("notes"),
-                        createdAt = item.getLong("createdAt")
+                        createdAt = item.getLong("createdAt"),
+                        isActive = item.optBoolean("isActive", true),
+                        removedAt = item.nullableLong("removedAt")
                     )
                 }
             } else {
@@ -720,7 +735,8 @@ object BackupJsonCodec {
                     parentLedgerId = item.nullableString("parentLedgerId"),
                     isActive = item.getBoolean("isActive"),
                     accountSubType = item.optString("accountSubType", "GENERAL"),
-                    normalBalance = item.optString("normalBalance", "")
+                    normalBalance = item.optString("normalBalance", ""),
+                    cashFlowCategory = item.optString("cashFlowCategory", "AUTO")
                 )
             },
 
@@ -1027,6 +1043,11 @@ object BackupJsonCodec {
             require(ledger.ledgerId.isNotBlank()) {
                 "A ledger has an empty ID."
             }
+            require(ledger.cashFlowCategory.trim().uppercase() in setOf(
+                "AUTO", "OPERATING", "INVESTING", "FINANCING", "UNCLASSIFIED"
+            )) {
+                "A ledger has an invalid cash-flow classification."
+            }
 
             require(
                 ledger.parentLedgerId == null ||
@@ -1204,7 +1225,9 @@ object BackupJsonCodec {
                 }
             voucher.voucherId to netExpense
         }
-        model.expenseAllocations.groupBy { it.voucherId }.forEach { (voucherId, records) ->
+        // Inactive allocations remain as audit history after reversal/correction.
+        model.expenseAllocations.filter { it.isActive }
+            .groupBy { it.voucherId }.forEach { (voucherId, records) ->
             FamilyExpenseAllocationValidator.validate(
                 expenseAmountPaise = expenseTotalsByVoucher[voucherId] ?: 0L,
                 shares = records.map { record ->

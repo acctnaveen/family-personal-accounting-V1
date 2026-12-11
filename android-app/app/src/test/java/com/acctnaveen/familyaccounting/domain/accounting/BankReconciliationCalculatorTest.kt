@@ -128,7 +128,7 @@ class BankReconciliationCalculatorTest {
             ledger = bank,
             vouchers = vouchers,
             entries = listOf(
-                entry("e-opening", "v-opening", 100L),
+                entry("e-opening", "v-opening", 100L).copy(sourceType = "OPENING_BALANCE"),
                 entry("e-sale", "v-sale", 150L)
             ),
             lines = listOf(
@@ -175,7 +175,7 @@ class BankReconciliationCalculatorTest {
             ledger = bank,
             vouchers = listOf(voucher("v-opening", "OPENING_BALANCE")),
             entries = listOf(
-                entry("e-opening", "v-opening", 300L),
+                entry("e-opening", "v-opening", 300L).copy(sourceType = "OPENING_BALANCE"),
                 entry("e-before", "v-before", 100L)
             ),
             lines = listOf(
@@ -204,9 +204,9 @@ class BankReconciliationCalculatorTest {
             voucher("v-opening-replacement", "OPENING_BALANCE")
         )
         val entries = listOf(
-            entry("e-opening-original", "v-opening-original", 100L),
+            entry("e-opening-original", "v-opening-original", 100L).copy(sourceType = "OPENING_BALANCE"),
             entry("e-opening-reversal", "v-opening-reversal", 300L),
-            entry("e-opening-replacement", "v-opening-replacement", 300L)
+            entry("e-opening-replacement", "v-opening-replacement", 300L).copy(sourceType = "OPENING_BALANCE")
         )
         val lines = listOf(
             line("l1", "e-opening-original", "bank", debit = 10_000L),
@@ -240,6 +240,26 @@ class BankReconciliationCalculatorTest {
         assertEquals(-10_000L, afterCorrection.transactionMovementPaise)
         assertEquals(15_000L, afterCorrection.bookBalancePaise)
         assertTrue(afterCorrection.isMatched)
+    }
+
+    @Test
+    fun persistedOrdinaryVoucherSourceOverridesOpeningBalanceLikeLabel() {
+        val result = calculator.calculate(
+            ledger = bank,
+            vouchers = listOf(voucher("v-normal", "OPENING_BALANCE")),
+            entries = listOf(entry("e-normal", "v-normal", 100L).copy(sourceType = "VOUCHER")),
+            lines = listOf(
+                line("l-bank", "e-normal", "bank", debit = 2_000L),
+                line("l-income", "e-normal", "sales", credit = 2_000L)
+            ),
+            statementDate = 200L,
+            statementBalancePaise = 2_000L
+        )
+
+        assertEquals(0L, result.openingBalancePaise)
+        assertEquals(2_000L, result.transactionMovementPaise)
+        assertEquals(1, result.transactionCount)
+        assertTrue(result.isMatched)
     }
 
     @Test

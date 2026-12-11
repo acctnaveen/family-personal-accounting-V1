@@ -49,8 +49,8 @@ class JournalEntryDaoTest {
         database.voucherDao().insert(
             VoucherEntity("V-JOURNAL", "JV-001", "JOURNAL", date + 200L, "Normal journal")
         )
-        entryDao.insert(JournalEntryEntity("E-OPEN-1", "V-OPEN-1", date))
-        entryDao.insert(JournalEntryEntity("E-OPEN-2", "V-OPEN-2", date + 100L))
+        entryDao.insert(JournalEntryEntity("E-OPEN-1", "V-OPEN-1", date, sourceType = "OPENING_BALANCE"))
+        entryDao.insert(JournalEntryEntity("E-OPEN-2", "V-OPEN-2", date + 100L, sourceType = "OPENING_BALANCE"))
         entryDao.insert(JournalEntryEntity("E-JOURNAL", "V-JOURNAL", date + 200L))
         database.journalLineDao().insertAll(
             listOf(
@@ -160,7 +160,7 @@ class JournalEntryDaoTest {
         database.voucherDao().insert(
             VoucherEntity("V-FUTURE", "PV-002", "PAYMENT", futureDate, "Future")
         )
-        entryDao.insert(JournalEntryEntity("ENTRY-OPEN", "V-OPEN", date - 100L))
+        entryDao.insert(JournalEntryEntity("ENTRY-OPEN", "V-OPEN", date - 100L, sourceType = "OPENING_BALANCE"))
         entryDao.insert(JournalEntryEntity("ENTRY-NORMAL", "V-NORMAL", date))
         entryDao.insert(JournalEntryEntity("ENTRY-FUTURE", "V-FUTURE", futureDate))
         database.journalLineDao().insertAll(
@@ -357,7 +357,7 @@ class JournalEntryDaoTest {
         database.voucherDao().insert(
             VoucherEntity("V-PAYMENT", "PV-2026-00001", "PAYMENT", date, "Normal payment")
         )
-        entryDao.insert(JournalEntryEntity("ENTRY-OPENING", "V-OPENING", date))
+        entryDao.insert(JournalEntryEntity("ENTRY-OPENING", "V-OPENING", date, sourceType = "OPENING_BALANCE"))
         entryDao.insert(JournalEntryEntity("ENTRY-PAYMENT", "V-PAYMENT", date))
         database.journalLineDao().insertAll(
             listOf(

@@ -63,7 +63,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
         CreditCardStatementEntity::class,
         CreditCardPaymentAllocationEntity::class
     ],
-    version = 24,
+    version = 27,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -401,6 +401,50 @@ abstract class AppDatabase : RoomDatabase() {
             override fun migrate(database: SupportSQLiteDatabase) {
                 // Keep invoice/cheque reference numbers distinct from bank UTR deduplication keys.
                 database.execSQL("ALTER TABLE vouchers ADD COLUMN referenceNumber TEXT")
+            }
+        }
+
+        val MIGRATION_26_27 = object : Migration(26, 27) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE ledgers ADD COLUMN cashFlowCategory TEXT NOT NULL DEFAULT 'AUTO'")
+                // Historical year-end closes used JOURNAL plus a stable system narration.
+                // Backfill that legacy system origin once; future report logic uses sourceType.
+                database.execSQL(
+                    """
+                    UPDATE journal_entries
+                    SET sourceType = 'YEAR_END_CLOSE'
+                    WHERE sourceType = 'VOUCHER'
+                      AND EXISTS (
+                          SELECT 1 FROM vouchers AS v
+                          WHERE v.voucherId = journal_entries.voucherId
+                            AND UPPER(TRIM(v.voucherType)) = 'JOURNAL'
+                            AND LOWER(TRIM(v.narration)) LIKE 'year-end p&l closing for%'
+                      )
+                    """.trimIndent()
+                )
+            }
+        }
+
+        val MIGRATION_25_26 = object : Migration(25, 26) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                // Record exact subsidiary-register effects so reversal/correction can safely undo them.
+                database.execSQL("ALTER TABLE draft_transactions ADD COLUMN loanRegisterEffectChecked INTEGER NOT NULL DEFAULT 0")
+                database.execSQL("ALTER TABLE draft_transactions ADD COLUMN loanRegisterEffectApplied INTEGER NOT NULL DEFAULT 0")
+                database.execSQL("ALTER TABLE draft_transactions ADD COLUMN loanRegisterEffectLoanId TEXT")
+                database.execSQL("ALTER TABLE draft_transactions ADD COLUMN loanRegisterEffectAmountPaise INTEGER NOT NULL DEFAULT 0")
+                database.execSQL("ALTER TABLE draft_transactions ADD COLUMN loanRegisterPreviousStatus TEXT")
+                database.execSQL("ALTER TABLE expense_allocations ADD COLUMN isActive INTEGER NOT NULL DEFAULT 1")
+                database.execSQL("ALTER TABLE expense_allocations ADD COLUMN removedAt INTEGER")
+            }
+        }
+
+        val MIGRATION_24_25 = object : Migration(24, 25) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                // Query-path indexes only; no financial rows or balances are changed.
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_journal_entries_postingDate ON journal_entries (postingDate)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_journal_entries_voucherId ON journal_entries (voucherId)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_journal_lines_ledgerId_entryId ON journal_lines (ledgerId, entryId)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_vouchers_voucherNumber ON vouchers (voucherNumber)")
             }
         }
 

@@ -136,6 +136,31 @@ class BankTransactionMatcherTest {
     }
 
     @Test
+    fun persistedOrdinaryVoucherSourceOverridesOpeningBalanceLikeLabel() {
+        val result = matcher.suggestMatches(
+            statementRows = listOf(row()),
+            vouchers = listOf(voucher("ENTRY-1").copy(voucherType = "OPENING_BALANCE")),
+            entries = listOf(entry("ENTRY-1").copy(sourceType = "VOUCHER")),
+            lines = bankMovementLines("ENTRY-1", 0L, 50_000L)
+        )
+
+        assertEquals(1, result.single().candidates.size)
+        assertEquals("ENTRY-1", result.single().candidates.single().journalEntryId)
+    }
+
+    @Test
+    fun persistedOpeningBalanceSourceOverridesOrdinaryVoucherLabel() {
+        val result = matcher.suggestMatches(
+            statementRows = listOf(row()),
+            vouchers = listOf(voucher("ENTRY-1")),
+            entries = listOf(entry("ENTRY-1").copy(sourceType = "OPENING_BALANCE")),
+            lines = bankMovementLines("ENTRY-1", 0L, 50_000L)
+        )
+
+        assertTrue(result.single().candidates.isEmpty())
+    }
+
+    @Test
     fun invalidNegativeTolerance_isRejected() {
         val error = runCatching {
             matcher.suggestMatches(emptyList(), emptyList(), emptyList(), emptyList(), -1L)
