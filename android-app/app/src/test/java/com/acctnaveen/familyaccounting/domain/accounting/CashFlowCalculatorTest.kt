@@ -230,6 +230,38 @@ class CashFlowCalculatorTest {
     }
 
     @Test
+    fun explicitLedgerCashFlowCategoryOverridesHierarchySuggestion() {
+        val currentLiabilities = LedgerEntity(
+            ledgerId = "current-liabilities",
+            ledgerCode = "2001",
+            ledgerName = "Current Liabilities",
+            accountType = "LIABILITY"
+        )
+        val utilityPayable = LedgerEntity(
+            ledgerId = "utility-payable",
+            ledgerCode = "2071",
+            ledgerName = "Electricity Payable",
+            accountType = "LIABILITY",
+            parentLedgerId = "current-liabilities",
+            cashFlowCategory = "FINANCING"
+        )
+        val result = calculator.calculate(
+            ledgers = listOf(cash, currentLiabilities, utilityPayable),
+            entries = listOf(entry("payment", 150L)),
+            lines = listOf(
+                line("payable-dr", "payment", "utility-payable", debit = 1_250L),
+                line("cash-cr", "payment", "cash", credit = 1_250L)
+            ),
+            fromDateInclusive = 100L,
+            toDateInclusive = 200L
+        )
+
+        assertEquals(1_250L, result.financing.totalOutflowPaise)
+        assertEquals(0L, result.operating.totalOutflowPaise)
+        assertTrue(result.isReconciled)
+    }
+
+    @Test
     fun invalidDateRangeIsRejected() {
 
         try {
