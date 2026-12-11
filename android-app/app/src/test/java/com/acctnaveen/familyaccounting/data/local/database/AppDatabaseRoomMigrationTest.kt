@@ -28,7 +28,7 @@ class AppDatabaseRoomMigrationTest {
     }
 
     @Test
-    fun roomValidatesVersion17To27MigrationAndPreservesPostedRows() = runBlocking {
+    fun roomValidatesVersion17To28MigrationAndPreservesPostedRows() = runBlocking {
         context.deleteDatabase(TEST_DATABASE_NAME)
         val initial = Room.databaseBuilder(
             context,
@@ -289,7 +289,7 @@ class AppDatabaseRoomMigrationTest {
         raw.version = 17
         raw.close()
 
-        // Room runs the full migration chain through version 27 and validates the generated schema.
+        // Room runs the full migration chain through version 28 and validates the generated schema.
         val migrated = Room.databaseBuilder(
             context,
             AppDatabase::class.java,
@@ -305,7 +305,8 @@ class AppDatabaseRoomMigrationTest {
                 AppDatabase.MIGRATION_23_24,
                 AppDatabase.MIGRATION_24_25,
                 AppDatabase.MIGRATION_25_26,
-                AppDatabase.MIGRATION_26_27
+                AppDatabase.MIGRATION_26_27,
+                AppDatabase.MIGRATION_27_28
             )
             .allowMainThreadQueries()
             .build()
@@ -351,9 +352,46 @@ class AppDatabaseRoomMigrationTest {
         }.exceptionOrNull()
         assertNotNull(duplicateFailure)
         migrated.close()
+
+        // Reproduce the defect introduced by OpeningBalanceScreen on a device
+        // already past migration 23->24: the fixed OPENING_BALANCE voucher was
+        // persisted with JournalEntryEntity's default sourceType='VOUCHER'.
+        val legacyDeviceDb = SQLiteDatabase.openDatabase(
+            context.getDatabasePath(TEST_DATABASE_NAME).absolutePath,
+            null,
+            SQLiteDatabase.OPEN_READWRITE
+        )
+        legacyDeviceDb.execSQL(
+            "UPDATE journal_entries SET sourceType = 'VOUCHER' WHERE entryId = 'ENTRY-OB'"
+        )
+        legacyDeviceDb.version = 27
+        legacyDeviceDb.close()
+
+        val repaired = Room.databaseBuilder(
+            context,
+            AppDatabase::class.java,
+            TEST_DATABASE_NAME
+        )
+            .addMigrations(AppDatabase.MIGRATION_27_28)
+            .allowMainThreadQueries()
+            .build()
+        assertEquals(
+            "OPENING_BALANCE",
+            repaired.journalEntryDao().getByVoucherId("VOUCHER-OB").single().sourceType
+        )
+        assertEquals(
+            "VOUCHER",
+            repaired.journalEntryDao().getByVoucherId("VOUCHER-17").single().sourceType
+        )
+        assertTrue(
+            repaired.generalLedgerDao().getPostedLines()
+                .filter { it.entryId == "ENTRY-OB" }
+                .all { it.sourceType == "OPENING_BALANCE" }
+        )
+        repaired.close()
     }
 
     private companion object {
-        const val TEST_DATABASE_NAME = "room-migration-17-to-27.db"
+        const val TEST_DATABASE_NAME = "room-migration-17-to-28.db"
     }
 }
