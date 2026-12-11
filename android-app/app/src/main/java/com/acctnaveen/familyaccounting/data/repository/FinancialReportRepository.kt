@@ -135,6 +135,9 @@ class FinancialReportRepository(
             val entries = database.journalEntryDao().getByPostingDateRange(
                 toDateInclusive = toDateInclusive
             ).filter { it.entryId in validEntryIds }
+            val voucherIds = entries.map { it.voucherId }.distinct()
+            val vouchers = if (voucherIds.isEmpty()) emptyList() else
+                database.voucherDao().getByIds(voucherIds)
             val lines = integrity.validLines.map { line ->
                 JournalLineEntity(
                     lineId = line.lineId,
@@ -151,7 +154,8 @@ class FinancialReportRepository(
                 lines = lines,
                 fromDateInclusive = fromDateInclusive,
                 toDateInclusive = toDateInclusive,
-                cashLedgerIds = cashLedgerIds
+                cashLedgerIds = cashLedgerIds,
+                voucherTypesById = vouchers.associate { it.voucherId to it.voucherType }
             )
             report.copy(
                 integrityIssues = integrity.issues.map { issue ->

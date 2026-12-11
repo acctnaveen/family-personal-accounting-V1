@@ -161,6 +161,55 @@ class CashFlowCalculatorTest {
     }
 
     @Test
+    fun openingBalanceOnSelectedStartDateIsBaselineNotMoneyInOrOut() {
+        val result = calculator.calculate(
+            ledgers = listOf(cash, capital, expense),
+            entries = listOf(entry("opening", 100L), entry("payment", 150L)),
+            lines = listOf(
+                line("opening-cash", "opening", "cash", debit = 5_000L),
+                line("opening-equity", "opening", "capital", credit = 5_000L),
+                line("payment-expense", "payment", "expense", debit = 500L),
+                line("payment-cash", "payment", "cash", credit = 500L)
+            ),
+            fromDateInclusive = 100L,
+            toDateInclusive = 200L,
+            voucherTypesById = mapOf("voucher_opening" to "OPENING_BALANCE")
+        )
+
+        assertEquals(5_000L, result.openingCashBalancePaise)
+        assertEquals(0L, result.totalInflowPaise)
+        assertEquals(500L, result.totalOutflowPaise)
+        assertEquals(4_500L, result.closingCashBalancePaise)
+        assertEquals(setOf("opening"), result.openingBalanceEntryIds)
+        assertEquals(setOf("payment"), result.outflowEntryIds)
+        assertTrue(result.isReconciled)
+    }
+
+    @Test
+    fun yearEndCloseInsideSelectedRangeIsNotReportedAsMoneyInOrOut() {
+        val result = calculator.calculate(
+            ledgers = listOf(cash, capital),
+            entries = listOf(entry("year-close", 150L)),
+            lines = listOf(
+                line("closing-cash", "year-close", "cash", debit = 7_500L),
+                line("closing-equity", "year-close", "capital", credit = 7_500L)
+            ),
+            fromDateInclusive = 100L,
+            toDateInclusive = 200L,
+            voucherTypesById = mapOf("voucher_year-close" to "YEAR_END_CLOSE")
+        )
+
+        assertEquals(7_500L, result.openingCashBalancePaise)
+        assertEquals(0L, result.totalInflowPaise)
+        assertEquals(0L, result.totalOutflowPaise)
+        assertEquals(7_500L, result.closingCashBalancePaise)
+        assertEquals(setOf("year-close"), result.openingBalanceEntryIds)
+        assertTrue(result.inflowEntryIds.isEmpty())
+        assertTrue(result.outflowEntryIds.isEmpty())
+        assertTrue(result.isReconciled)
+    }
+
+    @Test
     fun invalidDateRangeIsRejected() {
 
         try {
