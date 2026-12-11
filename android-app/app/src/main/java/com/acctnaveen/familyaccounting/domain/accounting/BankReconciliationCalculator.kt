@@ -43,9 +43,6 @@ class BankReconciliationCalculator {
      * Difference:
      * Bank statement balance - Book balance
      *
-     * A positive difference means the bank statement balance
-     * is higher than the accounting book balance.
-     *
      * OPENING_BALANCE vouchers are included separately when
      * their effective posting date is on or before the statement date.
      *
@@ -69,9 +66,9 @@ class BankReconciliationCalculator {
             ledger.accountType.equals(
                 "ASSET",
                 ignoreCase = true
-            )
+            ) && AccountingRules.subTypeOf(ledger) == AccountSubType.BANK
         ) {
-            "Bank reconciliation is available only for Asset ledgers."
+            "Bank reconciliation is available only for Bank asset ledgers."
         }
 
         val voucherMap = vouchers.associateBy {
@@ -185,6 +182,4 @@ class BankReconciliationCalculator {
             status = status
         )
     }
-
-
 }
