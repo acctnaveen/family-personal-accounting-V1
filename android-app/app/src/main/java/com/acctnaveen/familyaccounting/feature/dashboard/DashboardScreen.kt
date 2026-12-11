@@ -272,15 +272,16 @@ fun DashboardScreen(
                             .getPendingForReview().first()
                         val allSmsDrafts = database.draftTransactionDao()
                             .getAll().first().filter { it.sourceType == "SMS" }
-                        val parentLedgerIds = ledgers.mapNotNull { it.parentLedgerId }.toSet()
+                        val eligibleBankLedgerIds = BankLedgerSelector.select(
+                            ledgers,
+                            bankAccounts.mapNotNull { it.ledgerId }.toSet()
+                        ).map { it.ledgerId }.toSet()
                         val bankAccountSummaries = bankAccounts.map { account ->
                             val linkedLedger = account.ledgerId?.let { ledgerId ->
                                 ledgers.firstOrNull { it.ledgerId == ledgerId }
                             }
                             val validBankLedger = linkedLedger?.takeIf {
-                                it.isActive &&
-                                    it.accountType.equals("ASSET", ignoreCase = true) &&
-                                    it.ledgerId !in parentLedgerIds
+                                it.ledgerId in eligibleBankLedgerIds
                             }
                             val currentLedgerBalance = validBankLedger?.let {
                                 BankLedgerBalanceCalculator.calculate(it, journalLines)
