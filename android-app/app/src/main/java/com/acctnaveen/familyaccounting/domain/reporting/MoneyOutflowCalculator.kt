@@ -92,8 +92,7 @@ class MoneyOutflowCalculator {
                 // a missing/odd first line cannot leak an opening balance into
                 // Unclassified Outflow.
                 if (entryLines.any { line ->
-                        line.voucherType.equals("OPENING_BALANCE", ignoreCase = true) ||
-                            line.voucherType.equals("YEAR_END_CLOSE", ignoreCase = true)
+                        isNonCashBaselineVoucher(line.voucherType)
                     }
                 ) return@entryLoop
 
@@ -186,6 +185,19 @@ class MoneyOutflowCalculator {
             ),
             isReconciled = allocated == totalOutflow
         )
+    }
+
+    /**
+     * Opening positions and year-end closing journals are balance-sheet
+     * baselines, never cash utilisation. Normalize legacy formatting variants
+     * (spaces, hyphens, casing) so they cannot leak into Unclassified Outflow.
+     */
+    private fun isNonCashBaselineVoucher(voucherType: String?): Boolean {
+        val normalized = voucherType.orEmpty()
+            .trim()
+            .uppercase()
+            .replace(Regex("[^A-Z0-9]"), "")
+        return normalized in setOf("OPENINGBALANCE", "YEARENDCLOSE")
     }
 
     private fun classify(
