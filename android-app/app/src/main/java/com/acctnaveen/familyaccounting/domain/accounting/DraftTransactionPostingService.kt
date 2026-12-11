@@ -297,6 +297,22 @@ class DraftTransactionPostingService(
                     )
                 }
 
+                if (!allowManualLedgerMapping) {
+                    val linkedBankLedgerIds = database.bankAccountDao().getAllForLookup()
+                        .filter { it.isActive }
+                        .mapNotNull { it.ledgerId }
+                        .toSet()
+                    val eligibleBankLedgerIds = BankLedgerSelector.select(
+                        allLedgers,
+                        linkedBankLedgerIds
+                    ).map { it.ledgerId }.toSet()
+                    if (resolvedBankLedgerId !in eligibleBankLedgerIds) {
+                        return@withTransaction rejected(
+                            "Select an active Bank ledger. Fixed assets, receivables and other Asset ledgers cannot be used as a bank account."
+                        )
+                    }
+                }
+
                 if (!allowManualLedgerMapping && bankLedger.accountType.uppercase() != "ASSET") {
                     return@withTransaction rejected(
                         "Selected bank ledger must have account type ASSET."
