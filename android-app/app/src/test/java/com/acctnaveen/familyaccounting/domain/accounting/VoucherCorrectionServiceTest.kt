@@ -152,7 +152,10 @@ class VoucherCorrectionServiceTest {
             )
         )
         database.journalEntryDao().insert(
-            JournalEntryEntity("original-entry", "original", 1_699_000_000_000L)
+            JournalEntryEntity(
+                "original-entry", "original", 1_699_000_000_000L,
+                sourceType = if (type == "OPENING_BALANCE") "OPENING_BALANCE" else if (type == "YEAR_END_CLOSE") "YEAR_END_CLOSE" else "VOUCHER"
+            )
         )
         database.journalLineDao().insertAll(
             listOf(
