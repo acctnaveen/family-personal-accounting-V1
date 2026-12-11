@@ -137,6 +137,13 @@ fun BankAccountsScreen() {
                     style = MaterialTheme.typography.bodySmall
                 )
             }
+            if (validatedGl.issues.isNotEmpty()) {
+                Text(
+                    text = "${validatedGl.quarantinedEntryIds.size} journal entries are excluded from bank book balances because they failed General Ledger integrity checks. Review the accounting integrity report before reconciliation.",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
         }
 
         Card(modifier = Modifier.fillMaxWidth()) {
