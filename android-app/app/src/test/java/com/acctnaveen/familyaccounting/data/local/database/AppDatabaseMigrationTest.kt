@@ -124,6 +124,14 @@ class AppDatabaseMigrationTest {
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM journal_entries WHERE entryId='E1'"))
                 assertEquals(1, scalar(upgraded, "SELECT COUNT(*) FROM journal_lines WHERE lineId='J1'"))
                 assertTrue(columns(upgraded, "journal_entries").contains("sourceType"))
+                assertTrue(columns(upgraded, "draft_transactions").contains("loanRegisterEffectChecked"))
+                assertTrue(columns(upgraded, "draft_transactions").contains("loanRegisterEffectLoanId"))
+                assertTrue(columns(upgraded, "expense_allocations").contains("isActive"))
+                assertTrue(columns(upgraded, "expense_allocations").contains("removedAt"))
+                assertTrue(indexExists(upgraded, "index_journal_entries_postingDate"))
+                assertTrue(indexExists(upgraded, "index_journal_entries_voucherId"))
+                assertTrue(indexExists(upgraded, "index_journal_lines_ledgerId_entryId"))
+                assertTrue(indexExists(upgraded, "index_vouchers_voucherNumber"))
                 upgraded.query("SELECT sourceType FROM journal_entries WHERE entryId='E1'").use { cursor ->
                     assertTrue(cursor.moveToFirst())
                     assertEquals("VOUCHER", cursor.getString(0))
@@ -306,6 +314,12 @@ class AppDatabaseMigrationTest {
                 while (cursor.moveToNext()) add(cursor.getString(1))
             }
         }
+
+    private fun indexExists(db: SupportSQLiteDatabase, indexName: String): Boolean =
+        db.query(
+            "SELECT 1 FROM sqlite_master WHERE type='index' AND name=?",
+            arrayOf(indexName)
+        ).use { it.moveToFirst() }
 
     private fun tableExists(db: SupportSQLiteDatabase, table: String): Boolean =
         db.query(
