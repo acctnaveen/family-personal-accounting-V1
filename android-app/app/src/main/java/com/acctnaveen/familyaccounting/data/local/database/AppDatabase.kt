@@ -63,7 +63,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
         CreditCardStatementEntity::class,
         CreditCardPaymentAllocationEntity::class
     ],
-    version = 27,
+    version = 28,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -401,6 +401,32 @@ abstract class AppDatabase : RoomDatabase() {
             override fun migrate(database: SupportSQLiteDatabase) {
                 // Keep invoice/cheque reference numbers distinct from bank UTR deduplication keys.
                 database.execSQL("ALTER TABLE vouchers ADD COLUMN referenceNumber TEXT")
+            }
+        }
+
+        val MIGRATION_27_28 = object : Migration(27, 28) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                // OpeningBalanceScreen historically relied on JournalEntryEntity's
+                // default sourceType='VOUCHER'. Its voucherType is fixed by the
+                // Opening Balance workflow (not editable in the common voucher form),
+                // so repair those genuine opening-position rows before reports read them.
+                // Ordinary PAYMENT/JOURNAL vouchers are left untouched.
+                database.execSQL(
+                    """
+                    UPDATE journal_entries
+                    SET sourceType = 'OPENING_BALANCE'
+                    WHERE sourceType = 'VOUCHER'
+                      AND EXISTS (
+                          SELECT 1
+                          FROM vouchers AS v
+                          WHERE v.voucherId = journal_entries.voucherId
+                            AND UPPER(
+                                REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(
+                                    TRIM(v.voucherType), ' ', ''), '-', ''), '_', ''), '.', ''), '/', ''), ':', '')
+                            ) = 'OPENINGBALANCE'
+                      )
+                    """.trimIndent()
+                )
             }
         }
 
