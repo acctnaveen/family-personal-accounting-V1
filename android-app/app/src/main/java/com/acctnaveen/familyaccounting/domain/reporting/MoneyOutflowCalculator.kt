@@ -201,10 +201,13 @@ class MoneyOutflowCalculator {
             .uppercase()
             .replace(Regex("[^A-Z0-9]"), "")
 
-        // Persisted origin is authoritative. Voucher type remains a compatibility
-        // fallback for legacy/test projections that have no source metadata.
+        // A persisted source type is authoritative, including the ordinary
+        // VOUCHER value. Only projections from pre-metadata callers may fall back
+        // to voucher type; never let an editable label override persisted origin.
         val source = normalize(sourceType)
-        if (source in setOf("OPENINGBALANCE", "YEARENDCLOSE")) return true
+        if (source.isNotEmpty()) {
+            return source in setOf("OPENINGBALANCE", "YEARENDCLOSE")
+        }
         return normalize(voucherType) in setOf("OPENINGBALANCE", "YEARENDCLOSE")
     }
 
