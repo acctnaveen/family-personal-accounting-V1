@@ -64,8 +64,11 @@ fun BankAccountsScreen() {
     LaunchedEffect(database) {
         try {
             val allLedgers = database.ledgerDao().getAll()
-            assetLedgers = BankLedgerSelector.select(allLedgers)
-            ledgerLoadError = ""
+            val linkedBankLedgerIds = database.bankAccountDao().getAllForLookup()
+                .filter { it.isActive }
+                .mapNotNull { it.ledgerId }
+                .toSet()
+            assetLedgers = BankLedgerSelector.select(allLedgers, linkedBankLedgerIds)
             ledgerLoadError = ""
         } catch (exception: CancellationException) {
             throw exception
