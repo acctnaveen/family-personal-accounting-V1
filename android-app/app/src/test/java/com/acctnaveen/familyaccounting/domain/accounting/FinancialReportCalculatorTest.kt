@@ -118,7 +118,7 @@ class FinancialReportCalculatorTest {
         val entries = listOf(
             entry("sale", "v-sale", 100L),
             entry("expense-entry", "v-expense", 200L),
-            entry("year-close", "v-close", 300L)
+            entry("year-close", "v-close", 300L).copy(sourceType = "YEAR_END_CLOSE")
         )
         val vouchers = listOf(
             voucher("v-sale", "RV-001", 100L, "Income"),
@@ -174,7 +174,7 @@ class FinancialReportCalculatorTest {
         )
         val entries = listOf(
             entry("sale", "v-sale", 100L),
-            entry("legacy-close", "v-close", 200L)
+            entry("legacy-close", "v-close", 200L).copy(sourceType = "YEAR_END_CLOSE")
         )
         val vouchers = listOf(
             voucher("v-sale", "RV-001", 100L, "Income"),
