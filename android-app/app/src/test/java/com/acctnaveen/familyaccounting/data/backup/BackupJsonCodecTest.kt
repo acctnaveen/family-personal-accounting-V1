@@ -825,6 +825,17 @@ class BackupJsonCodecTest {
 
 
     @Test
+    fun cashFlowCategoryIsPreservedInBackupRoundTrip() {
+        val original = sampleModel()
+        val ledger = original.ledgers.single().copy(cashFlowCategory = "INVESTING")
+        val model = original.copy(ledgers = listOf(ledger))
+
+        val restored = BackupJsonCodec.fromJson(BackupJsonCodec.toJson(model))
+
+        assertEquals("INVESTING", restored.ledgers.single().cashFlowCategory)
+    }
+
+    @Test
     fun inactiveFamilyAllocationHistoryCanBeBackedUpAfterVoucherReversal() {
         val base = sampleModel()
         val inactiveAllocation = base.expenseAllocations.single().copy(
