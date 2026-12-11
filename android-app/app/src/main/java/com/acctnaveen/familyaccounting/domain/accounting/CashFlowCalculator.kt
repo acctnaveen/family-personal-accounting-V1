@@ -444,6 +444,17 @@ class CashFlowCalculator {
         ledger: LedgerEntity,
         ledgerMap: Map<String, LedgerEntity>
     ): CashFlowCategory {
+        // Explicit ledger configuration always wins. AUTO preserves legacy
+        // hierarchy-based behaviour until the user reviews a custom ledger.
+        when (ledger.cashFlowCategory.trim().uppercase()) {
+            "OPERATING" -> return CashFlowCategory.OPERATING
+            "INVESTING" -> return CashFlowCategory.INVESTING
+            "FINANCING" -> return CashFlowCategory.FINANCING
+            "UNCLASSIFIED" -> return CashFlowCategory.UNCLASSIFIED
+            "AUTO", "" -> Unit
+            else -> return CashFlowCategory.UNCLASSIFIED
+        }
+
         val type = ledger.accountType.trim().uppercase()
         if (type in setOf("INCOME", "REVENUE", "SALES", "EXPENSE", "EXPENSES", "COST")) {
             return CashFlowCategory.OPERATING
