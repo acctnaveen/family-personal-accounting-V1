@@ -54,7 +54,7 @@ interface JournalEntryDao {
         INNER JOIN vouchers
             ON vouchers.voucherId = journal_entries.voucherId
         WHERE journal_lines.ledgerId = :ledgerId
-          AND UPPER(vouchers.voucherType) = 'OPENING_BALANCE'
+          AND UPPER(journal_entries.sourceType) = 'OPENING_BALANCE'
         ORDER BY journal_entries.postingDate DESC, journal_entries.entryId DESC
         """
     )
@@ -96,7 +96,7 @@ interface JournalEntryDao {
         WHERE journal_lines.ledgerId = :bankLedgerId
           AND (
               journal_entries.postingDate <= :statementDate
-              OR UPPER(vouchers.voucherType) = 'OPENING_BALANCE'
+              OR UPPER(journal_entries.sourceType) = 'OPENING_BALANCE'
           )
         """
     )
