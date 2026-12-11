@@ -28,6 +28,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.domain.accounting.IndianDateTime
+import com.acctnaveen.familyaccounting.domain.accounting.AccountSubType
+import com.acctnaveen.familyaccounting.domain.accounting.AccountingRules
 import com.acctnaveen.familyaccounting.data.local.entity.FinancialScheduleEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialScheduleOccurrenceCalculator
@@ -197,8 +199,7 @@ fun FinancialScheduleManager() {
                 label = "Credit-card liability ledger (optional)",
                 options = ledgers.filter {
                     it.accountType.equals("LIABILITY", true) &&
-                        (it.accountSubType.equals("CREDIT_CARD", true) ||
-                            it.ledgerName.contains("card", true))
+                        (AccountingRules.subTypeOf(it) == AccountSubType.CREDIT_CARD)
                 },
                 selectedId = linkedLedgerId,
                 onSelected = { linkedLedgerId = it }
@@ -208,10 +209,7 @@ fun FinancialScheduleManager() {
             label = "Payment bank / cash ledger (optional)",
             options = ledgers.filter {
                 it.accountType.equals("ASSET", true) &&
-                    (it.accountSubType.equals("BANK", true) ||
-                        it.accountSubType.equals("CASH", true) ||
-                        it.ledgerName.contains("bank", true) ||
-                        it.ledgerName.contains("cash", true))
+                    (AccountingRules.subTypeOf(it) in setOf(AccountSubType.BANK, AccountSubType.CASH, AccountSubType.WALLET))
             },
             selectedId = bankLedgerId,
             onSelected = { bankLedgerId = it }

@@ -28,6 +28,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.domain.accounting.IndianDateTime
+import com.acctnaveen.familyaccounting.domain.accounting.AccountingRules
+import com.acctnaveen.familyaccounting.domain.accounting.AccountSubType
 import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
@@ -102,11 +104,8 @@ fun QuickLoanTransactionSection() {
     }
 
     val bankAccounts = ledgers.filter {
-        it.accountType == "ASSET" &&
-            (it.ledgerName.contains("bank", true) ||
-             it.ledgerName.contains("cash", true) ||
-             it.ledgerCode.contains("BANK", true) ||
-             it.ledgerCode.contains("CASH", true))
+        AccountingRules.groupOf(it) == com.acctnaveen.familyaccounting.domain.accounting.AccountGroup.ASSET &&
+            AccountingRules.subTypeOf(it) in setOf(AccountSubType.BANK, AccountSubType.CASH, AccountSubType.WALLET)
     }
     val expectedLoanType = if (action == PersonalLoanAction.GIVEN || action == PersonalLoanAction.RECOVERY) "ASSET" else "LIABILITY"
     val loanLedgers = ledgers.filter {

@@ -400,6 +400,33 @@ class CreditCardStatementRepositoryTest {
     }
 
     @Test
+    fun explicitPayableIsNotAcceptedAsCreditCardByNameOrLedgerCode() = runBlocking {
+        database.ledgerDao().insert(
+            LedgerEntity(
+                ledgerId = "PAYABLE-CARD-CLEARING",
+                ledgerCode = "CC999",
+                ledgerName = "Credit Card Clearing",
+                accountType = "LIABILITY",
+                parentLedgerId = null,
+                isActive = true,
+                accountSubType = "PAYABLE",
+                normalBalance = "CREDIT"
+            )
+        )
+        assertFalse(repository.getCardLedgers().any { it.ledgerId == "PAYABLE-CARD-CLEARING" })
+        assertFalse(runCatching {
+            repository.createStatement(
+                cardLedgerId = "PAYABLE-CARD-CLEARING",
+                statementDate = statementDate,
+                dueDate = dueDate,
+                totalDuePaise = 3_000L,
+                minimumDuePaise = null,
+                notes = null
+            )
+        }.isSuccess)
+    }
+
+    @Test
     fun statementVarianceUsesCreditNormalLedgerBalanceAtInclusiveIndiaStatementDate() = runBlocking {
         insertCardPurchase("V-CARD-PURCHASE", "E-CARD-PURCHASE", statementDate, 20_000L)
         // A purchase after the statement cut-off must not affect this statement.
