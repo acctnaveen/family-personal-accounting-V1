@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.acctnaveen.familyaccounting.data.local.database.AppDatabase
+import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.CreditCardPaymentAllocationEntity
 import com.acctnaveen.familyaccounting.data.local.entity.CreditCardStatementEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
@@ -116,6 +117,45 @@ class VoucherCorrectionServiceTest {
         assertEquals(15_000L, reversalLines.sumOf { it.debitAmountPaise })
         assertEquals(15_000L, reversalLines.sumOf { it.creditAmountPaise })
         assertEquals(3, database.journalEntryDao().getAll().size)
+    }
+
+    @Test
+    fun correctionReleasesOldStatementMatchAndDoesNotKeepItOnDifferentAmount() = runBlocking {
+        insertOriginalVoucher()
+        database.bankStatementTransactionDao().insert(
+            BankStatementTransactionEntity(
+                statementRowId = "statement-row",
+                importBatchId = "batch-1",
+                sourceFileName = "statement.csv",
+                bankLedgerId = "bank",
+                transactionDate = 1_699_000_000_000L,
+                narration = "Original bank payment",
+                direction = "DEBIT",
+                amountPaise = 15_000L,
+                transactionReference = "UTR-123456",
+                sourceRowNumber = 2,
+                sourceFingerprint = "statement-fingerprint",
+                status = "MATCHED",
+                matchedJournalEntryId = "original-entry"
+            )
+        )
+
+        val result = service.correctVoucher(
+            context = context,
+            originalVoucherId = "original",
+            correctedNarration = "Corrected amount",
+            correctedLines = listOf(
+                JournalLineEntity("new-bank", "preview", "bank", 0L, 17_000L),
+                JournalLineEntity("new-expense", "preview", "expense", 17_000L, 0L)
+            ),
+            correctionDate = 1_800_000_000_000L,
+            correctedVoucherDate = 1_699_000_000_000L
+        )
+
+        assertTrue(result.message, result.success)
+        val row = database.bankStatementTransactionDao().getById("statement-row")!!
+        assertEquals("IMPORTED", row.status)
+        assertEquals(null, row.matchedJournalEntryId)
     }
 
     @Test
