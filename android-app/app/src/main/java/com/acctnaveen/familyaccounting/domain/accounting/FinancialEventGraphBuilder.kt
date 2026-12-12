@@ -110,10 +110,13 @@ class FinancialEventGraphBuilder(
         candidates.forEach { (a, b) ->
             if (neighbors[a]?.size == 1 && neighbors[b]?.size == 1 &&
                 a !in ambiguousIndexes && b !in ambiguousIndexes
-            ) union(a, b)
-            else {
-                if ((neighbors[a]?.size ?: 0) > 1) ambiguousIndexes += a
-                if ((neighbors[b]?.size ?: 0) > 1) ambiguousIndexes += b
+            ) {
+                union(a, b)
+            } else {
+                // Both ends of a rejected candidate must be visible for review.
+                // Otherwise the single candidate could look confidently unmatched.
+                ambiguousIndexes += a
+                ambiguousIndexes += b
             }
         }
 
@@ -125,10 +128,12 @@ class FinancialEventGraphBuilder(
                     .thenBy { it.evidenceId }
             )
             val reference = members.mapNotNull { normalizeReference(it.transactionReference) }.distinct().singleOrNull()
-            val identity = if (reference != null) {
+            val identity = if (reference != null && !ambiguous) {
                 listOf("REF", reference, members.first().amountPaise.toString(), members.first().direction.name)
                     .joinToString("|")
             } else {
+                // Ambiguous candidates deliberately remain separate events. Include
+                // evidence identity so two unresolved movements never collide.
                 members.map { it.fingerprint?.takeIf(String::isNotBlank) ?: "${it.source.name}:${it.evidenceId}" }
                     .sorted().joinToString("|")
             }
