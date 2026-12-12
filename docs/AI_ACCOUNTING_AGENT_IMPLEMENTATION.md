@@ -9,14 +9,14 @@ Provide a live conversational AI assistant inside Family Personal Accounting wit
 - Android Compose assistant screen reachable from Settings.
 - Android Keystore AES-GCM encrypted storage for gateway URL, access credential and local conversation state.
 - HTTPS-only gateway URL validation.
-- Bounded transcript window and extractive local handover compaction with unit tests.
+- Bounded transcript window with model-generated structured handover before older turns are compacted; an extractive local fallback preserves context if the summary request fails.
 - Privacy-first versioned ZIP export with app/schema metadata, redacted transcript and coverage notes; raw SMS, database and bank statements are excluded by default.
 
 ## Remaining work before production
 1. Replace the pilot shared bearer token with per-install enrollment, credential rotation and revocation. A shared token entered by the user is not an acceptable production device-identity design.
 2. Add reliable distributed rate limiting, per-device quotas, monthly spend limits and usage reporting.
-3. Replace extractive handover with model-generated structured summaries that preserve confirmed decisions, unresolved questions, current task and next action; add recovery tests.
-4. Connect the assistant to selected SMS drafts and accounting diagnostics through explicit user-selected context. Do not silently upload SMS or financial records.
+3. Add deeper model-summary recovery tests for provider failures, context-budget edges and long-running conversations.
+4. Extend selected SMS context to other accounting diagnostics through explicit user-selected context. Do not silently upload SMS or financial records.
 5. Extend the ZIP with financial report parity findings, feature inventory and CI evidence after privacy review.
 6. Add explicit consent, data preview, retention/delete controls and comprehensive redaction tests.
 7. Add Worker tests, Android network tests (401/429/timeout/malformed response), gateway integration tests and no-auto-post regression tests.
