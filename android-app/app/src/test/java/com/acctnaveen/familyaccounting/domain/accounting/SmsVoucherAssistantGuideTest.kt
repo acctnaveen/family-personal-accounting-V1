@@ -1,6 +1,7 @@
 package com.acctnaveen.familyaccounting.domain.accounting
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -25,7 +26,8 @@ class SmsVoucherAssistantGuideTest {
         cr: Boolean = false,
         error: String = "",
         suggestedPurpose: String = "",
-        distinct: Boolean = true
+        distinct: Boolean = true,
+        confirmed: Set<SmsAssistantTarget> = emptySet()
     ) = SmsVoucherAssistantGuide.evaluate(
         eventKind = eventKind,
         direction = direction,
@@ -46,26 +48,58 @@ class SmsVoucherAssistantGuideTest {
         requiresBankLedger = requiresBank,
         isCardPurchaseWorkflow = card,
         suggestedPurpose = suggestedPurpose,
-        manualLedgersDistinct = distinct
+        manualLedgersDistinct = distinct,
+        confirmedTargets = confirmed
     )
 
-    @Test fun readyVoucherStillRequiresFinalPreview() {
-        val result = evaluate()
+    private val normalConfirmed = setOf(
+        SmsAssistantTarget.DETAILS,
+        SmsAssistantTarget.BANK,
+        SmsAssistantTarget.CATEGORY
+    )
+
+    @Test fun readyVoucherRequiresYesConfirmationsAndStillStopsAtFinalPreview() {
+        val needsConfirmation = evaluate()
+        assertEquals(SmsAssistantSeverity.ACTION_REQUIRED, needsConfirmation.severity)
+        assertEquals(SmsAssistantTarget.DETAILS, needsConfirmation.nextTarget)
+        assertTrue(needsConfirmation.steps.first().readyForConfirmation)
+
+        val result = evaluate(confirmed = normalConfirmed)
         assertEquals(SmsAssistantSeverity.READY, result.severity)
         assertEquals(SmsAssistantTarget.PREVIEW, result.nextTarget)
         assertTrue(result.explanation.contains("full accounting validation"))
     }
 
-    @Test fun ambiguousPurposeIsTheNextStep() {
-        val result = evaluate(purpose = "", purposeConfirmationRequired = true)
-        assertEquals(SmsAssistantTarget.PURPOSE, result.nextTarget)
-        assertTrue(result.explanation.contains("UPI ID alone"))
+    @Test fun purposeSuggestionIsNotApprovalAndMustBeConfirmed() {
+        val missingPurpose = evaluate(
+            purpose = "", suggestedPurpose = "OWN_ACCOUNT_TRANSFER", purposeConfirmationRequired = true
+        )
+        assertEquals(SmsAssistantTarget.PURPOSE, missingPurpose.nextTarget)
+
+        val awaitingYes = evaluate(
+            purpose = "PERSONAL_EXPENSE",
+            purposeConfirmationRequired = true,
+            confirmed = setOf(SmsAssistantTarget.DETAILS)
+        )
+        assertEquals(SmsAssistantTarget.PURPOSE, awaitingYes.nextTarget)
+        assertTrue(awaitingYes.steps[1].readyForConfirmation)
+
+        val accepted = evaluate(
+            purpose = "PERSONAL_EXPENSE",
+            purposeConfirmationRequired = true,
+            confirmed = setOf(SmsAssistantTarget.DETAILS, SmsAssistantTarget.PURPOSE, SmsAssistantTarget.BANK, SmsAssistantTarget.CATEGORY)
+        )
+        assertEquals(SmsAssistantSeverity.READY, accepted.severity)
     }
 
-    @Test fun unfamiliarBankDoesNotBlockDraftCreationButRequiresAccountSelection() {
-        val result = evaluate(bank = false)
+    @Test fun unfamiliarBankDoesNotBlockDraftCreationButRequiresSelectionAndYes() {
+        val result = evaluate(bank = false, confirmed = setOf(SmsAssistantTarget.DETAILS))
         assertEquals(SmsAssistantTarget.BANK, result.nextTarget)
         assertTrue(result.explanation.contains("unfamiliar"))
+
+        val awaitingYes = evaluate(confirmed = setOf(SmsAssistantTarget.DETAILS))
+        assertEquals(SmsAssistantTarget.BANK, awaitingYes.nextTarget)
+        assertTrue(awaitingYes.steps[2].readyForConfirmation)
     }
 
     @Test fun remindersAndFailedMessagesAreNeverVoucherReady() {
@@ -74,21 +108,41 @@ class SmsVoucherAssistantGuideTest {
         }
     }
 
-    @Test fun emiSplitMustEqualSmsAmount() {
-        val result = evaluate(emi = true, split = false)
+    @Test fun emiSplitMustEqualSmsAmountBeforeLedgerConfirmation() {
+        val result = evaluate(
+            emi = true,
+            split = false,
+            confirmed = setOf(SmsAssistantTarget.DETAILS, SmsAssistantTarget.BANK)
+        )
         assertEquals(SmsAssistantTarget.CATEGORY, result.nextTarget)
         assertTrue(result.explanation.contains("add up exactly"))
     }
 
-    @Test fun manualMappingRequiresTwoLedgers() {
-        val result = evaluate(manual = true, dr = true, cr = false)
-        assertEquals(SmsAssistantTarget.CATEGORY, result.nextTarget)
+    @Test fun manualMappingRequiresTwoDifferentLedgersAndConfirmation() {
+        val incomplete = evaluate(
+            manual = true, dr = true, cr = false,
+            confirmed = setOf(SmsAssistantTarget.DETAILS)
+        )
+        assertEquals(SmsAssistantTarget.CATEGORY, incomplete.nextTarget)
+
+        val sameLedger = evaluate(
+            manual = true, dr = true, cr = true, distinct = false,
+            confirmed = setOf(SmsAssistantTarget.DETAILS)
+        )
+        assertEquals(SmsAssistantTarget.CATEGORY, sameLedger.nextTarget)
+
+        val awaitingYes = evaluate(
+            manual = true, dr = true, cr = true,
+            confirmed = setOf(SmsAssistantTarget.DETAILS)
+        )
+        assertTrue(awaitingYes.steps[3].readyForConfirmation)
     }
 
     @Test fun postingErrorSuggestsARelevantEditableSection() {
         val result = evaluate(error = "Bank account ledger is inactive")
         assertEquals(SmsAssistantSeverity.ACTION_REQUIRED, result.severity)
         assertEquals(SmsAssistantTarget.BANK, result.nextTarget)
+        assertTrue(result.requiresCorrection)
         assertTrue(result.explanation.contains("Suggested fix"))
     }
 
@@ -97,32 +151,33 @@ class SmsVoucherAssistantGuideTest {
         assertEquals(SmsAssistantTarget.DETAILS, SmsVoucherAssistantGuide.targetForError("Amount must be positive"))
     }
 
-    @Test fun cardPurchaseDoesNotAskForBankLedgerButRequiresExpenseAndCardLedgers() {
+    @Test fun cardPurchaseDoesNotAskForBankLedgerButRequiresBothLedgersAndYes() {
         val missingExpense = evaluate(
-            card = true, bank = false, category = true, cardExpense = false, requiresBank = false
+            card = true, bank = false, category = true, cardExpense = false, requiresBank = false,
+            confirmed = setOf(SmsAssistantTarget.DETAILS)
         )
         assertEquals(SmsAssistantTarget.CATEGORY, missingExpense.nextTarget)
         assertTrue(missingExpense.explanation.contains("expense category"))
+
+        val result = evaluate(
+            card = true, bank = false, category = true, cardExpense = true, requiresBank = false,
+            confirmed = setOf(SmsAssistantTarget.DETAILS)
+        )
+        assertEquals(SmsAssistantTarget.CATEGORY, result.nextTarget)
+        assertTrue(result.steps[3].readyForConfirmation)
+
         val ready = evaluate(
-            card = true, bank = false, category = true, cardExpense = true, requiresBank = false
+            card = true, bank = false, category = true, cardExpense = true, requiresBank = false,
+            confirmed = setOf(SmsAssistantTarget.DETAILS, SmsAssistantTarget.CATEGORY)
         )
         assertEquals(SmsAssistantSeverity.READY, ready.severity)
     }
 
-    @Test fun suggestedPurposeIsNotTreatedAsUserConfirmation() {
-        val result = evaluate(
-            purpose = "", suggestedPurpose = "OWN_ACCOUNT_TRANSFER", purposeConfirmationRequired = true
-        )
-        assertEquals(SmsAssistantTarget.PURPOSE, result.nextTarget)
-    }
-
-    @Test fun manualMappingCannotTreatSameLedgerAsBothSidesAsReady() {
-        val result = evaluate(manual = true, dr = true, cr = true, distinct = false)
-        assertEquals(SmsAssistantTarget.CATEGORY, result.nextTarget)
-    }
-
     @Test fun unknownSmsDirectionCanUseExplicitManualDrCrMapping() {
-        val result = evaluate(direction = "UNKNOWN", manual = true, dr = true, cr = true)
+        val result = evaluate(
+            direction = "UNKNOWN", manual = true, dr = true, cr = true,
+            confirmed = setOf(SmsAssistantTarget.DETAILS, SmsAssistantTarget.CATEGORY)
+        )
         assertEquals(SmsAssistantSeverity.READY, result.severity)
     }
 
@@ -133,13 +188,20 @@ class SmsVoucherAssistantGuideTest {
     }
 
     @Test fun otherPurposeCanBePostedOnlyAfterExplicitManualMapping() {
-        val result = evaluate(purpose = "OTHER", manual = true, dr = true, cr = true)
+        val result = evaluate(
+            purpose = "OTHER", manual = true, dr = true, cr = true,
+            confirmed = setOf(SmsAssistantTarget.DETAILS, SmsAssistantTarget.CATEGORY)
+        )
         assertEquals(SmsAssistantSeverity.READY, result.severity)
     }
 
-    @Test fun ownAccountTransferRequiresLinkedContraReviewAfterConfirmation() {
-        val result = evaluate(purpose = "OWN_ACCOUNT_TRANSFER")
+    @Test fun ownAccountTransferRequiresLinkedContraReviewAfterRequiredConfirmations() {
+        val result = evaluate(
+            purpose = "OWN_ACCOUNT_TRANSFER",
+            confirmed = setOf(SmsAssistantTarget.DETAILS, SmsAssistantTarget.BANK, SmsAssistantTarget.CATEGORY)
+        )
         assertEquals(SmsAssistantSeverity.ACTION_REQUIRED, result.severity)
         assertTrue(result.explanation.contains("one Contra voucher"))
+        assertFalse(result.severity == SmsAssistantSeverity.READY)
     }
 }
