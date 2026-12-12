@@ -34,7 +34,7 @@ Move reconciliation from suggestion-only workflows toward safe, evidence-based m
 - Pure policy tests cover exact evidence, missing reference, amount/direction mismatch, unbalanced entries, date bounds, ambiguous candidates and both directions of one-to-one conflicts.
 - Room DAO tests prove conditional writes reject reusing a matched statement row or the same journal-entry/bank-ledger pair.
 - Repository-level Room tests cover a successful exact match, normalized-reference ambiguity, amount mismatch, opening-balance exclusion and two statement rows competing for one posted movement.
-- Existing voucher reversal tests verify matched statement links are released when a voucher is reversed; correction service calls the same release path before posting its replacement.
+- Existing voucher reversal tests verify matched statement links are released when a voucher is reversed; a new correction test verifies the old link is released and is not retained when the replacement bank movement has a different amount.
 - CI must compile the repository/UI integration and run the complete unit-test suite.
 - Device verification is still required with a real imported statement to confirm actual bank reference formats and review the resulting links.
 
