@@ -47,6 +47,17 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
+      - name: Set up Node.js for AI gateway checks
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Test and type-check AI gateway
+        working-directory: ai-agent/worker
+        run: |
+          npm install --no-audit --no-fund
+          npm run check
+
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
