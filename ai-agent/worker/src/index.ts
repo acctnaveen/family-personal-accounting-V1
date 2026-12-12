@@ -192,7 +192,10 @@ export default {
       };
       if (!upstream.ok) {
         const status = upstream.status === 429 ? 429 : 502;
-        return cors(json({ error: upstream.status === 429 ? "AI provider rate limit reached; retry shortly" : "AI provider request failed", providerStatus: upstream.status }), origin, allowedOrigin);
+        return cors(json({
+          error: upstream.status === 429 ? "AI provider rate limit reached; retry shortly" : "AI provider request failed",
+          providerStatus: upstream.status
+        }, status), origin, allowedOrigin);
       }
       const text = payload.output_text ??
         payload.output?.flatMap(item => item.content ?? []).filter(c => c.type === "output_text").map(c => c.text ?? "").join("\n") ?? "";
