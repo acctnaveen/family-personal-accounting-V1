@@ -51,6 +51,17 @@ class SelfAuditingAccountingRepository(context: Context) {
             val entries = database.journalEntryDao().getAll()
             val lines = database.journalLineDao().getAll()
             val eventAudit = eventRepository.audit(database)
+            val databaseIntegrityWithEvents = databaseIntegrity.copy(
+                ambiguousFinancialEventMatches = eventAudit.findings.count {
+                    it.code == "AMBIGUOUS_CROSS_SOURCE_MATCH"
+                }.toLong(),
+                financialEventsWithMultipleVouchers = eventAudit.findings.count {
+                    it.code == "MULTIPLE_VOUCHERS_FOR_EVENT"
+                }.toLong(),
+                vouchersLinkedToMultipleFinancialEvents = eventAudit.findings.count {
+                    it.code == "VOUCHER_LINKED_TO_MULTIPLE_EVENTS"
+                }.toLong()
+            )
 
             val entryLedgerIds = lines.groupBy { it.entryId }.mapValues { (_, entryLines) ->
                 entryLines.map { it.ledgerId }.toSet()
@@ -116,7 +127,7 @@ class SelfAuditingAccountingRepository(context: Context) {
                 openingBalanceLines = openingBalanceLines
             )
             SelfAuditingAccountingReport(
-                databaseIntegrity = databaseIntegrity,
+                databaseIntegrity = databaseIntegrityWithEvents,
                 eventAudit = eventAudit,
                 selfAudit = SelfAuditingAccountingEngine.inspect(input),
                 auditedJournalEntryCount = entries.size,
