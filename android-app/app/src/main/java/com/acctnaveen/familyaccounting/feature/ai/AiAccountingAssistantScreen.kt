@@ -197,10 +197,11 @@ fun AiAccountingAssistantScreen() {
                                 messages.add(AiAgentMessage("assistant", answer))
                                 // Keep the on-device request window bounded. A proper model-generated
                                 // durable summary/rollover is added by the server/client follow-up.
-                                if (messages.size > 24) {
-                                    val older = messages.take(12)
-                                    summary = (summary + "\n" + older.joinToString("\n") { "${it.role}: ${it.content}" }).takeLast(8_000)
-                                    repeat(12) { if (messages.isNotEmpty()) messages.removeAt(0) }
+                                val compacted = AiConversationCompactor.compact(summary, messages.toList())
+                                if (compacted.recentMessages.size != messages.size) {
+                                    summary = compacted.summary
+                                    messages.clear()
+                                    messages.addAll(compacted.recentMessages)
                                 }
                             } catch (failure: Exception) {
                                 error = failure.message ?: "AI service is unavailable. Your accounting data remains available offline."
