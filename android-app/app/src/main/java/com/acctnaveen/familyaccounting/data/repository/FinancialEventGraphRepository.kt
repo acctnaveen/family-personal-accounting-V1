@@ -43,7 +43,11 @@ class FinancialEventGraphRepository {
                 ]
                 evidence += FinancialEventEvidence(
                     evidenceId = "DRAFT:${draft.draftId}",
-                    source = if (isUpiEvidence(draft)) FinancialEvidenceSource.UPI_SMS else FinancialEvidenceSource.BANK_SMS,
+                    source = when (draft.sourceType.uppercase(Locale.ROOT)) {
+                        "SMS" -> if (isUpiEvidence(draft)) FinancialEvidenceSource.UPI_SMS else FinancialEvidenceSource.BANK_SMS
+                        "BANK_STATEMENT" -> FinancialEvidenceSource.BANK_STATEMENT
+                        else -> FinancialEvidenceSource.MANUAL_VOUCHER
+                    },
                     fingerprint = draft.sourceFingerprint,
                     transactionReference = draft.transactionReference,
                     amountPaise = draft.amountPaise,
