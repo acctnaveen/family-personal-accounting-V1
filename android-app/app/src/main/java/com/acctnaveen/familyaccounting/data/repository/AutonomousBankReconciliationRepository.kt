@@ -146,7 +146,7 @@ class AutonomousBankReconciliationRepository(
 
                 AutonomousReconciliationOutcome(
                     matchedCount = matched,
-                    manualReviewCount = decision.manualReview.size,
+                    manualReviewCount = (statementRows.size - matched).coerceAtLeast(0),
                     ambiguousCount = decision.ambiguousStatementRowIds.size,
                     conflictingEntryCount = decision.conflictingJournalEntryIds.size,
                     integrityIssueCount = integrity.quarantinedEntryIds.size
