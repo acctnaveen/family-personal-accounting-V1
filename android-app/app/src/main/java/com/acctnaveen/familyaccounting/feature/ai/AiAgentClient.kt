@@ -37,6 +37,8 @@ class AiAgentSecureStore(context: Context) {
     fun endpoint(): String? = getEncrypted("endpoint")
     fun token(): String? = getEncrypted("token")
     fun isConfigured(): Boolean = !endpoint().isNullOrBlank() && !token().isNullOrBlank()
+    fun saveConversationState(value: String) = putEncrypted("conversation", value)
+    fun loadConversationState(): String = getEncrypted("conversation").orEmpty()
 
     fun clear() {
         preferences.edit().clear().apply()
