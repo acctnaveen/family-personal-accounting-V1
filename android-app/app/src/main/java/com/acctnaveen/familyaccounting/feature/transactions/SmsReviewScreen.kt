@@ -1630,6 +1630,7 @@ private fun SmsDraftCard(
     }
     var emiChargesLedgerId by remember(draft.draftId) { mutableStateOf("") }
     var manualMappingEnabled by remember(draft.draftId) { mutableStateOf(false) }
+    var selectedCardExpenseLedgerId by remember(draft.draftId) { mutableStateOf("") }
     var manualDebitLedgerId by remember(draft.draftId) { mutableStateOf("") }
     var manualCreditLedgerId by remember(draft.draftId) { mutableStateOf("") }
     var pendingCommonVoucher by remember(draft.draftId) {
@@ -1717,6 +1718,9 @@ private fun SmsDraftCard(
         purposeConfirmationRequired = needsPurposeConfirmation,
         bankLedgerSelected = selectedBankLedgerId.isNotBlank(),
         categoryLedgerSelected = selectedCategoryLedgerId.isNotBlank(),
+        cardExpenseLedgerSelected = selectedCardExpenseLedgerId.isNotBlank(),
+        requiresBankLedger = !isCardPurchaseWorkflow && !manualMappingEnabled,
+        isCardPurchaseWorkflow = isCardPurchaseWorkflow,
         amountValid = editedAmountPaise != null && editedAmountPaise > 0L,
         dateValid = editedTransactionDateMillis != null,
         narrationValid = editedNarration.isNotBlank(),
@@ -2235,7 +2239,6 @@ private fun SmsDraftCard(
                     }
                 )
                 Text("Expense category", style = MaterialTheme.typography.labelLarge)
-                var selectedCardExpenseLedgerId by remember(draft.draftId) { mutableStateOf("") }
                 LedgerPickerWithCreate(
                     ledgers = availableLedgers,
                     selectedLedgerId = selectedCardExpenseLedgerId,
@@ -2282,7 +2285,8 @@ private fun SmsDraftCard(
                         "CARD_PURCHASE" -> "Credit card liability workflow required"
                         else -> if (direction == "DEBIT") "Select Expense Category" else "Select Income Category"
                     },
-                    style = MaterialTheme.typography.titleSmall
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.bringIntoViewRequester(assistantCategoryRequester)
                 )
             } else if (!manualMappingEnabled && !isEmiWorkflow && !isCardPurchaseWorkflow) {
                 Text(
