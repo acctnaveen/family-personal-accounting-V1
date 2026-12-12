@@ -1,5 +1,6 @@
 package com.acctnaveen.familyaccounting.data.local.database
 
+import androidx.room.withTransaction
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
@@ -49,22 +50,23 @@ object DatabaseIntegrityAuditor {
      * Extends the SQL audit with cross-source event identity checks.
      * The event graph is built from a consistent Room snapshot and is read-only.
      */
-    suspend fun inspectFull(database: AppDatabase): DatabaseIntegrityReport {
-        val base = inspect(database.openHelper.readableDatabase)
-        val eventAudit = com.acctnaveen.familyaccounting.data.repository.FinancialEventGraphRepository()
-            .audit(database)
-        return base.copy(
-            ambiguousFinancialEventMatches = eventAudit.findings.count {
-                it.code == "AMBIGUOUS_CROSS_SOURCE_MATCH"
-            }.toLong(),
-            financialEventsWithMultipleVouchers = eventAudit.findings.count {
-                it.code == "MULTIPLE_VOUCHERS_FOR_EVENT"
-            }.toLong(),
-            vouchersLinkedToMultipleFinancialEvents = eventAudit.findings.count {
-                it.code == "VOUCHER_LINKED_TO_MULTIPLE_EVENTS"
-            }.toLong()
-        )
-    }
+    suspend fun inspectFull(database: AppDatabase): DatabaseIntegrityReport =
+        database.withTransaction {
+            val base = inspect(database.openHelper.readableDatabase)
+            val eventAudit = com.acctnaveen.familyaccounting.data.repository.FinancialEventGraphRepository()
+                .audit(database)
+            base.copy(
+                ambiguousFinancialEventMatches = eventAudit.findings.count {
+                    it.code == "AMBIGUOUS_CROSS_SOURCE_MATCH"
+                }.toLong(),
+                financialEventsWithMultipleVouchers = eventAudit.findings.count {
+                    it.code == "MULTIPLE_VOUCHERS_FOR_EVENT"
+                }.toLong(),
+                vouchersLinkedToMultipleFinancialEvents = eventAudit.findings.count {
+                    it.code == "VOUCHER_LINKED_TO_MULTIPLE_EVENTS"
+                }.toLong()
+            )
+        }
 
     /**
      * Executes read-only SQL checks against the supplied database.
