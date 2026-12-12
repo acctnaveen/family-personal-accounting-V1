@@ -88,6 +88,36 @@ class AiAgentSecureStore(context: Context) {
 data class AiAgentMessage(val role: String, val content: String)
 
 class AiAgentClient(private val secureStore: AiAgentSecureStore) {
+    suspend fun enroll(gatewayUrl: String, ownerEnrollmentSecret: String) = withContext(Dispatchers.IO) {
+        val baseUrl = gatewayUrl.trim().trimEnd('/')
+        require(baseUrl.startsWith("https://")) { "Use a secure HTTPS gateway URL." }
+        require(ownerEnrollmentSecret.length >= 24) { "The one-time enrollment secret is too short." }
+        val connection = (URL("$baseUrl/v1/enroll").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 15_000
+            readTimeout = 20_000
+            doOutput = true
+            setRequestProperty("Authorization", "Bearer $ownerEnrollmentSecret")
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            setRequestProperty("Accept", "application/json")
+        }
+        try {
+            connection.outputStream.use { it.write("{}".toByteArray(Charsets.UTF_8)) }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val json = runCatching { JSONObject(response) }.getOrNull()
+            if (status !in 200..299) {
+                error(json?.optString("error").orEmpty().ifBlank { "Device enrollment failed ($status)." })
+            }
+            val deviceToken = json?.optString("deviceToken")?.takeIf { it.length >= 32 }
+                ?: error("Enrollment response did not include a valid device credential.")
+            secureStore.saveConfiguration(baseUrl, deviceToken)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     suspend fun ask(
         message: String,
         recentMessages: List<AiAgentMessage>,
