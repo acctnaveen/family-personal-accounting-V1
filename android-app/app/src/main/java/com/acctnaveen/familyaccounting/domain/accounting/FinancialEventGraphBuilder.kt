@@ -120,17 +120,19 @@ class FinancialEventGraphBuilder(
             }
         }
 
-        val grouped = evidence.indices.groupBy(::root)
-        val events = grouped.values.map { indexes ->
-            val members = indexes.map(evidence::get).sortedWith(
-                compareBy<FinancialEventEvidence> { it.occurredAt }
-                    .thenBy { it.source.name }
-                    .thenBy { it.evidenceId }
-            )
+        val groupedIndexes = evidence.indices.groupBy(::root).values.toList()
+        fun membersFor(indexes: List<Int>) = indexes.map(evidence::get).sortedWith(
+            compareBy<FinancialEventEvidence> { it.occurredAt }
+                .thenBy { it.source.name }
+                .thenBy { it.evidenceId }
+        )
+        fun identityFor(indexes: List<Int>): String {
+            val members = membersFor(indexes)
             val reference = members.mapNotNull { normalizeReference(it.transactionReference) }.distinct().singleOrNull()
             val ambiguous = indexes.any { it in ambiguousIndexes }
-            val identity = if (reference != null && !ambiguous) {
-                listOf("REF", reference, members.first().amountPaise.toString(), members.first().direction.name)
+            return if (reference != null && !ambiguous) {
+                val account = members.mapNotNull { it.accountKey?.let(::normalizeAccount) }.distinct().singleOrNull().orEmpty()
+                listOf("REF", reference, members.first().amountPaise.toString(), members.first().direction.name, account)
                     .joinToString("|")
             } else {
                 // Ambiguous candidates deliberately remain separate events. Include
@@ -138,6 +140,18 @@ class FinancialEventGraphBuilder(
                 members.map { it.fingerprint?.takeIf(String::isNotBlank) ?: "${it.source.name}:${it.evidenceId}" }
                     .sorted().joinToString("|")
             }
+        }
+        val identityCounts = groupedIndexes.groupingBy(::identityFor).eachCount()
+        val events = groupedIndexes.map { indexes ->
+            val members = membersFor(indexes)
+            val reference = members.mapNotNull { normalizeReference(it.transactionReference) }.distinct().singleOrNull()
+            val ambiguous = indexes.any { it in ambiguousIndexes }
+            val baseIdentity = identityFor(indexes)
+            // Reused references can occur in imported historical data. Preserve
+            // unique event IDs instead of collapsing separate movements.
+            val identity = if ((identityCounts[baseIdentity] ?: 0) > 1) {
+                baseIdentity + "|" + members.map { it.evidenceId }.sorted().joinToString("|")
+            } else baseIdentity
             FinancialEvent(
                 eventId = stableId(identity),
                 amountPaise = members.first().amountPaise,
