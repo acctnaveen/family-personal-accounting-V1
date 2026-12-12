@@ -30,7 +30,7 @@ Raw SMS body, full bank account numbers, credentials and external identifiers ar
 ## Database and backup
 
 - Room schema moves from version 29 to 30 through a non-destructive migration.
-- Migration creates only the feedback table and its query indexes; it does not modify ledgers, vouchers, journal entries, balances or draft statuses.
+- Migration creates the feedback table and its query indexes; it does not modify ledgers, vouchers, journal entries, balances or draft statuses.
 - Encrypted backup format version 6 includes learning history. Older backups without this section restore with an empty learning history.
 - Pre-restore recovery snapshots also include learning history.
 
