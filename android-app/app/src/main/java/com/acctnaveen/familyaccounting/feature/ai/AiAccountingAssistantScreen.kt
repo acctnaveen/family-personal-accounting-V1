@@ -282,7 +282,17 @@ fun AiAccountingAssistantScreen(initialContext: String? = null) {
                                 // durable summary/rollover is added by the server/client follow-up.
                                 val compacted = AiConversationCompactor.compact(summary, messages.toList())
                                 if (compacted.recentMessages.size != messages.size) {
-                                    summary = compacted.summary
+                                    val olderTurns = messages.toList().dropLast(compacted.recentMessages.size)
+                                    val modelHandover = runCatching {
+                                        client.ask(
+                                            message = "Create a compact structured handover for the next AI request. Preserve only relevant context under these headings: Current task; Confirmed decisions; Facts and evidence; Unresolved questions; Next action. Do not invent details. Keep it concise and preserve uncertainty.",
+                                            recentMessages = olderTurns.takeLast(12),
+                                            conversationSummary = summary,
+                                            appVersion = version,
+                                            databaseVersion = 30
+                                        )
+                                    }.getOrNull()
+                                    summary = modelHandover?.take(8_000) ?: compacted.summary
                                     messages.clear()
                                     messages.addAll(compacted.recentMessages)
                                 }
