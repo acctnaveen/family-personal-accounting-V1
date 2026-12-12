@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import worker, { type Env } from "../src/index";
+import worker, { AiDeviceRegistry, type Env } from "../src/index";
 
 const registry = {
   idFromName: () => ({}) as never,
@@ -29,6 +29,28 @@ const env: Env = {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("AI gateway", () => {
+  it("supports registering, verifying and revoking a device token hash", async () => {
+    const values = new Map<string, unknown>();
+    const state = {
+      storage: {
+        get: async (key: string) => values.get(key),
+        put: async (key: string, value: unknown) => { values.set(key, value); }
+      },
+      blockConcurrencyWhile: async <T>(callback: () => Promise<T>) => callback()
+    };
+    const registryObject = new AiDeviceRegistry(state as never);
+    const tokenHash = "a".repeat(64);
+    const call = (path: string) => registryObject.fetch(new Request("https://registry" + path, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ tokenHash })
+    }));
+    expect((await (await call("/register")).json())).toMatchObject({ registered: true });
+    expect((await (await call("/verify")).json())).toMatchObject({ active: true });
+    expect((await (await call("/revoke")).json())).toMatchObject({ revoked: true });
+    expect((await (await call("/verify")).json())).toMatchObject({ active: false });
+  });
+
   it("issues a unique device credential only with the owner enrollment secret", async () => {
     const response = await worker.fetch(
       new Request("https://agent.example/v1/enroll", {
