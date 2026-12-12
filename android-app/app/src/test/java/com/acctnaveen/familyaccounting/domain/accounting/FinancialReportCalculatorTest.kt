@@ -80,6 +80,32 @@ class FinancialReportCalculatorTest {
     )
 
     @Test
+    fun ownersEquityWithoutApostropheIsIncludedInBalanceSheet() {
+        val ownersEquity = LedgerEntity(
+            ledgerId = "owners-equity",
+            ledgerCode = "3002",
+            ledgerName = "Owner Equity",
+            accountType = "OWNERS EQUITY"
+        )
+        val result = calculator.calculate(
+            ledgers = listOf(cash, ownersEquity),
+            vouchers = listOf(voucher("v-opening", "OB-001", 100L, "Opening capital")),
+            entries = listOf(entry("e-opening", "v-opening", 100L)),
+            lines = listOf(
+                line("l-cash", "e-opening", "cash", debit = 1_000L),
+                line("l-equity", "e-opening", "owners-equity", credit = 1_000L)
+            ),
+            fromDateInclusive = 100L,
+            toDateInclusive = 100L
+        )
+
+        assertTrue(result.integrityIssues.none { it.code == "UNKNOWN_ACCOUNT_TYPE" })
+        assertEquals(1_000L, result.balanceSheet.totalEquityPaise)
+        assertTrue(result.balanceSheet.isBalanced)
+        assertTrue(result.trialBalance.isBalanced)
+    }
+
+    @Test
     fun profitAndLoss_calculatesIncomeExpenseAndProfit() {
         val entries = listOf(
             entry("e1", "v1", 100L),

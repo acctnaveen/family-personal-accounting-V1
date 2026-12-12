@@ -37,16 +37,45 @@ class GeneralLedgerIntegrityValidator {
             reject(entryId, "ENTRY_WITHOUT_LINES", "Journal entry has no journal lines.")
         }
 
+        // A journal-line primary key must identify exactly one persisted line.
+        // Duplicate IDs (including collisions across entries) make the source
+        // ledger ambiguous; quarantine every affected entry rather than silently
+        // double-counting or dropping one side of the posting.
+        lines.filter { it.lineId.isBlank() }.forEach { line ->
+            reject(line.entryId, "BLANK_JOURNAL_LINE_ID", "Journal line has a blank identifier.")
+        }
+        lines.groupBy { it.lineId }.filter { (lineId, matches) ->
+            lineId.isNotBlank() && matches.size > 1
+        }.forEach { (lineId, matches) ->
+            matches.map { it.entryId }.distinct().forEach { entryId ->
+                reject(
+                    entryId,
+                    "DUPLICATE_JOURNAL_LINE_ID",
+                    "Journal line identifier '$lineId' is used more than once."
+                )
+            }
+        }
+
         lines.groupBy { it.entryId }.forEach { (entryId, entryLines) ->
+            if (entryId.isBlank()) {
+                reject(entryId, "BLANK_JOURNAL_ENTRY_ID", "Journal line has a blank journal-entry identifier.")
+            }
             if (entryLines.any { it.postingDate == null }) {
                 reject(entryId, "ORPHAN_JOURNAL_LINE", "Journal line refers to a missing journal entry.")
             }
             entryLines.forEach { line ->
                 val date = line.postingDate
                 if (date != null) {
-                    val expectedFinancialYearId = "FY-" +
-                        FinancialYearResolver.periodForEpochMillis(date).startYear
-                    if (line.financialYearId == null) {
+                    val expectedFinancialYearId = runCatching {
+                        "FY-" + FinancialYearResolver.periodForEpochMillis(date).startYear
+                    }.getOrNull()
+                    if (expectedFinancialYearId == null) {
+                        reject(
+                            entryId,
+                            "INVALID_POSTING_DATE",
+                            "Journal entry has a posting date outside the supported accounting date range."
+                        )
+                    } else if (line.financialYearId == null) {
                         reject(
                             entryId,
                             "UNMAPPED_FINANCIAL_YEAR",
@@ -113,7 +142,7 @@ class GeneralLedgerIntegrityValidator {
         when (value?.trim()?.uppercase()) {
             "ASSET", "ASSETS",
             "LIABILITY", "LIABILITIES",
-            "EQUITY", "CAPITAL", "OWNER'S EQUITY",
+            "EQUITY", "CAPITAL", "OWNER'S EQUITY", "OWNERS EQUITY",
             "INCOME", "REVENUE", "SALES",
             "EXPENSE", "EXPENSES", "COST" -> true
             else -> false

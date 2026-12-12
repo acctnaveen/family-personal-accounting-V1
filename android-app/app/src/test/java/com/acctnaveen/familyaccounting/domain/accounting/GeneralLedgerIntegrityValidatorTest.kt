@@ -17,14 +17,15 @@ class GeneralLedgerIntegrityValidatorTest {
         credit: Long = 0L,
         type: String = "ASSET",
         active: Boolean? = true,
-        financialYearId: String? = "FY-2026"
+        financialYearId: String? = "FY-2026",
+        date: Long = 1_800_000_000_000L
     ) = PostedGlLine(
         lineId = id,
         entryId = entry,
         ledgerId = ledger,
         debitAmountPaise = debit,
         creditAmountPaise = credit,
-        postingDate = 1_800_000_000_000L,
+        postingDate = date,
         postingSequence = 1L,
         voucherId = "v-$entry",
         financialYearId = financialYearId,
@@ -80,6 +81,19 @@ class GeneralLedgerIntegrityValidatorTest {
     }
 
     @Test
+    fun ownersEquityWithoutApostropheIsARecognizedAccountType() {
+        val result = validator.validate(
+            listOf(
+                line("l1", "e1", "cash", debit = 500L),
+                line("l2", "e1", "capital", credit = 500L, type = "OWNERS EQUITY")
+            )
+        )
+
+        assertTrue(result.isComplete)
+        assertEquals(2, result.validLines.size)
+    }
+
+    @Test
     fun unknownAccountTypeStillQuarantinesAllLinesInEntry() {
         val result = validator.validate(
             listOf(
@@ -104,6 +118,50 @@ class GeneralLedgerIntegrityValidatorTest {
         assertTrue(result.quarantinedEntryIds.contains("e1"))
         assertTrue(result.issues.any { it.code == "UNMAPPED_FINANCIAL_YEAR" })
         assertTrue(result.validLines.isEmpty())
+    }
+
+    @Test
+    fun duplicateLineIdQuarantinesEveryAffectedEntry() {
+        val result = validator.validate(
+            listOf(
+                line("duplicate", "e1", "cash", debit = 500L),
+                line("credit-e1", "e1", "capital", credit = 500L, type = "EQUITY"),
+                line("duplicate", "e2", "cash", debit = 700L),
+                line("credit-e2", "e2", "capital", credit = 700L, type = "EQUITY")
+            )
+        )
+
+        assertEquals(setOf("e1", "e2"), result.quarantinedEntryIds)
+        assertTrue(result.validLines.isEmpty())
+        assertEquals(2, result.issues.count { it.code == "DUPLICATE_JOURNAL_LINE_ID" })
+    }
+
+    @Test
+    fun blankLineIdQuarantinesItsWholeEntry() {
+        val result = validator.validate(
+            listOf(
+                line("", "e1", "cash", debit = 500L),
+                line("l2", "e1", "capital", credit = 500L, type = "EQUITY")
+            )
+        )
+
+        assertEquals(setOf("e1"), result.quarantinedEntryIds)
+        assertTrue(result.validLines.isEmpty())
+        assertTrue(result.issues.any { it.code == "BLANK_JOURNAL_LINE_ID" })
+    }
+
+    @Test
+    fun invalidPostingDateQuarantinesEntryInsteadOfThrowing() {
+        val result = validator.validate(
+            listOf(
+                line("l1", "e1", "cash", debit = 500L, date = -1L),
+                line("l2", "e1", "capital", credit = 500L, type = "EQUITY", date = -1L)
+            )
+        )
+
+        assertEquals(setOf("e1"), result.quarantinedEntryIds)
+        assertTrue(result.validLines.isEmpty())
+        assertTrue(result.issues.any { it.code == "INVALID_POSTING_DATE" })
     }
 
     @Test
