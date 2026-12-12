@@ -56,6 +56,7 @@ import com.acctnaveen.familyaccounting.feature.reports.ReportsHubScreen
 import com.acctnaveen.familyaccounting.feature.reports.MoneyOutflowAnalysisScreen
 import com.acctnaveen.familyaccounting.feature.settings.SettingsScreen
 import com.acctnaveen.familyaccounting.feature.settings.ContactUsScreen
+import com.acctnaveen.familyaccounting.feature.settings.PrivacyPolicyScreen
 import com.acctnaveen.familyaccounting.feature.transactions.TransactionsScreen
 import com.acctnaveen.familyaccounting.feature.transactions.QuickEntryScreen
 import com.acctnaveen.familyaccounting.feature.transactions.NewVoucherScreen
@@ -152,6 +153,7 @@ fun NavigationGraph(
         NavRoute.MoneyOutflow.route -> "Money Outflow Analysis"
         NavRoute.Settings.route -> "Settings"
         NavRoute.ContactUs.route -> "Contact Us"
+        NavRoute.PrivacyPolicy.route -> "Privacy Policy"
         NavRoute.QuickAdd.route -> "Quick Add"
         NavRoute.NewVoucher.route -> "New Voucher"
         NavRoute.VoucherHistory.route -> "Voucher History"
@@ -313,6 +315,9 @@ fun NavigationGraph(
                     onOpenContactUs = {
                         navController.navigate(NavRoute.ContactUs.route)
                     },
+                    onOpenPrivacyPolicy = {
+                        navController.navigate(NavRoute.PrivacyPolicy.route)
+                    },
                     onAppLockChanged = { enabled ->
                         appLockEnabled = enabled
                         if (!enabled) appUnlocked = true
@@ -320,6 +325,7 @@ fun NavigationGraph(
                 )
             }
             composable(NavRoute.ContactUs.route) { ContactUsScreen() }
+            composable(NavRoute.PrivacyPolicy.route) { PrivacyPolicyScreen() }
         }
     }
     if (showGlobalSearch) {
