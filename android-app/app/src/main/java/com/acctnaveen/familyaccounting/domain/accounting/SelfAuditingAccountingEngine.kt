@@ -176,7 +176,7 @@ object SelfAuditingAccountingEngine {
                     title = "Unconfirmed statement row retains a journal link",
                     explanation = "The row is not MATCHED but still contains a matched journal-entry identifier.",
                     recommendedAction = "Review the row status and clear or confirm the link through reconciliation.",
-                    affectedIds = setOf(row.rowId, row.matchedJournalEntryId)
+                    affectedIds = setOf(row.rowId) + listOfNotNull(row.matchedJournalEntryId)
                 )
             }
             if (status == "POSSIBLE_DUPLICATE") {
@@ -240,7 +240,7 @@ object SelfAuditingAccountingEngine {
                     title = "Unposted draft contains a voucher link",
                     explanation = "Draft ${draft.draftId} is not marked POSTED but contains a voucher identifier.",
                     recommendedAction = "Check whether a correction/reversal workflow changed the draft status or link.",
-                    affectedIds = setOf(draft.draftId, draft.postedVoucherId)
+                    affectedIds = setOf(draft.draftId) + listOfNotNull(draft.postedVoucherId)
                 )
             }
         }
