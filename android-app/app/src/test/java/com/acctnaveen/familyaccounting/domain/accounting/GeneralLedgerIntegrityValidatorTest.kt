@@ -81,6 +81,19 @@ class GeneralLedgerIntegrityValidatorTest {
     }
 
     @Test
+    fun ownersEquityWithoutApostropheIsARecognizedAccountType() {
+        val result = validator.validate(
+            listOf(
+                line("l1", "e1", "cash", debit = 500L),
+                line("l2", "e1", "capital", credit = 500L, type = "OWNERS EQUITY")
+            )
+        )
+
+        assertTrue(result.isComplete)
+        assertEquals(2, result.validLines.size)
+    }
+
+    @Test
     fun unknownAccountTypeStillQuarantinesAllLinesInEntry() {
         val result = validator.validate(
             listOf(
