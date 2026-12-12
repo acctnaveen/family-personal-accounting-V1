@@ -131,10 +131,12 @@ class FinancialEventGraphBuilder(
         candidateComponents.forEach { component ->
             val componentEvidence = component.map(evidence::get)
             val hasOneEvidencePerSource = componentEvidence.map { it.source }.distinct().size == componentEvidence.size
+            val hasCompatibleAccounts = componentEvidence.mapNotNull { it.accountKey?.let(::normalizeAccount) }
+                .distinct().size <= 1
             val earliest = componentEvidence.minOf { it.occurredAt }
             val latest = componentEvidence.maxOf { it.occurredAt }
             val withinOneEventWindow = latest - earliest <= dateToleranceMillis
-            if (hasOneEvidencePerSource && withinOneEventWindow) {
+            if (hasOneEvidencePerSource && hasCompatibleAccounts && withinOneEventWindow) {
                 val first = component.first()
                 component.drop(1).forEach { union(first, it) }
             } else {
