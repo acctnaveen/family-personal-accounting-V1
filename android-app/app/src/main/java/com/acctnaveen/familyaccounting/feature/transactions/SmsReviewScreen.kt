@@ -2786,7 +2786,6 @@ private fun SmsVoucherAssistantPanel(
                         Text(step.title, style = MaterialTheme.typography.bodyMedium)
                         Text(step.explanation, style = MaterialTheme.typography.bodySmall)
                     }
-                    TextButton(onClick = { onJump(step.target) }) { Text("Open") }
                 }
             }
             TextButton(onClick = { showAllSteps = !showAllSteps }) {
