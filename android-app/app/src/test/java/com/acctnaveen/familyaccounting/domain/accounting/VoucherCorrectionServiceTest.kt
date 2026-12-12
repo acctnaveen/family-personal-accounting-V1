@@ -148,7 +148,8 @@ class VoucherCorrectionServiceTest {
                 JournalLineEntity("new-bank", "preview", "bank", 0L, 17_000L),
                 JournalLineEntity("new-expense", "preview", "expense", 17_000L, 0L)
             ),
-            correctionDate = 1_800_000_000_000L
+            correctionDate = 1_800_000_000_000L,
+            correctedVoucherDate = 1_699_000_000_000L
         )
 
         assertTrue(result.message, result.success)
