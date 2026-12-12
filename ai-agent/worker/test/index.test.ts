@@ -60,7 +60,7 @@ describe("AI gateway", () => {
       new Request("https://agent.example/v1/assistant", {
         method: "POST",
         headers: {
-          authorization: `Bearer ${env.AI_AGENT_ACCESS_TOKEN}`,
+          authorization: "Bearer test-device-token-with-enough-length",
           "content-type": "application/json"
         },
         body: JSON.stringify({ recentMessages: [] })
@@ -80,7 +80,7 @@ describe("AI gateway", () => {
       new Request("https://agent.example/v1/assistant", {
         method: "POST",
         headers: {
-          authorization: `Bearer ${env.AI_AGENT_ACCESS_TOKEN}`,
+          authorization: "Bearer test-device-token-with-enough-length",
           "content-type": "application/json"
         },
         body: JSON.stringify({ message: "Explain this difference", recentMessages: [] })
@@ -110,7 +110,7 @@ describe("AI gateway", () => {
       new Request("https://agent.example/v1/assistant", {
         method: "POST",
         headers: {
-          authorization: `Bearer ${env.AI_AGENT_ACCESS_TOKEN}`,
+          authorization: "Bearer test-device-token-with-enough-length",
           "content-type": "application/json"
         },
         body: JSON.stringify({ message: "hello" })
@@ -127,7 +127,7 @@ describe("AI gateway", () => {
       new Request("https://agent.example/v1/assistant", {
         method: "POST",
         headers: {
-          authorization: `Bearer ${env.AI_AGENT_ACCESS_TOKEN}`,
+          authorization: "Bearer test-device-token-with-enough-length",
           "content-type": "application/json"
         },
         body: JSON.stringify({ message: "hello" })
