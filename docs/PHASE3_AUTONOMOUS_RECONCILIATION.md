@@ -32,10 +32,13 @@ Move reconciliation from suggestion-only workflows toward safe, evidence-based m
 
 ## Automated tests and verification
 - Pure policy tests cover exact evidence, missing reference, amount/direction mismatch, unbalanced entries, date bounds, ambiguous candidates and both directions of one-to-one conflicts.
-- CI must compile the new repository/UI integration and run all existing unit tests.
-- Device verification is still required with an imported statement to confirm real bank narration/reference formats and review the resulting links.
+- Room DAO tests prove conditional writes reject reusing a matched statement row or the same journal-entry/bank-ledger pair.
+- Repository-level Room tests cover a successful exact match, normalized-reference ambiguity, amount mismatch and two statement rows competing for one posted movement.
+- Existing voucher reversal tests verify matched statement links are released when a voucher is reversed; correction service calls the same release path before posting its replacement.
+- CI must compile the repository/UI integration and run the complete unit-test suite.
+- Device verification is still required with a real imported statement to confirm actual bank reference formats and review the resulting links.
 
-## Remaining verification before merge
-- Add/confirm repository-level Room tests for concurrent retries, duplicate imports, and reversal/correction unmatching.
-- Confirm reversal/correction services release statement links for every affected entry, including correction chains.
-- Validate using a real phone-imported statement before treating the feature as production-proven. The action remains explicit and user-triggered; it is not a background/unattended matcher.
+## Remaining verification before production use
+- Validate using a real phone-imported statement and inspect the matched/unmatched rows on device.
+- Confirm a correction on-device releases the old statement link and only links the replacement when its reference and posted bank movement still agree.
+- The action remains explicit and user-triggered; it is not a background/unattended matcher.
