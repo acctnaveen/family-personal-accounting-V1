@@ -16,6 +16,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.data.local.entity.MerchantCategoryRuleEntity
+import com.acctnaveen.familyaccounting.data.local.entity.TransactionLearningFeedbackEntity
 import com.acctnaveen.familyaccounting.data.local.entity.PersonalLoanAccountEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 
@@ -29,10 +30,10 @@ import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 data class BackupFileModel(
 
     // Backup file format version.
-    val backupFormatVersion: Int = 5,
+    val backupFormatVersion: Int = 6,
 
     // Room database version at the time of export.
-    val databaseVersion: Int = 27,
+    val databaseVersion: Int = 30,
 
     // Backup creation time in Unix milliseconds.
     val exportedAt: Long = System.currentTimeMillis(),
@@ -72,5 +73,7 @@ data class BackupFileModel(
     val personalLoanAccounts: List<PersonalLoanAccountEntity> = emptyList(),
     val financialSchedules: List<FinancialScheduleEntity> = emptyList(),
     val creditCardStatements: List<CreditCardStatementEntity> = emptyList(),
-    val creditCardPaymentAllocations: List<CreditCardPaymentAllocationEntity> = emptyList()
+    val creditCardPaymentAllocations: List<CreditCardPaymentAllocationEntity> = emptyList(),
+    // User-confirmed classification decisions; raw SMS text is not duplicated here.
+    val transactionLearningFeedback: List<TransactionLearningFeedbackEntity> = emptyList()
 )
