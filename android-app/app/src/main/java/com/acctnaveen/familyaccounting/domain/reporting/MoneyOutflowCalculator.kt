@@ -102,8 +102,8 @@ class MoneyOutflowCalculator {
                 // Unclassified Outflow.
                 if (entryLines.any { line ->
                         isNonCashBaselineVoucher(line.sourceType, line.voucherType) ||
-                            line.reversalOfVoucherId in baselineVoucherIds ||
-                            line.correctsVoucherId in baselineVoucherIds
+                            line.reversalOfVoucherId?.let { it in baselineVoucherIds } == true ||
+                            line.correctsVoucherId?.let { it in baselineVoucherIds } == true
                     }
                 ) return@entryLoop
 
