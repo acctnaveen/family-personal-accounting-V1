@@ -19,6 +19,9 @@ interface MerchantCategoryRuleDao {
     @Query("SELECT * FROM merchant_category_rules WHERE isEnabled = 1 ORDER BY merchantDisplayName COLLATE NOCASE")
     fun getEnabledRules(): Flow<List<MerchantCategoryRuleEntity>>
 
+    @Query("SELECT * FROM merchant_category_rules ORDER BY merchantDisplayName COLLATE NOCASE, direction, purpose")
+    fun getAllRules(): Flow<List<MerchantCategoryRuleEntity>>
+
     @Query("SELECT * FROM merchant_category_rules WHERE isEnabled = 1")
     suspend fun getEnabledRulesOnce(): List<MerchantCategoryRuleEntity>
 
@@ -47,4 +50,7 @@ interface MerchantCategoryRuleDao {
 
     @Query("DELETE FROM merchant_category_rules WHERE ruleId = :ruleId")
     suspend fun deleteById(ruleId: String)
+
+    @Query("DELETE FROM merchant_category_rules")
+    suspend fun deleteAll()
 }
