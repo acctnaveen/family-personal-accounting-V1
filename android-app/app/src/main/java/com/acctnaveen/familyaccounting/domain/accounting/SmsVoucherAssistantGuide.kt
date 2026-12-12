@@ -145,11 +145,12 @@ object SmsVoucherAssistantGuide {
             )
         }
 
+        val requiredStepsComplete = steps.dropLast(1).all { it.complete }
         val next = when {
-            steps.any { !it.complete } -> steps.first { !it.complete }.target
-            requiresLinkedWorkflow -> SmsAssistantTarget.DETAILS
+            !purposeFieldsComplete -> SmsAssistantTarget.PURPOSE
             needsManualMapping -> SmsAssistantTarget.CATEGORY
-            else -> SmsAssistantTarget.PREVIEW
+            requiresLinkedWorkflow && requiredStepsComplete -> SmsAssistantTarget.DETAILS
+            else -> steps.firstOrNull { !it.complete }?.target ?: SmsAssistantTarget.PREVIEW
         }
         val ready = detailsComplete && purposeComplete && bankComplete && categoryComplete && splitComplete &&
             !requiresLinkedWorkflow && !needsManualMapping &&
