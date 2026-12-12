@@ -177,8 +177,6 @@ object SmsVoucherAssistantGuide {
                 !purposeFieldsComplete -> "Please select the transaction purpose. The SMS direction or UPI ID alone cannot prove whether this is a loan, expense or gift."
                 !detailsComplete && detailsFieldsComplete -> "Do the amount, date and narration match the original SMS? Confirm Yes to continue, or No to edit these details."
                 !purposeComplete && purposeFieldsComplete -> "Is the selected transaction purpose correct? Confirm Yes to continue, or No to change the purpose."
-                !bankComplete && bankFieldsComplete -> "Is this the correct bank / cash account for the movement? Confirm Yes to continue, or No to change the account."
-                !categoryComplete && categoryReady -> "Are these the correct posting ledgers? Confirm Yes to continue, or No to change the ledger selection."
                 needsManualMapping -> "This SMS direction or purpose is unclear. Enable manual Dr / Cr mapping, select two different ledgers, and review the entry. You can still use this draft; the assistant will not guess the accounting treatment."
                 requiresLinkedWorkflow -> when (effectivePurpose) {
                     "OWN_ACCOUNT_TRANSFER" -> "Go back to the SMS inbox and confirm the matching bank messages. The two movements must create one Contra voucher, not two expenses."
@@ -186,10 +184,13 @@ object SmsVoucherAssistantGuide {
                     else -> "This purpose needs manual review. Do not create an ordinary payment or receipt voucher from an unclear event."
                 }
                 !bankFieldsComplete -> "Select or create the correct bank / cash ledger. You can keep reviewing this draft even when the SMS bank name is unfamiliar."
+                !bankComplete && bankFieldsComplete -> "Is this the correct bank / cash account for the movement? Confirm Yes to continue, or No to change the account."
                 isCardPurchaseWorkflow && !cardExpenseLedgerSelected -> "Select the expense category for this card purchase. The card liability is not a bank account."
                 !categoryFieldsComplete -> "Select or create the correct posting ledger. You can change the suggestion at any time."
                 !splitComplete -> "The EMI principal, interest and charges must add up exactly to the SMS amount. Use the lender statement; do not estimate the split."
+                !categoryComplete && categoryReady -> "Are these the correct posting ledgers? Confirm Yes to continue, or No to change the ledger selection."
                 else -> "Complete the highlighted review step, then continue to the voucher preview."
+            }
             },
             next,
             steps
