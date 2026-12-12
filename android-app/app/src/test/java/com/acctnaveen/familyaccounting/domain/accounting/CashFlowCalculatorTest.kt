@@ -99,6 +99,30 @@ class CashFlowCalculatorTest {
     }
 
     @Test
+    fun ownersEquityAliasIsClassifiedAsFinancing() {
+        val ownersEquity = LedgerEntity(
+            ledgerId = "owners-equity",
+            ledgerCode = "3002",
+            ledgerName = "Owner Equity",
+            accountType = "OWNERS EQUITY"
+        )
+        val result = calculator.calculate(
+            ledgers = listOf(cash, ownersEquity),
+            entries = listOf(entry("capital-receipt", 100L)),
+            lines = listOf(
+                line("capital-cash", "capital-receipt", "cash", debit = 900L),
+                line("capital-equity", "capital-receipt", "owners-equity", credit = 900L)
+            ),
+            fromDateInclusive = 100L,
+            toDateInclusive = 200L
+        )
+
+        assertEquals(900L, result.financing.totalInflowPaise)
+        assertEquals(0L, result.unclassified.totalInflowPaise)
+        assertTrue(result.isReconciled)
+    }
+
+    @Test
     fun cashPaymentIsReportedAsOperatingOutflow() {
 
         val result = calculator.calculate(
