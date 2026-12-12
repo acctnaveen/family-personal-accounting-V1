@@ -62,7 +62,11 @@ class AutonomousBankReconciliationRepository(
                     .filter { it.entryId in validEntryIds }
                     .groupBy { it.entryId }
                 val entries = database.journalEntryDao().getAll()
-                    .filter { it.entryId in validEntryIds }
+                    .filter {
+                        it.entryId in validEntryIds &&
+                            !it.sourceType.equals("OPENING_BALANCE", ignoreCase = true) &&
+                            !it.sourceType.equals("YEAR_END_CLOSE", ignoreCase = true)
+                    }
                 val vouchers = database.voucherDao().getAll().associateBy { it.voucherId }
 
                 fun normalize(value: String?): String? = value
