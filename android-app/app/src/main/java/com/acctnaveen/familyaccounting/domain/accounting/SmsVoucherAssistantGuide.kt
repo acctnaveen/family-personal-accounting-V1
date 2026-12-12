@@ -146,6 +146,7 @@ object SmsVoucherAssistantGuide {
                 !narrationValid -> "Add a short, meaningful narration before continuing."
                 !purposeComplete -> "Please confirm the transaction purpose. The SMS direction or UPI ID alone cannot prove whether this is a loan, expense or gift."
                 !bankComplete -> "Select or create the correct bank / cash ledger. You can keep reviewing this draft even when the SMS bank name is unfamiliar."
+                isCardPurchaseWorkflow && !cardExpenseLedgerSelected -> "Select the expense category for this card purchase. The card liability is not a bank account."
                 !categoryComplete -> "Select or create the correct posting ledger. You can change the suggestion at any time."
                 !splitComplete -> "The EMI principal, interest and charges must add up exactly to the SMS amount. Use the lender statement; do not estimate the split."
                 requiresLinkedWorkflow -> when (selectedPurpose) {
@@ -153,7 +154,6 @@ object SmsVoucherAssistantGuide {
                     "REFUND", "REVERSAL" -> "Find and match the original voucher before posting this refund or reversal."
                     else -> "This purpose needs manual review. Do not create an ordinary payment or receipt voucher from an unclear event."
                 }
-                isCardPurchaseWorkflow && !cardExpenseLedgerSelected -> "Select the expense category for this card purchase. The card liability is not a bank account."
                 else -> "Complete the highlighted review step, then continue to the voucher preview."
             },
             next,
