@@ -80,8 +80,8 @@ class BackupRepository(context: Context) {
             val model = database.withTransaction {
 
                 BackupFileModel(
-                    backupFormatVersion = 5,
-                    databaseVersion = 27,
+                    backupFormatVersion = 6,
+                    databaseVersion = 30,
                     exportedAt = System.currentTimeMillis(),
 
                     ledgers = backupDao.getLedgers(),
@@ -107,7 +107,8 @@ class BackupRepository(context: Context) {
                     personalLoanAccounts = backupDao.getPersonalLoanAccounts(),
                     financialSchedules = backupDao.getFinancialSchedules(),
                     creditCardStatements = backupDao.getCreditCardStatements(),
-                    creditCardPaymentAllocations = backupDao.getCreditCardPaymentAllocations()
+                    creditCardPaymentAllocations = backupDao.getCreditCardPaymentAllocations(),
+                    transactionLearningFeedback = backupDao.getTransactionLearningFeedback()
                 )
             }
 
@@ -260,6 +261,7 @@ class BackupRepository(context: Context) {
                 backupDao.clearBudgets()
                 backupDao.clearExpenseAllocations()
                 backupDao.clearMerchantCategoryRules()
+                backupDao.clearTransactionLearningFeedback()
                 backupDao.clearPersonalLoanAccounts()
                 backupDao.clearCreditCardPaymentAllocations()
                 backupDao.clearCreditCardStatements()
@@ -299,6 +301,9 @@ class BackupRepository(context: Context) {
 
                 if (model.merchantCategoryRules.isNotEmpty()) {
                     backupDao.insertMerchantCategoryRules(model.merchantCategoryRules)
+                }
+                if (model.transactionLearningFeedback.isNotEmpty()) {
+                    backupDao.insertTransactionLearningFeedback(model.transactionLearningFeedback)
                 }
 
                 if (model.personalLoanAccounts.isNotEmpty()) {
