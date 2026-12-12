@@ -59,6 +59,27 @@ class BankStatementTransactionDaoTest {
     }
 
     @Test
+    fun conditionalAutoMatchPreventsReusingStatementRowsOrJournalEntries() = runBlocking {
+        dao.insertAll(
+            listOf(
+                row("row-1", "BANK-1", 100L, "DEBIT", 5_000L),
+                row("row-2", "BANK-1", 110L, "CREDIT", 5_000L)
+            )
+        )
+
+        assertEquals(1, dao.markMatchedIfUnmatched("row-1", "BANK-1", "ENTRY-1"))
+        assertEquals(0, dao.markMatchedIfUnmatched("row-2", "BANK-1", "ENTRY-1"))
+        assertEquals(1, dao.markMatchedIfUnmatched("row-2", "BANK-1", "ENTRY-2"))
+        assertEquals(0, dao.markMatchedIfUnmatched("row-1", "BANK-1", "ENTRY-3"))
+
+        val rows = dao.getByBankLedgerSnapshot("BANK-1").associateBy { it.statementRowId }
+        assertEquals("ENTRY-1", rows.getValue("row-1").matchedJournalEntryId)
+        assertEquals("ENTRY-2", rows.getValue("row-2").matchedJournalEntryId)
+        assertEquals("MATCHED", rows.getValue("row-1").status)
+        assertEquals("MATCHED", rows.getValue("row-2").status)
+    }
+
+    @Test
     fun unmatchedTotalsAreZeroWhenNoImportedRowsExist() = runBlocking {
         dao.insert(
             row("already-matched", "BANK-1", 100L, "CREDIT", 10_000L, status = "MATCHED")
