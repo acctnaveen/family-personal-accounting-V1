@@ -88,7 +88,7 @@ private data class SmsCommonLineSpec(
 )
 
 @Composable
-fun SmsReviewScreen() {
+fun SmsReviewScreen(onAskAiAboutSms: (String) -> Unit = {}) {
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -2025,6 +2025,18 @@ private fun SmsDraftCard(
                     modifier = Modifier.padding(12.dp),
                     style = MaterialTheme.typography.bodySmall
                 )
+            }
+            OutlinedButton(
+                onClick = {
+                    val safeSms = com.acctnaveen.familyaccounting.feature.ai.AiAuditPackExporter
+                        .redact(draft.originalMessage ?: draft.narration)
+                    onAskAiAboutSms(
+                        "Please explain this SMS draft and suggest what I should verify. Do not post or change any accounting entry.\n\nOriginal SMS (sensitive identifiers redacted):\n" + safeSms
+                    )
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Ask AI about this SMS (review before sending)")
             }
 
             Text("Correct extracted details before posting", style = MaterialTheme.typography.titleSmall, modifier = Modifier.bringIntoViewRequester(assistantDetailsRequester))
