@@ -82,6 +82,15 @@ class FinancialEventGraphBuilderTest {
         assertEquals(first, second)
     }
 
+    @Test fun reusedReferenceOnSeparateSameSourceMovementsKeepsUniqueEventIds() {
+        val result = builder.build(listOf(
+            evidence("first", FinancialEvidenceSource.BANK_SMS),
+            evidence("second", FinancialEvidenceSource.BANK_SMS)
+        ))
+        assertEquals(2, result.events.size)
+        assertEquals(2, result.events.map { it.eventId }.distinct().size)
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun duplicateEvidenceIdsAreRejected() {
         builder.build(listOf(
