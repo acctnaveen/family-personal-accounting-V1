@@ -2745,10 +2745,14 @@ private fun SmsVoucherAssistantPanel(
         SmsAssistantSeverity.READY -> MaterialTheme.colorScheme.primary
         SmsAssistantSeverity.INFO -> MaterialTheme.colorScheme.onSurfaceVariant
     }
+    var showAllSteps by remember(guidance.nextTarget, guidance.severity) { mutableStateOf(false) }
+    val currentStep = guidance.steps.firstOrNull { it.target == guidance.nextTarget }
+        ?: guidance.steps.firstOrNull { !it.complete }
+    val completedRequiredSteps = guidance.steps.dropLast(1).count { it.complete }
     Card(modifier = modifier) {
         Column(
             modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -2768,43 +2772,63 @@ private fun SmsVoucherAssistantPanel(
             }
             Text(guidance.headline, style = MaterialTheme.typography.titleSmall, color = statusColor)
             Text(guidance.explanation, style = MaterialTheme.typography.bodySmall)
-            Text("Your guided steps", style = MaterialTheme.typography.labelLarge)
-            guidance.steps.forEachIndexed { index, step ->
+            Text(
+                "$completedRequiredSteps of 4 review steps complete",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            currentStep?.let { step ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            (if (step.complete) "✓ " else "${index + 1}. ") + step.title,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = if (step.complete) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            step.explanation,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Text(step.title, style = MaterialTheme.typography.bodyMedium)
+                        Text(step.explanation, style = MaterialTheme.typography.bodySmall)
                     }
                     TextButton(onClick = { onJump(step.target) }) { Text("Open") }
                 }
             }
+            TextButton(onClick = { showAllSteps = !showAllSteps }) {
+                Text(if (showAllSteps) "Hide all steps" else "Show all steps")
+            }
+            if (showAllSteps) {
+                guidance.steps.forEachIndexed { index, step ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                (if (step.complete) "✓ " else "${index + 1}. ") + step.title,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (step.complete) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                step.explanation,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        TextButton(onClick = { onJump(step.target) }) { Text("Open") }
+                    }
+                }
+            }
             Button(
                 onClick = { onJump(guidance.nextTarget) },
-                modifier = Modifier.fillMaxWidth(),
-                enabled = true
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
                     when (guidance.severity) {
-                        SmsAssistantSeverity.READY -> "Go to final voucher preview"
+                        SmsAssistantSeverity.READY -> "Next — review final voucher"
                         SmsAssistantSeverity.BLOCKED -> "Review SMS details"
                         else -> "Next — open required field"
                     }
                 )
             }
             Text(
-                "Suggestions never post a voucher. You can change any selection; final posting still uses the app's accounting checks and your confirmation.",
+                "You can change any suggestion. Nothing is posted until you confirm; the accounting engine validates the voucher again.",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
