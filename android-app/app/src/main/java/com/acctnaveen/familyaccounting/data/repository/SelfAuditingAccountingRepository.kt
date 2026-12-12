@@ -83,7 +83,7 @@ class SelfAuditingAccountingRepository(context: Context) {
                 OpeningBalanceAuditEvidence(
                     entryId = line.entryId,
                     ledgerId = line.ledgerId,
-                    sourceType = line.sourceType.orEmpty(),
+                    sourceType = "OPENING_BALANCE",
                     accountType = line.accountType ?: ledgerById[line.ledgerId]?.accountType.orEmpty()
                 )
             }
