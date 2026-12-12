@@ -27,7 +27,8 @@ class SmsVoucherAssistantGuideTest {
         error: String = "",
         suggestedPurpose: String = "",
         distinct: Boolean = true,
-        confirmed: Set<SmsAssistantTarget> = emptySet()
+        confirmed: Set<SmsAssistantTarget> = emptySet(),
+        purposeAlreadyConfirmed: Boolean = false
     ) = SmsVoucherAssistantGuide.evaluate(
         eventKind = eventKind,
         direction = direction,
@@ -49,7 +50,8 @@ class SmsVoucherAssistantGuideTest {
         isCardPurchaseWorkflow = card,
         suggestedPurpose = suggestedPurpose,
         manualLedgersDistinct = distinct,
-        confirmedTargets = confirmed
+        confirmedTargets = confirmed,
+        purposeAlreadyConfirmed = purposeAlreadyConfirmed
     )
 
     private val normalConfirmed = setOf(
@@ -90,6 +92,17 @@ class SmsVoucherAssistantGuideTest {
             confirmed = setOf(SmsAssistantTarget.DETAILS, SmsAssistantTarget.PURPOSE, SmsAssistantTarget.BANK, SmsAssistantTarget.CATEGORY)
         )
         assertEquals(SmsAssistantSeverity.READY, accepted.severity)
+    }
+
+    @Test fun previouslyConfirmedPurposeDoesNotAskAgain() {
+        val result = evaluate(
+            purpose = "PERSONAL_EXPENSE",
+            purposeConfirmationRequired = true,
+            purposeAlreadyConfirmed = true,
+            confirmed = normalConfirmed
+        )
+        assertEquals(SmsAssistantSeverity.READY, result.severity)
+        assertFalse(result.steps[1].readyForConfirmation)
     }
 
     @Test fun unfamiliarBankDoesNotBlockDraftCreationButRequiresSelectionAndYes() {
