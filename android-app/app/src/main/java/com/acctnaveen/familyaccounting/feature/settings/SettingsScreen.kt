@@ -143,6 +143,7 @@ fun SettingsScreen(
                         Financial schedules: ${result.financialScheduleCount}
                         Credit-card statements: ${result.creditCardStatementCount}
                         Card payment allocations: ${result.creditCardPaymentAllocationCount}
+                        Learning history records: ${result.transactionLearningFeedbackCount}
 
                         Keep this file in a safe location.
                     """.trimIndent()
@@ -677,6 +678,7 @@ fun SettingsScreen(
                                         Financial schedules: ${result.financialScheduleCount}
                                         Credit-card statements: ${result.creditCardStatementCount}
                                         Card payment allocations: ${result.creditCardPaymentAllocationCount}
+                                        Learning history records: ${result.transactionLearningFeedbackCount}
 
                                         Please verify your accounting records.
                                     """.trimIndent()
