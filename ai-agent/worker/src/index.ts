@@ -103,18 +103,23 @@ export class AiRateLimiter {
       const now = Date.now();
       const minute = Math.floor(now / 60_000);
       const day = Math.floor(now / 86_400_000);
-      const minuteKey = `minute:${minute}`;
-      const dayKey = `day:${day}`;
-      const minuteCount = (await this.state.storage.get<number>(minuteKey)) ?? 0;
-      const dayCount = (await this.state.storage.get<number>(dayKey)) ?? 0;
+      const previous = await this.state.storage.get<{
+        minute: number; minuteCount: number; day: number; dayCount: number;
+      }>("usage") ?? { minute, minuteCount: 0, day, dayCount: 0 };
+      const minuteCount = previous.minute === minute ? previous.minuteCount : 0;
+      const dayCount = previous.day === day ? previous.dayCount : 0;
       if (minuteCount >= 20 || dayCount >= 300) {
         return json({
           error: "AI usage limit reached. Please retry later.",
           limit: minuteCount >= 20 ? "per-minute" : "daily"
         }, 429);
       }
-      await this.state.storage.put(minuteKey, minuteCount + 1);
-      await this.state.storage.put(dayKey, dayCount + 1);
+      await this.state.storage.put("usage", {
+        minute,
+        minuteCount: minuteCount + 1,
+        day,
+        dayCount: dayCount + 1
+      });
       return json({ allowed: true });
     });
   }
