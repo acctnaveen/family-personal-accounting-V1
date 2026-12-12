@@ -38,7 +38,7 @@ Raw SMS body, full bank account numbers, credentials and external identifiers ar
 
 Merchant normalization removes punctuation and collapses whitespace. Fuzzy comparison requires at least two meaningful tokens and a strong token overlap. If two candidates have the same best score, no rule is returned. Fuzzy matches remain review-only and are never considered exact approvals.
 
-The existing duplicate, reminder/non-financial, direction, purpose, active-ledger and unusual-amount checks remain in place.
+Explicit confirmations increase the evidence count for the selected ledger. A later correction to a different ledger lowers confidence and forces review; it never silently changes an old voucher. The existing duplicate, reminder/non-financial, direction, purpose, active-ledger and unusual-amount checks remain in place.
 
 ## Validation
 
