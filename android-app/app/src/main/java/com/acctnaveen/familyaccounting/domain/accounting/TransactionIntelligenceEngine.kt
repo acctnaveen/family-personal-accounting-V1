@@ -2,7 +2,7 @@ package com.acctnaveen.familyaccounting.domain.accounting
 import java.util.Locale
 enum class IntelligenceDirection { DEBIT, CREDIT, UNKNOWN }
 enum class IntelligenceDecision { BLOCKED, NEEDS_REVIEW, SUGGESTED }
-data class ApprovedMerchantRule(val merchantKey:String,val direction:IntelligenceDirection,val ledgerId:String,val approvedPostingCount:Int,val matchSimilarity:Double = 1.0)
+data class ApprovedMerchantRule(val merchantKey:String,val direction:IntelligenceDirection,val ledgerId:String,val approvedPostingCount:Int,val matchSimilarity:Double = 0.0)
 data class TransactionIntelligenceInput(val merchant:String?,val direction:IntelligenceDirection,val amountPaise:Long,val sourceFingerprint:String?,val knownPostedFingerprints:Set<String> = emptySet(),val isReminderOrNonFinancial:Boolean = false,val purposeConfirmed:Boolean = false,val merchantRule:ApprovedMerchantRule? = null,val historicalAmountsPaise:List<Long> = emptyList())
 data class TransactionIntelligenceResult(val decision:IntelligenceDecision,val confidencePercent:Int,val suggestedLedgerId:String? = null,val duplicateDetected:Boolean = false,val unusualAmount:Boolean = false,val reasons:List<String>)
 /** Deterministic suggestion layer only. It never creates or posts a voucher. */
