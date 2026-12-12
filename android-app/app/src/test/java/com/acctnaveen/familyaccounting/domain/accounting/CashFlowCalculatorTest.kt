@@ -72,6 +72,33 @@ class CashFlowCalculatorTest {
     }
 
     @Test
+    fun linkedCustomNamedBankLedgerIsIncludedAsCashEquivalent() {
+        val customBank = LedgerEntity(
+            ledgerId = "custom-hdfc",
+            ledgerCode = "9001",
+            ledgerName = "HDFC",
+            accountType = "ASSET",
+            accountSubType = "GENERAL"
+        )
+        val result = calculator.calculate(
+            ledgers = listOf(customBank, expense),
+            entries = listOf(entry("custom-bank-payment", 100L)),
+            lines = listOf(
+                line("custom-expense", "custom-bank-payment", "expense", debit = 750L),
+                line("custom-bank-credit", "custom-bank-payment", "custom-hdfc", credit = 750L)
+            ),
+            fromDateInclusive = 100L,
+            toDateInclusive = 200L,
+            linkedBankLedgerIds = setOf("custom-hdfc")
+        )
+
+        assertEquals(750L, result.totalOutflowPaise)
+        assertEquals(750L, result.operating.totalOutflowPaise)
+        assertEquals(0L, result.unclassified.totalOutflowPaise)
+        assertTrue(result.isReconciled)
+    }
+
+    @Test
     fun cashPaymentIsReportedAsOperatingOutflow() {
 
         val result = calculator.calculate(
