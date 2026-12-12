@@ -281,6 +281,7 @@ class VoucherCorrectionService(
                         .filter { ledgerById[it.ledgerId]?.accountType.equals(categoryType, ignoreCase = true) }
                         .map { it.ledgerId }.distinct()
                     val newCategoryIds = replacementLines
+                        .filter { it.ledgerId !in bankLedgerIds }
                         .filter { ledgerById[it.ledgerId]?.accountType.equals(categoryType, ignoreCase = true) }
                         .map { it.ledgerId }.distinct()
                     val oldCategory = oldCategoryIds.singleOrNull() ?: return@forEach
