@@ -39,7 +39,7 @@ import org.json.JSONObject
 import kotlinx.coroutines.launch
 
 @Composable
-fun AiAccountingAssistantScreen() {
+fun AiAccountingAssistantScreen(initialContext: String? = null) {
     val context = LocalContext.current
     val secureStore = remember(context) { AiAgentSecureStore(context.applicationContext) }
     val client = remember(secureStore) { AiAgentClient(secureStore) }
@@ -62,7 +62,7 @@ fun AiAccountingAssistantScreen() {
     }
     var endpoint by remember { mutableStateOf(secureStore.endpoint().orEmpty()) }
     var token by remember { mutableStateOf(secureStore.token().orEmpty()) }
-    var input by remember { mutableStateOf("") }
+    var input by remember(initialContext) { mutableStateOf(initialContext.orEmpty()) }
     var configured by remember { mutableStateOf(secureStore.isConfigured()) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
@@ -200,6 +200,14 @@ fun AiAccountingAssistantScreen() {
                 messages.clear()
                 summary = ""
             }) { Text("Disconnect and clear device credential") }
+        }
+
+        if (!initialContext.isNullOrBlank()) {
+            Text(
+                "Selected SMS context is ready. Review the text below; it is not sent until you press Send.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary
+            )
         }
 
         if (messages.isNotEmpty()) {
