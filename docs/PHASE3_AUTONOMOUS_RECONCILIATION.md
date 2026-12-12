@@ -1,33 +1,41 @@
 # Phase 3 — Autonomous Reconciliation
 
 ## Goal
-Move reconciliation from suggestion-only workflows toward safe, evidence-based matching across imported bank statements, bank SMS and posted general-ledger entries.
+Move reconciliation from suggestion-only workflows toward safe, evidence-based matching across imported bank statements and already-posted general-ledger entries.
 
 ## Existing implementation audit
 - Statement imports are persisted with source fingerprints and duplicate status.
-- The existing matcher proposes amount/direction/date/narration candidates and requires a manual confirmation.
+- The existing matcher proposes amount/direction/date/narration candidates and requires manual confirmation.
 - A separate posting-time matcher can link by transaction reference, amount, direction and bank ledger.
 - The reconciliation screen compares closing balances and displays unmatched statement totals.
 - Phase 2 provides a read-only audit report for statement-to-GL integrity.
 - The manual confirmation DAO prevents a second matched statement row from consuming the same journal entry/bank ledger pair.
 
-## Phase 3 safety requirements
+## Implemented in this phase
+- Added a transactional repository that reads imported statement rows and posted GL evidence from one Room transaction.
+- Candidate evidence is built from exact normalized statement reference and voucher external reference, selected bank ledger, aggregate signed bank-ledger movement, and a maximum 48-hour date gap.
+- Journal entries are filtered through GeneralLedgerIntegrityValidator; quarantined, unbalanced, orphaned or incomplete entries cannot be auto-matched.
+- The pure policy gate enforces globally one-to-one matching. Ambiguous rows and reused entry/ledger candidates remain unmatched.
+- Conditional DAO writes are performed inside the same transaction. Repeated taps/retries cannot claim an already-matched statement row or reuse an entry/ledger pair.
+- Added an explicit **Auto-match exact bank references** action to the statement matching screen. The user initiates matching; suggestions without exact evidence remain in manual review.
+- The action only links statement evidence to existing journal entries. It never creates, edits, reverses or deletes vouchers or journal entries.
+
+## Safety requirements
 1. Only posted, integrity-valid and balanced GL entries may be considered.
-2. Automatic linking requires exact normalized transaction reference, exact bank ledger, exact amount, exact direction and a bounded date gap.
+2. Automatic linking requires exact normalized transaction reference, exact bank ledger, exact signed amount/direction and a bounded date gap.
 3. Matching must be globally one-to-one: one statement row to one journal entry per bank ledger, and vice versa.
-4. Any tie, reused reference, duplicate evidence, missing account identity or conflicting candidate remains in manual review.
+4. Any tie, reused reference, duplicate evidence, missing account identity or conflicting candidate remains unmatched for manual review.
 5. Reconciliation never posts, edits, reverses or deletes accounting entries.
 6. Statement rows never alter book balances; only posted GL does.
-7. All writes must be conditional and transactional so concurrent imports/postings cannot double-match.
-8. Existing matches must be revalidated and released when their journal entry is reversed/corrected.
+7. Writes are conditional and transactional to prevent concurrent/repeated actions from double-matching.
+8. Existing matches must be released when their journal entry is reversed/corrected; this lifecycle must be verified by the reversal integration tests.
 
-## Initial implementation
-AutonomousReconciliationPolicy is a pure, deterministic policy gate. It approves only exact, balanced, one-to-one candidates and explicitly returns conflicts for manual review. Unit tests cover evidence failures, date bounds and both directions of one-to-one conflicts.
+## Automated tests and verification
+- Pure policy tests cover exact evidence, missing reference, amount/direction mismatch, unbalanced entries, date bounds, ambiguous candidates and both directions of one-to-one conflicts.
+- CI must compile the new repository/UI integration and run all existing unit tests.
+- Device verification is still required with an imported statement to confirm real bank narration/reference formats and review the resulting links.
 
-## Remaining Phase 3 integration work
-- Build a transactional repository that constructs candidates from validated posted GL and statement rows.
-- Integrate the policy with conditional DAO writes and audit outcomes.
-- Extend UI with auto-matched, suggested, ambiguous and unmatched counts plus a review trail.
-- Ensure statement/SMS/UPI evidence joins the same event without creating a second voucher.
-- Add integration tests for retries, races, reversal/unmatch and duplicate imports.
-- Validate with a real phone-imported statement before enabling unattended linking by default.
+## Remaining verification before merge
+- Add/confirm repository-level Room tests for concurrent retries, duplicate imports, and reversal/correction unmatching.
+- Confirm reversal/correction services release statement links for every affected entry, including correction chains.
+- Validate using a real phone-imported statement before treating the feature as production-proven. The action remains explicit and user-triggered; it is not a background/unattended matcher.
