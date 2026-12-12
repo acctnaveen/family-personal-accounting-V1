@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -37,8 +38,6 @@ import com.acctnaveen.familyaccounting.domain.reporting.MoneyInflowCalculator
 import com.acctnaveen.familyaccounting.domain.reporting.MoneyInflowReport
 import com.acctnaveen.familyaccounting.domain.reporting.MoneyInflowCategory
 import com.acctnaveen.familyaccounting.domain.reporting.MoneyOutflowCategory
-import com.acctnaveen.familyaccounting.domain.reporting.MoneyInflowTransaction
-import com.acctnaveen.familyaccounting.domain.reporting.MoneyOutflowTransaction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -169,7 +168,13 @@ fun MoneyOutflowAnalysisScreen(refreshKey: Int = 0) {
                 )
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(monthRows, key = { it.key }) { month ->
-                        Card(Modifier.clickable { selectedMonth = month.key; expandedSection = null }) {
+                        Card(
+                            modifier = Modifier.clickable { selectedMonth = month.key; expandedSection = null },
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (selectedMonth == month.key) MaterialTheme.colorScheme.primaryContainer
+                                else MaterialTheme.colorScheme.surfaceVariant
+                            )
+                        ) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 Text(month.label, style = MaterialTheme.typography.titleMedium)
                                 Text("In  ${formatMoney(month.inflow)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
