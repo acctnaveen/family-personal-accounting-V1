@@ -10,7 +10,7 @@ This phase upgrades the existing personal/family accounting system. It does not 
 - Posted GL is the authoritative accounting source.
 - Voucher posting is centralized in `VoucherPostingService.postVoucherInTransaction`.
 - Bank statement rows, SMS drafts and posted vouchers are currently persisted separately.
-- Existing safeguards include `GeneralLedgerIntegrityValidator`, `DatabaseIntegrityAuditor`, `BankReconciliationRepository`, `BankStatementAutoMatcher` and `SmsCrossChannelDuplicateMatcher`.
+- Existing safeguards include `GeneralLedgerIntegrityValidator`, `DatabaseIntegrityAuditor`, `BankReconciliationRepository`, `BankStatementAutoMatcher`, `SmsCrossChannelDuplicateMatcher` and the voucher-linked reversal/correction side-effect coordinator.
 - Existing matching logic is split across ingestion paths. The Phase 1 gap is a common event identity/read model and end-to-end audit/reconciliation orchestration, not absence of all matching code.
 
 ## New deterministic financial-event graph
