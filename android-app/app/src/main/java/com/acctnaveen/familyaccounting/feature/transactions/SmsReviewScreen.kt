@@ -1715,6 +1715,10 @@ private fun SmsDraftCard(
     }.orEmpty()
     var assistantConfirmedTargets by remember(
         draft.draftId,
+        draft.eventKind,
+        draft.suggestedPurpose,
+        direction,
+        needsPurposeConfirmation,
         editedTransactionDate,
         editedAmountPaise,
         editedNarration,
@@ -1739,6 +1743,7 @@ private fun SmsDraftCard(
         suggestedPurpose = draft.suggestedPurpose,
         manualLedgersDistinct = manualDebitLedgerId != manualCreditLedgerId,
         confirmedTargets = assistantConfirmedTargets,
+        purposeAlreadyConfirmed = draft.confirmedPurpose != null,
         purposeConfirmationRequired = needsPurposeConfirmation,
         bankLedgerSelected = selectedBankLedgerId.isNotBlank(),
         categoryLedgerSelected = selectedCategoryLedgerId.isNotBlank(),
