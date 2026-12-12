@@ -3,6 +3,7 @@ package com.acctnaveen.familyaccounting.feature.transactions
 
 import androidx.activity.compose.BackHandler
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.Arrangement
@@ -1483,6 +1484,7 @@ fun SmsReviewScreen() {
 }
 
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 private fun SmsDraftCard(
     draft: DraftTransactionEntity,
     allPostableLedgers: List<LedgerEntity>,
