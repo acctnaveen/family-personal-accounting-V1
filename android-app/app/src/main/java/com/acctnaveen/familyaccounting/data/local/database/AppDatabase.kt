@@ -440,28 +440,26 @@ abstract class AppDatabase : RoomDatabase() {
                 // payments and unrelated reversals remain unchanged.
                 database.execSQL(
                     """
+                    WITH RECURSIVE baseline_entries(voucherId, sourceType) AS (
+                        SELECT voucherId, sourceType
+                        FROM journal_entries
+                        WHERE sourceType IN ('OPENING_BALANCE', 'YEAR_END_CLOSE')
+                        UNION
+                        SELECT child.voucherId, baseline.sourceType
+                        FROM journal_entries AS child
+                        INNER JOIN baseline_entries AS baseline
+                            ON COALESCE(child.reversalOfVoucherId, child.correctsVoucherId) = baseline.voucherId
+                        WHERE child.sourceType = 'VOUCHER'
+                    )
                     UPDATE journal_entries
                     SET sourceType = (
-                        SELECT original_entry.sourceType
-                        FROM journal_entries AS original_entry
-                        WHERE original_entry.voucherId = COALESCE(
-                            journal_entries.reversalOfVoucherId,
-                            journal_entries.correctsVoucherId
-                        )
-                          AND original_entry.sourceType IN ('OPENING_BALANCE', 'YEAR_END_CLOSE')
+                        SELECT baseline.sourceType
+                        FROM baseline_entries AS baseline
+                        WHERE baseline.voucherId = journal_entries.voucherId
                         LIMIT 1
                     )
                     WHERE sourceType = 'VOUCHER'
-                      AND COALESCE(reversalOfVoucherId, correctsVoucherId) IS NOT NULL
-                      AND EXISTS (
-                          SELECT 1
-                          FROM journal_entries AS original_entry
-                          WHERE original_entry.voucherId = COALESCE(
-                              journal_entries.reversalOfVoucherId,
-                              journal_entries.correctsVoucherId
-                          )
-                            AND original_entry.sourceType IN ('OPENING_BALANCE', 'YEAR_END_CLOSE')
-                      )
+                      AND voucherId IN (SELECT voucherId FROM baseline_entries)
                     """.trimIndent()
                 )
             }
