@@ -38,6 +38,9 @@ object SmsVoucherAssistantGuide {
         purposeConfirmationRequired: Boolean,
         bankLedgerSelected: Boolean,
         categoryLedgerSelected: Boolean,
+        cardExpenseLedgerSelected: Boolean = false,
+        requiresBankLedger: Boolean = true,
+        isCardPurchaseWorkflow: Boolean = false,
         amountValid: Boolean,
         dateValid: Boolean,
         narrationValid: Boolean,
@@ -54,12 +57,15 @@ object SmsVoucherAssistantGuide {
         val nonPostable = kind in nonPostableKinds || flow in setOf("REMINDER", "INFO", "UNKNOWN")
         val purposeComplete = !purposeConfirmationRequired || selectedPurpose.isNotBlank()
         val detailsComplete = amountValid && dateValid && narrationValid
-        val bankComplete = manualMapping || bankLedgerSelected
+        val bankComplete = !requiresBankLedger || manualMapping || bankLedgerSelected
         val categoryComplete = if (manualMapping) {
             manualDebitSelected && manualCreditSelected && purposeComplete
+        } else if (isCardPurchaseWorkflow) {
+            categoryLedgerSelected && cardExpenseLedgerSelected && purposeComplete
         } else {
             categoryLedgerSelected && purposeComplete
         }
+        val requiresLinkedWorkflow = selectedPurpose in setOf("OWN_ACCOUNT_TRANSFER", "REFUND", "REVERSAL", "OTHER")
         val splitComplete = !isEmiWorkflow || emiSplitMatches
 
         val steps = listOf(
@@ -119,7 +125,7 @@ object SmsVoucherAssistantGuide {
 
         val next = steps.firstOrNull { !it.complete }?.target ?: SmsAssistantTarget.PREVIEW
         val ready = detailsComplete && purposeComplete && bankComplete && categoryComplete && splitComplete &&
-            (flow == "DEBIT" || flow == "CREDIT" || manualMapping)
+            !requiresLinkedWorkflow && (flow == "DEBIT" || flow == "CREDIT" || manualMapping || isCardPurchaseWorkflow)
         if (ready) {
             return SmsAssistantGuidance(
                 SmsAssistantSeverity.READY,
@@ -142,6 +148,12 @@ object SmsVoucherAssistantGuide {
                 !bankComplete -> "Select or create the correct bank / cash ledger. You can keep reviewing this draft even when the SMS bank name is unfamiliar."
                 !categoryComplete -> "Select or create the correct posting ledger. You can change the suggestion at any time."
                 !splitComplete -> "The EMI principal, interest and charges must add up exactly to the SMS amount. Use the lender statement; do not estimate the split."
+                requiresLinkedWorkflow -> when (selectedPurpose) {
+                    "OWN_ACCOUNT_TRANSFER" -> "Match both bank SMS messages and confirm the pair. The two movements must create one Contra voucher, not two expenses."
+                    "REFUND", "REVERSAL" -> "Find and match the original voucher before posting this refund or reversal."
+                    else -> "This purpose needs manual review. Do not create an ordinary payment or receipt voucher from an unclear event."
+                }
+                isCardPurchaseWorkflow && !cardExpenseLedgerSelected -> "Select the expense category for this card purchase. The card liability is not a bank account."
                 else -> "Complete the highlighted review step, then continue to the voucher preview."
             },
             next,
