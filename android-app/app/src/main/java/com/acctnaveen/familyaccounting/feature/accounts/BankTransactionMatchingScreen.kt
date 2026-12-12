@@ -174,7 +174,7 @@ fun BankTransactionMatchingScreen(
                                     append(" Ambiguous rows: ${outcome.ambiguousCount}; conflicting entries: ${outcome.conflictingEntryCount}.")
                                 }
                                 if (outcome.manualReviewCount > 0) {
-                                    append(" ${outcome.manualReviewCount} candidate(s) need manual review.")
+                                    append(" ${outcome.manualReviewCount} statement row(s) remain for manual review.")
                                 }
                                 if (outcome.integrityIssueCount > 0) {
                                     append(" ${outcome.integrityIssueCount} invalid journal group(s) were excluded.")
