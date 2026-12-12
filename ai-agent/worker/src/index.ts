@@ -1,7 +1,25 @@
+interface DurableObjectId {}
+interface DurableObjectStub {
+  fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
+}
+interface DurableObjectNamespace {
+  idFromName(name: string): DurableObjectId;
+  get(id: DurableObjectId): DurableObjectStub;
+}
+interface DurableObjectStorage {
+  get<T>(key: string): Promise<T | undefined>;
+  put<T>(key: string, value: T): Promise<void>;
+}
+interface DurableObjectState {
+  storage: DurableObjectStorage;
+  blockConcurrencyWhile<T>(callback: () => Promise<T>): Promise<T>;
+}
+
 export interface Env {
   OPENAI_API_KEY: string;
   OPENAI_MODEL?: string;
   AI_AGENT_ACCESS_TOKEN: string;
+  RATE_LIMITER: DurableObjectNamespace;
   ALLOWED_ORIGIN?: string;
 }
 
@@ -35,6 +53,47 @@ function cors(response: Response, origin: string, allowedOrigin: string): Respon
   return new Response(response.body, { status: response.status, headers });
 }
 
+/**
+ * Durable per-client request budget. The current pilot identity combines the
+ * authenticated token and source IP; production will replace this with a
+ * unique server-issued installation identity.
+ */
+export class AiRateLimiter {
+  constructor(private readonly state: DurableObjectState) {}
+
+  async fetch(request: Request): Promise<Response> {
+    if (new URL(request.url).pathname !== "/consume" || request.method !== "POST") {
+      return json({ error: "Not found" }, 404);
+    }
+    return this.state.blockConcurrencyWhile(async () => {
+      const now = Date.now();
+      const minute = Math.floor(now / 60_000);
+      const day = Math.floor(now / 86_400_000);
+      const minuteKey = `minute:${minute}`;
+      const dayKey = `day:${day}`;
+      const minuteCount = (await this.state.storage.get<number>(minuteKey)) ?? 0;
+      const dayCount = (await this.state.storage.get<number>(dayKey)) ?? 0;
+      if (minuteCount >= 20 || dayCount >= 300) {
+        return json({
+          error: "AI usage limit reached. Please retry later.",
+          limit: minuteCount >= 20 ? "per-minute" : "daily"
+        }, 429);
+      }
+      await this.state.storage.put(minuteKey, minuteCount + 1);
+      await this.state.storage.put(dayKey, dayCount + 1);
+      return json({ allowed: true });
+    });
+  }
+}
+
+async function rateLimitIdentity(token: string, ip: string): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(`${token}:${ip}`)
+  );
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
 const SYSTEM_INSTRUCTIONS = `
 You are the AI Accounting Assistant inside Family Personal Accounting, a personal/family double-entry bookkeeping app.
 Help explain SMS, draft vouchers, ledger choices, reconciliation, reports, app diagnostics and audit findings.
@@ -66,6 +125,17 @@ export default {
     const auth = request.headers.get("authorization") ?? "";
     if (auth !== `Bearer ${env.AI_AGENT_ACCESS_TOKEN}`) {
       return cors(json({ error: "Unauthorized" }, 401), origin, allowedOrigin);
+    }
+    if (!env.RATE_LIMITER) {
+      return cors(json({ error: "AI usage controls are not configured" }, 503), origin, allowedOrigin);
+    }
+    const sourceIp = request.headers.get("cf-connecting-ip") ??
+      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+    const identity = await rateLimitIdentity(env.AI_AGENT_ACCESS_TOKEN, sourceIp);
+    const limiterId = env.RATE_LIMITER.idFromName(identity);
+    const limiterResponse = await env.RATE_LIMITER.get(limiterId).fetch("https://rate-limit/consume", { method: "POST" });
+    if (!limiterResponse.ok) {
+      return cors(json({ error: "AI usage limit reached. Please retry later." }, limiterResponse.status), origin, allowedOrigin);
     }
     let rawBody: string;
     try { rawBody = await request.text(); }
