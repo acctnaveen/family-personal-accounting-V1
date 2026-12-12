@@ -84,18 +84,30 @@ class FinancialEventGraphBuilder(
         }
 
         val candidates = mutableListOf<Pair<Int, Int>>()
-        for (left in evidence.indices) {
-            for (right in left + 1 until evidence.size) {
+        // Index by the strongest shared identity first. Sort each small bucket
+        // by date and stop scanning as soon as the allowed time window is passed;
+        // importing a long SMS history therefore avoids an all-records O(n²) scan.
+        val candidateBuckets = evidence.indices.mapNotNull { index ->
+            val item = evidence[index]
+            val reference = normalizeReference(item.transactionReference) ?: return@mapNotNull null
+            Triple(reference, item.amountPaise, item.direction) to index
+        }.groupBy({ it.first }, { it.second })
+
+        candidateBuckets.values.forEach { bucket ->
+            val sorted = bucket.sortedBy { evidence[it].occurredAt }
+            for (leftPosition in sorted.indices) {
+                val left = sorted[leftPosition]
                 val a = evidence[left]
-                val b = evidence[right]
-                if (a.source == b.source) continue
-                if (a.amountPaise != b.amountPaise || a.direction != b.direction) continue
-                if (absoluteDifference(a.occurredAt, b.occurredAt) > dateToleranceMillis) continue
-                val refA = normalizeReference(a.transactionReference)
-                val refB = normalizeReference(b.transactionReference)
-                if (refA == null || refA != refB) continue
-                if (a.accountKey != null && b.accountKey != null && normalizeAccount(a.accountKey) != normalizeAccount(b.accountKey)) continue
-                candidates += left to right
+                for (rightPosition in leftPosition + 1 until sorted.size) {
+                    val right = sorted[rightPosition]
+                    val b = evidence[right]
+                    if (b.occurredAt - a.occurredAt > dateToleranceMillis) break
+                    if (a.source == b.source) continue
+                    if (a.accountKey != null && b.accountKey != null &&
+                        normalizeAccount(a.accountKey) != normalizeAccount(b.accountKey)
+                    ) continue
+                    candidates += left to right
+                }
             }
         }
 
