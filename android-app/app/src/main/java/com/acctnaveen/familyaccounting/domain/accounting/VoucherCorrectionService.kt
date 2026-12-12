@@ -249,6 +249,10 @@ class VoucherCorrectionService(
                 // Learn only a real category-ledger correction on a previously posted SMS
                 // draft. Narration-only edits, non-SMS vouchers and split/ambiguous categories
                 // are not training signals.
+                val bankLedgerIds = database.bankAccountDao().getAllForLookup()
+                    .mapNotNull { it.ledgerId }.toSet() +
+                    allLedgers.filter { it.accountSubType.equals("BANK", ignoreCase = true) }
+                        .map { it.ledgerId }.toSet()
                 linkedSmsDrafts.forEach { draft ->
                     val purpose = draft.confirmedPurpose
                         ?: draft.suggestedPurpose.takeIf { !draft.requiresPurposeConfirmation }
@@ -273,6 +277,7 @@ class VoucherCorrectionService(
 
                     val ledgerById = allLedgers.associateBy { it.ledgerId }
                     val oldCategoryIds = originalLines
+                        .filter { it.ledgerId !in bankLedgerIds }
                         .filter { ledgerById[it.ledgerId]?.accountType.equals(categoryType, ignoreCase = true) }
                         .map { it.ledgerId }.distinct()
                     val newCategoryIds = replacementLines
