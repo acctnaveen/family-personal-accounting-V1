@@ -49,11 +49,13 @@ object SmsVoucherAssistantGuide {
         postingError: String = "",
         cardExpenseLedgerSelected: Boolean = false,
         requiresBankLedger: Boolean = true,
-        isCardPurchaseWorkflow: Boolean = false
+        isCardPurchaseWorkflow: Boolean = false,
+        suggestedPurpose: String = ""
     ): SmsAssistantGuidance {
         val kind = eventKind.trim().uppercase()
         val flow = direction.trim().uppercase()
         val selectedPurpose = purpose.trim().uppercase()
+        val effectivePurpose = suggestedPurpose.ifBlank { purpose }.trim().uppercase()
         val nonPostable = kind in nonPostableKinds || flow in setOf("REMINDER", "INFO", "UNKNOWN")
         val purposeComplete = !purposeConfirmationRequired || selectedPurpose.isNotBlank()
         val detailsComplete = amountValid && dateValid && narrationValid
@@ -65,7 +67,7 @@ object SmsVoucherAssistantGuide {
         } else {
             categoryLedgerSelected && purposeComplete
         }
-        val requiresLinkedWorkflow = selectedPurpose in setOf("OWN_ACCOUNT_TRANSFER", "REFUND", "REVERSAL", "OTHER") ||
+        val requiresLinkedWorkflow = effectivePurpose in setOf("OWN_ACCOUNT_TRANSFER", "REFUND", "REVERSAL", "OTHER") ||
             kind in setOf("REFUND", "REVERSAL", "TRANSFER")
         val splitComplete = !isEmiWorkflow || emiSplitMatches
 
@@ -147,7 +149,7 @@ object SmsVoucherAssistantGuide {
                 !dateValid -> "Correct the transaction date. Use the actual transaction date from the SMS or statement."
                 !narrationValid -> "Add a short, meaningful narration before continuing."
                 !purposeComplete -> "Please confirm the transaction purpose. The SMS direction or UPI ID alone cannot prove whether this is a loan, expense or gift."
-                requiresLinkedWorkflow -> when (selectedPurpose) {
+                requiresLinkedWorkflow -> when (effectivePurpose) {
                     "OWN_ACCOUNT_TRANSFER" -> "Match both bank SMS messages and confirm the pair. The two movements must create one Contra voucher, not two expenses."
                     "REFUND", "REVERSAL" -> "Find and match the original voucher before posting this refund or reversal."
                     else -> "This purpose needs manual review. Do not create an ordinary payment or receipt voucher from an unclear event."
