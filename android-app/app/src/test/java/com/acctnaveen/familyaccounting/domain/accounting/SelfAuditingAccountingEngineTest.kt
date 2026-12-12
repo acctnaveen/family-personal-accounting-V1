@@ -80,6 +80,31 @@ class SelfAuditingAccountingEngineTest {
     }
 
     @Test
+    fun matchedStatementAmountMustEqualSignedBankLedgerMovement() {
+        val result = SelfAuditingAccountingEngine.inspect(
+            input(
+                statements = listOf(StatementAuditEvidence("row-1", "bank-1", 1_800_000_000_000L, 10_000L, "DEBIT", "MATCHED", "entry-1")),
+                entries = setOf("entry-1"),
+                entryLedgers = mapOf("entry-1" to setOf("bank-1")),
+                movements = mapOf("entry-1|bank-1" to -9_999L)
+            )
+        )
+        assertTrue(result.findings.any { it.code == "STATEMENT_MATCH_AMOUNT_OR_DIRECTION_MISMATCH" })
+    }
+
+    @Test
+    fun postedDraftVoucherMustHaveJournalEntry() {
+        val result = SelfAuditingAccountingEngine.inspect(
+            input(
+                drafts = listOf(PostedDraftAuditEvidence("draft-1", "POSTED", "voucher-1")),
+                vouchers = setOf("voucher-1"),
+                vouchersWithEntries = emptySet()
+            )
+        )
+        assertTrue(result.findings.any { it.code == "POSTED_DRAFT_WITHOUT_VOUCHER" })
+    }
+
+    @Test
     fun invalidStatementAmountOrDirectionIsRejected() {
         val result = SelfAuditingAccountingEngine.inspect(
             input(statements = listOf(StatementAuditEvidence("row-1", "bank-1", 1_800_000_000_000L, 0L, "UNKNOWN", "IMPORTED", null)))
