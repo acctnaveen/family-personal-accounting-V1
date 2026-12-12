@@ -180,7 +180,7 @@ object SmsVoucherAssistantGuide {
                 SmsAssistantTarget.PURPOSE
             listOf("bank", "account", "cash ledger").any({ value.contains(it) }) ->
                 SmsAssistantTarget.BANK
-            listOf("ledger", "category", "debit", "credit", "balance", "posting").any({ value.contains(it) }) ->
+            listOf("ledger", "category", "debit", "credit", "balance", "posting", "principal", "interest", "charges", "split", "unbalanced", "difference", "mismatch").any({ value.contains(it) }) ->
                 SmsAssistantTarget.CATEGORY
             else -> SmsAssistantTarget.PREVIEW
         }
