@@ -457,9 +457,6 @@ abstract class AppDatabase : RoomDatabase() {
                     )
                     """.trimIndent()
                 )
-                database.execSQL("CREATE INDEX IF NOT EXISTS index_transaction_learning_feedback_merchantKey_direction_createdAt ON transaction_learning_feedback(merchantKey, direction, createdAt)")
-                database.execSQL("CREATE INDEX IF NOT EXISTS index_transaction_learning_feedback_draftId ON transaction_learning_feedback(draftId)")
-                database.execSQL("CREATE INDEX IF NOT EXISTS index_transaction_learning_feedback_selectedLedgerId ON transaction_learning_feedback(selectedLedgerId)")
             }
         }
 
