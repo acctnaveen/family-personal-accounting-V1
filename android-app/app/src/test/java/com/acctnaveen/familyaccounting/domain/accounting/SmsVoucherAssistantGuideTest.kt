@@ -18,6 +18,9 @@ class SmsVoucherAssistantGuideTest {
         emi: Boolean = false,
         split: Boolean = true,
         manual: Boolean = false,
+        card: Boolean = false,
+        cardExpense: Boolean = false,
+        requiresBank: Boolean = true,
         dr: Boolean = false,
         cr: Boolean = false,
         error: String = ""
@@ -74,3 +77,17 @@ class SmsVoucherAssistantGuideTest {
         assertEquals(SmsAssistantTarget.DETAILS, SmsVoucherAssistantGuide.targetForError("Amount must be positive"))
     }
 }
+
+    @Test fun cardPurchaseDoesNotAskForBankLedgerButRequiresExpenseAndCardLedgers() {
+        val missingExpense = evaluate(card = true, bank = false, category = true, cardExpense = false, requiresBank = false)
+        assertEquals(SmsAssistantTarget.CATEGORY, missingExpense.nextTarget)
+        assertTrue(missingExpense.explanation.contains("expense category"))
+        val ready = evaluate(card = true, bank = false, category = true, cardExpense = true, requiresBank = false)
+        assertEquals(SmsAssistantSeverity.READY, ready.severity)
+    }
+
+    @Test fun ownAccountTransferRequiresLinkedContraReview() {
+        val result = evaluate(purpose = "OWN_ACCOUNT_TRANSFER")
+        assertEquals(SmsAssistantSeverity.ACTION_REQUIRED, result.severity)
+        assertTrue(result.explanation.contains("one Contra voucher"))
+    }
