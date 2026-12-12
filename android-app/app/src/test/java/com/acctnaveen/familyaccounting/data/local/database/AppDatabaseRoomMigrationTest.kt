@@ -374,7 +374,13 @@ class AppDatabaseRoomMigrationTest {
             .allowMainThreadQueries()
             .build()
 
-        assertEquals(1, migrated.openHelper.writableDatabase.query(
+        val migratedDatabase = try {
+            migrated.openHelper.writableDatabase
+        } catch (exception: Exception) {
+            println("PHASE4_ROOM_MIGRATION_FAILURE: ${exception.message}")
+            throw exception
+        }
+        assertEquals(1, migratedDatabase.query(
             "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='transaction_learning_feedback'"
         ).use { cursor -> cursor.moveToFirst(); cursor.getInt(0) })
         migrated.transactionLearningFeedbackDao().insert(
