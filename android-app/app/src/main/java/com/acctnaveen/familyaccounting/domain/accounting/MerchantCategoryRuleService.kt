@@ -3,6 +3,7 @@ package com.acctnaveen.familyaccounting.domain.accounting
 import androidx.room.withTransaction
 import com.acctnaveen.familyaccounting.data.local.database.AppDatabase
 import com.acctnaveen.familyaccounting.data.local.entity.MerchantCategoryRuleEntity
+import com.acctnaveen.familyaccounting.data.local.entity.TransactionLearningFeedbackEntity
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import java.util.UUID
@@ -68,6 +69,23 @@ class MerchantCategoryRuleService {
                     updatedAt = System.currentTimeMillis()
                 )
                 dao.insert(rule)
+                // Only an explicit user save is learning feedback. Unreviewed suggestions,
+                // background parsing and merely posting an old draft are not training signals.
+                database.transactionLearningFeedbackDao().insert(
+                    TransactionLearningFeedbackEntity(
+                        feedbackId = UUID.randomUUID().toString(),
+                        draftId = null,
+                        voucherId = null,
+                        merchantKey = merchantKey,
+                        merchantDisplayName = merchantName.trim(),
+                        direction = normalizedDirection,
+                        purpose = normalizedPurpose,
+                        originalSuggestedLedgerId = existing?.categoryLedgerId,
+                        selectedLedgerId = categoryLedgerId,
+                        outcome = if (existing != null && existing.categoryLedgerId != categoryLedgerId) "CORRECTED" else "CONFIRMED",
+                        sourceType = "EXPLICIT_RULE_SAVE"
+                    )
+                )
                 MerchantRuleResult(true, "Automation saved for " + merchantName + ": " +
                     normalizedPurpose + " and " + ledger.ledgerName + ".", rule)
             }
@@ -87,17 +105,25 @@ class MerchantCategoryRuleService {
         val key = merchantName?.let(::normalizeMerchant).orEmpty()
         val normalizedDirection = direction.trim().uppercase(Locale.ROOT)
         if (key.isBlank() || normalizedDirection !in setOf("DEBIT", "CREDIT")) return null
-        val enabledRules = database.merchantCategoryRuleDao()
-            .getRulesForMerchantDirection(key, normalizedDirection)
-            .filter { it.isEnabled }
         val requestedPurpose = purpose?.trim()?.uppercase(Locale.ROOT).orEmpty()
-        val rule = if (requestedPurpose.isNotBlank() && requestedPurpose != "UNKNOWN") {
-            enabledRules.singleOrNull { it.purpose.equals(requestedPurpose, ignoreCase = true) }
-        } else {
-            // Never guess when the same person/merchant has multiple approved
-            // purposes for the same money direction.
-            enabledRules.singleOrNull()
-        } ?: return null
+        val enabledRules = database.merchantCategoryRuleDao().getEnabledRulesOnce()
+            .filter { it.isEnabled && it.direction.equals(normalizedDirection, ignoreCase = true) }
+            .filter { requestedPurpose.isBlank() || requestedPurpose == "UNKNOWN" || it.purpose.equals(requestedPurpose, ignoreCase = true) }
+        val exact = enabledRules.filter { it.merchantKey == key }
+        val rule = when {
+            exact.size == 1 -> exact.single()
+            exact.size > 1 -> return null
+            else -> {
+                // Bank/UPI narration may append terminal, city or channel text.
+                // Strong multi-token similarity is review-only; ambiguous matches stay manual.
+                val candidates = enabledRules.map { it to TransactionIntelligenceEngine.merchantSimilarity(key, it.merchantKey) }
+                    .filter { it.second >= 0.78 }
+                    .sortedByDescending { it.second }
+                val best = candidates.firstOrNull() ?: return null
+                if (candidates.count { kotlin.math.abs(it.second - best.second) < 0.0001 } != 1) return null
+                best.first
+            }
+        }
         val ledger = database.ledgerDao().getById(rule.categoryLedgerId) ?: return null
         val allLedgers = database.ledgerDao().getAll()
         if (!ledger.isActive || ledger.ledgerId in allLedgers.mapNotNull { it.parentLedgerId }.toSet()) return null
