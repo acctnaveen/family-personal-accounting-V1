@@ -82,7 +82,7 @@ object SmsVoucherAssistantGuide {
         val purposeComplete = purposeFieldsComplete &&
             (!purposeConfirmationRequired || purposeAlreadyConfirmed || SmsAssistantTarget.PURPOSE in confirmedTargets)
         val bankComplete = bankFieldsComplete &&
-            (!requiresBankLedger || SmsAssistantTarget.BANK in confirmedTargets)
+            (!requiresBankLedger || manualMapping || SmsAssistantTarget.BANK in confirmedTargets)
         val categoryComplete = categoryReady && SmsAssistantTarget.CATEGORY in confirmedTargets
 
         val steps = listOf(
@@ -106,7 +106,7 @@ object SmsVoucherAssistantGuide {
                 "Select the bank / cash account",
                 "Choose the account that actually received or paid the money. Do not rely on the bank name alone.",
                 complete = bankComplete,
-                readyForConfirmation = requiresBankLedger && bankFieldsComplete && !bankComplete
+                readyForConfirmation = requiresBankLedger && !manualMapping && bankFieldsComplete && !bankComplete
             ),
             SmsAssistantStep(
                 SmsAssistantTarget.CATEGORY,
@@ -175,9 +175,9 @@ object SmsVoucherAssistantGuide {
                 !dateValid -> "Correct the transaction date. Use the actual transaction date from the SMS or statement."
                 !narrationValid -> "Add a short, meaningful narration before continuing."
                 !purposeFieldsComplete -> "Please select the transaction purpose. The SMS direction or UPI ID alone cannot prove whether this is a loan, expense or gift."
+                needsManualMapping -> "This SMS direction or purpose is unclear. Enable manual Dr / Cr mapping, select two different ledgers, and review the entry. You can still use this draft; the assistant will not guess the accounting treatment."
                 !detailsComplete && detailsFieldsComplete -> "Do the amount, date and narration match the original SMS? Confirm Yes to continue, or No to edit these details."
                 !purposeComplete && purposeFieldsComplete -> "Is the selected transaction purpose correct? Confirm Yes to continue, or No to change the purpose."
-                needsManualMapping -> "This SMS direction or purpose is unclear. Enable manual Dr / Cr mapping, select two different ledgers, and review the entry. You can still use this draft; the assistant will not guess the accounting treatment."
                 requiresLinkedWorkflow -> when (effectivePurpose) {
                     "OWN_ACCOUNT_TRANSFER" -> "Go back to the SMS inbox and confirm the matching bank messages. The two movements must create one Contra voucher, not two expenses."
                     "REFUND", "REVERSAL" -> "Find and match the original voucher before posting this refund or reversal."
