@@ -99,6 +99,23 @@ class AutonomousBankReconciliationRepositoryTest {
     }
 
     @Test
+    fun openingBalanceEntryIsNeverMatchedToAnExternalStatementMovement() = runBlocking {
+        insertPostedPayment(
+            "entry-opening",
+            "voucher-opening",
+            "UTR123456",
+            5_000L,
+            sourceType = "OPENING_BALANCE"
+        )
+        insertStatement("row-1", "UTR123456", 5_000L)
+
+        val outcome = repository().matchExactReferences("bank")
+
+        assertEquals(0, outcome.matchedCount)
+        assertEquals("IMPORTED", database.bankStatementTransactionDao().getById("row-1")!!.status)
+    }
+
+    @Test
     fun twoStatementRowsCannotConsumeTheSamePostedBankMovement() = runBlocking {
         insertPostedPayment("entry-1", "voucher-1", "UTR123456", 5_000L)
         insertStatement("row-1", "UTR123456", 5_000L)
@@ -120,7 +137,8 @@ class AutonomousBankReconciliationRepositoryTest {
         entryId: String,
         voucherId: String,
         reference: String,
-        bankCreditPaise: Long
+        bankCreditPaise: Long,
+        sourceType: String = "VOUCHER"
     ) {
         database.voucherDao().insert(
             VoucherEntity(
@@ -138,7 +156,7 @@ class AutonomousBankReconciliationRepositoryTest {
                 voucherId = voucherId,
                 postingDate = POSTING_DATE,
                 financialYearId = "FY-2026",
-                sourceType = "VOUCHER"
+                sourceType = sourceType
             )
         )
         database.journalLineDao().insertAll(
