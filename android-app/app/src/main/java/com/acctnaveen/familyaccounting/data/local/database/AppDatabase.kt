@@ -63,7 +63,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
         CreditCardStatementEntity::class,
         CreditCardPaymentAllocationEntity::class
     ],
-    version = 28,
+    version = 29,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -424,6 +424,43 @@ abstract class AppDatabase : RoomDatabase() {
                                 REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(
                                     TRIM(v.voucherType), ' ', ''), '-', ''), '_', ''), '.', ''), '/', ''), ':', '')
                             ) = 'OPENINGBALANCE'
+                      )
+                    """.trimIndent()
+                )
+            }
+        }
+
+        val MIGRATION_28_29 = object : Migration(28, 29) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                // Older opening-balance corrections created a REVERSAL voucher
+                // whose journal sourceType inherited the then-default VOUCHER.
+                // The reversal/correction links are stable and point to the
+                // original voucher, whose sourceType was repaired in 27->28.
+                // Propagate only known balance-sheet baseline origins; ordinary
+                // payments and unrelated reversals remain unchanged.
+                database.execSQL(
+                    """
+                    UPDATE journal_entries
+                    SET sourceType = (
+                        SELECT original_entry.sourceType
+                        FROM journal_entries AS original_entry
+                        WHERE original_entry.voucherId = COALESCE(
+                            journal_entries.reversalOfVoucherId,
+                            journal_entries.correctsVoucherId
+                        )
+                          AND original_entry.sourceType IN ('OPENING_BALANCE', 'YEAR_END_CLOSE')
+                        LIMIT 1
+                    )
+                    WHERE sourceType = 'VOUCHER'
+                      AND COALESCE(reversalOfVoucherId, correctsVoucherId) IS NOT NULL
+                      AND EXISTS (
+                          SELECT 1
+                          FROM journal_entries AS original_entry
+                          WHERE original_entry.voucherId = COALESCE(
+                              journal_entries.reversalOfVoucherId,
+                              journal_entries.correctsVoucherId
+                          )
+                            AND original_entry.sourceType IN ('OPENING_BALANCE', 'YEAR_END_CLOSE')
                       )
                     """.trimIndent()
                 )
