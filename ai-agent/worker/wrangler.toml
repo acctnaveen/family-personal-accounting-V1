@@ -1,0 +1,10 @@
+name = "family-accounting-ai-agent"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+[vars]
+OPENAI_MODEL = "gpt-5-mini"
+# Set ALLOWED_ORIGIN only if you add a browser-based admin client.
+# Keep secrets out of this file. Configure OPENAI_API_KEY and AI_AGENT_ACCESS_TOKEN
+# with: npx wrangler secret put OPENAI_API_KEY
+#       npx wrangler secret put AI_AGENT_ACCESS_TOKEN
