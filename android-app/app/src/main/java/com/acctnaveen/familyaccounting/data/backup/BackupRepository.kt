@@ -47,7 +47,8 @@ class BackupRepository(context: Context) {
         val financialYearCount: Int = 0,
         val financialScheduleCount: Int = 0,
         val creditCardStatementCount: Int = 0,
-        val creditCardPaymentAllocationCount: Int = 0
+        val creditCardPaymentAllocationCount: Int = 0,
+        val transactionLearningFeedbackCount: Int = 0
     )
 
     data class BackupRestoreResult(
@@ -68,7 +69,8 @@ class BackupRepository(context: Context) {
         val financialYearCount: Int = 0,
         val financialScheduleCount: Int = 0,
         val creditCardStatementCount: Int = 0,
-        val creditCardPaymentAllocationCount: Int = 0
+        val creditCardPaymentAllocationCount: Int = 0,
+        val transactionLearningFeedbackCount: Int = 0
     )
 
     /**
@@ -153,7 +155,8 @@ class BackupRepository(context: Context) {
                 financialYearCount = model.financialYears.size,
                 financialScheduleCount = model.financialSchedules.size,
                 creditCardStatementCount = model.creditCardStatements.size,
-                creditCardPaymentAllocationCount = model.creditCardPaymentAllocations.size
+                creditCardPaymentAllocationCount = model.creditCardPaymentAllocations.size,
+                transactionLearningFeedbackCount = model.transactionLearningFeedback.size
             )
         }
 
@@ -374,7 +377,8 @@ class BackupRepository(context: Context) {
                 financialYearCount = model.financialYears.size,
                 financialScheduleCount = model.financialSchedules.size,
                 creditCardStatementCount = model.creditCardStatements.size,
-                creditCardPaymentAllocationCount = model.creditCardPaymentAllocations.size
+                creditCardPaymentAllocationCount = model.creditCardPaymentAllocations.size,
+                transactionLearningFeedbackCount = model.transactionLearningFeedback.size
             )
     }
 
