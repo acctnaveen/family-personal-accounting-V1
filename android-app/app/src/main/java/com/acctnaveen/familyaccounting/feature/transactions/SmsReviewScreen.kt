@@ -2790,7 +2790,7 @@ private fun SmsVoucherAssistantPanel(
             Button(
                 onClick = { onJump(guidance.nextTarget) },
                 modifier = Modifier.fillMaxWidth(),
-                enabled = guidance.severity != SmsAssistantSeverity.BLOCKED
+                enabled = true
             ) {
                 Text(
                     when (guidance.severity) {
