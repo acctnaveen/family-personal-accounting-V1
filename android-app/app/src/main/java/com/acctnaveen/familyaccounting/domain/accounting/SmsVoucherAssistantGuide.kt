@@ -190,7 +190,6 @@ object SmsVoucherAssistantGuide {
                 !splitComplete -> "The EMI principal, interest and charges must add up exactly to the SMS amount. Use the lender statement; do not estimate the split."
                 !categoryComplete && categoryReady -> "Are these the correct posting ledgers? Confirm Yes to continue, or No to change the ledger selection."
                 else -> "Complete the highlighted review step, then continue to the voucher preview."
-            }
             },
             next,
             steps
