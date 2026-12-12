@@ -1,0 +1,181 @@
+package com.acctnaveen.familyaccounting.domain.accounting
+
+import java.security.MessageDigest
+import java.util.Locale
+
+enum class FinancialEvidenceSource {
+    BANK_SMS,
+    UPI_SMS,
+    BANK_STATEMENT,
+    CARD_STATEMENT,
+    MANUAL_VOUCHER,
+    POSTED_VOUCHER
+}
+
+enum class FinancialMoneyDirection { DEBIT, CREDIT }
+
+data class FinancialEventEvidence(
+    val evidenceId: String,
+    val source: FinancialEvidenceSource,
+    val fingerprint: String?,
+    val transactionReference: String?,
+    val amountPaise: Long,
+    val direction: FinancialMoneyDirection,
+    val occurredAt: Long,
+    val accountKey: String? = null,
+    val postedVoucherId: String? = null
+)
+
+data class FinancialEvent(
+    val eventId: String,
+    val amountPaise: Long,
+    val direction: FinancialMoneyDirection,
+    val occurredAt: Long,
+    val normalizedReference: String?,
+    val evidence: List<FinancialEventEvidence>,
+    val postedVoucherIds: Set<String>,
+    val matchConfidence: Int,
+    val needsReview: Boolean
+) {
+    val sourceCount: Int get() = evidence.map { it.source }.distinct().size
+    val hasMultipleSources: Boolean get() = sourceCount > 1
+}
+
+data class FinancialEventGraphResult(
+    val events: List<FinancialEvent>,
+    val ambiguousEvidenceIds: Set<String>,
+    val unlinkedEvidenceIds: Set<String>
+)
+
+/**
+ * Builds a deterministic view of one real-world money movement from existing
+ * SMS, statement and voucher evidence. It does not mutate or post accounting
+ * data. Only a unique, reference-backed, amount/direction/date-compatible
+ * cross-source match is joined automatically.
+ */
+class FinancialEventGraphBuilder(
+    private val dateToleranceMillis: Long = DEFAULT_DATE_TOLERANCE_MILLIS
+) {
+    init {
+        require(dateToleranceMillis >= 0L)
+    }
+
+    fun build(evidence: List<FinancialEventEvidence>): FinancialEventGraphResult {
+        require(evidence.all { it.evidenceId.isNotBlank() }) { "Evidence IDs must not be blank." }
+        require(evidence.map { it.evidenceId }.distinct().size == evidence.size) {
+            "Evidence IDs must be unique in a graph snapshot."
+        }
+        require(evidence.all { it.amountPaise > 0L }) { "Evidence amounts must be positive paise values." }
+        require(evidence.all { it.occurredAt >= 0L }) { "Evidence dates must be valid epoch milliseconds." }
+
+        val parent = evidence.indices.toMutableList()
+        fun root(index: Int): Int {
+            var current = index
+            while (parent[current] != current) {
+                parent[current] = parent[parent[current]]
+                current = parent[current]
+            }
+            return current
+        }
+        fun union(first: Int, second: Int) {
+            val a = root(first)
+            val b = root(second)
+            if (a != b) parent[b] = a
+        }
+
+        val candidates = mutableListOf<Pair<Int, Int>>()
+        for (left in evidence.indices) {
+            for (right in left + 1 until evidence.size) {
+                val a = evidence[left]
+                val b = evidence[right]
+                if (a.source == b.source) continue
+                if (a.amountPaise != b.amountPaise || a.direction != b.direction) continue
+                if (absoluteDifference(a.occurredAt, b.occurredAt) > dateToleranceMillis) continue
+                val refA = normalizeReference(a.transactionReference)
+                val refB = normalizeReference(b.transactionReference)
+                if (refA == null || refA != refB) continue
+                if (a.accountKey != null && b.accountKey != null && normalizeAccount(a.accountKey) != normalizeAccount(b.accountKey)) continue
+                candidates += left to right
+            }
+        }
+
+        val neighbors = mutableMapOf<Int, MutableSet<Int>>()
+        candidates.forEach { (a, b) ->
+            neighbors.getOrPut(a) { linkedSetOf() } += b
+            neighbors.getOrPut(b) { linkedSetOf() } += a
+        }
+        val ambiguousIndexes = neighbors.filterValues { it.size > 1 }.keys.toMutableSet()
+        // A match is accepted only if it is one-to-one from both sides. This
+        // prevents a repeated UTR/amount from merging multiple real payments.
+        candidates.forEach { (a, b) ->
+            if (neighbors[a]?.size == 1 && neighbors[b]?.size == 1 &&
+                a !in ambiguousIndexes && b !in ambiguousIndexes
+            ) union(a, b)
+            else {
+                if ((neighbors[a]?.size ?: 0) > 1) ambiguousIndexes += a
+                if ((neighbors[b]?.size ?: 0) > 1) ambiguousIndexes += b
+            }
+        }
+
+        val grouped = evidence.indices.groupBy(::root)
+        val events = grouped.values.map { indexes ->
+            val members = indexes.map(evidence::get).sortedWith(
+                compareBy<FinancialEventEvidence> { it.occurredAt }
+                    .thenBy { it.source.name }
+                    .thenBy { it.evidenceId }
+            )
+            val reference = members.mapNotNull { normalizeReference(it.transactionReference) }.distinct().singleOrNull()
+            val identity = if (reference != null) {
+                listOf("REF", reference, members.first().amountPaise.toString(), members.first().direction.name)
+                    .joinToString("|")
+            } else {
+                members.map { it.fingerprint?.takeIf(String::isNotBlank) ?: "${it.source.name}:${it.evidenceId}" }
+                    .sorted().joinToString("|")
+            }
+            val ambiguous = indexes.any { it in ambiguousIndexes }
+            FinancialEvent(
+                eventId = stableId(identity),
+                amountPaise = members.first().amountPaise,
+                direction = members.first().direction,
+                occurredAt = members.minOf { it.occurredAt },
+                normalizedReference = reference,
+                evidence = members,
+                postedVoucherIds = members.mapNotNull { it.postedVoucherId?.takeIf(String::isNotBlank) }.toSet(),
+                matchConfidence = when {
+                    ambiguous -> 0
+                    members.size > 1 && reference != null -> 100
+                    else -> 0
+                },
+                needsReview = ambiguous || members.mapNotNull { it.postedVoucherId }.distinct().size > 1
+            )
+        }.sortedWith(compareBy<FinancialEvent> { it.occurredAt }.thenBy { it.eventId })
+
+        val linkedIds = events.filter { it.hasMultipleSources }.flatMap { it.evidence }.map { it.evidenceId }.toSet()
+        val ambiguousIds = ambiguousIndexes.map { evidence[it].evidenceId }.toSet()
+        return FinancialEventGraphResult(
+            events = events,
+            ambiguousEvidenceIds = ambiguousIds,
+            unlinkedEvidenceIds = evidence.map { it.evidenceId }.filterNot { it in linkedIds || it in ambiguousIds }.toSet()
+        )
+    }
+
+    private fun normalizeReference(value: String?): String? =
+        value.orEmpty().uppercase(Locale.ROOT).filter(Char::isLetterOrDigit)
+            .takeIf { it.length >= MIN_REFERENCE_LENGTH }
+
+    private fun normalizeAccount(value: String): String =
+        value.uppercase(Locale.ROOT).filter(Char::isLetterOrDigit)
+
+    private fun absoluteDifference(a: Long, b: Long): Long =
+        if (a >= b) a - b else b - a
+
+    private fun stableId(value: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
+        return digest.take(16).joinToString("") { "%02x".format(it) }
+    }
+
+    companion object {
+        const val DEFAULT_DATE_TOLERANCE_MILLIS = 48L * 60L * 60L * 1000L
+        private const val MIN_REFERENCE_LENGTH = 6
+    }
+}
