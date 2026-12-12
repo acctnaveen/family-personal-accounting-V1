@@ -137,6 +137,11 @@ fun AiAccountingAssistantScreen() {
                     style = MaterialTheme.typography.bodyMedium
                 )
                 Text(
+                    "Only the question and conversation you submit are sent to your configured AI service. No SMS inbox, bank statement or ledger is uploaded automatically. Avoid including full account numbers, OTPs or passwords.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
                     if (configured) "Gateway configured on this device" else "Gateway setup required",
                     color = if (configured) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
                 )
