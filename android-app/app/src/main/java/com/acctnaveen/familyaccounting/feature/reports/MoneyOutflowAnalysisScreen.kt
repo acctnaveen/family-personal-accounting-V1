@@ -118,7 +118,7 @@ fun MoneyOutflowAnalysisScreen(refreshKey: Int = 0) {
                 label = month.month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH),
                 inflow = inRows.sumOf { it.amountPaise },
                 outflow = outRows.sumOf { it.amountPaise },
-                transactionCount = inRows.size + outRows.size
+                transactionCount = (inRows.map { it.entryId } + outRows.map { it.entryId }).distinct().size
             )
         }
     }
