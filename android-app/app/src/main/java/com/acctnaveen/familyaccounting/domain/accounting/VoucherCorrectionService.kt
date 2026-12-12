@@ -118,6 +118,9 @@ class VoucherCorrectionService(
                 }
                 val originalLines = database.journalLineDao()
                     .getByEntryIds(originalEntries.map { it.entryId })
+                val linkedSmsDrafts = database.draftTransactionDao()
+                    .getPostedByVoucherId(originalVoucherId)
+                    .filter { it.sourceType.equals("SMS", ignoreCase = true) }
                 if (!validator.validate(originalLines)) {
                     return@withTransaction failure("Original voucher is not balanced; correction cancelled.")
                 }
@@ -242,6 +245,60 @@ class VoucherCorrectionService(
                     replacementVoucherType = replacementVoucher.voucherType,
                     replacementLines = replacementLines
                 )
+
+                // Learn only a real category-ledger correction on a previously posted SMS
+                // draft. Narration-only edits, non-SMS vouchers and split/ambiguous categories
+                // are not training signals.
+                linkedSmsDrafts.forEach { draft ->
+                    val purpose = draft.confirmedPurpose
+                        ?: draft.suggestedPurpose.takeIf { !draft.requiresPurposeConfirmation }
+                    val normalizedPurpose = purpose?.trim()?.uppercase()
+                    val categoryType = when (normalizedPurpose) {
+                        "LOAN_GIVEN", "LOAN_RECOVERY", "CASH_WITHDRAWAL", "CASH_DEPOSIT" -> "ASSET"
+                        "LOAN_RECEIVED", "LOAN_REPAYMENT", "LOAN_REPAYMENT_WITH_INTEREST",
+                        "EMI_PAYMENT", "CARD_BILL_SETTLEMENT", "CARD_PURCHASE" -> "LIABILITY"
+                        "PERSONAL_EXPENSE", "BUSINESS_EXPENSE", "UTILITY_BILL", "RECHARGE",
+                        "SHOPPING", "FOOD", "TRAVEL" -> "EXPENSE"
+                        "SALARY_OR_INCOME", "OTHER_INCOME", "REFUND" -> "INCOME"
+                        else -> when (draft.direction.trim().uppercase()) {
+                            "DEBIT" -> "EXPENSE"
+                            "CREDIT" -> "INCOME"
+                            else -> ""
+                        }
+                    }
+                    val merchantKey = TransactionIntelligenceEngine.normalizeMerchant(draft.merchantOrParty)
+                    if (merchantKey.isBlank() || normalizedPurpose.isNullOrBlank() ||
+                        normalizedPurpose == "UNKNOWN" || categoryType.isBlank()
+                    ) return@forEach
+
+                    val ledgerById = allLedgers.associateBy { it.ledgerId }
+                    val oldCategoryIds = originalLines
+                        .filter { ledgerById[it.ledgerId]?.accountType.equals(categoryType, ignoreCase = true) }
+                        .map { it.ledgerId }.distinct()
+                    val newCategoryIds = replacementLines
+                        .filter { ledgerById[it.ledgerId]?.accountType.equals(categoryType, ignoreCase = true) }
+                        .map { it.ledgerId }.distinct()
+                    val oldCategory = oldCategoryIds.singleOrNull() ?: return@forEach
+                    val newCategory = newCategoryIds.singleOrNull() ?: return@forEach
+                    if (oldCategory == newCategory) return@forEach
+
+                    database.transactionLearningFeedbackDao().insert(
+                        com.acctnaveen.familyaccounting.data.local.entity.TransactionLearningFeedbackEntity(
+                            feedbackId = UUID.randomUUID().toString(),
+                            draftId = draft.draftId,
+                            voucherId = replacementVoucherId,
+                            merchantKey = merchantKey,
+                            merchantDisplayName = draft.merchantOrParty.orEmpty(),
+                            direction = draft.direction.trim().uppercase(),
+                            purpose = normalizedPurpose,
+                            originalSuggestedLedgerId = oldCategory,
+                            selectedLedgerId = newCategory,
+                            outcome = "CORRECTED",
+                            sourceType = "POSTED_VOUCHER_CORRECTION"
+                        )
+                    )
+                }
+
                 // Keep source drill-downs and posted-SMS metadata attached to the
                 // live corrected voucher while retaining the original journal as audit history.
                 database.draftTransactionDao().relinkPostedVoucherAfterCorrection(
