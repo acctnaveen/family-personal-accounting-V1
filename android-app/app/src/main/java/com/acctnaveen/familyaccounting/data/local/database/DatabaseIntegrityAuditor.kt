@@ -15,7 +15,10 @@ data class DatabaseIntegrityReport(
     val journalLinesWithUnknownLedgers: Long,
     val duplicateVoucherNumberGroups: Long,
     val invalidJournalLines: Long,
-    val unbalancedJournalEntries: Long
+    val unbalancedJournalEntries: Long,
+    val ambiguousFinancialEventMatches: Long = 0L,
+    val financialEventsWithMultipleVouchers: Long = 0L,
+    val vouchersLinkedToMultipleFinancialEvents: Long = 0L
 ) {
     val isClean: Boolean
         get() = orphanJournalEntries == 0L &&
@@ -23,12 +26,17 @@ data class DatabaseIntegrityReport(
             journalLinesWithUnknownLedgers == 0L &&
             duplicateVoucherNumberGroups == 0L &&
             invalidJournalLines == 0L &&
-            unbalancedJournalEntries == 0L
+            unbalancedJournalEntries == 0L &&
+            ambiguousFinancialEventMatches == 0L &&
+            financialEventsWithMultipleVouchers == 0L &&
+            vouchersLinkedToMultipleFinancialEvents == 0L
 
     val totalFindings: Long
         get() = orphanJournalEntries + orphanJournalLines +
             journalLinesWithUnknownLedgers + duplicateVoucherNumberGroups +
-            invalidJournalLines + unbalancedJournalEntries
+            invalidJournalLines + unbalancedJournalEntries +
+            ambiguousFinancialEventMatches + financialEventsWithMultipleVouchers +
+            vouchersLinkedToMultipleFinancialEvents
 }
 
 object DatabaseIntegrityAuditor {
@@ -36,6 +44,27 @@ object DatabaseIntegrityAuditor {
     /** Runs the read-only audit against the app's current Room database. */
     fun inspect(database: AppDatabase): DatabaseIntegrityReport =
         inspect(database.openHelper.readableDatabase)
+
+    /**
+     * Extends the SQL audit with cross-source event identity checks.
+     * The event graph is built from a consistent Room snapshot and is read-only.
+     */
+    suspend fun inspectFull(database: AppDatabase): DatabaseIntegrityReport {
+        val base = inspect(database.openHelper.readableDatabase)
+        val eventAudit = com.acctnaveen.familyaccounting.data.repository.FinancialEventGraphRepository()
+            .audit(database)
+        return base.copy(
+            ambiguousFinancialEventMatches = eventAudit.findings.count {
+                it.code == "AMBIGUOUS_CROSS_SOURCE_MATCH"
+            }.toLong(),
+            financialEventsWithMultipleVouchers = eventAudit.findings.count {
+                it.code == "MULTIPLE_VOUCHERS_FOR_EVENT"
+            }.toLong(),
+            vouchersLinkedToMultipleFinancialEvents = eventAudit.findings.count {
+                it.code == "VOUCHER_LINKED_TO_MULTIPLE_EVENTS"
+            }.toLong()
+        )
+    }
 
     /**
      * Executes read-only SQL checks against the supplied database.
