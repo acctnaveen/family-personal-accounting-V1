@@ -30,7 +30,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import com.acctnaveen.familyaccounting.data.local.database.AppDatabase
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlinx.coroutines.launch
 
 @Composable
@@ -39,14 +40,41 @@ fun AiAccountingAssistantScreen() {
     val secureStore = remember(context) { AiAgentSecureStore(context.applicationContext) }
     val client = remember(secureStore) { AiAgentClient(secureStore) }
     val scope = rememberCoroutineScope()
-    val messages = remember { mutableStateListOf<AiAgentMessage>() }
+    val restoredState = remember(secureStore) {
+        runCatching { JSONObject(secureStore.loadConversationState()) }.getOrNull()
+    }
+    val messages = remember {
+        mutableStateListOf<AiAgentMessage>().apply {
+            val saved = restoredState?.optJSONArray("messages") ?: JSONArray()
+            for (index in 0 until minOf(saved.length(), 24)) {
+                val item = saved.optJSONObject(index) ?: continue
+                val role = item.optString("role")
+                val content = item.optString("content")
+                if ((role == "user" || role == "assistant") && content.isNotBlank()) {
+                    add(AiAgentMessage(role, content))
+                }
+            }
+        }
+    }
     var endpoint by remember { mutableStateOf(secureStore.endpoint().orEmpty()) }
     var token by remember { mutableStateOf(secureStore.token().orEmpty()) }
     var input by remember { mutableStateOf("") }
     var configured by remember { mutableStateOf(secureStore.isConfigured()) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
-    var summary by remember { mutableStateOf("") }
+    var summary by remember { mutableStateOf(restoredState?.optString("summary").orEmpty()) }
+
+    androidx.compose.runtime.LaunchedEffect(messages.size, summary) {
+        val state = JSONObject().apply {
+            put("summary", summary.take(8_000))
+            put("messages", JSONArray().apply {
+                messages.takeLast(24).forEach { item ->
+                    put(JSONObject().put("role", item.role).put("content", item.content))
+                }
+            })
+        }
+        runCatching { secureStore.saveConversationState(state.toString()) }
+    }
 
     Column(
         modifier = Modifier.fillMaxSize().padding(16.dp),
