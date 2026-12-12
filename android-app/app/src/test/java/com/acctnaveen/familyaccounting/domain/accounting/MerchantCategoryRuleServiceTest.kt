@@ -174,6 +174,54 @@ class MerchantCategoryRuleServiceTest {
     }
 
     @Test
+    fun explicitRuleSaveCreatesAppendOnlyLearningFeedback() = runBlocking {
+        val saved = service.saveRule(
+            database, "Coffee Corner", "DEBIT", "food", "PERSONAL_EXPENSE",
+            draftId = "SMS-DRAFT-1"
+        )
+        assertTrue(saved.success)
+        val feedback = database.transactionLearningFeedbackDao()
+            .getForMerchantDirection("coffee corner", "DEBIT")
+        assertEquals(1, feedback.size)
+        assertEquals("SMS-DRAFT-1", feedback.single().draftId)
+        assertEquals("CONFIRMED", feedback.single().outcome)
+        assertEquals("SMS_REVIEW", feedback.single().sourceType)
+        assertEquals("food", feedback.single().selectedLedgerId)
+    }
+
+    @Test
+    fun changingAnApprovedLedgerIsRecordedAsCorrectionNotErased() = runBlocking {
+        service.saveRule(database, "Tea Stall", "DEBIT", "food", "PERSONAL_EXPENSE")
+        service.saveRule(database, "Tea Stall", "DEBIT", "travel", "PERSONAL_EXPENSE")
+        val feedback = database.transactionLearningFeedbackDao()
+            .getForMerchantDirection("tea stall", "DEBIT")
+        assertEquals(2, feedback.size)
+        assertEquals("CORRECTED", feedback.first().outcome)
+        assertEquals("food", feedback.first().originalSuggestedLedgerId)
+        assertEquals("travel", feedback.first().selectedLedgerId)
+        assertEquals("CONFIRMED", feedback.last().outcome)
+    }
+
+    @Test
+    fun merchantNarrationVariationCanFindUniqueRuleForReview() = runBlocking {
+        service.saveRule(database, "Coffee Corner", "DEBIT", "food", "PERSONAL_EXPENSE")
+        val candidate = service.findEnabledRule(
+            database, "Coffee Corner POS Terminal", "DEBIT", "PERSONAL_EXPENSE"
+        )
+        assertEquals("food", candidate?.categoryLedgerId)
+    }
+
+    @Test
+    fun ambiguousSimilarMerchantsAreNotGuessed() = runBlocking {
+        service.saveRule(database, "Coffee Corner", "DEBIT", "food", "PERSONAL_EXPENSE")
+        service.saveRule(database, "Coffee Corner Cafe", "DEBIT", "travel", "PERSONAL_EXPENSE")
+        val candidate = service.findEnabledRule(
+            database, "Coffee Corner POS Terminal", "DEBIT", "PERSONAL_EXPENSE"
+        )
+        assertNull(candidate)
+    }
+
+    @Test
     fun inactiveCategoryRuleIsNotApplied() = runBlocking {
         val result = service.saveRule(database, "Merchant", "DEBIT", "food", "PERSONAL_EXPENSE")
         assertTrue(result.success)
