@@ -3,7 +3,13 @@ import worker, { type Env } from "../src/index";
 
 const env: Env = {
   OPENAI_API_KEY: "test-provider-key",
-  AI_AGENT_ACCESS_TOKEN: "test-device-token-with-enough-length"
+  AI_AGENT_ACCESS_TOKEN: "test-device-token-with-enough-length",
+  RATE_LIMITER: {
+    idFromName: () => ({}) as never,
+    get: () => ({
+      fetch: async () => new Response(JSON.stringify({ allowed: true }), { status: 200 })
+    })
+  }
 };
 
 afterEach(() => vi.unstubAllGlobals());
