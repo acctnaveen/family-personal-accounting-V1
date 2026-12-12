@@ -24,7 +24,8 @@ class SmsVoucherAssistantGuideTest {
         dr: Boolean = false,
         cr: Boolean = false,
         error: String = "",
-        suggestedPurpose: String = ""
+        suggestedPurpose: String = "",
+        distinct: Boolean = true
     ) = SmsVoucherAssistantGuide.evaluate(
         eventKind = eventKind,
         direction = direction,
@@ -44,7 +45,8 @@ class SmsVoucherAssistantGuideTest {
         cardExpenseLedgerSelected = cardExpense,
         requiresBankLedger = requiresBank,
         isCardPurchaseWorkflow = card,
-        suggestedPurpose = suggestedPurpose
+        suggestedPurpose = suggestedPurpose,
+        manualLedgersDistinct = distinct
     )
 
     @Test fun readyVoucherStillRequiresFinalPreview() {
@@ -112,6 +114,11 @@ class SmsVoucherAssistantGuideTest {
             purpose = "", suggestedPurpose = "OWN_ACCOUNT_TRANSFER", purposeConfirmationRequired = true
         )
         assertEquals(SmsAssistantTarget.PURPOSE, result.nextTarget)
+    }
+
+    @Test fun manualMappingCannotTreatSameLedgerAsBothSidesAsReady() {
+        val result = evaluate(manual = true, dr = true, cr = true, distinct = false)
+        assertEquals(SmsAssistantTarget.CATEGORY, result.nextTarget)
     }
 
     @Test fun unknownSmsDirectionCanUseExplicitManualDrCrMapping() {
