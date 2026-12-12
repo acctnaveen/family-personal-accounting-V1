@@ -54,7 +54,8 @@ object SmsVoucherAssistantGuide {
         isCardPurchaseWorkflow: Boolean = false,
         suggestedPurpose: String = "",
         manualLedgersDistinct: Boolean = true,
-        confirmedTargets: Set<SmsAssistantTarget> = emptySet()
+        confirmedTargets: Set<SmsAssistantTarget> = emptySet(),
+        purposeAlreadyConfirmed: Boolean = false
     ): SmsAssistantGuidance {
         val kind = eventKind.trim().uppercase()
         val flow = direction.trim().uppercase()
@@ -79,7 +80,7 @@ object SmsVoucherAssistantGuide {
 
         val detailsComplete = detailsFieldsComplete && SmsAssistantTarget.DETAILS in confirmedTargets
         val purposeComplete = purposeFieldsComplete &&
-            (!purposeConfirmationRequired || SmsAssistantTarget.PURPOSE in confirmedTargets)
+            (!purposeConfirmationRequired || purposeAlreadyConfirmed || SmsAssistantTarget.PURPOSE in confirmedTargets)
         val bankComplete = bankFieldsComplete &&
             (!requiresBankLedger || SmsAssistantTarget.BANK in confirmedTargets)
         val categoryComplete = categoryReady && SmsAssistantTarget.CATEGORY in confirmedTargets
@@ -97,7 +98,7 @@ object SmsVoucherAssistantGuide {
                 "Confirm transaction purpose",
                 "Confirm whether this is an expense, income, loan, transfer, card payment or another event.",
                 complete = purposeComplete,
-                readyForConfirmation = purposeConfirmationRequired &&
+                readyForConfirmation = purposeConfirmationRequired && !purposeAlreadyConfirmed &&
                     purposeFieldsComplete && !purposeComplete
             ),
             SmsAssistantStep(
