@@ -63,6 +63,7 @@ fun SettingsScreen(
     onThemeChanged: (Boolean) -> Unit,
     onOpenSmsReview: () -> Unit = {},
     onOpenContactUs: () -> Unit = {},
+    onOpenAiAssistant: () -> Unit = {},
     onAppLockChanged: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
