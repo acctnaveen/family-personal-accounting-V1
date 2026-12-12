@@ -1,6 +1,8 @@
 package com.acctnaveen.familyaccounting.feature.ai
 
 import android.content.pm.PackageInfo
+import com.acctnaveen.familyaccounting.core.diagnostics.AppCrashDiagnostics
+import com.acctnaveen.familyaccounting.data.repository.SelfAuditingAccountingRepository
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.os.Build
@@ -65,23 +67,49 @@ fun AiAccountingAssistantScreen() {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var summary by remember { mutableStateOf(restoredState?.optString("summary").orEmpty()) }
+    var exportingAuditPack by remember { mutableStateOf(false) }
     val auditPackLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/zip")
     ) { uri ->
         if (uri != null) {
-            runCatching {
-                val info = context.packageManager.getPackageInfo(context.packageName, 0)
-                @Suppress("DEPRECATION")
-                val version = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode.toString() else info.versionCode.toString()
-                val archive = AiAuditPackExporter.create(
-                    appVersion = version,
-                    databaseVersion = 30,
-                    summary = summary,
-                    messages = messages.toList()
-                )
-                context.contentResolver.openOutputStream(uri)?.use { it.write(archive) }
-                    ?: error("Unable to create the audit archive.")
-            }.onFailure { error = it.message ?: "Audit pack export failed." }
+            scope.launch {
+                exportingAuditPack = true
+                try {
+                    val info = context.packageManager.getPackageInfo(context.packageName, 0)
+                    @Suppress("DEPRECATION")
+                    val version = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode.toString() else info.versionCode.toString()
+                    val findings = mutableListOf<String>()
+                    try {
+                        val report = SelfAuditingAccountingRepository(context).audit()
+                        val integrity = report.databaseIntegrity
+                        findings += "Database integrity clean: " + integrity.isClean + "; total findings: " + integrity.totalFindings
+                        findings += "Journal entries audited: " + report.auditedJournalEntryCount + "; journal lines audited: " + report.auditedJournalLineCount
+                        findings += "Quarantined journal entries: " + report.quarantinedJournalEntryCount
+                        findings += "Self-audit: " + report.selfAudit.errorCount + " errors, " + report.selfAudit.warningCount + " warnings, " + report.selfAudit.infoCount + " informational findings"
+                        findings += "Cross-source event findings: " + report.eventAudit.findings.size
+                        report.selfAudit.findings.forEach { finding ->
+                            findings += finding.severity.toString() + " " + finding.area + " " + finding.code + ": " + finding.title
+                        }
+                    } catch (auditFailure: Exception) {
+                        findings += "Automated self-audit could not complete: " + (auditFailure.message ?: "unknown error")
+                    }
+                    val archive = AiAuditPackExporter.create(
+                        appVersion = version,
+                        databaseVersion = 30,
+                        summary = summary,
+                        messages = messages.toList(),
+                        knownFindings = findings,
+                        technicalDiagnostics = AppCrashDiagnostics.read(context).orEmpty()
+                    )
+                    context.contentResolver.openOutputStream(uri)?.use { it.write(archive) }
+                        ?: error("Unable to create the audit archive.")
+                    error = "AI Audit Pack exported. Review the ZIP before sharing it."
+                } catch (failure: Exception) {
+                    error = failure.message ?: "Audit pack export failed."
+                } finally {
+                    exportingAuditPack = false
+                }
+            }
         }
     }
 
@@ -197,8 +225,16 @@ fun AiAccountingAssistantScreen() {
         }
         OutlinedButton(
             onClick = { auditPackLauncher.launch("Family-Accounting-AI-Audit-Pack.zip") },
+            enabled = !exportingAuditPack,
             modifier = Modifier.fillMaxWidth()
-        ) { Text("Export redacted AI Audit Pack (ZIP)") }
+        ) {
+            if (exportingAuditPack) CircularProgressIndicator() else Text("Export redacted AI Audit Pack (ZIP)")
+        }
+        Text(
+            "The ZIP includes app/database self-audit counts and redacted technical diagnostics. Raw SMS, bank statements and the database are excluded.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = input,
