@@ -65,6 +65,39 @@ class MoneyOutflowCalculatorTest {
     }
 
     @Test
+    fun excludesLegacyOpeningBalanceCorrectionReversalLinkedToOriginalVoucher() {
+        val equity = ledger("reversal-opening-equity", "EQUITY", "EQUITY", "Opening Balance Equity")
+        val originalVoucherId = "voucher-original-opening"
+        val lines = listOf(
+            // Original opening position is outside the selected report window.
+            line("original-opening", "bank", debit = 1_804_977, date = 50,
+                voucherType = "OPENING_BALANCE", sourceType = "OPENING_BALANCE",
+                voucherId = originalVoucherId),
+            line("original-opening", "reversal-opening-equity", credit = 1_804_977, date = 50,
+                voucherType = "OPENING_BALANCE", sourceType = "OPENING_BALANCE",
+                voucherId = originalVoucherId),
+            // Legacy correction reversal: its own voucher type/sourceType do not
+            // identify the opening balance, but reversalOfVoucherId does.
+            line("opening-reversal", "reversal-opening-equity", debit = 1_804_977, date = 100,
+                voucherType = "REVERSAL", sourceType = "VOUCHER",
+                voucherId = "voucher-opening-reversal", reversalOfVoucherId = originalVoucherId),
+            line("opening-reversal", "bank", credit = 1_804_977, date = 100,
+                voucherType = "REVERSAL", sourceType = "VOUCHER",
+                voucherId = "voucher-opening-reversal", reversalOfVoucherId = originalVoucherId),
+            // Genuine payment on the same date must continue to count.
+            line("real-payment-same-day", "expense", debit = 500, date = 100),
+            line("real-payment-same-day", "bank", credit = 500, date = 100)
+        )
+        val result = calculator.calculate(lines, listOf(bank, equity, expense), 100, 100)
+
+        assertEquals(500L, result.totalOutflowPaise)
+        assertEquals(0L, result.unclassifiedOutflowPaise)
+        assertEquals(1, result.transactions.size)
+        assertEquals("real-payment-same-day", result.transactions.single().entryId)
+        assertTrue(result.isReconciled)
+    }
+
+    @Test
     fun excludesTransferBetweenCashAndBank() {
         val result = calculator.calculate(
             listOf(
@@ -233,7 +266,10 @@ class MoneyOutflowCalculatorTest {
         credit: Long = 0,
         date: Long,
         voucherType: String = "PAYMENT",
-        sourceType: String? = null
+        sourceType: String? = null,
+        voucherId: String = "voucher-$entry",
+        reversalOfVoucherId: String? = null,
+        correctsVoucherId: String? = null
     ) = PostedGlLine(
         lineId = "$entry-$ledgerId",
         entryId = entry,
@@ -242,7 +278,7 @@ class MoneyOutflowCalculatorTest {
         creditAmountPaise = credit,
         postingDate = date,
         postingSequence = date,
-        voucherId = "voucher-$entry",
+        voucherId = voucherId,
         financialYearId = "FY",
         voucherNumber = "V-$entry",
         voucherType = voucherType,
@@ -250,6 +286,8 @@ class MoneyOutflowCalculatorTest {
         ledgerName = ledgerId,
         accountType = null,
         ledgerIsActive = true,
+        reversalOfVoucherId = reversalOfVoucherId,
+        correctsVoucherId = correctsVoucherId,
         sourceType = sourceType
     )
 }

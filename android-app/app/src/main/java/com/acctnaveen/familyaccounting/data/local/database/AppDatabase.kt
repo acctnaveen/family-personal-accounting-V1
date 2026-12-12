@@ -63,7 +63,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
         CreditCardStatementEntity::class,
         CreditCardPaymentAllocationEntity::class
     ],
-    version = 28,
+    version = 29,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -425,6 +425,41 @@ abstract class AppDatabase : RoomDatabase() {
                                     TRIM(v.voucherType), ' ', ''), '-', ''), '_', ''), '.', ''), '/', ''), ':', '')
                             ) = 'OPENINGBALANCE'
                       )
+                    """.trimIndent()
+                )
+            }
+        }
+
+        val MIGRATION_28_29 = object : Migration(28, 29) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                // Older opening-balance corrections created a REVERSAL voucher
+                // whose journal sourceType inherited the then-default VOUCHER.
+                // The reversal/correction links are stable and point to the
+                // original voucher, whose sourceType was repaired in 27->28.
+                // Propagate only known balance-sheet baseline origins; ordinary
+                // payments and unrelated reversals remain unchanged.
+                database.execSQL(
+                    """
+                    WITH RECURSIVE baseline_entries(voucherId, sourceType) AS (
+                        SELECT voucherId, sourceType
+                        FROM journal_entries
+                        WHERE sourceType IN ('OPENING_BALANCE', 'YEAR_END_CLOSE')
+                        UNION
+                        SELECT child.voucherId, baseline.sourceType
+                        FROM journal_entries AS child
+                        INNER JOIN baseline_entries AS baseline
+                            ON COALESCE(child.reversalOfVoucherId, child.correctsVoucherId) = baseline.voucherId
+                        WHERE child.sourceType = 'VOUCHER'
+                    )
+                    UPDATE journal_entries
+                    SET sourceType = (
+                        SELECT baseline.sourceType
+                        FROM baseline_entries AS baseline
+                        WHERE baseline.voucherId = journal_entries.voucherId
+                        LIMIT 1
+                    )
+                    WHERE sourceType = 'VOUCHER'
+                      AND voucherId IN (SELECT voucherId FROM baseline_entries)
                     """.trimIndent()
                 )
             }
