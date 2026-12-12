@@ -259,8 +259,8 @@ fun SettingsScreen(
                 integrityError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 integrityReport?.let { report ->
                     Text(
-                        if (report.isClean) "No integrity issues were found."
-                        else "${report.totalFindings} integrity finding(s) need review.",
+                        if (report.isClean) "Database structural checks passed."
+                        else "${report.totalFindings} database integrity finding(s) need review.",
                         color = if (report.isClean) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.titleSmall
                     )
@@ -276,7 +276,11 @@ fun SettingsScreen(
                     selfAuditReport?.let { audit ->
                         Text(
                             "Self-audit: ${audit.selfAudit.errorCount} errors • ${audit.selfAudit.warningCount} warnings",
-                            color = if (audit.selfAudit.errorCount > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                            color = when {
+                                audit.selfAudit.errorCount > 0 -> MaterialTheme.colorScheme.error
+                                audit.selfAudit.warningCount > 0 -> MaterialTheme.colorScheme.tertiary
+                                else -> MaterialTheme.colorScheme.primary
+                            },
                             style = MaterialTheme.typography.titleMedium
                         )
                         Text("Journal entries checked: ${audit.auditedJournalEntryCount} • Journal lines: ${audit.auditedJournalLineCount}")
