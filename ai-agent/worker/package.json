@@ -6,7 +6,8 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "check": "npm run typecheck && npm test"
+    "check": "npm run typecheck && npm test && npm run build",
+    "build": "wrangler deploy --dry-run"
   },
   "devDependencies": {
     "typescript": "5.7.2",
