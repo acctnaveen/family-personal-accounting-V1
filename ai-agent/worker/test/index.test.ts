@@ -1,0 +1,92 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import worker, { type Env } from "../src/index";
+
+const env: Env = {
+  OPENAI_API_KEY: "test-provider-key",
+  AI_AGENT_ACCESS_TOKEN: "test-device-token-with-enough-length"
+};
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("AI gateway", () => {
+  it("rejects missing or incorrect device credentials", async () => {
+    const response = await worker.fetch(
+      new Request("https://agent.example/v1/assistant", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ message: "hello" })
+      }),
+      env
+    );
+    expect(response.status).toBe(401);
+  });
+
+  it("rejects malformed JSON", async () => {
+    const response = await worker.fetch(
+      new Request("https://agent.example/v1/assistant", {
+        method: "POST",
+        headers: { authorization: `Bearer ${env.AI_AGENT_ACCESS_TOKEN}` },
+        body: "{"
+      }),
+      env
+    );
+    expect(response.status).toBe(400);
+  });
+
+  it("rejects a missing message before contacting the provider", async () => {
+    const provider = vi.fn();
+    vi.stubGlobal("fetch", provider);
+    const response = await worker.fetch(
+      new Request("https://agent.example/v1/assistant", {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${env.AI_AGENT_ACCESS_TOKEN}`,
+          "content-type": "application/json"
+        },
+        body: JSON.stringify({ recentMessages: [] })
+      }),
+      env
+    );
+    expect(response.status).toBe(400);
+    expect(provider).not.toHaveBeenCalled();
+  });
+
+  it("forwards a bounded request without provider-side storage", async () => {
+    const provider = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      output: [{ content: [{ type: "output_text", text: "Review the bank ledger." }] }]
+    }), { status: 200 }));
+    vi.stubGlobal("fetch", provider);
+    const response = await worker.fetch(
+      new Request("https://agent.example/v1/assistant", {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${env.AI_AGENT_ACCESS_TOKEN}`,
+          "content-type": "application/json"
+        },
+        body: JSON.stringify({ message: "Explain this difference", recentMessages: [] })
+      }),
+      env
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ reply: "Review the bank ledger." });
+    const sent = JSON.parse(provider.mock.calls[0][1].body as string);
+    expect(sent.store).toBe(false);
+    expect(sent.max_output_tokens).toBe(1200);
+  });
+
+  it("maps provider rate limiting to a safe response", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 429 })));
+    const response = await worker.fetch(
+      new Request("https://agent.example/v1/assistant", {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${env.AI_AGENT_ACCESS_TOKEN}`,
+          "content-type": "application/json"
+        },
+        body: JSON.stringify({ message: "hello" })
+      }),
+      env
+    );
+    expect(response.status).toBe(429);
+  });
+});
