@@ -2117,7 +2117,7 @@ private fun SmsDraftCard(
                     label = "Bank SMS total",
                     value = "₹" + BigDecimal.valueOf(editedAmountPaise ?: draft.amountPaise, 2).toPlainString()
                 )
-                Text("Loan liability ledger", style = MaterialTheme.typography.labelLarge)
+                Text("Loan liability ledger", style = MaterialTheme.typography.labelLarge, modifier = Modifier.bringIntoViewRequester(assistantCategoryRequester))
                 LedgerPickerWithCreate(
                     ledgers = availableLedgers,
                     selectedLedgerId = selectedCategoryLedgerId,
@@ -2224,7 +2224,7 @@ private fun SmsDraftCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Text("Credit-card liability ledger", style = MaterialTheme.typography.labelLarge)
+                Text("Credit-card liability ledger", style = MaterialTheme.typography.labelLarge, modifier = Modifier.bringIntoViewRequester(assistantCategoryRequester))
                 LedgerPickerWithCreate(
                     ledgers = availableLedgers,
                     selectedLedgerId = selectedCategoryLedgerId,
@@ -2402,7 +2402,7 @@ private fun SmsDraftCard(
                 )
             }
             if (manualMappingEnabled) {
-                Text("Debit ledger (Dr)", style = MaterialTheme.typography.labelLarge)
+                Text("Debit ledger (Dr)", style = MaterialTheme.typography.labelLarge, modifier = Modifier.bringIntoViewRequester(assistantCategoryRequester))
                 LedgerPickerWithCreate(
                     ledgers = availableLedgers,
                     selectedLedgerId = manualDebitLedgerId,
