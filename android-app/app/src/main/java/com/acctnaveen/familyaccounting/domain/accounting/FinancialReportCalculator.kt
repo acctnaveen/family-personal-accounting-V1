@@ -645,7 +645,7 @@ class FinancialReportCalculator {
             "LIABILITY", "LIABILITIES" ->
                 AccountType.LIABILITY
 
-            "EQUITY", "CAPITAL", "OWNER'S EQUITY" ->
+            "EQUITY", "CAPITAL", "OWNER'S EQUITY", "OWNERS EQUITY" ->
                 AccountType.EQUITY
 
             "INCOME", "REVENUE", "SALES" ->
