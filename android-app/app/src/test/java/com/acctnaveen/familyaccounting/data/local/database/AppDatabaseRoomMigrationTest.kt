@@ -346,10 +346,11 @@ class AppDatabaseRoomMigrationTest {
             "CREATE UNIQUE INDEX IF NOT EXISTS index_merchant_category_rules_merchantKey_direction " +
                 "ON merchant_category_rules (merchantKey, direction)"
         )
+        raw.execSQL("DROP TABLE IF EXISTS transaction_learning_feedback")
         raw.version = 17
         raw.close()
 
-        // Room runs the full migration chain through version 28 and validates the generated schema.
+        // Room runs the full migration chain through version 30 and validates the generated schema.
         val migrated = Room.databaseBuilder(
             context,
             AppDatabase::class.java,
@@ -367,10 +368,36 @@ class AppDatabaseRoomMigrationTest {
                 AppDatabase.MIGRATION_25_26,
                 AppDatabase.MIGRATION_26_27,
                 AppDatabase.MIGRATION_27_28,
-                AppDatabase.MIGRATION_28_29
+                AppDatabase.MIGRATION_28_29,
+                AppDatabase.MIGRATION_29_30
             )
             .allowMainThreadQueries()
             .build()
+
+        assertEquals(1, migrated.openHelper.writableDatabase.query(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='transaction_learning_feedback'"
+        ).use { cursor -> cursor.moveToFirst(); cursor.getInt(0) })
+        migrated.transactionLearningFeedbackDao().insert(
+            com.acctnaveen.familyaccounting.data.local.entity.TransactionLearningFeedbackEntity(
+                feedbackId = "FEEDBACK-MIGRATION",
+                draftId = "SMS-MIGRATION",
+                voucherId = null,
+                merchantKey = "merchant",
+                merchantDisplayName = "Merchant",
+                direction = "DEBIT",
+                purpose = "PERSONAL_EXPENSE",
+                originalSuggestedLedgerId = null,
+                selectedLedgerId = "EXPENSE-1",
+                outcome = "CONFIRMED",
+                sourceType = "SMS_REVIEW",
+                createdAt = 1234L
+            )
+        )
+        assertEquals(
+            1,
+            migrated.transactionLearningFeedbackDao()
+                .getForMerchantDirection("merchant", "DEBIT").size
+        )
 
         val voucher = migrated.voucherDao().getAll().first { it.voucherId == "VOUCHER-17" }
         assertEquals("VOUCHER-17", voucher.voucherId)
