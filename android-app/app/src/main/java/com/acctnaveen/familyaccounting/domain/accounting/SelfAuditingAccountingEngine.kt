@@ -131,41 +131,40 @@ object SelfAuditingAccountingEngine {
             }
             if (status == "MATCHED") {
                 val entryId = row.matchedJournalEntryId
-                when {
-                    entryId.isNullOrBlank() || entryId !in input.existingEntryIds ->
+                val bankLedgerId = row.bankLedgerId
+                if (entryId.isNullOrBlank() || entryId !in input.existingEntryIds) {
+                    findings += SelfAuditFinding(
+                        code = "BROKEN_STATEMENT_MATCH_LINK",
+                        area = "BANK_RECONCILIATION",
+                        severity = SelfAuditSeverity.ERROR,
+                        title = "Matched statement row has no valid journal entry",
+                        explanation = "The row is marked MATCHED but its linked journal entry is missing.",
+                        recommendedAction = "Reopen reconciliation and inspect the row/voucher link before matching it again.",
+                        affectedIds = setOf(row.rowId) + listOfNotNull(entryId)
+                    )
+                } else if (bankLedgerId.isNullOrBlank() || bankLedgerId !in input.entryLedgerIds[entryId].orEmpty()) {
+                    findings += SelfAuditFinding(
+                        code = "STATEMENT_MATCH_WRONG_BANK_LEDGER",
+                        area = "BANK_RECONCILIATION",
+                        severity = SelfAuditSeverity.ERROR,
+                        title = "Statement match does not touch its selected bank ledger",
+                        explanation = "The linked journal entry has no journal line for the statement row's bank ledger.",
+                        recommendedAction = "Unmatch the row and match it to the correct bank-ledger voucher.",
+                        affectedIds = setOf(row.rowId, entryId)
+                    )
+                } else {
+                    val expectedMovement = if (direction == "DEBIT") -row.amountPaise else row.amountPaise
+                    val actualMovement = input.entryBankMovementPaise["$entryId|$bankLedgerId"]
+                    if (actualMovement != expectedMovement) {
                         findings += SelfAuditFinding(
-                            code = "BROKEN_STATEMENT_MATCH_LINK",
+                            code = "STATEMENT_MATCH_AMOUNT_OR_DIRECTION_MISMATCH",
                             area = "BANK_RECONCILIATION",
                             severity = SelfAuditSeverity.ERROR,
-                            title = "Matched statement row has no valid journal entry",
-                            explanation = "The row is marked MATCHED but its linked journal entry is missing.",
-                            recommendedAction = "Reopen reconciliation and inspect the row/voucher link before matching it again.",
-                            affectedIds = setOf(row.rowId) + listOfNotNull(entryId)
-                        )
-                    row.bankLedgerId.isNullOrBlank() || row.bankLedgerId !in input.entryLedgerIds[entryId].orEmpty() ->
-                        findings += SelfAuditFinding(
-                            code = "STATEMENT_MATCH_WRONG_BANK_LEDGER",
-                            area = "BANK_RECONCILIATION",
-                            severity = SelfAuditSeverity.ERROR,
-                            title = "Statement match does not touch its selected bank ledger",
-                            explanation = "The linked journal entry has no journal line for the statement row's bank ledger.",
-                            recommendedAction = "Unmatch the row and match it to the correct bank-ledger voucher.",
+                            title = "Matched statement amount/direction differs from the ledger posting",
+                            explanation = "The bank-ledger movement is not equal to the statement row's signed amount.",
+                            recommendedAction = "Unmatch the row and verify the voucher's bank-ledger debit/credit amount before rematching.",
                             affectedIds = setOf(row.rowId, entryId)
                         )
-                    else -> {
-                        val expectedMovement = if (direction == "DEBIT") -row.amountPaise else row.amountPaise
-                        val actualMovement = input.entryBankMovementPaise["$entryId|${row.bankLedgerId}"]
-                        if (actualMovement != expectedMovement) {
-                            findings += SelfAuditFinding(
-                                code = "STATEMENT_MATCH_AMOUNT_OR_DIRECTION_MISMATCH",
-                                area = "BANK_RECONCILIATION",
-                                severity = SelfAuditSeverity.ERROR,
-                                title = "Matched statement amount/direction differs from the ledger posting",
-                                explanation = "The bank-ledger movement is not equal to the statement row's signed amount.",
-                                recommendedAction = "Unmatch the row and verify the voucher's bank-ledger debit/credit amount before rematching.",
-                                affectedIds = setOf(row.rowId, entryId)
-                            )
-                        }
                     }
                 }
             } else if (!row.matchedJournalEntryId.isNullOrBlank()) {
