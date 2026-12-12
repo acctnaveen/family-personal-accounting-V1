@@ -89,22 +89,29 @@ class AutonomousBankReconciliationRepository(context: Context) {
                             }
                             val bankLines = validLinesByEntry[entry.entryId].orEmpty()
                                 .filter { it.ledgerId == bankLedgerId }
-                            val amountAndDirectionMatch = bankLines.any { line ->
-                                when (row.direction.trim().uppercase(java.util.Locale.ROOT)) {
-                                    "DEBIT" -> line.debitAmountPaise == 0L &&
-                                        line.creditAmountPaise == row.amountPaise
-                                    "CREDIT" -> line.debitAmountPaise == row.amountPaise &&
-                                        line.creditAmountPaise == 0L
-                                    else -> false
-                                }
+                            val debitPaise = bankLines.fold(0L) { total, line ->
+                                Math.addExact(total, line.debitAmountPaise)
                             }
+                            val creditPaise = bankLines.fold(0L) { total, line ->
+                                Math.addExact(total, line.creditAmountPaise)
+                            }
+                            val movementPaise = Math.subtractExact(debitPaise, creditPaise)
+                            val exactAmountMatch = movementPaise != Long.MIN_VALUE &&
+                                kotlin.math.abs(movementPaise) == row.amountPaise
+                            val expectedMovementSign = when (row.direction.trim().uppercase(java.util.Locale.ROOT)) {
+                                "DEBIT" -> -1
+                                "CREDIT" -> 1
+                                else -> 0
+                            }
+                            val exactDirectionMatch = expectedMovementSign != 0 &&
+                                movementPaise.sign == expectedMovementSign
                             candidates += AutonomousReconciliationCandidate(
                                 statementRowId = row.statementRowId,
                                 journalEntryId = entry.entryId,
                                 bankLedgerId = bankLedgerId,
                                 exactReferenceMatch = true,
-                                exactAmountMatch = amountAndDirectionMatch,
-                                exactDirectionMatch = amountAndDirectionMatch,
+                                exactAmountMatch = exactAmountMatch,
+                                exactDirectionMatch = exactDirectionMatch,
                                 postedEntryBalanced = entry.entryId !in integrity.quarantinedEntryIds &&
                                     validLinesByEntry[entry.entryId].orEmpty().size >= 2,
                                 dateDifferenceMillis = gap
