@@ -123,7 +123,8 @@ object SmsVoucherAssistantGuide {
             )
         }
 
-        val next = steps.firstOrNull { !it.complete }?.target ?: SmsAssistantTarget.PREVIEW
+        val next = if (requiresLinkedWorkflow) SmsAssistantTarget.DETAILS
+            else steps.firstOrNull { !it.complete }?.target ?: SmsAssistantTarget.PREVIEW
         val ready = detailsComplete && purposeComplete && bankComplete && categoryComplete && splitComplete &&
             !requiresLinkedWorkflow && (flow == "DEBIT" || flow == "CREDIT" || manualMapping || isCardPurchaseWorkflow)
         if (ready) {
@@ -164,7 +165,7 @@ object SmsVoucherAssistantGuide {
     fun targetForError(message: String): SmsAssistantTarget {
         val value = message.lowercase()
         return when {
-            listOf("date", "amount", "narration", "reference", "invalid number").any(value::contains) ->
+            listOf("date", "amount", "narration", "reference", "invalid number").any { value.contains(it) } ->
                 SmsAssistantTarget.DETAILS
             listOf("purpose", "transfer", "loan type", "confirm the transaction").any(value::contains) ->
                 SmsAssistantTarget.PURPOSE
