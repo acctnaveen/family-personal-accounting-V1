@@ -461,7 +461,7 @@ class CashFlowCalculator {
         if (type in setOf("INCOME", "REVENUE", "SALES", "EXPENSE", "EXPENSES", "COST")) {
             return CashFlowCategory.OPERATING
         }
-        if (type in setOf("EQUITY", "CAPITAL", "OWNER'S EQUITY")) {
+        if (type in setOf("EQUITY", "CAPITAL", "OWNER'S EQUITY", "OWNERS EQUITY")) {
             return CashFlowCategory.FINANCING
         }
 
