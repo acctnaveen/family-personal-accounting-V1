@@ -114,6 +114,22 @@ class SmsVoucherAssistantGuideTest {
         assertEquals(SmsAssistantTarget.PURPOSE, result.nextTarget)
     }
 
+    @Test fun unknownSmsDirectionCanUseExplicitManualDrCrMapping() {
+        val result = evaluate(direction = "UNKNOWN", manual = true, dr = true, cr = true)
+        assertEquals(SmsAssistantSeverity.READY, result.severity)
+    }
+
+    @Test fun unknownSmsDirectionIsDirectedToManualMappingInsteadOfBlocked() {
+        val result = evaluate(direction = "UNKNOWN")
+        assertEquals(SmsAssistantTarget.CATEGORY, result.nextTarget)
+        assertTrue(result.explanation.contains("manual Dr / Cr mapping"))
+    }
+
+    @Test fun otherPurposeCanBePostedOnlyAfterExplicitManualMapping() {
+        val result = evaluate(purpose = "OTHER", manual = true, dr = true, cr = true)
+        assertEquals(SmsAssistantSeverity.READY, result.severity)
+    }
+
     @Test fun ownAccountTransferRequiresLinkedContraReviewAfterConfirmation() {
         val result = evaluate(purpose = "OWN_ACCOUNT_TRANSFER")
         assertEquals(SmsAssistantSeverity.ACTION_REQUIRED, result.severity)
