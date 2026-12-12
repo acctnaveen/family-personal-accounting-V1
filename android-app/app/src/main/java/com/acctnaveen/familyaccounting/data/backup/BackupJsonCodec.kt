@@ -16,6 +16,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.data.local.entity.MerchantCategoryRuleEntity
+import com.acctnaveen.familyaccounting.data.local.entity.TransactionLearningFeedbackEntity
 import com.acctnaveen.familyaccounting.data.local.entity.PersonalLoanAccountEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 import com.acctnaveen.familyaccounting.domain.accounting.FamilyExpenseAllocationValidator
@@ -26,8 +27,8 @@ import java.util.Locale
 
 object BackupJsonCodec {
 
-    private const val CURRENT_BACKUP_FORMAT_VERSION = 5
-    private const val CURRENT_DATABASE_VERSION = 27
+    private const val CURRENT_BACKUP_FORMAT_VERSION = 6
+    private const val CURRENT_DATABASE_VERSION = 30
 
     fun toJson(model: BackupFileModel): String {
         validateModel(model)
@@ -353,6 +354,25 @@ object BackupJsonCodec {
                     put("isActive", allocation.isActive)
                     put("removedAt", allocation.removedAt ?: JSONObject.NULL)
                     put("createdAt", allocation.createdAt)
+                })
+            }
+        })
+
+        root.put("transactionLearningFeedback", JSONArray().apply {
+            model.transactionLearningFeedback.forEach { feedback ->
+                put(JSONObject().apply {
+                    put("feedbackId", feedback.feedbackId)
+                    putNullable("draftId", feedback.draftId)
+                    putNullable("voucherId", feedback.voucherId)
+                    put("merchantKey", feedback.merchantKey)
+                    put("merchantDisplayName", feedback.merchantDisplayName)
+                    put("direction", feedback.direction)
+                    put("purpose", feedback.purpose)
+                    putNullable("originalSuggestedLedgerId", feedback.originalSuggestedLedgerId)
+                    put("selectedLedgerId", feedback.selectedLedgerId)
+                    put("outcome", feedback.outcome)
+                    put("sourceType", feedback.sourceType)
+                    put("createdAt", feedback.createdAt)
                 })
             }
         })
@@ -721,6 +741,28 @@ object BackupJsonCodec {
             emptyList()
         }
 
+        val transactionLearningFeedback = if (root.has("transactionLearningFeedback")) {
+            root.requiredArray("transactionLearningFeedback").toList { item ->
+                TransactionLearningFeedbackEntity(
+                    feedbackId = item.requiredString("feedbackId"),
+                    draftId = item.nullableString("draftId"),
+                    voucherId = item.nullableString("voucherId"),
+                    merchantKey = item.requiredString("merchantKey"),
+                    merchantDisplayName = item.requiredString("merchantDisplayName"),
+                    direction = item.requiredString("direction"),
+                    purpose = item.requiredString("purpose"),
+                    originalSuggestedLedgerId = item.nullableString("originalSuggestedLedgerId"),
+                    selectedLedgerId = item.requiredString("selectedLedgerId"),
+                    outcome = item.requiredString("outcome"),
+                    sourceType = item.requiredString("sourceType"),
+                    createdAt = item.getLong("createdAt")
+                )
+            }
+        } else {
+            // Older backup formats predate explicit learning history.
+            emptyList()
+        }
+
         val model = BackupFileModel(
             backupFormatVersion = formatVersion,
             databaseVersion = databaseVersion,
@@ -805,7 +847,8 @@ object BackupJsonCodec {
             financialYears = financialYears,
             financialSchedules = financialSchedules,
             creditCardStatements = creditCardStatements,
-            creditCardPaymentAllocations = creditCardPaymentAllocations
+            creditCardPaymentAllocations = creditCardPaymentAllocations,
+            transactionLearningFeedback = transactionLearningFeedback
         )
 
         validateModel(model)
@@ -850,6 +893,7 @@ object BackupJsonCodec {
         requireUniqueIds(model.financialSchedules.map { it.scheduleId }, "financial schedule")
         requireUniqueIds(model.creditCardStatements.map { it.statementId }, "credit-card statement")
         requireUniqueIds(model.creditCardPaymentAllocations.map { it.allocationId }, "credit-card payment allocation")
+        requireUniqueIds(model.transactionLearningFeedback.map { it.feedbackId }, "transaction learning feedback")
 
         val ledgerIds = model.ledgers.map { it.ledgerId }.toSet()
         val voucherIds = model.vouchers.map { it.voucherId }.toSet()
