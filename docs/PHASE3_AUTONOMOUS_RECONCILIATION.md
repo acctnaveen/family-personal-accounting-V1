@@ -14,7 +14,7 @@ Move reconciliation from suggestion-only workflows toward safe, evidence-based m
 ## Implemented in this phase
 - Added a transactional repository that reads imported statement rows and posted GL evidence from one Room transaction.
 - Candidate evidence is built from exact normalized statement reference and voucher external reference, selected bank ledger, aggregate signed bank-ledger movement, and a maximum 48-hour date gap.
-- Journal entries are filtered through GeneralLedgerIntegrityValidator; quarantined, unbalanced, orphaned or incomplete entries cannot be auto-matched.
+- Journal entries are filtered through GeneralLedgerIntegrityValidator; quarantined, unbalanced, orphaned or incomplete entries cannot be auto-matched. Opening-balance and year-end-close entries are explicitly excluded from external bank matching.
 - The pure policy gate enforces globally one-to-one matching. Ambiguous rows and reused entry/ledger candidates remain unmatched.
 - Conditional DAO writes are performed inside the same transaction. Repeated taps/retries cannot claim an already-matched statement row or reuse an entry/ledger pair.
 - Added an explicit **Auto-match exact bank references** action to the statement matching screen. The user initiates matching; suggestions without exact evidence remain in manual review.
@@ -33,7 +33,7 @@ Move reconciliation from suggestion-only workflows toward safe, evidence-based m
 ## Automated tests and verification
 - Pure policy tests cover exact evidence, missing reference, amount/direction mismatch, unbalanced entries, date bounds, ambiguous candidates and both directions of one-to-one conflicts.
 - Room DAO tests prove conditional writes reject reusing a matched statement row or the same journal-entry/bank-ledger pair.
-- Repository-level Room tests cover a successful exact match, normalized-reference ambiguity, amount mismatch and two statement rows competing for one posted movement.
+- Repository-level Room tests cover a successful exact match, normalized-reference ambiguity, amount mismatch, opening-balance exclusion and two statement rows competing for one posted movement.
 - Existing voucher reversal tests verify matched statement links are released when a voucher is reversed; correction service calls the same release path before posting its replacement.
 - CI must compile the repository/UI integration and run the complete unit-test suite.
 - Device verification is still required with a real imported statement to confirm actual bank reference formats and review the resulting links.
