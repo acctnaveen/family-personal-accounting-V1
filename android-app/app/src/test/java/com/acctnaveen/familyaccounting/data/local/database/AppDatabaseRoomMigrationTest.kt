@@ -501,7 +501,7 @@ class AppDatabaseRoomMigrationTest {
             AppDatabase::class.java,
             TEST_DATABASE_NAME
         )
-            .addMigrations(AppDatabase.MIGRATION_27_28, AppDatabase.MIGRATION_28_29)
+            .addMigrations(AppDatabase.MIGRATION_27_28, AppDatabase.MIGRATION_28_29, AppDatabase.MIGRATION_29_30)
             .allowMainThreadQueries()
             .build()
         assertEquals(
