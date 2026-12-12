@@ -30,6 +30,7 @@ import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactionEntity
 import com.acctnaveen.familyaccounting.domain.accounting.BankTransactionMatchSuggestion
 import com.acctnaveen.familyaccounting.data.repository.BankTransactionMatchingRepository
+import com.acctnaveen.familyaccounting.data.repository.AutonomousBankReconciliationRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -153,6 +154,53 @@ fun BankTransactionMatchingScreen(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        if (bankLedgerId.isNotBlank()) {
+            Button(
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !isLoading,
+                onClick = {
+                    scope.launch {
+                        isLoading = true
+                        error = false
+                        message = ""
+                        try {
+                            val outcome = withContext(Dispatchers.IO) {
+                                AutonomousBankReconciliationRepository(context.applicationContext)
+                                    .matchExactReferences(bankLedgerId)
+                            }
+                            message = buildString {
+                                append("Auto-match complete: ${outcome.matchedCount} exact match(es) linked.")
+                                if (outcome.ambiguousCount > 0 || outcome.conflictingEntryCount > 0) {
+                                    append(" Ambiguous rows: ${outcome.ambiguousCount}; conflicting entries: ${outcome.conflictingEntryCount}.")
+                                }
+                                if (outcome.manualReviewCount > 0) {
+                                    append(" ${outcome.manualReviewCount} candidate(s) need manual review.")
+                                }
+                                if (outcome.integrityIssueCount > 0) {
+                                    append(" ${outcome.integrityIssueCount} invalid journal group(s) were excluded.")
+                                }
+                                append(" No voucher or journal entry was changed.")
+                            }
+                            localRefresh++
+                        } catch (exception: CancellationException) {
+                            throw exception
+                        } catch (exception: Exception) {
+                            error = true
+                            message = exception.message ?: "Unable to run safe auto-matching."
+                        } finally {
+                            isLoading = false
+                        }
+                    }
+                }
+            ) {
+                Text("Auto-match exact bank references")
+            }
+            Text(
+                "Only exact bank reference, amount, direction, bank ledger and a balanced posted entry within 48 hours are eligible. Ambiguous or incomplete matches stay for manual review.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
         if (integrityIssueCount > 0) {
             Text(
                 "$integrityIssueCount invalid or incomplete journal entry group(s) were excluded from match suggestions. Review Settings → Accounting Data Integrity.",
