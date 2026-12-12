@@ -10,9 +10,9 @@ The assistant receives a user-submitted message, an optional bounded handover su
 
 ## Required secrets
 - OPENAI_API_KEY — OpenAI API key.
-- AI_AGENT_ACCESS_TOKEN — temporary private-pilot bearer token.
+- AI_AGENT_ENROLLMENT_SECRET — owner-controlled one-time device enrollment and revocation secret.
 
-Never commit these values or paste them into ChatGPT. The current shared-token mechanism is a pilot bridge only. Do not distribute one shared token in a public release. Production requires per-install enrollment, revocation and server-side device identity, plus distributed rate limiting and usage budgets.
+Never commit these values or paste them into ChatGPT. The app calls POST /v1/enroll using the owner-controlled secret once. The Worker returns a random per-install device credential and stores only its hash in the Durable Object registry. POST /v1/revoke can revoke a device credential when called with the owner secret. The Worker applies 20 requests/minute and 300/day per device-token+source-IP identity. Monthly USD spend budgets and owner-level usage reporting remain release gates.
 
 ## Deploy after owner authorization
 ```sh
@@ -20,7 +20,7 @@ cd ai-agent/worker
 npm install --save-dev wrangler
 npx wrangler login
 npx wrangler secret put OPENAI_API_KEY
-npx wrangler secret put AI_AGENT_ACCESS_TOKEN
+npx wrangler secret put AI_AGENT_ENROLLMENT_SECRET
 npx wrangler deploy
 ```
 
@@ -29,7 +29,7 @@ The repository cannot create third-party accounts, accept terms, enable billing 
 ## Current limitations
 - Android app includes a Compose assistant screen, Keystore-backed encrypted configuration and local conversation state, bounded transcript compaction and a privacy-first audit ZIP.
 - The local handover compaction is extractive, not a model-generated structured summary.
-- The Worker now uses a Cloudflare Durable Object to enforce a pilot request ceiling of 20 requests per minute and 300 per day per authenticated-token/source-IP identity. This is not yet a unique per-install identity, monthly USD spend budget or owner-level usage ledger.
+- The Worker uses separate Cloudflare Durable Objects for device enrollment/revocation and request limiting. Per-install device identity is supported; monthly USD spend budgets and owner-level usage reporting remain future release gates.
 - The audit ZIP currently contains app/schema metadata, redacted conversation and coverage notes. It does not yet contain automated database integrity results, financial report parity checks, raw SMS, bank statements or the database.
 - No real API connection is active until the Worker is deployed and the owner configures credentials. The Durable Object binding and migration are declared in wrangler.toml and are created on deployment.
 
