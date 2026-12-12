@@ -1,6 +1,6 @@
 # Google Play release checklist
 
-Status snapshot: 3 December 2026.
+Status snapshot: 12 December 2026.
 
 ## Build and signing
 
@@ -38,7 +38,7 @@ If Google Play does not approve the declaration, remove SMS permissions and the 
 - [ ] Complete physical-device backup/restore round-trip, wrong-password, corrupted-file and interrupted-restore tests.
 - [ ] Decide separately whether live Room database encryption is required. The current app lock is not database encryption; the live Room database is not separately encrypted by the app.
 - [x] The app manifest does not declare INTERNET permission and the current product does not provide cloud sync.
-- [ ] Replace the contact placeholder in the privacy policy, publish it at a stable HTTPS URL and link it in-app and in Play Console.
+- [x] Add a draft privacy policy with developer contact details, local-data handling, SMS use, backups, retention and deletion disclosures; add a full in-app Privacy Policy screen and a link before SMS consent.\n- [ ] Enable GitHub Pages for this repository, deploy the policy at a stable HTTPS URL, and add that URL to the Play Store listing and Play Console App content page.
 - [ ] Verify the Data safety form against the exact release APK/AAB and all bundled SDKs.
 - [ ] Treat legacy unencrypted JSON backup files as sensitive and verify their restore path.
 
@@ -57,3 +57,43 @@ If Google Play does not approve the declaration, remove SMS permissions and the 
 - [ ] Verify biometric unlock and PIN fallback on physical devices.
 - [ ] Verify all Reports Centre routes, date filters, exports and drill-downs.
 - [ ] Verify app behaviour with a large transaction history and on supported Android versions.
+
+
+## Release readiness audit — 12 December 2026
+
+### Current repository evidence
+- [x] compileSdk 36 and targetSdk 36 (Android 16); minSdk 26.
+- [x] Current manifest requests READ_SMS and RECEIVE_SMS only for SMS permission groups; it does not request SEND_SMS or INTERNET.
+- [x] SMS permissions are requested only after an in-app disclosure and affirmative user action. The user can continue without SMS access.
+- [x] First-run permission setup and SMS Settings both explain restricted Android settings and provide an App Info / permission-settings path.
+- [x] A full Privacy Policy screen is accessible from Settings.
+- [x] The first-run SMS consent screen links to the public policy URL before asking for SMS permission.
+- [x] A public HTML privacy policy page and GitHub Pages deployment workflow are included in the release branch.
+- [ ] GitHub Pages must be enabled once in repository Settings > Pages > Build and deployment > Source: GitHub Actions. The workflow uses GITHUB_TOKEN and cannot self-enable Pages on a repository where Pages is not already enabled.
+- [ ] After merge and deployment, verify https://acctnaveen.github.io/family-personal-accounting-V1/privacy-policy/ is publicly accessible without login, on mobile and desktop.
+- [ ] Add the verified public policy URL to the Play Store listing and Play Console App content.
+
+### Permission prompt behaviour — important
+Android does not automatically display runtime permission dialogs at installation time. The app must first explain why the permission is needed, obtain an affirmative user action, and then call Android's runtime permission API. This app follows that pattern: first-run setup displays the disclosure and a Read Privacy Policy link; the user checks consent and taps Allow SMS Permissions; Android then displays the system permission dialog. Do not force-request SMS access before consent or attempt to bypass Android restrictions.
+
+READ_SMS and RECEIVE_SMS are hard-restricted Android permissions. A sideloaded APK may not be allowed to grant them even if the user opens App Info. The installer must allow-list the permissions. A Play Store install can make them available only after the required Google Play SMS permission declaration is reviewed and approved. The app's restricted-settings help cannot override installer allow-listing.
+
+### Google Play Console — required publisher actions
+- [ ] Verify developer account identity, public developer contact details and app ownership.
+- [ ] Submit the SMS permissions declaration for READ_SMS and RECEIVE_SMS. The policy lists SMS-based money management (for example, budget tracking) as a possible exception, subject to review and approval. Approval is not guaranteed.
+- [ ] Provide reviewer instructions and a short video demonstrating the core money-management/SMS draft workflow if requested by Play Console.
+- [ ] Complete the Data safety form based on the final AAB, exact data flows and every bundled SDK. Keep it consistent with the privacy policy.
+- [ ] Complete App access (no online login is currently implemented), target audience, content rating, ads declaration, app category, store listing, screenshots, feature graphic and contact details.
+- [ ] If the Play Console account is a personal developer account created after 13 November 2023, run a closed test with at least 12 testers continuously opted in for at least 14 days, then apply for production access. Otherwise, follow the testing requirement shown for this account in Play Console.
+- [ ] Enrol in Play App Signing, verify the upload key and retain a secure offline recovery copy.
+- [ ] Review Play pre-launch report, Android vitals, crash/ANR results and device compatibility before rollout.
+
+### Physical-device acceptance still required
+- [ ] Clean install from the Play internal testing track; verify the Android system permission prompt appears after affirmative consent.
+- [ ] Test Allow, Deny, Don't ask again / permanent denial, permission revocation, Android restricted settings, and re-entry to the app on Android 13+ and Android 16.
+- [ ] Verify app remains fully usable for manual vouchers, reports and statement imports when SMS permissions are denied.
+- [ ] Test fresh install, upgrade install, database migration, backup/restore, wrong backup password and corrupted backup.
+- [ ] Test release AAB installation via Play internal testing, not only a locally sideloaded APK.
+
+### Production release gate
+A successful GitHub Actions run proves build/test steps only. It does not mean Google Play has approved SMS permissions or that the app has passed Play policy review. Do not publish to production until the SMS declaration, public privacy policy, Data safety, store listing, testing-track and physical-device gates above are complete.

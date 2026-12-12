@@ -124,6 +124,23 @@ fun PermissionSetupScreen(onContinue: () -> Unit) {
                 Text("• Receive SMS: detects new incoming bank transaction messages when automatic import is enabled.")
                 Text("Relevant messages are processed on this device and saved for your review. The app does not automatically post accounting vouchers from a permission grant.")
                 Text("SMS access is not required for manual vouchers, reports, or bank statement file imports.")
+                TextButton(
+                    onClick = {
+                        try {
+                            context.startActivity(
+                                Intent(
+                                    Intent.ACTION_VIEW,
+                                    Uri.parse("https://acctnaveen.github.io/family-personal-accounting-V1/privacy-policy/")
+                                )
+                            )
+                        } catch (_: Exception) {
+                            permissionMessage = "Privacy policy: https://acctnaveen.github.io/family-personal-accounting-V1/privacy-policy/"
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Read Privacy Policy")
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(
                         checked = disclosureAccepted,

@@ -63,6 +63,7 @@ fun SettingsScreen(
     onThemeChanged: (Boolean) -> Unit,
     onOpenSmsReview: () -> Unit = {},
     onOpenContactUs: () -> Unit = {},
+    onOpenPrivacyPolicy: () -> Unit = {},
     onAppLockChanged: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -543,6 +544,13 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("Open Contact Us")
+                }
+
+                OutlinedButton(
+                    onClick = onOpenPrivacyPolicy,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Read Privacy Policy")
                 }
             }
         }
