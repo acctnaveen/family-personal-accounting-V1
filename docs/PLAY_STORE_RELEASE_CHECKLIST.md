@@ -84,7 +84,7 @@ READ_SMS and RECEIVE_SMS are hard-restricted Android permissions. A sideloaded A
 - [ ] Provide reviewer instructions and a short video demonstrating the core money-management/SMS draft workflow if requested by Play Console.
 - [ ] Complete the Data safety form based on the final AAB, exact data flows and every bundled SDK. Keep it consistent with the privacy policy.
 - [ ] Complete App access (no online login is currently implemented), target audience, content rating, ads declaration, app category, store listing, screenshots, feature graphic and contact details.
-- [ ] Review the Play Console testing-track requirement for this developer account and complete it before production access.
+- [ ] If the Play Console account is a personal developer account created after 13 November 2023, run a closed test with at least 12 testers continuously opted in for at least 14 days, then apply for production access. Otherwise, follow the testing requirement shown for this account in Play Console.
 - [ ] Enrol in Play App Signing, verify the upload key and retain a secure offline recovery copy.
 - [ ] Review Play pre-launch report, Android vitals, crash/ANR results and device compatibility before rollout.
 
