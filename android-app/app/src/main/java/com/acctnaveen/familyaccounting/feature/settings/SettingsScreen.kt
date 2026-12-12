@@ -227,7 +227,7 @@ fun SettingsScreen(
             ) {
                 Text("Accounting Data Integrity", style = MaterialTheme.typography.titleLarge)
                 Text(
-                    "Run a read-only check for missing voucher links, orphan journal lines, unknown ledgers, duplicate voucher numbers and unbalanced journal entries. This check never repairs, deletes or changes your data.",
+                    "Run a read-only check for ledger integrity, ambiguous SMS/UPI/statement links and duplicate voucher associations. This check never repairs, deletes or changes your data.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -238,7 +238,7 @@ fun SettingsScreen(
                             integrityError = null
                             try {
                                 integrityReport = withContext(Dispatchers.IO) {
-                                    DatabaseIntegrityAuditor.inspect(
+                                    DatabaseIntegrityAuditor.inspectFull(
                                         DatabaseProvider.getDatabase(context.applicationContext)
                                     )
                                 }
@@ -271,6 +271,9 @@ fun SettingsScreen(
                     Text("Duplicate voucher-number groups: ${report.duplicateVoucherNumberGroups}")
                     Text("Invalid journal lines: ${report.invalidJournalLines}")
                     Text("Unbalanced journal entries: ${report.unbalancedJournalEntries}")
+                    Text("Ambiguous cross-source matches: ${report.ambiguousFinancialEventMatches}")
+                    Text("Financial events linked to multiple vouchers: ${report.financialEventsWithMultipleVouchers}")
+                    Text("Vouchers linked to multiple financial events: ${report.vouchersLinkedToMultipleFinancialEvents}")
                     Text(
                         "This is an audit report only. Historical records are not changed; resolve any finding by reviewing the affected voucher and ledger.",
                         style = MaterialTheme.typography.bodySmall,
