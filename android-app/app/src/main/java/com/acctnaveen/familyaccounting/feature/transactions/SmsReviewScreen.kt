@@ -61,6 +61,7 @@ import com.acctnaveen.familyaccounting.domain.accounting.SmsDuplicateResolutionS
 import com.acctnaveen.familyaccounting.domain.accounting.MerchantCategoryRuleService
 import com.acctnaveen.familyaccounting.domain.accounting.TransactionSuggestionRequest
 import com.acctnaveen.familyaccounting.domain.accounting.TransactionSuggestionService
+import com.acctnaveen.familyaccounting.domain.accounting.TransactionIntelligenceEngine
 import com.acctnaveen.familyaccounting.domain.accounting.IntelligenceDecision
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
