@@ -149,7 +149,7 @@ class FinancialEventGraphBuilder(
             } else {
                 // Ambiguous candidates deliberately remain separate events. Include
                 // evidence identity so two unresolved movements never collide.
-                members.map { it.fingerprint?.takeIf(String::isNotBlank) ?: "${it.source.name}:${it.evidenceId}" }
+                members.map { "${it.source.name}:${it.fingerprint.orEmpty()}:${it.evidenceId}" }
                     .sorted().joinToString("|")
             }
         }
