@@ -74,6 +74,15 @@ class MoneyOutflowCalculator {
                 ))
         }.map { it.ledgerId }.toSet()
 
+        // Resolve baseline origins once from the complete GL snapshot. Older
+        // correction reversals may have sourceType=VOUCHER because the original
+        // opening-balance row was created before source metadata was introduced.
+        // Their stable reversal/correction link still identifies the baseline.
+        val baselineVoucherIds = postedLines.asSequence()
+            .filter { line -> isNonCashBaselineVoucher(line.sourceType, line.voucherType) }
+            .mapNotNull { it.voucherId }
+            .toSet()
+
         val transactions = mutableListOf<MoneyOutflowTransaction>()
         val totals = MoneyOutflowCategory.values().associateWith { 0L }.toMutableMap()
         var totalOutflow = 0L
@@ -92,7 +101,9 @@ class MoneyOutflowCalculator {
                 // a missing/odd first line cannot leak an opening balance into
                 // Unclassified Outflow.
                 if (entryLines.any { line ->
-                        isNonCashBaselineVoucher(line.sourceType, line.voucherType)
+                        isNonCashBaselineVoucher(line.sourceType, line.voucherType) ||
+                            line.reversalOfVoucherId in baselineVoucherIds ||
+                            line.correctsVoucherId in baselineVoucherIds
                     }
                 ) return@entryLoop
 
