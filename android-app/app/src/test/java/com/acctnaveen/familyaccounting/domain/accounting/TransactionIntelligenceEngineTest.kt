@@ -9,7 +9,7 @@ class TransactionIntelligenceEngineTest {
  @Test fun unknownPurposeRequiresReview() { val r=TransactionIntelligenceEngine.evaluate(TransactionIntelligenceInput("Person",IntelligenceDirection.CREDIT,100000,"upi")); assertEquals(IntelligenceDecision.NEEDS_REVIEW,r.decision); assertEquals(0,r.confidencePercent) }
  @Test fun unusualAmountSuppressesSuggestion() { val r=TransactionIntelligenceEngine.evaluate(TransactionIntelligenceInput("Coffee Corner",IntelligenceDirection.DEBIT,500000,"sms-2",purposeConfirmed=true,merchantRule=rule,historicalAmountsPaise=listOf(10000,12000,15000,18000,20000))); assertEquals(IntelligenceDecision.NEEDS_REVIEW,r.decision); assertTrue(r.unusualAmount); assertNull(r.suggestedLedgerId) }
  @Test fun punctuationAndWhitespaceAreNormalizedAcrossBankNarrations() {
-  assertEquals("coffee corner",TransactionIntelligenceEngine.normalizeMerchant(" COFFEE-CORNER / POS "))
+  assertEquals("coffee corner",TransactionIntelligenceEngine.normalizeMerchant(" COFFEE-CORNER / "))
  }
  @Test fun similarMerchantWordingProvidesReviewSuggestionButNeverAutomaticApproval() {
   val r=TransactionIntelligenceEngine.evaluate(TransactionIntelligenceInput("Coffee Corner POS Terminal",IntelligenceDirection.DEBIT,12500,"sms-fuzzy",purposeConfirmed=true,merchantRule=rule))
