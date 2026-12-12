@@ -16,7 +16,7 @@ data class MerchantRuleResult(
 
 class MerchantCategoryRuleService {
     fun normalizeMerchant(value: String): String =
-        value.trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
+        TransactionIntelligenceEngine.normalizeMerchant(value)
 
     suspend fun saveRule(
         database: AppDatabase,
