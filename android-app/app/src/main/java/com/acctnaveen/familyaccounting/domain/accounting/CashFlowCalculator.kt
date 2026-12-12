@@ -68,7 +68,8 @@ class CashFlowCalculator {
         fromDateInclusive: Long? = null,
         toDateInclusive: Long? = null,
         cashLedgerIds: Set<String>? = null,
-        voucherTypesById: Map<String, String> = emptyMap()
+        voucherTypesById: Map<String, String> = emptyMap(),
+        linkedBankLedgerIds: Set<String> = emptySet()
     ): CashFlowReport {
 
         require(
@@ -83,11 +84,12 @@ class CashFlowCalculator {
             it.ledgerId
         }
 
-        val detectedCashLedgerIds = cashLedgerIds
-            ?: ledgers
-                .filter { isCashOrBankLedger(it) }
-                .map { it.ledgerId }
-                .toSet()
+        // Include explicitly linked custom-named bank ledgers; name/subtype
+        // detection remains a compatibility fallback for older books.
+        val detectedCashLedgerIds = cashLedgerIds ?: (
+            ledgers.filter { isCashOrBankLedger(it) }.map { it.ledgerId } +
+                linkedBankLedgerIds
+            ).toSet()
 
         require(detectedCashLedgerIds.isNotEmpty()) {
             "No cash or bank ledgers found. Create a ledger with a recognizable cash or bank name."
