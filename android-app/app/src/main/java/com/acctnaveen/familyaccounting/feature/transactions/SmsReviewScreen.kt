@@ -1713,12 +1713,38 @@ private fun SmsDraftCard(
             .any { message.contains(it, ignoreCase = true) } &&
             !message.contains("successfully", ignoreCase = true)
     }.orEmpty()
+    var assistantConfirmedTargets by remember(
+        draft.draftId,
+        draft.eventKind,
+        draft.suggestedPurpose,
+        draft.confirmedPurpose,
+        direction,
+        needsPurposeConfirmation,
+        editedTransactionDate,
+        editedAmountPaise,
+        editedNarration,
+        selectedPurpose,
+        selectedBankLedgerId,
+        selectedCategoryLedgerId,
+        selectedCardExpenseLedgerId,
+        manualMappingEnabled,
+        manualDebitLedgerId,
+        manualCreditLedgerId,
+        emiPrincipalPaise,
+        emiInterestPaise,
+        emiChargesPaise,
+        emiInterestLedgerId,
+        emiChargesLedgerId,
+        emiSplitTotal
+    ) { mutableStateOf(emptySet<SmsAssistantTarget>()) }
     val assistantGuidance = SmsVoucherAssistantGuide.evaluate(
         eventKind = draft.eventKind,
         direction = direction,
         purpose = selectedPurpose,
         suggestedPurpose = draft.suggestedPurpose,
         manualLedgersDistinct = manualDebitLedgerId != manualCreditLedgerId,
+        confirmedTargets = assistantConfirmedTargets,
+        purposeAlreadyConfirmed = draft.confirmedPurpose != null,
         purposeConfirmationRequired = needsPurposeConfirmation,
         bankLedgerSelected = selectedBankLedgerId.isNotBlank(),
         categoryLedgerSelected = selectedCategoryLedgerId.isNotBlank(),
@@ -1797,6 +1823,8 @@ private fun SmsDraftCard(
     SmsVoucherAssistantPanel(
         guidance = assistantGuidance,
         onJump = ::jumpToAssistantTarget,
+        onConfirmStep = { target -> assistantConfirmedTargets = assistantConfirmedTargets + target },
+        onRejectStep = { target -> assistantConfirmedTargets = assistantConfirmedTargets - target },
         modifier = Modifier.fillMaxWidth()
     )
 
@@ -2739,6 +2767,8 @@ private fun formatSmsDate(value: Long): String {
 private fun SmsVoucherAssistantPanel(
     guidance: SmsAssistantGuidance,
     onJump: (SmsAssistantTarget) -> Unit,
+    onConfirmStep: (SmsAssistantTarget) -> Unit,
+    onRejectStep: (SmsAssistantTarget) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val statusColor = when (guidance.severity) {
@@ -2751,6 +2781,8 @@ private fun SmsVoucherAssistantPanel(
     val currentStep = guidance.steps.firstOrNull { it.target == guidance.nextTarget }
         ?: guidance.steps.firstOrNull { !it.complete }
     val completedRequiredSteps = guidance.steps.dropLast(1).count { it.complete }
+    val askYesNo = guidance.severity == SmsAssistantSeverity.ACTION_REQUIRED &&
+        currentStep?.readyForConfirmation == true && !guidance.requiresCorrection
     Card(modifier = modifier) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -2780,14 +2812,54 @@ private fun SmsVoucherAssistantPanel(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             currentStep?.let { step ->
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(step.title, style = MaterialTheme.typography.bodyMedium)
+                    Text(step.explanation, style = MaterialTheme.typography.bodySmall)
+                    if (askYesNo) {
+                        Text("Is this correct?", style = MaterialTheme.typography.labelLarge)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = { onConfirmStep(step.target) },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Yes — continue") }
+                            TextButton(
+                                onClick = {
+                                    onRejectStep(step.target)
+                                    onJump(step.target)
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("No — change it") }
+                        }
+                    }
+                }
+            }
+            if (guidance.severity == SmsAssistantSeverity.READY) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(step.title, style = MaterialTheme.typography.bodyMedium)
-                        Text(step.explanation, style = MaterialTheme.typography.bodySmall)
-                    }
+                    Button(
+                        onClick = { onJump(SmsAssistantTarget.PREVIEW) },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Yes — review voucher") }
+                    TextButton(
+                        onClick = { onJump(SmsAssistantTarget.DETAILS) },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("No — edit details") }
+                }
+            } else if (!askYesNo) {
+                Button(
+                    onClick = { onJump(guidance.nextTarget) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (guidance.severity == SmsAssistantSeverity.BLOCKED) {
+                        "Review SMS details"
+                    } else {
+                        "Next — open required field"
+                    })
                 }
             }
             TextButton(onClick = { showAllSteps = !showAllSteps }) {
@@ -2815,18 +2887,6 @@ private fun SmsVoucherAssistantPanel(
                         TextButton(onClick = { onJump(step.target) }) { Text("Open") }
                     }
                 }
-            }
-            Button(
-                onClick = { onJump(guidance.nextTarget) },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    when (guidance.severity) {
-                        SmsAssistantSeverity.READY -> "Next — review final voucher"
-                        SmsAssistantSeverity.BLOCKED -> "Review SMS details"
-                        else -> "Next — open required field"
-                    }
-                )
             }
             Text(
                 "You can change any suggestion. Nothing is posted until you confirm; the accounting engine validates the voucher again.",
