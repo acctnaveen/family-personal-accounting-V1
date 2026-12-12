@@ -50,6 +50,8 @@ data class SelfAuditInput(
     val existingVoucherIds: Set<String>,
     val existingEntryIds: Set<String>,
     val entryLedgerIds: Map<String, Set<String>>,
+    val entryBankMovementPaise: Map<String, Long>,
+    val voucherIdsWithEntries: Set<String>,
     val openingBalanceLines: List<OpeningBalanceAuditEvidence>
 )
 
@@ -149,7 +151,22 @@ object SelfAuditingAccountingEngine {
                             explanation = "The linked journal entry has no journal line for the statement row's bank ledger.",
                             recommendedAction = "Unmatch the row and match it to the correct bank-ledger voucher.",
                             affectedIds = setOf(row.rowId, entryId)
-                    )
+                        )
+                    else -> {
+                        val expectedMovement = if (direction == "DEBIT") -row.amountPaise else row.amountPaise
+                        val actualMovement = input.entryBankMovementPaise["$entryId|${row.bankLedgerId}"]
+                        if (actualMovement != expectedMovement) {
+                            findings += SelfAuditFinding(
+                                code = "STATEMENT_MATCH_AMOUNT_OR_DIRECTION_MISMATCH",
+                                area = "BANK_RECONCILIATION",
+                                severity = SelfAuditSeverity.ERROR,
+                                title = "Matched statement amount/direction differs from the ledger posting",
+                                explanation = "The bank-ledger movement is not equal to the statement row's signed amount.",
+                                recommendedAction = "Unmatch the row and verify the voucher's bank-ledger debit/credit amount before rematching.",
+                                affectedIds = setOf(row.rowId, entryId)
+                            )
+                        }
+                    }
                 }
             } else if (!row.matchedJournalEntryId.isNullOrBlank()) {
                 findings += SelfAuditFinding(
@@ -204,13 +221,13 @@ object SelfAuditingAccountingEngine {
         input.postedDrafts.forEach { draft ->
             if (draft.status.equals("POSTED", true)) {
                 val voucherId = draft.postedVoucherId
-                if (voucherId.isNullOrBlank() || voucherId !in input.existingVoucherIds) {
+                if (voucherId.isNullOrBlank() || voucherId !in input.existingVoucherIds || voucherId !in input.voucherIdsWithEntries) {
                     findings += SelfAuditFinding(
                         code = "POSTED_DRAFT_WITHOUT_VOUCHER",
                         area = "SOURCE_TO_VOUCHER",
                         severity = SelfAuditSeverity.ERROR,
                         title = "Posted source draft has no valid voucher",
-                        explanation = "Draft ${draft.draftId} is marked POSTED but its voucher link is missing or broken.",
+                        explanation = "Draft ${draft.draftId} is marked POSTED but its voucher link or posted journal entry is missing.",
                         recommendedAction = "Inspect posting history and voucher correction links before retrying the source.",
                         affectedIds = setOf(draft.draftId) + listOfNotNull(voucherId)
                     )
