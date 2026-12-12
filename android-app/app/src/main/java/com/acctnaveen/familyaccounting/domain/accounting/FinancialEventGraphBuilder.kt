@@ -128,6 +128,7 @@ class FinancialEventGraphBuilder(
                     .thenBy { it.evidenceId }
             )
             val reference = members.mapNotNull { normalizeReference(it.transactionReference) }.distinct().singleOrNull()
+            val ambiguous = indexes.any { it in ambiguousIndexes }
             val identity = if (reference != null && !ambiguous) {
                 listOf("REF", reference, members.first().amountPaise.toString(), members.first().direction.name)
                     .joinToString("|")
@@ -137,7 +138,6 @@ class FinancialEventGraphBuilder(
                 members.map { it.fingerprint?.takeIf(String::isNotBlank) ?: "${it.source.name}:${it.evidenceId}" }
                     .sorted().joinToString("|")
             }
-            val ambiguous = indexes.any { it in ambiguousIndexes }
             FinancialEvent(
                 eventId = stableId(identity),
                 amountPaise = members.first().amountPaise,
