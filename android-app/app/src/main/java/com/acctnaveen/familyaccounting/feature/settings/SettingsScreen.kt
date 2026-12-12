@@ -45,9 +45,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.acctnaveen.familyaccounting.core.ui.components.FinanceScreenHero
 import com.acctnaveen.familyaccounting.core.diagnostics.AppCrashDiagnostics
 import com.acctnaveen.familyaccounting.data.backup.BackupRepository
-import com.acctnaveen.familyaccounting.data.local.database.DatabaseIntegrityAuditor
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseIntegrityReport
-import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
+import com.acctnaveen.familyaccounting.data.repository.SelfAuditingAccountingReport
+import com.acctnaveen.familyaccounting.data.repository.SelfAuditingAccountingRepository
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialYearCalculator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -84,6 +84,7 @@ fun SettingsScreen(
     var hasRecoverySnapshot by remember { mutableStateOf(false) }
     var isAuditing by remember { mutableStateOf(false) }
     var integrityReport by remember { mutableStateOf<DatabaseIntegrityReport?>(null) }
+    var selfAuditReport by remember { mutableStateOf<SelfAuditingAccountingReport?>(null) }
     var integrityError by remember { mutableStateOf<String?>(null) }
     var showDiagnostics by remember { mutableStateOf(false) }
     var diagnosticsText by remember { mutableStateOf<String?>(null) }
@@ -237,11 +238,9 @@ fun SettingsScreen(
                             isAuditing = true
                             integrityError = null
                             try {
-                                integrityReport = withContext(Dispatchers.IO) {
-                                    DatabaseIntegrityAuditor.inspectFull(
-                                        DatabaseProvider.getDatabase(context.applicationContext)
-                                    )
-                                }
+                                val audit = SelfAuditingAccountingRepository(context.applicationContext).audit()
+                                integrityReport = audit.databaseIntegrity
+                                selfAuditReport = audit
                             } catch (exception: CancellationException) {
                                 throw exception
                             } catch (exception: Exception) {
@@ -274,8 +273,37 @@ fun SettingsScreen(
                     Text("Ambiguous cross-source matches: ${report.ambiguousFinancialEventMatches}")
                     Text("Financial events linked to multiple vouchers: ${report.financialEventsWithMultipleVouchers}")
                     Text("Vouchers linked to multiple financial events: ${report.vouchersLinkedToMultipleFinancialEvents}")
+                    selfAuditReport?.let { audit ->
+                        Text(
+                            "Self-audit: ${audit.selfAudit.errorCount} errors • ${audit.selfAudit.warningCount} warnings",
+                            color = if (audit.selfAudit.errorCount > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text("Journal entries checked: ${audit.auditedJournalEntryCount} • Journal lines: ${audit.auditedJournalLineCount}")
+                        Text("Entries quarantined from trusted GL: ${audit.quarantinedJournalEntryCount}")
+                        Text("Statement rows checked: ${audit.selfAudit.checkedStatementRows} • Posted source drafts: ${audit.selfAudit.checkedPostedDrafts}")
+                        Text("Opening-balance lines checked: ${audit.selfAudit.checkedOpeningBalanceLines}")
+                        audit.selfAudit.findings.take(20).forEach { finding ->
+                            Card(modifier = Modifier.fillMaxWidth()) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text("${finding.severity.name}: ${finding.title}", style = MaterialTheme.typography.titleSmall)
+                                    Text(finding.explanation, style = MaterialTheme.typography.bodySmall)
+                                    Text("Next: ${finding.recommendedAction}", style = MaterialTheme.typography.bodySmall)
+                                    if (finding.affectedIds.isNotEmpty()) {
+                                        Text("References: ${finding.affectedIds.sorted().joinToString()}", style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                            }
+                        }
+                        if (audit.selfAudit.findings.size > 20) {
+                            Text("Showing first 20 of ${audit.selfAudit.findings.size} findings. Resolve these and run the audit again.")
+                        }
+                    }
                     Text(
-                        "This is an audit report only. Historical records are not changed; resolve any finding by reviewing the affected voucher and ledger.",
+                        "Read-only audit: no voucher, journal line, statement match, draft or opening balance is changed automatically.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
