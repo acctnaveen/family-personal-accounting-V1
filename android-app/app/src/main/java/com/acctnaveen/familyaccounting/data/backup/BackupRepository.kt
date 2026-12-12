@@ -221,8 +221,8 @@ class BackupRepository(context: Context) {
     private suspend fun createRecoverySnapshot() {
         val model = database.withTransaction {
             BackupFileModel(
-                backupFormatVersion = 5,
-                databaseVersion = 27,
+                backupFormatVersion = 6,
+                databaseVersion = 30,
                 exportedAt = System.currentTimeMillis(),
                 ledgers = backupDao.getLedgers(),
                 vouchers = backupDao.getVouchers(),
@@ -240,7 +240,8 @@ class BackupRepository(context: Context) {
                 personalLoanAccounts = backupDao.getPersonalLoanAccounts(),
                 financialSchedules = backupDao.getFinancialSchedules(),
                 creditCardStatements = backupDao.getCreditCardStatements(),
-                creditCardPaymentAllocations = backupDao.getCreditCardPaymentAllocations()
+                creditCardPaymentAllocations = backupDao.getCreditCardPaymentAllocations(),
+                transactionLearningFeedback = backupDao.getTransactionLearningFeedback()
             )
         }
         val plainBytes = BackupJsonCodec.toJson(model).toByteArray(Charsets.UTF_8)
