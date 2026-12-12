@@ -14,4 +14,5 @@ sealed class NavRoute(
     object MoneyOutflow : NavRoute("money_outflow")
     object Settings : NavRoute("settings")
     object ContactUs : NavRoute("contact_us")
+    object PrivacyPolicy : NavRoute("privacy_policy")
 }
