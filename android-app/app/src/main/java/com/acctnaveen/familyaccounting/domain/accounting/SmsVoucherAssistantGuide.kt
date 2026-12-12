@@ -38,9 +38,6 @@ object SmsVoucherAssistantGuide {
         purposeConfirmationRequired: Boolean,
         bankLedgerSelected: Boolean,
         categoryLedgerSelected: Boolean,
-        cardExpenseLedgerSelected: Boolean = false,
-        requiresBankLedger: Boolean = true,
-        isCardPurchaseWorkflow: Boolean = false,
         amountValid: Boolean,
         dateValid: Boolean,
         narrationValid: Boolean,
@@ -49,7 +46,10 @@ object SmsVoucherAssistantGuide {
         manualMapping: Boolean,
         manualDebitSelected: Boolean,
         manualCreditSelected: Boolean,
-        postingError: String = ""
+        postingError: String = "",
+        cardExpenseLedgerSelected: Boolean = false,
+        requiresBankLedger: Boolean = true,
+        isCardPurchaseWorkflow: Boolean = false
     ): SmsAssistantGuidance {
         val kind = eventKind.trim().uppercase()
         val flow = direction.trim().uppercase()
