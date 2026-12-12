@@ -123,7 +123,9 @@ class MerchantCategoryRuleService {
                     .filter { it.second >= 0.78 }
                     .sortedByDescending { it.second }
                 val best = candidates.firstOrNull() ?: return null
-                if (candidates.count { kotlin.math.abs(it.second - best.second) < 0.0001 } != 1) return null
+                val runnerUp = candidates.getOrNull(1)
+                // A narrow score gap is still ambiguous even when the scores are not identical.
+                if (runnerUp != null && best.second - runnerUp.second < 0.08) return null
                 best.first
             }
         }
