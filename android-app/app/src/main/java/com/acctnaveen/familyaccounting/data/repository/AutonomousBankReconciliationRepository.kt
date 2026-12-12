@@ -103,8 +103,11 @@ class AutonomousBankReconciliationRepository(context: Context) {
                                 "CREDIT" -> 1
                                 else -> 0
                             }
-                            val exactDirectionMatch = expectedMovementSign != 0 &&
-                                movementPaise.sign == expectedMovementSign
+                            val exactDirectionMatch = when (expectedMovementSign) {
+                                -1 -> movementPaise < 0L
+                                1 -> movementPaise > 0L
+                                else -> false
+                            }
                             candidates += AutonomousReconciliationCandidate(
                                 statementRowId = row.statementRowId,
                                 journalEntryId = entry.entryId,
