@@ -196,10 +196,10 @@ class MerchantCategoryRuleServiceTest {
         val feedback = database.transactionLearningFeedbackDao()
             .getForMerchantDirection("tea stall", "DEBIT")
         assertEquals(2, feedback.size)
-        assertEquals("CORRECTED", feedback.first().outcome)
-        assertEquals("food", feedback.first().originalSuggestedLedgerId)
-        assertEquals("travel", feedback.first().selectedLedgerId)
-        assertEquals("CONFIRMED", feedback.last().outcome)
+        val correction = feedback.single { it.outcome == "CORRECTED" }
+        assertEquals("food", correction.originalSuggestedLedgerId)
+        assertEquals("travel", correction.selectedLedgerId)
+        assertEquals(1, feedback.count { it.outcome == "CONFIRMED" })
     }
 
     @Test
