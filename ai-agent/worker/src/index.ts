@@ -172,7 +172,7 @@ export default {
         return cors(json({ error: "Unauthorized enrollment request" }, 401), origin, allowedOrigin);
       }
       const random = crypto.getRandomValues(new Uint8Array(32));
-      const deviceToken = btoa(String.fromCharCode(...random)).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+      const deviceToken = btoa(String.fromCharCode(...random)).replaceAll("=", "").replaceAll("+", "-").replaceAll("/", "_");
       const tokenHash = await sha256Hex(deviceToken);
       const registered = await registryRequest(env, "/register", tokenHash);
       if (!registered.ok) return cors(json({ error: "Unable to register this device" }, 503), origin, allowedOrigin);
