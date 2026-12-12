@@ -142,7 +142,7 @@ class GeneralLedgerIntegrityValidator {
         when (value?.trim()?.uppercase()) {
             "ASSET", "ASSETS",
             "LIABILITY", "LIABILITIES",
-            "EQUITY", "CAPITAL", "OWNER'S EQUITY",
+            "EQUITY", "CAPITAL", "OWNER'S EQUITY", "OWNERS EQUITY",
             "INCOME", "REVENUE", "SALES",
             "EXPENSE", "EXPENSES", "COST" -> true
             else -> false
