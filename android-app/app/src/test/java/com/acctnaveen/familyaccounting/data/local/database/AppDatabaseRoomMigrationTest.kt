@@ -35,6 +35,7 @@ class AppDatabaseRoomMigrationTest {
             AppDatabase::class.java,
             TEST_DATABASE_NAME
         ).allowMainThreadQueries().build()
+        initial.openHelper.writableDatabase
         initial.close()
 
         val raw = SQLiteDatabase.openDatabase(
@@ -433,7 +434,11 @@ class AppDatabaseRoomMigrationTest {
 
         // Version 30 already contains this table in the reconstructed fixture; this
         // full-history test focuses on preserving older financial records through 17→30.
-        migrated.openHelper.writableDatabase
+        try {
+            migrated.openHelper.writableDatabase
+        } catch (exception: Exception) {
+            throw AssertionError("FULL MIGRATION 17→30 ERROR: ${exception.message}", exception)
+        }
 
         val voucher = migrated.voucherDao().getAll().first { it.voucherId == "VOUCHER-17" }
         assertEquals("VOUCHER-17", voucher.voucherId)
