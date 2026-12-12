@@ -66,9 +66,16 @@ class GeneralLedgerIntegrityValidator {
             entryLines.forEach { line ->
                 val date = line.postingDate
                 if (date != null) {
-                    val expectedFinancialYearId = "FY-" +
-                        FinancialYearResolver.periodForEpochMillis(date).startYear
-                    if (line.financialYearId == null) {
+                    val expectedFinancialYearId = runCatching {
+                        "FY-" + FinancialYearResolver.periodForEpochMillis(date).startYear
+                    }.getOrNull()
+                    if (expectedFinancialYearId == null) {
+                        reject(
+                            entryId,
+                            "INVALID_POSTING_DATE",
+                            "Journal entry has a posting date outside the supported accounting date range."
+                        )
+                    } else if (line.financialYearId == null) {
                         reject(
                             entryId,
                             "UNMAPPED_FINANCIAL_YEAR",
