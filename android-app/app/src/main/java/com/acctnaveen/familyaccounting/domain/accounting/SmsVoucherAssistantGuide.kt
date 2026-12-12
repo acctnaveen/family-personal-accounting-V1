@@ -50,7 +50,8 @@ object SmsVoucherAssistantGuide {
         cardExpenseLedgerSelected: Boolean = false,
         requiresBankLedger: Boolean = true,
         isCardPurchaseWorkflow: Boolean = false,
-        suggestedPurpose: String = ""
+        suggestedPurpose: String = "",
+        manualLedgersDistinct: Boolean = true
     ): SmsAssistantGuidance {
         val kind = eventKind.trim().uppercase()
         val flow = direction.trim().uppercase()
@@ -61,7 +62,7 @@ object SmsVoucherAssistantGuide {
         val detailsComplete = amountValid && dateValid && narrationValid
         val bankComplete = !requiresBankLedger || manualMapping || bankLedgerSelected
         val categoryComplete = if (manualMapping) {
-            manualDebitSelected && manualCreditSelected && purposeComplete
+            manualDebitSelected && manualCreditSelected && manualLedgersDistinct && purposeComplete
         } else if (isCardPurchaseWorkflow) {
             categoryLedgerSelected && cardExpenseLedgerSelected && purposeComplete
         } else {
