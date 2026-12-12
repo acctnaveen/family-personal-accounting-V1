@@ -1717,6 +1717,7 @@ private fun SmsDraftCard(
         draft.draftId,
         draft.eventKind,
         draft.suggestedPurpose,
+        draft.confirmedPurpose,
         direction,
         needsPurposeConfirmation,
         editedTransactionDate,
