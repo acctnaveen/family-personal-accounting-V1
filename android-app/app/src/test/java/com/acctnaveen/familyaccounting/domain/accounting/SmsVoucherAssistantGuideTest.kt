@@ -23,7 +23,8 @@ class SmsVoucherAssistantGuideTest {
         requiresBank: Boolean = true,
         dr: Boolean = false,
         cr: Boolean = false,
-        error: String = ""
+        error: String = "",
+        suggestedPurpose: String = ""
     ) = SmsVoucherAssistantGuide.evaluate(
         eventKind = eventKind,
         direction = direction,
@@ -42,7 +43,8 @@ class SmsVoucherAssistantGuideTest {
         postingError = error,
         cardExpenseLedgerSelected = cardExpense,
         requiresBankLedger = requiresBank,
-        isCardPurchaseWorkflow = card
+        isCardPurchaseWorkflow = card,
+        suggestedPurpose = suggestedPurpose
     )
 
     @Test fun readyVoucherStillRequiresFinalPreview() {
@@ -105,7 +107,14 @@ class SmsVoucherAssistantGuideTest {
         assertEquals(SmsAssistantSeverity.READY, ready.severity)
     }
 
-    @Test fun ownAccountTransferRequiresLinkedContraReview() {
+    @Test fun suggestedPurposeIsNotTreatedAsUserConfirmation() {
+        val result = evaluate(
+            purpose = "", suggestedPurpose = "OWN_ACCOUNT_TRANSFER", purposeConfirmationRequired = true
+        )
+        assertEquals(SmsAssistantTarget.PURPOSE, result.nextTarget)
+    }
+
+    @Test fun ownAccountTransferRequiresLinkedContraReviewAfterConfirmation() {
         val result = evaluate(purpose = "OWN_ACCOUNT_TRANSFER")
         assertEquals(SmsAssistantSeverity.ACTION_REQUIRED, result.severity)
         assertTrue(result.explanation.contains("one Contra voucher"))
