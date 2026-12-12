@@ -2,6 +2,7 @@ package com.acctnaveen.familyaccounting.data.repository
 
 import android.content.Context
 import androidx.room.withTransaction
+import com.acctnaveen.familyaccounting.data.local.database.AppDatabase
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.domain.accounting.AutonomousReconciliationCandidate
 import com.acctnaveen.familyaccounting.domain.accounting.AutonomousReconciliationPolicy
@@ -22,8 +23,12 @@ data class AutonomousReconciliationOutcome(
  * transactionally consistent snapshot. It links statement rows to existing
  * posted GL entries; it never creates, edits, reverses or deletes accounting.
  */
-class AutonomousBankReconciliationRepository(context: Context) {
-    private val database = DatabaseProvider.getDatabase(context.applicationContext)
+class AutonomousBankReconciliationRepository(
+    context: Context,
+    databaseOverride: AppDatabase? = null
+) {
+    private val database = databaseOverride
+        ?: DatabaseProvider.getDatabase(context.applicationContext)
     private val integrityValidator = GeneralLedgerIntegrityValidator()
 
     suspend fun matchExactReferences(bankLedgerId: String): AutonomousReconciliationOutcome =
