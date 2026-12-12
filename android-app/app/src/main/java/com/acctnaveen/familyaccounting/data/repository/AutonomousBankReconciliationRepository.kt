@@ -78,14 +78,14 @@ class AutonomousBankReconciliationRepository(context: Context) {
                 rowsByReference.forEach { (reference, rows) ->
                     val matchingEntries = entriesByReference[reference].orEmpty()
                     rows.forEach { row ->
-                        matchingEntries.forEach { entry ->
+                        matchingEntries.forEach entryLoop@ { entry ->
                             val gap = if (row.transactionDate >= entry.postingDate) {
                                 row.transactionDate - entry.postingDate
                             } else {
                                 entry.postingDate - row.transactionDate
                             }
                             if (gap > AutonomousReconciliationPolicy.MAX_REFERENCE_MATCH_DATE_GAP_MILLIS) {
-                                return@forEach
+                                return@entryLoop
                             }
                             val bankLines = validLinesByEntry[entry.entryId].orEmpty()
                                 .filter { it.ledgerId == bankLedgerId }
