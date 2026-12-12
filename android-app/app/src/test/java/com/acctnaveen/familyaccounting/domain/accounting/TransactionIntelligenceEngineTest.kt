@@ -17,6 +17,14 @@ class TransactionIntelligenceEngineTest {
   assertEquals("ledger-food",r.suggestedLedgerId)
   assertTrue(r.confidencePercent in 50..95)
  }
+ @Test fun conflictingUserCorrectionsLowerConfidenceAndRequireReview() {
+  val conflicted=rule.copy(conflictingCorrectionCount=1)
+  val r=TransactionIntelligenceEngine.evaluate(TransactionIntelligenceInput("Coffee Corner",IntelligenceDirection.DEBIT,12500,"sms-conflict",purposeConfirmed=true,merchantRule=conflicted))
+  assertEquals(IntelligenceDecision.NEEDS_REVIEW,r.decision)
+  assertEquals("ledger-food",r.suggestedLedgerId)
+  assertTrue(r.confidencePercent<95)
+  assertTrue(r.reasons.any{it.contains("corrections",ignoreCase=true)})
+ }
  @Test fun unrelatedOrSingleWordMerchantDoesNotFuzzyMatch() {
   assertEquals(0.0,TransactionIntelligenceEngine.merchantSimilarity("Amazon","Amazin"),0.0)
   assertTrue(TransactionIntelligenceEngine.merchantSimilarity("Metro Cab","Metro Cafe")<0.78)
