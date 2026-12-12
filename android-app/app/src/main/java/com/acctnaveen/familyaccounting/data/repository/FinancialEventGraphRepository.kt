@@ -54,7 +54,7 @@ class FinancialEventGraphRepository {
                     direction = direction,
                     occurredAt = draft.transactionDate,
                     accountKey = accountKey,
-                    postedVoucherId = draft.postedVoucherId?.takeIf { draft.status == "POSTED" }
+                    postedVoucherId = draft.postedVoucherId?.takeIf { draft.status.equals("POSTED", ignoreCase = true) }
                 )
             }
 
@@ -109,7 +109,8 @@ class FinancialEventGraphRepository {
         }
 
     private fun isPotentialMovement(draft: DraftTransactionEntity): Boolean {
-        if (draft.amountPaise <= 0L || draft.status == "IGNORED" || draft.status == "DUPLICATE") return false
+        val status = draft.status.uppercase(Locale.ROOT)
+        if (draft.amountPaise <= 0L || status in setOf("IGNORED", "DUPLICATE")) return false
         if (draft.sourceType.uppercase(Locale.ROOT) !in setOf("SMS", "BANK_STATEMENT", "MANUAL")) return false
         return draft.eventKind.uppercase(Locale.ROOT) !in setOf(
             "UPCOMING_REMINDER", "FAILED_TRANSACTION", "BALANCE_INFORMATION",
@@ -127,8 +128,13 @@ class FinancialEventGraphRepository {
     private fun isUpiEvidence(draft: DraftTransactionEntity): Boolean {
         val sender = draft.senderAddress.orEmpty().uppercase(Locale.ROOT)
             .filter(Char::isLetterOrDigit)
-        return listOf("PAYTM", "PHONEPE", "GPAY", "GOOGLEPAY", "BHIM", "AMAZONPAY", "CRED")
-            .any(sender::contains) || draft.bankName.isNullOrBlank()
+        val knownUpiSender = listOf("PAYTM", "PHONEPE", "GPAY", "GOOGLEPAY", "BHIM", "AMAZONPAY", "CRED")
+            .any(sender::contains)
+        val message = draft.originalMessage.orEmpty()
+        val hasVpa = Regex("""[A-Z0-9._-]+@[A-Z0-9.-]+""", RegexOption.IGNORE_CASE)
+            .containsMatchIn(message)
+        val mentionsUpi = Regex("""\bupi\b""", RegexOption.IGNORE_CASE).containsMatchIn(message)
+        return knownUpiSender || (hasVpa && mentionsUpi)
     }
 
     private fun normalizeAccount(value: String): String =
