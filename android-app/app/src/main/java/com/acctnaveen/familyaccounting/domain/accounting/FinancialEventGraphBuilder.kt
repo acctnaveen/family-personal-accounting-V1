@@ -111,24 +111,37 @@ class FinancialEventGraphBuilder(
             }
         }
 
-        val neighbors = mutableMapOf<Int, MutableSet<Int>>()
-        candidates.forEach { (a, b) ->
-            neighbors.getOrPut(a) { linkedSetOf() } += b
-            neighbors.getOrPut(b) { linkedSetOf() } += a
+        val candidateParent = evidence.indices.toMutableList()
+        fun candidateRoot(index: Int): Int {
+            var current = index
+            while (candidateParent[current] != current) {
+                candidateParent[current] = candidateParent[candidateParent[current]]
+                current = candidateParent[current]
+            }
+            return current
         }
-        val ambiguousIndexes = neighbors.filterValues { it.size > 1 }.keys.toMutableSet()
-        // A match is accepted only if it is one-to-one from both sides. This
-        // prevents a repeated UTR/amount from merging multiple real payments.
         candidates.forEach { (a, b) ->
-            if (neighbors[a]?.size == 1 && neighbors[b]?.size == 1 &&
-                a !in ambiguousIndexes && b !in ambiguousIndexes
-            ) {
-                union(a, b)
+            val rootA = candidateRoot(a)
+            val rootB = candidateRoot(b)
+            if (rootA != rootB) candidateParent[rootB] = rootA
+        }
+        val candidateComponents = candidates.flatMap { listOf(it.first, it.second) }
+            .distinct().groupBy(::candidateRoot).values
+        val ambiguousIndexes = linkedSetOf<Int>()
+        candidateComponents.forEach { component ->
+            val componentEvidence = component.map(evidence::get)
+            val hasOneEvidencePerSource = componentEvidence.map { it.source }.distinct().size == componentEvidence.size
+            val earliest = componentEvidence.minOf { it.occurredAt }
+            val latest = componentEvidence.maxOf { it.occurredAt }
+            val withinOneEventWindow = latest - earliest <= dateToleranceMillis
+            if (hasOneEvidencePerSource && withinOneEventWindow) {
+                val first = component.first()
+                component.drop(1).forEach { union(first, it) }
             } else {
-                // Both ends of a rejected candidate must be visible for review.
-                // Otherwise the single candidate could look confidently unmatched.
-                ambiguousIndexes += a
-                ambiguousIndexes += b
+                // A repeated source in one connected candidate set can represent
+                // two same-value movements. Keep every candidate separate until
+                // a person confirms the correct links.
+                ambiguousIndexes += component
             }
         }
 
