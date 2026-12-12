@@ -18,7 +18,8 @@ interface DurableObjectState {
 export interface Env {
   OPENAI_API_KEY: string;
   OPENAI_MODEL?: string;
-  AI_AGENT_ACCESS_TOKEN: string;
+  AI_AGENT_ENROLLMENT_SECRET: string;
+  DEVICE_REGISTRY: DurableObjectNamespace;
   RATE_LIMITER: DurableObjectNamespace;
   ALLOWED_ORIGIN?: string;
 }
@@ -58,6 +59,39 @@ function cors(response: Response, origin: string, allowedOrigin: string): Respon
  * authenticated token and source IP; production will replace this with a
  * unique server-issued installation identity.
  */
+/**
+ * Registry for individually enrolled devices. Only token hashes are stored.
+ * Enrollment and revocation require the owner-controlled enrollment secret.
+ */
+export class AiDeviceRegistry {
+  constructor(private readonly state: DurableObjectState) {}
+
+  async fetch(request: Request): Promise<Response> {
+    const path = new URL(request.url).pathname;
+    if (request.method !== "POST" || !["/register", "/verify", "/revoke"].includes(path)) {
+      return json({ error: "Not found" }, 404);
+    }
+    let body: { tokenHash?: string };
+    try { body = await request.json() as { tokenHash?: string }; }
+    catch { return json({ error: "Invalid JSON request" }, 400); }
+    if (!body.tokenHash || !/^[a-f0-9]{64}$/.test(body.tokenHash)) {
+      return json({ error: "Invalid device token hash" }, 400);
+    }
+    const key = `device:${body.tokenHash}`;
+    return this.state.blockConcurrencyWhile(async () => {
+      if (path === "/register") {
+        await this.state.storage.put(key, true);
+        return json({ registered: true });
+      }
+      if (path === "/revoke") {
+        await this.state.storage.put(key, false);
+        return json({ revoked: true });
+      }
+      return json({ active: (await this.state.storage.get<boolean>(key)) === true });
+    });
+  }
+}
+
 export class AiRateLimiter {
   constructor(private readonly state: DurableObjectState) {}
 
@@ -84,6 +118,20 @@ export class AiRateLimiter {
       return json({ allowed: true });
     });
   }
+}
+
+async function sha256Hex(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function registryRequest(env: Env, path: string, tokenHash: string): Promise<Response> {
+  const id = env.DEVICE_REGISTRY.idFromName("device-registry");
+  return env.DEVICE_REGISTRY.get(id).fetch(`https://device-registry${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ tokenHash })
+  });
 }
 
 async function rateLimitIdentity(token: string, ip: string): Promise<string> {
@@ -116,22 +164,55 @@ export default {
     if (request.method === "GET" && url.pathname === "/health") {
       return cors(json({ ok: true, service: "family-accounting-ai-agent", providerConfigured: Boolean(env.OPENAI_API_KEY) }), origin, allowedOrigin);
     }
+    if (request.method === "POST" && url.pathname === "/v1/enroll") {
+      if (!env.AI_AGENT_ENROLLMENT_SECRET || !env.DEVICE_REGISTRY) {
+        return cors(json({ error: "Device enrollment is not configured" }, 503), origin, allowedOrigin);
+      }
+      if ((request.headers.get("authorization") ?? "") !== `Bearer ${env.AI_AGENT_ENROLLMENT_SECRET}`) {
+        return cors(json({ error: "Unauthorized enrollment request" }, 401), origin, allowedOrigin);
+      }
+      const random = crypto.getRandomValues(new Uint8Array(32));
+      const deviceToken = btoa(String.fromCharCode(...random)).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+      const tokenHash = await sha256Hex(deviceToken);
+      const registered = await registryRequest(env, "/register", tokenHash);
+      if (!registered.ok) return cors(json({ error: "Unable to register this device" }, 503), origin, allowedOrigin);
+      return cors(json({ deviceToken }), origin, allowedOrigin);
+    }
+    if (request.method === "POST" && url.pathname === "/v1/revoke") {
+      if (!env.AI_AGENT_ENROLLMENT_SECRET || !env.DEVICE_REGISTRY) {
+        return cors(json({ error: "Device registry is not configured" }, 503), origin, allowedOrigin);
+      }
+      if ((request.headers.get("authorization") ?? "") !== `Bearer ${env.AI_AGENT_ENROLLMENT_SECRET}`) {
+        return cors(json({ error: "Unauthorized revocation request" }, 401), origin, allowedOrigin);
+      }
+      let revokeBody: { deviceToken?: string };
+      try { revokeBody = await request.json() as { deviceToken?: string }; }
+      catch { return cors(json({ error: "Invalid JSON request" }, 400), origin, allowedOrigin); }
+      if (!revokeBody.deviceToken || revokeBody.deviceToken.length > 256) {
+        return cors(json({ error: "deviceToken is required" }, 400), origin, allowedOrigin);
+      }
+      const revoked = await registryRequest(env, "/revoke", await sha256Hex(revokeBody.deviceToken));
+      return cors(json({ revoked: revoked.ok }, revoked.ok ? 200 : 503), origin, allowedOrigin);
+    }
     if (request.method !== "POST" || url.pathname !== "/v1/assistant") {
       return cors(json({ error: "Not found" }, 404), origin, allowedOrigin);
     }
-    if (!env.OPENAI_API_KEY || !env.AI_AGENT_ACCESS_TOKEN) {
+    if (!env.OPENAI_API_KEY || !env.AI_AGENT_ENROLLMENT_SECRET || !env.DEVICE_REGISTRY || !env.RATE_LIMITER) {
       return cors(json({ error: "AI service is not configured" }, 503), origin, allowedOrigin);
     }
     const auth = request.headers.get("authorization") ?? "";
-    if (auth !== `Bearer ${env.AI_AGENT_ACCESS_TOKEN}`) {
+    const deviceToken = auth.startsWith("Bearer ") ? auth.slice(7) : "";
+    if (deviceToken.length < 32 || deviceToken.length > 256) {
       return cors(json({ error: "Unauthorized" }, 401), origin, allowedOrigin);
     }
-    if (!env.RATE_LIMITER) {
-      return cors(json({ error: "AI usage controls are not configured" }, 503), origin, allowedOrigin);
+    const deviceTokenHash = await sha256Hex(deviceToken);
+    const activeDevice = await registryRequest(env, "/verify", deviceTokenHash);
+    if (!activeDevice.ok || (await activeDevice.json() as { active?: boolean }).active !== true) {
+      return cors(json({ error: "Device credential is invalid or revoked" }, 401), origin, allowedOrigin);
     }
     const sourceIp = request.headers.get("cf-connecting-ip") ??
       request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
-    const identity = await rateLimitIdentity(env.AI_AGENT_ACCESS_TOKEN, sourceIp);
+    const identity = await rateLimitIdentity(deviceTokenHash, sourceIp);
     const limiterId = env.RATE_LIMITER.idFromName(identity);
     const limiterResponse = await env.RATE_LIMITER.get(limiterId).fetch("https://rate-limit/consume", { method: "POST" });
     if (!limiterResponse.ok) {
