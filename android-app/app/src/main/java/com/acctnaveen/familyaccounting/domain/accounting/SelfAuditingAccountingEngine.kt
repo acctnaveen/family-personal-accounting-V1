@@ -261,7 +261,8 @@ object SelfAuditingAccountingEngine {
         }
 
         return SelfAuditResult(
-            findings = findings.distinctBy { "${it.code}:${it.affectedIds.sorted()}" },
+            findings = findings.distinctBy { "${it.code}:${it.affectedIds.sorted()}" }
+                .sortedByDescending { it.severity.ordinal },
             checkedStatementRows = input.statementRows.size,
             checkedPostedDrafts = input.postedDrafts.size,
             checkedOpeningBalanceLines = input.openingBalanceLines.size
