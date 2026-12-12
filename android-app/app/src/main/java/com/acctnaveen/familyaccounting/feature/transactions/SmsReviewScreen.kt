@@ -3,6 +3,9 @@ package com.acctnaveen.familyaccounting.feature.transactions
 
 import androidx.activity.compose.BackHandler
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -63,6 +66,10 @@ import com.acctnaveen.familyaccounting.domain.accounting.TransactionSuggestionRe
 import com.acctnaveen.familyaccounting.domain.accounting.TransactionSuggestionService
 import com.acctnaveen.familyaccounting.domain.accounting.TransactionIntelligenceEngine
 import com.acctnaveen.familyaccounting.domain.accounting.IntelligenceDecision
+import com.acctnaveen.familyaccounting.domain.accounting.SmsAssistantGuidance
+import com.acctnaveen.familyaccounting.domain.accounting.SmsAssistantSeverity
+import com.acctnaveen.familyaccounting.domain.accounting.SmsAssistantTarget
+import com.acctnaveen.familyaccounting.domain.accounting.SmsVoucherAssistantGuide
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
@@ -1477,6 +1484,7 @@ fun SmsReviewScreen() {
 }
 
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 private fun SmsDraftCard(
     draft: DraftTransactionEntity,
     allPostableLedgers: List<LedgerEntity>,
@@ -1565,6 +1573,21 @@ private fun SmsDraftCard(
     }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val assistantDetailsRequester = remember(draft.draftId) { BringIntoViewRequester() }
+    val assistantPurposeRequester = remember(draft.draftId) { BringIntoViewRequester() }
+    val assistantBankRequester = remember(draft.draftId) { BringIntoViewRequester() }
+    val assistantCategoryRequester = remember(draft.draftId) { BringIntoViewRequester() }
+    val assistantPreviewRequester = remember(draft.draftId) { BringIntoViewRequester() }
+    fun jumpToAssistantTarget(target: SmsAssistantTarget) {
+        val requester = when (target) {
+            SmsAssistantTarget.DETAILS -> assistantDetailsRequester
+            SmsAssistantTarget.PURPOSE -> assistantPurposeRequester
+            SmsAssistantTarget.BANK -> assistantBankRequester
+            SmsAssistantTarget.CATEGORY -> assistantCategoryRequester
+            SmsAssistantTarget.PREVIEW -> assistantPreviewRequester
+        }
+        scope.launch { requester.bringIntoView() }
+    }
     var showBankSetupDialog by remember(draft.draftId) { mutableStateOf(false) }
     var bankLast4 by remember(draft.draftId) { mutableStateOf(draft.accountLast4.orEmpty()) }
     var bankSetupInProgress by remember(draft.draftId) { mutableStateOf(false) }
@@ -1609,6 +1632,7 @@ private fun SmsDraftCard(
     }
     var emiChargesLedgerId by remember(draft.draftId) { mutableStateOf("") }
     var manualMappingEnabled by remember(draft.draftId) { mutableStateOf(false) }
+    var selectedCardExpenseLedgerId by remember(draft.draftId) { mutableStateOf("") }
     var manualDebitLedgerId by remember(draft.draftId) { mutableStateOf("") }
     var manualCreditLedgerId by remember(draft.draftId) { mutableStateOf("") }
     var pendingCommonVoucher by remember(draft.draftId) {
@@ -1684,6 +1708,40 @@ private fun SmsDraftCard(
         draft.amountPaise,
         2
     ).toPlainString()
+    val assistantPostingError = actionMessage.takeIf { message ->
+        listOf("unable", "failed", "invalid", "cannot", "must", "inactive", "duplicate", "not found", "not linked", "not selected", "not active", "not postable", "not balanced", "mismatch", "rejected", "requires", "no active", "no longer")
+            .any { message.contains(it, ignoreCase = true) } &&
+            !message.contains("successfully", ignoreCase = true)
+    }.orEmpty()
+    val assistantGuidance = SmsVoucherAssistantGuide.evaluate(
+        eventKind = draft.eventKind,
+        direction = direction,
+        purpose = selectedPurpose,
+        suggestedPurpose = draft.suggestedPurpose,
+        manualLedgersDistinct = manualDebitLedgerId != manualCreditLedgerId,
+        purposeConfirmationRequired = needsPurposeConfirmation,
+        bankLedgerSelected = selectedBankLedgerId.isNotBlank(),
+        categoryLedgerSelected = selectedCategoryLedgerId.isNotBlank(),
+        cardExpenseLedgerSelected = selectedCardExpenseLedgerId.isNotBlank(),
+        requiresBankLedger = !isCardPurchaseWorkflow && !manualMappingEnabled,
+        isCardPurchaseWorkflow = isCardPurchaseWorkflow,
+        amountValid = editedAmountPaise != null && editedAmountPaise > 0L,
+        dateValid = editedTransactionDateMillis != null,
+        narrationValid = editedNarration.isNotBlank(),
+        isEmiWorkflow = isEmiWorkflow,
+        emiSplitMatches = !isEmiWorkflow || (
+            emiPrincipalPaise != null && emiPrincipalPaise > 0L &&
+                emiInterestPaise != null && emiInterestPaise >= 0L &&
+                emiChargesPaise != null && emiChargesPaise >= 0L &&
+                emiSplitTotal != null && emiSplitTotal == editedAmountPaise &&
+                selectedCategoryLedgerId.isNotBlank() && emiInterestLedgerId.isNotBlank() &&
+                (emiChargesPaise == 0L || emiChargesLedgerId.isNotBlank())
+        ),
+        manualMapping = manualMappingEnabled,
+        manualDebitSelected = manualDebitLedgerId.isNotBlank(),
+        manualCreditSelected = manualCreditLedgerId.isNotBlank(),
+        postingError = assistantPostingError
+    )
 
     if (showBankSetupDialog) {
         AlertDialog(
@@ -1735,6 +1793,12 @@ private fun SmsDraftCard(
             }
         )
     }
+
+    SmsVoucherAssistantPanel(
+        guidance = assistantGuidance,
+        onJump = ::jumpToAssistantTarget,
+        modifier = Modifier.fillMaxWidth()
+    )
 
     VoucherMetadataFields(
         bookName = metadataBookName,
@@ -1909,7 +1973,8 @@ private fun SmsDraftCard(
                 }
                 Text(
                     "Confirm the purpose of this UPI/person transaction",
-                    style = MaterialTheme.typography.titleSmall
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.bringIntoViewRequester(assistantPurposeRequester)
                 )
                 Text(
                     "The payment direction and UPI ID do not tell us whether this is a loan, expense, gift or shared payment.",
@@ -1962,7 +2027,7 @@ private fun SmsDraftCard(
                 )
             }
 
-            Text("Correct extracted details before posting", style = MaterialTheme.typography.titleSmall)
+            Text("Correct extracted details before posting", style = MaterialTheme.typography.titleSmall, modifier = Modifier.bringIntoViewRequester(assistantDetailsRequester))
             OutlinedTextField(
                 value = editedTransactionDate,
                 onValueChange = { editedTransactionDate = it },
@@ -2009,7 +2074,8 @@ private fun SmsDraftCard(
             if (!isCardPurchaseWorkflow && !manualMappingEnabled) {
                 Text(
                     text = "Select Bank Account",
-                    style = MaterialTheme.typography.titleSmall
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.bringIntoViewRequester(assistantBankRequester)
                 )
                 LedgerPickerWithCreate(
                     ledgers = availableLedgers,
@@ -2056,7 +2122,7 @@ private fun SmsDraftCard(
                     label = "Bank SMS total",
                     value = "₹" + BigDecimal.valueOf(editedAmountPaise ?: draft.amountPaise, 2).toPlainString()
                 )
-                Text("Loan liability ledger", style = MaterialTheme.typography.labelLarge)
+                Text("Loan liability ledger", style = MaterialTheme.typography.labelLarge, modifier = Modifier.bringIntoViewRequester(assistantCategoryRequester))
                 LedgerPickerWithCreate(
                     ledgers = availableLedgers,
                     selectedLedgerId = selectedCategoryLedgerId,
@@ -2163,7 +2229,7 @@ private fun SmsDraftCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Text("Credit-card liability ledger", style = MaterialTheme.typography.labelLarge)
+                Text("Credit-card liability ledger", style = MaterialTheme.typography.labelLarge, modifier = Modifier.bringIntoViewRequester(assistantCategoryRequester))
                 LedgerPickerWithCreate(
                     ledgers = availableLedgers,
                     selectedLedgerId = selectedCategoryLedgerId,
@@ -2178,7 +2244,6 @@ private fun SmsDraftCard(
                     }
                 )
                 Text("Expense category", style = MaterialTheme.typography.labelLarge)
-                var selectedCardExpenseLedgerId by remember(draft.draftId) { mutableStateOf("") }
                 LedgerPickerWithCreate(
                     ledgers = availableLedgers,
                     selectedLedgerId = selectedCardExpenseLedgerId,
@@ -2225,7 +2290,8 @@ private fun SmsDraftCard(
                         "CARD_PURCHASE" -> "Credit card liability workflow required"
                         else -> if (direction == "DEBIT") "Select Expense Category" else "Select Income Category"
                     },
-                    style = MaterialTheme.typography.titleSmall
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.bringIntoViewRequester(assistantCategoryRequester)
                 )
             } else if (!manualMappingEnabled && !isEmiWorkflow && !isCardPurchaseWorkflow) {
                 Text(
@@ -2341,7 +2407,7 @@ private fun SmsDraftCard(
                 )
             }
             if (manualMappingEnabled) {
-                Text("Debit ledger (Dr)", style = MaterialTheme.typography.labelLarge)
+                Text("Debit ledger (Dr)", style = MaterialTheme.typography.labelLarge, modifier = Modifier.bringIntoViewRequester(assistantCategoryRequester))
                 LedgerPickerWithCreate(
                     ledgers = availableLedgers,
                     selectedLedgerId = manualDebitLedgerId,
@@ -2401,7 +2467,8 @@ private fun SmsDraftCard(
             if (!manualMappingEnabled) {
                 Text(
                     text = "Posting Preview",
-                    style = MaterialTheme.typography.titleSmall
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.bringIntoViewRequester(assistantPreviewRequester)
                 )
 
                 if (isEmiWorkflow) {
@@ -2664,5 +2731,108 @@ private fun formatSmsDate(value: Long): String {
             )
     } catch (_: Exception) {
         "Invalid date"
+    }
+}
+
+
+@Composable
+private fun SmsVoucherAssistantPanel(
+    guidance: SmsAssistantGuidance,
+    onJump: (SmsAssistantTarget) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val statusColor = when (guidance.severity) {
+        SmsAssistantSeverity.BLOCKED -> MaterialTheme.colorScheme.error
+        SmsAssistantSeverity.ACTION_REQUIRED -> MaterialTheme.colorScheme.tertiary
+        SmsAssistantSeverity.READY -> MaterialTheme.colorScheme.primary
+        SmsAssistantSeverity.INFO -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    var showAllSteps by remember(guidance.nextTarget, guidance.severity) { mutableStateOf(false) }
+    val currentStep = guidance.steps.firstOrNull { it.target == guidance.nextTarget }
+        ?: guidance.steps.firstOrNull { !it.complete }
+    val completedRequiredSteps = guidance.steps.dropLast(1).count { it.complete }
+    Card(modifier = modifier) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Smart Voucher Assistant", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    when (guidance.severity) {
+                        SmsAssistantSeverity.BLOCKED -> "Not postable"
+                        SmsAssistantSeverity.ACTION_REQUIRED -> "Action needed"
+                        SmsAssistantSeverity.READY -> "Ready to review"
+                        SmsAssistantSeverity.INFO -> "Guide"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = statusColor
+                )
+            }
+            Text(guidance.headline, style = MaterialTheme.typography.titleSmall, color = statusColor)
+            Text(guidance.explanation, style = MaterialTheme.typography.bodySmall)
+            Text(
+                "$completedRequiredSteps of 4 review steps complete",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            currentStep?.let { step ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(step.title, style = MaterialTheme.typography.bodyMedium)
+                        Text(step.explanation, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+            TextButton(onClick = { showAllSteps = !showAllSteps }) {
+                Text(if (showAllSteps) "Hide all steps" else "Show all steps")
+            }
+            if (showAllSteps) {
+                guidance.steps.forEachIndexed { index, step ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                (if (step.complete) "✓ " else "${index + 1}. ") + step.title,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (step.complete) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                step.explanation,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        TextButton(onClick = { onJump(step.target) }) { Text("Open") }
+                    }
+                }
+            }
+            Button(
+                onClick = { onJump(guidance.nextTarget) },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    when (guidance.severity) {
+                        SmsAssistantSeverity.READY -> "Next — review final voucher"
+                        SmsAssistantSeverity.BLOCKED -> "Review SMS details"
+                        else -> "Next — open required field"
+                    }
+                )
+            }
+            Text(
+                "You can change any suggestion. Nothing is posted until you confirm; the accounting engine validates the voucher again.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
