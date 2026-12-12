@@ -28,7 +28,7 @@ class AppDatabaseRoomMigrationTest {
     }
 
     @Test
-    fun roomValidatesVersion17To28MigrationAndPreservesPostedRows() = runBlocking {
+    fun roomValidatesVersion17To29MigrationAndPreservesPostedRows() = runBlocking {
         context.deleteDatabase(TEST_DATABASE_NAME)
         val initial = Room.databaseBuilder(
             context,
@@ -89,6 +89,29 @@ class AppDatabaseRoomMigrationTest {
             listOf(
                 JournalLineEntity("LINE-OB-DR", "ENTRY-OB", "EXPENSE-1", 5_000L, 0L),
                 JournalLineEntity("LINE-OB-CR", "ENTRY-OB", "BANK-1", 0L, 5_000L)
+            )
+        )
+        initial.voucherDao().insert(
+            VoucherEntity(
+                voucherId = "VOUCHER-OB-REV",
+                voucherNumber = "RV-OB-17-001",
+                voucherType = "REVERSAL",
+                voucherDate = postingDate,
+                narration = "Reversal of OB-17-001 | Legacy opening position"
+            )
+        )
+        initial.journalEntryDao().insert(
+            JournalEntryEntity(
+                entryId = "ENTRY-OB-REV",
+                voucherId = "VOUCHER-OB-REV",
+                postingDate = postingDate,
+                reversalOfVoucherId = "VOUCHER-OB"
+            )
+        )
+        initial.journalLineDao().insertAll(
+            listOf(
+                JournalLineEntity("LINE-OB-REV-DR", "ENTRY-OB-REV", "BANK-1", 5_000L, 0L),
+                JournalLineEntity("LINE-OB-REV-CR", "ENTRY-OB-REV", "EXPENSE-1", 0L, 5_000L)
             )
         )
         initial.close()
@@ -306,7 +329,8 @@ class AppDatabaseRoomMigrationTest {
                 AppDatabase.MIGRATION_24_25,
                 AppDatabase.MIGRATION_25_26,
                 AppDatabase.MIGRATION_26_27,
-                AppDatabase.MIGRATION_27_28
+                AppDatabase.MIGRATION_27_28,
+                AppDatabase.MIGRATION_28_29
             )
             .allowMainThreadQueries()
             .build()
@@ -372,7 +396,7 @@ class AppDatabaseRoomMigrationTest {
             AppDatabase::class.java,
             TEST_DATABASE_NAME
         )
-            .addMigrations(AppDatabase.MIGRATION_27_28)
+            .addMigrations(AppDatabase.MIGRATION_27_28, AppDatabase.MIGRATION_28_29)
             .allowMainThreadQueries()
             .build()
         assertEquals(
@@ -382,6 +406,10 @@ class AppDatabaseRoomMigrationTest {
         assertEquals(
             "VOUCHER",
             repaired.journalEntryDao().getByVoucherId("VOUCHER-17").single().sourceType
+        )
+        assertEquals(
+            "OPENING_BALANCE",
+            repaired.journalEntryDao().getByVoucherId("VOUCHER-OB-REV").single().sourceType
         )
         assertTrue(
             repaired.generalLedgerDao().getPostedLines()
