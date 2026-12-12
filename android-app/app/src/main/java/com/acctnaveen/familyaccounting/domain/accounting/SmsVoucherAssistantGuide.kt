@@ -170,9 +170,9 @@ object SmsVoucherAssistantGuide {
                 SmsAssistantTarget.DETAILS
             listOf("purpose", "transfer", "loan type", "confirm the transaction").any { value.contains(it) } ->
                 SmsAssistantTarget.PURPOSE
-            listOf("bank", "account", "cash ledger").any(value::contains) ->
+            listOf("bank", "account", "cash ledger").any({ value.contains(it) }) ->
                 SmsAssistantTarget.BANK
-            listOf("ledger", "category", "debit", "credit", "balance", "posting").any(value::contains) ->
+            listOf("ledger", "category", "debit", "credit", "balance", "posting").any({ value.contains(it) }) ->
                 SmsAssistantTarget.CATEGORY
             else -> SmsAssistantTarget.PREVIEW
         }
