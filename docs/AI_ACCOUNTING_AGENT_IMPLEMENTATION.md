@@ -5,7 +5,7 @@ Provide a live conversational AI assistant inside Family Personal Accounting wit
 
 ## Implemented in the current PR
 - Cloudflare Worker gateway for OpenAI Responses API; provider key remains a Worker secret.
-- Authenticated assistant endpoint, request byte-size checks, payload validation, bounded turns, no provider-side response storage and accounting safety instructions.
+- Authenticated assistant endpoint, request byte-size checks, payload validation, bounded turns, no provider-side response storage and accounting safety instructions.\n- Cloudflare Durable Object request ceiling: 20 requests/minute and 300/day per token+source-IP pilot identity.
 - Android Compose assistant screen reachable from Settings.
 - Android Keystore AES-GCM encrypted storage for gateway URL, access credential and local conversation state.
 - HTTPS-only gateway URL validation.
