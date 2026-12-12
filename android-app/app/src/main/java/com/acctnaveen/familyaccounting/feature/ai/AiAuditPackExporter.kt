@@ -17,7 +17,8 @@ object AiAuditPackExporter {
         databaseVersion: Int,
         summary: String,
         messages: List<AiAgentMessage>,
-        knownFindings: List<String> = emptyList()
+        knownFindings: List<String> = emptyList(),
+        technicalDiagnostics: String = ""
     ): ByteArray {
         val generatedAt = Instant.now().toString()
         val safeMessages = messages.takeLast(24).joinToString("\n\n") { message ->
@@ -55,6 +56,10 @@ object AiAuditPackExporter {
             zip.writeEntry("conversation/recent-transcript.md", safeMessages)
             zip.writeEntry("audit/known-findings.md", findings)
             zip.writeEntry(
+                "diagnostics/technical-crash-log.txt",
+                redact(technicalDiagnostics).ifBlank { "No technical crash log was available." }
+            )
+            zip.writeEntry(
                 "audit/coverage.md",
                 """
                 ## Export coverage
@@ -62,7 +67,7 @@ object AiAuditPackExporter {
                 - App and database version: included
                 - Conversation handover: included, with basic identifier redaction
                 - Raw SMS / bank statements / full database: excluded
-                - Automated database integrity and financial-report parity results: not yet attached
+                - Automated database integrity results: attached when the on-device self-audit completed successfully\n                - Financial report parity results: not yet attached
                 - CI run logs and physical-device test evidence: not yet attached
                 """.trimIndent()
             )
