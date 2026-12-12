@@ -12,7 +12,7 @@ Phase 4 adds a local, append-only record of explicit classification decisions an
 - Direction and confirmed purpose remain part of rule selection. A merchant with multiple purposes is not silently assigned one purpose.
 - Suggestions never create or post a voucher. User confirmation and existing posting validation remain required.
 - Existing draft and posted-voucher editing/correction flows are not locked by learning. This phase does not change voucher edit permissions or accounting lines.
-- Learning never rewrites prior vouchers or journal lines.
+- Learning never rewrites prior vouchers or journal lines. When a posted SMS voucher is corrected, a learning record is added only if the original and replacement each have one unambiguous category ledger for the confirmed purpose; split/ambiguous corrections are skipped.
 
 ## Feedback provenance
 
@@ -46,7 +46,7 @@ Tests cover:
 - exact and punctuation-normalized merchant matching;
 - strong narration variation as a review-only suggestion;
 - unrelated and ambiguous merchant candidates;
-- explicit confirmation and ledger correction history;
+- explicit confirmation and ledger correction history from both rule changes and posted SMS voucher corrections;
 - Room migration 29→30 and persistence;
 - encrypted backup JSON round-trip for learning history.
 
