@@ -9,9 +9,17 @@ OPENAI_MODEL = "gpt-5-mini"
 name = "RATE_LIMITER"
 class_name = "AiRateLimiter"
 
+[[durable_objects.bindings]]
+name = "DEVICE_REGISTRY"
+class_name = "AiDeviceRegistry"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["AiRateLimiter"]
 
-# Configure OPENAI_API_KEY and AI_AGENT_ACCESS_TOKEN as Worker secrets.
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["AiDeviceRegistry"]
+
+# Configure OPENAI_API_KEY and AI_AGENT_ENROLLMENT_SECRET as Worker secrets.
 # Never put secret values in this file or in the Android app.
