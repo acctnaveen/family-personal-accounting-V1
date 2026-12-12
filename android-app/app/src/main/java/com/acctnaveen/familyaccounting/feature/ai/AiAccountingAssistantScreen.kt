@@ -128,24 +128,33 @@ fun AiAccountingAssistantScreen() {
                 value = token,
                 onValueChange = { token = it },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Device access credential") },
+                label = { Text("One-time owner enrollment secret") },
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation()
             )
             Button(
                 onClick = {
                     error = ""
-                    runCatching { secureStore.saveConfiguration(endpoint, token) }
-                        .onSuccess {
+                    busy = true
+                    scope.launch {
+                        try {
+                            client.enroll(endpoint, token)
                             configured = true
                             token = ""
+                        } catch (failure: Exception) {
+                            error = failure.message ?: "Device enrollment failed."
+                        } finally {
+                            busy = false
                         }
-                        .onFailure { error = it.message ?: "Unable to save secure configuration." }
+                    }
                 },
+                enabled = endpoint.isNotBlank() && token.isNotBlank() && !busy,
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("Save secure connection") }
+            ) {
+                if (busy) CircularProgressIndicator() else Text("Securely enroll this device")
+            }
             Text(
-                "Do not use a public/shared token in a production release. The gateway must issue a unique, revocable credential for this installation.",
+                "Use the owner-controlled one-time enrollment secret only during setup. The app stores the returned unique device credential encrypted; the enrollment secret is not saved.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
