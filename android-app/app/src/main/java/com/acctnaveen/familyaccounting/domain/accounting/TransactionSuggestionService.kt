@@ -14,7 +14,8 @@ data class TransactionSuggestionRequest(
     val purposeConfirmed: Boolean,
     val candidateLedgerId: String?,
     val approvedPostingCount: Int,
-    val historicalAmountsPaise: List<Long>
+    val historicalAmountsPaise: List<Long>,
+    val conflictingCorrectionCount: Int = 0
 )
 
 class TransactionSuggestionService {
@@ -47,7 +48,8 @@ class TransactionSuggestionService {
                     direction = direction,
                     ledgerId = ledgerId,
                     // An explicitly saved rule is itself one user approval.
-                    approvedPostingCount = request.approvedPostingCount.coerceAtLeast(1)
+                    approvedPostingCount = request.approvedPostingCount.coerceAtLeast(1),
+                    conflictingCorrectionCount = request.conflictingCorrectionCount
                 )
             }
 

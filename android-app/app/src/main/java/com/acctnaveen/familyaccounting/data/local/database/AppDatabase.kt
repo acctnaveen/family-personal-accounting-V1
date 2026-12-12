@@ -22,6 +22,7 @@ import com.acctnaveen.familyaccounting.data.local.dao.JournalEntryDao
 import com.acctnaveen.familyaccounting.data.local.dao.JournalLineDao
 import com.acctnaveen.familyaccounting.data.local.dao.LedgerDao
 import com.acctnaveen.familyaccounting.data.local.dao.MerchantCategoryRuleDao
+import com.acctnaveen.familyaccounting.data.local.dao.TransactionLearningFeedbackDao
 import com.acctnaveen.familyaccounting.data.local.dao.PersonalLoanAccountDao
 import com.acctnaveen.familyaccounting.data.local.dao.VoucherDao
 
@@ -40,6 +41,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.data.local.entity.MerchantCategoryRuleEntity
+import com.acctnaveen.familyaccounting.data.local.entity.TransactionLearningFeedbackEntity
 import com.acctnaveen.familyaccounting.data.local.entity.PersonalLoanAccountEntity
 import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
 
@@ -61,9 +63,10 @@ import com.acctnaveen.familyaccounting.data.local.entity.VoucherEntity
         FinancialYearEntity::class,
         FinancialScheduleEntity::class,
         CreditCardStatementEntity::class,
-        CreditCardPaymentAllocationEntity::class
+        CreditCardPaymentAllocationEntity::class,
+        TransactionLearningFeedbackEntity::class
     ],
-    version = 29,
+    version = 30,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -71,6 +74,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun ledgerDao(): LedgerDao
 
     abstract fun merchantCategoryRuleDao(): MerchantCategoryRuleDao
+
+    abstract fun transactionLearningFeedbackDao(): TransactionLearningFeedbackDao
 
     abstract fun personalLoanAccountDao(): PersonalLoanAccountDao
 
@@ -427,6 +432,34 @@ abstract class AppDatabase : RoomDatabase() {
                       )
                     """.trimIndent()
                 )
+            }
+        }
+
+        val MIGRATION_29_30 = object : Migration(29, 30) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                // Append-only user-decision history. Existing financial records are untouched.
+                database.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `transaction_learning_feedback` (
+                        `feedbackId` TEXT NOT NULL,
+                        `draftId` TEXT,
+                        `voucherId` TEXT,
+                        `merchantKey` TEXT NOT NULL,
+                        `merchantDisplayName` TEXT NOT NULL,
+                        `direction` TEXT NOT NULL,
+                        `purpose` TEXT NOT NULL,
+                        `originalSuggestedLedgerId` TEXT,
+                        `selectedLedgerId` TEXT NOT NULL,
+                        `outcome` TEXT NOT NULL,
+                        `sourceType` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`feedbackId`)
+                    )
+                    """.trimIndent()
+                )
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_transaction_learning_feedback_merchantKey_direction_createdAt ON transaction_learning_feedback(merchantKey, direction, createdAt)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_transaction_learning_feedback_draftId ON transaction_learning_feedback(draftId)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_transaction_learning_feedback_selectedLedgerId ON transaction_learning_feedback(selectedLedgerId)")
             }
         }
 

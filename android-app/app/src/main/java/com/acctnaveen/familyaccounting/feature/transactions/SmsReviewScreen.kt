@@ -61,6 +61,7 @@ import com.acctnaveen.familyaccounting.domain.accounting.SmsDuplicateResolutionS
 import com.acctnaveen.familyaccounting.domain.accounting.MerchantCategoryRuleService
 import com.acctnaveen.familyaccounting.domain.accounting.TransactionSuggestionRequest
 import com.acctnaveen.familyaccounting.domain.accounting.TransactionSuggestionService
+import com.acctnaveen.familyaccounting.domain.accounting.TransactionIntelligenceEngine
 import com.acctnaveen.familyaccounting.domain.accounting.IntelligenceDecision
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -299,7 +300,10 @@ fun SmsReviewScreen() {
                 purpose = draft.confirmedPurpose
                     ?: draft.suggestedPurpose.takeIf { !draft.requiresPurposeConfirmation }
             )
-            val savedPurpose = savedRule?.purpose?.takeIf { it.isNotBlank() }
+            val savedRuleSimilarity = savedRule?.let {
+                TransactionIntelligenceEngine.merchantSimilarity(draft.merchantOrParty, it.merchantKey)
+            } ?: 0.0
+            val savedPurpose = savedRule?.purpose?.takeIf { it.isNotBlank() && savedRuleSimilarity >= 0.999 }
             val effectivePurpose = (
                 savedPurpose ?: draft.confirmedPurpose ?: draft.suggestedPurpose
             ).trim().uppercase(Locale.ROOT)
@@ -333,7 +337,12 @@ fun SmsReviewScreen() {
             }
             val learned = if (merchantKey.isBlank() || categoryType.isBlank()) null
                 else learnedCategories["$categoryType|$merchantKey"]?.singleOrNull()
-            val candidateLedgerId = savedRule?.categoryLedgerId ?: learned
+            val candidateLedgerId = when {
+                savedRule == null -> learned
+                savedRuleSimilarity >= 0.999 -> savedRule.categoryLedgerId
+                !draft.requiresPurposeConfirmation -> savedRule.categoryLedgerId
+                else -> learned
+            }
             val matchingPostedHistory = postedDrafts.filter { posted ->
                 merchantRuleService.normalizeMerchant(posted.merchantOrParty.orEmpty()) == merchantKey &&
                     posted.direction.equals(draft.direction, ignoreCase = true)
@@ -342,6 +351,22 @@ fun SmsReviewScreen() {
                 effectivePurpose != "UNKNOWN" &&
                 (savedPurpose != null || !draft.requiresPurposeConfirmation ||
                     !draft.confirmedPurpose.isNullOrBlank())
+            val learningMerchantKey = savedRule?.merchantKey ?: merchantKey
+            val learningFeedback = if (candidateLedgerId.isNullOrBlank() || learningMerchantKey.isBlank()) {
+                emptyList()
+            } else {
+                database.transactionLearningFeedbackDao().getForMerchantDirection(
+                    learningMerchantKey,
+                    draft.direction.uppercase(Locale.ROOT)
+                ).filter { it.purpose.equals(effectivePurpose, ignoreCase = true) }
+            }
+            val explicitApprovalsForCandidate = learningFeedback.count {
+                it.selectedLedgerId == candidateLedgerId &&
+                    it.outcome in setOf("CONFIRMED", "CORRECTED")
+            }
+            val correctionsAwayFromCandidate = learningFeedback.count {
+                it.outcome == "CORRECTED" && it.selectedLedgerId != candidateLedgerId
+            }
 
             if (selectedCategoryLedgers[draft.draftId].isNullOrBlank()) {
                 val savedLedger = candidateLedgerId?.let { ledgerById[it] }
@@ -350,9 +375,14 @@ fun SmsReviewScreen() {
                 ) {
                     selectedCategoryLedgers[draft.draftId] = savedLedger.ledgerId
                     if (savedRule != null) {
-                        actionMessages[draft.draftId] =
+                        actionMessages[draft.draftId] = if (savedRuleSimilarity >= 0.999) {
                             "Saved automation applied: " + effectivePurpose + " → " +
                                 savedLedger.ledgerName + ". Verify the original SMS before posting."
+                        } else {
+                            "Possible merchant narration match (" + (savedRuleSimilarity * 100).toInt() +
+                                "% similarity): " + savedLedger.ledgerName +
+                                ". Check the original SMS and ledger before posting."
+                        }
                     }
                 } else {
                     val suggestion = transactionSuggestionService.evaluate(
@@ -365,8 +395,9 @@ fun SmsReviewScreen() {
                             eventKind = draft.eventKind,
                             purposeConfirmed = purposeConfirmed,
                             candidateLedgerId = candidateLedgerId,
-                            approvedPostingCount = matchingPostedHistory.size,
-                            historicalAmountsPaise = matchingPostedHistory.map { it.amountPaise }
+                            approvedPostingCount = maxOf(matchingPostedHistory.size, explicitApprovalsForCandidate),
+                            historicalAmountsPaise = matchingPostedHistory.map { it.amountPaise },
+                            conflictingCorrectionCount = correctionsAwayFromCandidate
                         )
                     )
                     val suggestedLedger = suggestion.suggestedLedgerId?.let { ledgerById[it] }
@@ -1219,7 +1250,9 @@ fun SmsReviewScreen() {
                                 categoryLedgerId = categoryId,
                                 purpose = (draft.confirmedPurpose
                                     ?: draft.suggestedPurpose.takeIf { !draft.requiresPurposeConfirmation }
-                                    ?: "")
+                                    ?: ""),
+                                draftId = draft.draftId,
+                                voucherId = draft.postedVoucherId
                             )
                             actionMessages[draft.draftId] = result.message
                             if (result.success) merchantRulesRefreshKey++

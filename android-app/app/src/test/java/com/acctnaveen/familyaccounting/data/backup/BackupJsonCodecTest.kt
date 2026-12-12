@@ -15,6 +15,7 @@ import com.acctnaveen.familyaccounting.data.local.entity.BankStatementTransactio
 import com.acctnaveen.familyaccounting.data.local.entity.DraftTransactionEntity
 import com.acctnaveen.familyaccounting.data.local.entity.LedgerEntity
 import com.acctnaveen.familyaccounting.data.local.entity.MerchantCategoryRuleEntity
+import com.acctnaveen.familyaccounting.data.local.entity.TransactionLearningFeedbackEntity
 import com.acctnaveen.familyaccounting.data.local.entity.PersonalLoanAccountEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalEntryEntity
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
@@ -864,6 +865,27 @@ class BackupJsonCodecTest {
         val restored = BackupJsonCodec.fromJson(BackupJsonCodec.toJson(original))
 
         assertEquals(draft, restored.draftTransactions.single())
+    }
+
+    @Test
+    fun explicitLearningFeedbackIsPreservedInBackupRoundTrip() {
+        val feedback = TransactionLearningFeedbackEntity(
+            feedbackId = "FEEDBACK-1",
+            draftId = "SMS-1",
+            voucherId = "VOUCHER-1",
+            merchantKey = "coffee corner",
+            merchantDisplayName = "Coffee Corner POS",
+            direction = "DEBIT",
+            purpose = "PERSONAL_EXPENSE",
+            originalSuggestedLedgerId = "LEDGER-OLD",
+            selectedLedgerId = "LEDGER-NEW",
+            outcome = "CORRECTED",
+            sourceType = "SMS_REVIEW",
+            createdAt = 1735862400000L
+        )
+        val original = sampleModel().copy(transactionLearningFeedback = listOf(feedback))
+        val restored = BackupJsonCodec.fromJson(BackupJsonCodec.toJson(original))
+        assertEquals(listOf(feedback), restored.transactionLearningFeedback)
     }
 
 

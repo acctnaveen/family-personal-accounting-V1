@@ -120,6 +120,55 @@ class VoucherCorrectionServiceTest {
     }
 
     @Test
+    fun postedSmsVoucherLedgerCorrectionIsCapturedForFutureLearning() = runBlocking {
+        database.ledgerDao().insert(
+            LedgerEntity(
+                ledgerId = "travel",
+                ledgerCode = "5020",
+                ledgerName = "Travel Expense",
+                accountType = "EXPENSE"
+            )
+        )
+        insertOriginalVoucher()
+        database.draftTransactionDao().insert(
+            DraftTransactionEntity(
+                draftId = "sms-learning",
+                sourceType = "SMS",
+                sourceFingerprint = "sms-learning-fingerprint",
+                transactionDate = 1_700_000_000_000L,
+                amountPaise = 15_000L,
+                direction = "DEBIT",
+                merchantOrParty = "Coffee Corner",
+                narration = "Original SMS evidence",
+                status = "POSTED",
+                postedVoucherId = "original",
+                confirmedPurpose = "PERSONAL_EXPENSE"
+            )
+        )
+
+        val result = service.correctVoucher(
+            context = context,
+            originalVoucherId = "original",
+            correctedNarration = "Corrected travel category",
+            correctedLines = listOf(
+                JournalLineEntity("new-bank", "preview", "bank", 0L, 15_000L),
+                JournalLineEntity("new-travel", "preview", "travel", 15_000L, 0L)
+            ),
+            correctionDate = 1_800_000_000_000L
+        )
+
+        assertTrue(result.message, result.success)
+        val feedback = database.transactionLearningFeedbackDao()
+            .getForMerchantDirection("coffee corner", "DEBIT")
+        assertEquals(1, feedback.size)
+        assertEquals("CORRECTED", feedback.single().outcome)
+        assertEquals("expense", feedback.single().originalSuggestedLedgerId)
+        assertEquals("travel", feedback.single().selectedLedgerId)
+        assertEquals("POSTED_VOUCHER_CORRECTION", feedback.single().sourceType)
+        assertEquals("sms-learning", feedback.single().draftId)
+    }
+
+    @Test
     fun correctionReleasesOldStatementMatchAndDoesNotKeepItOnDifferentAmount() = runBlocking {
         insertOriginalVoucher()
         database.bankStatementTransactionDao().insert(

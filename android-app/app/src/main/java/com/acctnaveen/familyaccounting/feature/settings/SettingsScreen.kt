@@ -341,6 +341,7 @@ fun SettingsScreen(
         if (smsExpanded) {
         // Automatic bank and UPI SMS import configuration.
         SmsImportSettingsCard(onOpenReview = onOpenSmsReview)
+        MerchantAutomationRulesCard()
 
         }
 

@@ -28,6 +28,65 @@ class AppDatabaseRoomMigrationTest {
     }
 
     @Test
+    fun roomValidatesVersion29To30MigrationAndCreatesLearningHistory() = runBlocking {
+        context.deleteDatabase(TEST_DATABASE_NAME)
+        val initial = Room.databaseBuilder(
+            context,
+            AppDatabase::class.java,
+            TEST_DATABASE_NAME
+        ).allowMainThreadQueries().build()
+        initial.openHelper.writableDatabase
+        initial.close()
+
+        val raw = SQLiteDatabase.openDatabase(
+            context.getDatabasePath(TEST_DATABASE_NAME).absolutePath,
+            null,
+            SQLiteDatabase.OPEN_READWRITE
+        )
+        raw.execSQL("DROP TABLE IF EXISTS transaction_learning_feedback")
+        raw.execSQL("DROP TABLE IF EXISTS room_master_table")
+        raw.version = 29
+        raw.close()
+
+        val migrated = Room.databaseBuilder(
+            context,
+            AppDatabase::class.java,
+            TEST_DATABASE_NAME
+        )
+            .addMigrations(AppDatabase.MIGRATION_29_30)
+            .allowMainThreadQueries()
+            .build()
+
+        val tableCount = migrated.openHelper.writableDatabase.query(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='transaction_learning_feedback'"
+        ).use { cursor -> cursor.moveToFirst(); cursor.getInt(0) }
+        assertEquals(1, tableCount)
+
+        migrated.transactionLearningFeedbackDao().insert(
+            com.acctnaveen.familyaccounting.data.local.entity.TransactionLearningFeedbackEntity(
+                feedbackId = "FEEDBACK-MIGRATION",
+                draftId = "SMS-MIGRATION",
+                voucherId = null,
+                merchantKey = "merchant",
+                merchantDisplayName = "Merchant",
+                direction = "DEBIT",
+                purpose = "PERSONAL_EXPENSE",
+                originalSuggestedLedgerId = null,
+                selectedLedgerId = "EXPENSE-1",
+                outcome = "CONFIRMED",
+                sourceType = "SMS_REVIEW",
+                createdAt = 1234L
+            )
+        )
+        assertEquals(
+            1,
+            migrated.transactionLearningFeedbackDao()
+                .getForMerchantDirection("merchant", "DEBIT").size
+        )
+        migrated.close()
+    }
+
+    @Test
     fun roomValidatesVersion17To29MigrationAndPreservesPostedRows() = runBlocking {
         context.deleteDatabase(TEST_DATABASE_NAME)
         val initial = Room.databaseBuilder(
@@ -349,7 +408,7 @@ class AppDatabaseRoomMigrationTest {
         raw.version = 17
         raw.close()
 
-        // Room runs the full migration chain through version 28 and validates the generated schema.
+        // Room runs the full migration chain through version 30 and validates the generated schema.
         val migrated = Room.databaseBuilder(
             context,
             AppDatabase::class.java,
@@ -367,10 +426,19 @@ class AppDatabaseRoomMigrationTest {
                 AppDatabase.MIGRATION_25_26,
                 AppDatabase.MIGRATION_26_27,
                 AppDatabase.MIGRATION_27_28,
-                AppDatabase.MIGRATION_28_29
+                AppDatabase.MIGRATION_28_29,
+                AppDatabase.MIGRATION_29_30
             )
             .allowMainThreadQueries()
             .build()
+
+        // Version 30 already contains this table in the reconstructed fixture; this
+        // full-history test focuses on preserving older financial records through 17→30.
+        try {
+            migrated.openHelper.writableDatabase
+        } catch (exception: Exception) {
+            throw AssertionError("FULL MIGRATION 17→30 ERROR: ${exception.message}", exception)
+        }
 
         val voucher = migrated.voucherDao().getAll().first { it.voucherId == "VOUCHER-17" }
         assertEquals("VOUCHER-17", voucher.voucherId)
@@ -433,7 +501,7 @@ class AppDatabaseRoomMigrationTest {
             AppDatabase::class.java,
             TEST_DATABASE_NAME
         )
-            .addMigrations(AppDatabase.MIGRATION_27_28, AppDatabase.MIGRATION_28_29)
+            .addMigrations(AppDatabase.MIGRATION_27_28, AppDatabase.MIGRATION_28_29, AppDatabase.MIGRATION_29_30)
             .allowMainThreadQueries()
             .build()
         assertEquals(
