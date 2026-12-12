@@ -114,6 +114,43 @@ class AppDatabaseRoomMigrationTest {
                 JournalLineEntity("LINE-OB-REV-CR", "ENTRY-OB-REV", "EXPENSE-1", 0L, 5_000L)
             )
         )
+        // Simulate a legacy correction chain whose intermediate replacement
+        // used a generic JOURNAL label and default VOUCHER origin. The second
+        // reversal must inherit the baseline origin transitively.
+        initial.voucherDao().insert(
+            VoucherEntity(
+                voucherId = "VOUCHER-OB-REPLACEMENT",
+                voucherNumber = "JV-OB-REPLACEMENT",
+                voucherType = "JOURNAL",
+                voucherDate = postingDate,
+                narration = "Legacy corrected opening position"
+            )
+        )
+        initial.journalEntryDao().insert(
+            JournalEntryEntity(
+                entryId = "ENTRY-OB-REPLACEMENT",
+                voucherId = "VOUCHER-OB-REPLACEMENT",
+                postingDate = postingDate,
+                correctsVoucherId = "VOUCHER-OB"
+            )
+        )
+        initial.voucherDao().insert(
+            VoucherEntity(
+                voucherId = "VOUCHER-OB-REV2",
+                voucherNumber = "RV-OB-17-002",
+                voucherType = "REVERSAL",
+                voucherDate = postingDate,
+                narration = "Reversal of legacy corrected opening position"
+            )
+        )
+        initial.journalEntryDao().insert(
+            JournalEntryEntity(
+                entryId = "ENTRY-OB-REV2",
+                voucherId = "VOUCHER-OB-REV2",
+                postingDate = postingDate,
+                reversalOfVoucherId = "VOUCHER-OB-REPLACEMENT"
+            )
+        )
         initial.close()
 
         // Reconstruct the version-17 voucher, journal-line and journal-entry tables
@@ -410,6 +447,14 @@ class AppDatabaseRoomMigrationTest {
         assertEquals(
             "OPENING_BALANCE",
             repaired.journalEntryDao().getByVoucherId("VOUCHER-OB-REV").single().sourceType
+        )
+        assertEquals(
+            "OPENING_BALANCE",
+            repaired.journalEntryDao().getByVoucherId("VOUCHER-OB-REPLACEMENT").single().sourceType
+        )
+        assertEquals(
+            "OPENING_BALANCE",
+            repaired.journalEntryDao().getByVoucherId("VOUCHER-OB-REV2").single().sourceType
         )
         assertTrue(
             repaired.generalLedgerDao().getPostedLines()
