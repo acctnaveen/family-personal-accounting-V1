@@ -301,8 +301,17 @@ fun NavigationGraph(
             composable(NavRoute.QuickAdd.route) { QuickEntryScreen(externalRefreshKey = transactionsRefreshKey) }
             composable(NavRoute.NewVoucher.route) { NewVoucherScreen(externalRefreshKey = transactionsRefreshKey) }
             composable(NavRoute.VoucherHistory.route) { VoucherHistoryScreen(externalRefreshKey = transactionsRefreshKey) }
-            composable(NavRoute.SmsReview.route) { SmsReviewScreen() }
-            composable(NavRoute.AiAssistant.route) { AiAccountingAssistantScreen() }
+            composable(NavRoute.SmsReview.route) {
+                SmsReviewScreen(onAskAiAboutSms = { smsContext ->
+                    navController.currentBackStackEntry?.savedStateHandle?.set("ai_context", smsContext)
+                    navController.navigate(NavRoute.AiAssistant.route) { launchSingleTop = true }
+                })
+            }
+            composable(NavRoute.AiAssistant.route) {
+                AiAccountingAssistantScreen(
+                    initialContext = navController.previousBackStackEntry?.savedStateHandle?.get<String>("ai_context")
+                )
+            }
             composable(NavRoute.Accounts.route) { AccountsScreen(externalRefreshKey = accountsRefreshKey) }
             composable(NavRoute.Reports.route) { ReportsHubScreen(refreshKey = reportsRefreshKey) }
             composable(NavRoute.MoneyOutflow.route) {
