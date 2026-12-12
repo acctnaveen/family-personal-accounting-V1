@@ -188,6 +188,22 @@ fun SettingsScreen(
         )
 
         Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("AI Accounting Assistant", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Ask questions about SMS, vouchers, bank reconciliation and reports. AI suggestions never post entries.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Button(onClick = onOpenAiAssistant, modifier = Modifier.fillMaxWidth()) {
+                    Text("Open AI Assistant")
+                }
+            }
+        }
+
+        Card(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
