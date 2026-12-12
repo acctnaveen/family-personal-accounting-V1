@@ -12,6 +12,8 @@ class SelfAuditingAccountingEngineTest {
         vouchers: Set<String> = emptySet(),
         entries: Set<String> = emptySet(),
         entryLedgers: Map<String, Set<String>> = emptyMap(),
+        movements: Map<String, Long> = emptyMap(),
+        vouchersWithEntries: Set<String> = emptySet(),
         opening: List<OpeningBalanceAuditEvidence> = emptyList()
     ) = SelfAuditInput(
         databaseCounts = emptyList(),
@@ -22,6 +24,8 @@ class SelfAuditingAccountingEngineTest {
         existingVoucherIds = vouchers,
         existingEntryIds = entries,
         entryLedgerIds = entryLedgers,
+        entryBankMovementPaise = movements,
+        voucherIdsWithEntries = vouchersWithEntries,
         openingBalanceLines = opening
     )
 
@@ -31,7 +35,8 @@ class SelfAuditingAccountingEngineTest {
             input(
                 statements = listOf(StatementAuditEvidence("row-1", "bank-1", 1_800_000_000_000L, 10_000L, "DEBIT", "MATCHED", "entry-1")),
                 entries = setOf("entry-1"),
-                entryLedgers = mapOf("entry-1" to setOf("bank-1"))
+                entryLedgers = mapOf("entry-1" to setOf("bank-1")),
+                movements = mapOf("entry-1|bank-1" to -10_000L)
             )
         )
         assertTrue(result.findings.isEmpty())
