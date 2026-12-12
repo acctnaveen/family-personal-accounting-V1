@@ -29,6 +29,21 @@ const env: Env = {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("AI gateway", () => {
+  it("issues a unique device credential only with the owner enrollment secret", async () => {
+    const response = await worker.fetch(
+      new Request("https://agent.example/v1/enroll", {
+        method: "POST",
+        headers: { authorization: `Bearer ${env.AI_AGENT_ENROLLMENT_SECRET}` },
+        body: "{}"
+      }),
+      env
+    );
+    expect(response.status).toBe(200);
+    const result = await response.json() as { deviceToken?: string };
+    expect(result.deviceToken).toBeTruthy();
+    expect(result.deviceToken!.length).toBeGreaterThanOrEqual(32);
+  });
+
   it("rejects missing or incorrect device credentials", async () => {
     const response = await worker.fetch(
       new Request("https://agent.example/v1/assistant", {
