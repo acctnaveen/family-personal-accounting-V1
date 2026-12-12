@@ -1707,7 +1707,7 @@ private fun SmsDraftCard(
         2
     ).toPlainString()
     val assistantPostingError = actionMessage.takeIf { message ->
-        listOf("unable", "failed", "invalid", "cannot", "must", "inactive", "duplicate", "not found")
+        listOf("unable", "failed", "invalid", "cannot", "must", "inactive", "duplicate", "not found", "not linked", "not selected", "not active", "not postable", "not balanced", "mismatch", "rejected", "requires", "no active", "no longer")
             .any { message.contains(it, ignoreCase = true) } &&
             !message.contains("successfully", ignoreCase = true)
     }.orEmpty()
