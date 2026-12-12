@@ -164,7 +164,7 @@ fun AiAccountingAssistantScreen() {
                                     recentMessages = messages.dropLast(1).takeLast(12),
                                     conversationSummary = summary,
                                     appVersion = version,
-                                    databaseVersion = AppDatabase.VERSION
+                                    databaseVersion = 30
                                 )
                                 messages.add(AiAgentMessage("assistant", answer))
                                 // Keep the on-device request window bounded. A proper model-generated
