@@ -1,6 +1,8 @@
 package com.acctnaveen.familyaccounting.feature.ai
 
 import android.content.pm.PackageInfo
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -63,6 +65,25 @@ fun AiAccountingAssistantScreen() {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var summary by remember { mutableStateOf(restoredState?.optString("summary").orEmpty()) }
+    val auditPackLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                val info = context.packageManager.getPackageInfo(context.packageName, 0)
+                @Suppress("DEPRECATION")
+                val version = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode.toString() else info.versionCode.toString()
+                val archive = AiAuditPackExporter.create(
+                    appVersion = version,
+                    databaseVersion = 30,
+                    summary = summary,
+                    messages = messages.toList()
+                )
+                context.contentResolver.openOutputStream(uri)?.use { it.write(archive) }
+                    ?: error("Unable to create the audit archive.")
+            }.onFailure { error = it.message ?: "Audit pack export failed." }
+        }
+    }
 
     androidx.compose.runtime.LaunchedEffect(messages.size, summary) {
         val state = JSONObject().apply {
@@ -165,6 +186,10 @@ fun AiAccountingAssistantScreen() {
         if (error.isNotBlank()) {
             Text(error, color = MaterialTheme.colorScheme.error)
         }
+        OutlinedButton(
+            onClick = { auditPackLauncher.launch("Family-Accounting-AI-Audit-Pack.zip") },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Export redacted AI Audit Pack (ZIP)") }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = input,
