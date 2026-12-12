@@ -23,7 +23,10 @@ class MerchantCategoryRuleService {
         merchantName: String,
         direction: String,
         categoryLedgerId: String,
-        purpose: String = ""
+        purpose: String = "",
+        draftId: String? = null,
+        voucherId: String? = null,
+        originalSuggestedLedgerId: String? = null
     ): MerchantRuleResult {
         val merchantKey = normalizeMerchant(merchantName)
         val normalizedDirection = direction.trim().uppercase(Locale.ROOT)
@@ -74,16 +77,16 @@ class MerchantCategoryRuleService {
                 database.transactionLearningFeedbackDao().insert(
                     TransactionLearningFeedbackEntity(
                         feedbackId = UUID.randomUUID().toString(),
-                        draftId = null,
-                        voucherId = null,
+                        draftId = draftId,
+                        voucherId = voucherId,
                         merchantKey = merchantKey,
                         merchantDisplayName = merchantName.trim(),
                         direction = normalizedDirection,
                         purpose = normalizedPurpose,
-                        originalSuggestedLedgerId = existing?.categoryLedgerId,
+                        originalSuggestedLedgerId = originalSuggestedLedgerId ?: existing?.categoryLedgerId,
                         selectedLedgerId = categoryLedgerId,
                         outcome = if (existing != null && existing.categoryLedgerId != categoryLedgerId) "CORRECTED" else "CONFIRMED",
-                        sourceType = "EXPLICIT_RULE_SAVE"
+                        sourceType = if (draftId != null) "SMS_REVIEW" else "EXPLICIT_RULE_SAVE"
                     )
                 )
                 MerchantRuleResult(true, "Automation saved for " + merchantName + ": " +
