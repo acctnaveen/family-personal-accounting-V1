@@ -107,6 +107,36 @@ class GeneralLedgerIntegrityValidatorTest {
     }
 
     @Test
+    fun duplicateLineIdQuarantinesEveryAffectedEntry() {
+        val result = validator.validate(
+            listOf(
+                line("duplicate", "e1", "cash", debit = 500L),
+                line("credit-e1", "e1", "capital", credit = 500L, type = "EQUITY"),
+                line("duplicate", "e2", "cash", debit = 700L),
+                line("credit-e2", "e2", "capital", credit = 700L, type = "EQUITY")
+            )
+        )
+
+        assertEquals(setOf("e1", "e2"), result.quarantinedEntryIds)
+        assertTrue(result.validLines.isEmpty())
+        assertEquals(2, result.issues.count { it.code == "DUPLICATE_JOURNAL_LINE_ID" })
+    }
+
+    @Test
+    fun blankLineIdQuarantinesItsWholeEntry() {
+        val result = validator.validate(
+            listOf(
+                line("", "e1", "cash", debit = 500L),
+                line("l2", "e1", "capital", credit = 500L, type = "EQUITY")
+            )
+        )
+
+        assertEquals(setOf("e1"), result.quarantinedEntryIds)
+        assertTrue(result.validLines.isEmpty())
+        assertTrue(result.issues.any { it.code == "BLANK_JOURNAL_LINE_ID" })
+    }
+
+    @Test
     fun entryWithoutLinesIsReportedAndQuarantined() {
         val result = validator.validate(emptyList(), entriesWithoutLines = listOf("e-empty"))
 
