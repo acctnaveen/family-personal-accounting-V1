@@ -1219,7 +1219,9 @@ fun SmsReviewScreen() {
                                 categoryLedgerId = categoryId,
                                 purpose = (draft.confirmedPurpose
                                     ?: draft.suggestedPurpose.takeIf { !draft.requiresPurposeConfirmation }
-                                    ?: "")
+                                    ?: ""),
+                                draftId = draft.draftId,
+                                voucherId = draft.postedVoucherId
                             )
                             actionMessages[draft.draftId] = result.message
                             if (result.success) merchantRulesRefreshKey++
