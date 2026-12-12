@@ -80,6 +80,33 @@ describe("AI gateway", () => {
     expect(sent.max_output_tokens).toBe(1200);
   });
 
+  it("enforces the durable gateway usage limit before provider calls", async () => {
+    const provider = vi.fn();
+    vi.stubGlobal("fetch", provider);
+    const limitedEnv: Env = {
+      ...env,
+      RATE_LIMITER: {
+        idFromName: () => ({}) as never,
+        get: () => ({
+          fetch: async () => new Response(JSON.stringify({ error: "limited" }), { status: 429 })
+        })
+      }
+    };
+    const response = await worker.fetch(
+      new Request("https://agent.example/v1/assistant", {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${env.AI_AGENT_ACCESS_TOKEN}`,
+          "content-type": "application/json"
+        },
+        body: JSON.stringify({ message: "hello" })
+      }),
+      limitedEnv
+    );
+    expect(response.status).toBe(429);
+    expect(provider).not.toHaveBeenCalled();
+  });
+
   it("maps provider rate limiting to a safe response", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 429 })));
     const response = await worker.fetch(
