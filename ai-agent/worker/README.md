@@ -1,33 +1,20 @@
-# Family Accounting AI Agent (Cloudflare Worker)
+# Family Accounting AI Agent — Cloudflare Worker
 
-This is the server-side AI gateway scaffold for the Android app. It keeps the OpenAI API key out of the APK and exposes a small authenticated endpoint.
+The Worker is the server-side gateway between the Android app and the OpenAI Responses API. The OpenAI API key is stored only as a Cloudflare Worker secret and must never be shipped in the APK.
 
 ## Endpoints
+- GET /health — deployment/configuration health only.
+- POST /v1/assistant — authenticated AI request.
 
-- `GET /health`: deployment/configuration health only; never exposes secrets.
-- `POST /v1/assistant`: authenticated assistant request.
+The assistant receives a user-submitted message, an optional bounded handover summary, up to 12 recent turns and non-sensitive app metadata. It returns advisory text. The deterministic accounting engine remains authoritative; the AI cannot post or mutate books.
 
-Request body:
-```json
-{
-  "message": "Explain this reconciliation difference",
-  "conversationSummary": "Optional compact handover from older context",
-  "recentMessages": [{"role":"user","content":"..."},{"role":"assistant","content":"..."}],
-  "appContext": {"appVersion":"1.0.x","databaseVersion":1,"activeFeature":"reports","locale":"hi-IN"}
-}
-```
+## Required secrets
+- OPENAI_API_KEY — OpenAI API key.
+- AI_AGENT_ACCESS_TOKEN — temporary private-pilot bearer token.
 
-Response: `{"reply":"...","model":"..."}`
+Never commit these values or paste them into ChatGPT. The current shared-token mechanism is a pilot bridge only. Do not distribute one shared token in a public release. Production requires per-install enrollment, revocation and server-side device identity, plus distributed rate limiting and usage budgets.
 
-## Required setup (not performed automatically)
-
-A repository cannot create third-party accounts, accept billing terms, or provision credentials on the owner's behalf. The owner must create a Cloudflare account and an OpenAI API account, enable API billing, and add the two secrets below. A ChatGPT subscription does not include API credits.
-
-Set Worker secrets (never commit them):
-- `OPENAI_API_KEY`
-- `AI_AGENT_ACCESS_TOKEN` (long random token)
-
-Deploy:
+## Deploy after owner authorization
 ```sh
 cd ai-agent/worker
 npm install --save-dev wrangler
@@ -37,8 +24,13 @@ npx wrangler secret put AI_AGENT_ACCESS_TOKEN
 npx wrangler deploy
 ```
 
-## Important current scope
+The repository cannot create third-party accounts, accept terms, enable billing or deploy into the owner's Cloudflare account. OpenAI API billing is separate from a ChatGPT subscription.
 
-This worker is a gateway foundation, not yet the complete in-app agent. The Android client, secure token enrollment/storage, durable conversation summary/compaction, diagnostics export ZIP, privacy controls, usage budgets, retries and end-to-end tests must be completed before calling the feature production-ready.
+## Current limitations
+- Android app includes a Compose assistant screen, Keystore-backed encrypted configuration and local conversation state, bounded transcript compaction and a privacy-first audit ZIP.
+- The local handover compaction is extractive, not a model-generated structured summary.
+- The Worker currently has no durable per-device enrollment, distributed rate limiting, quota/spend budget or durable usage ledger.
+- The audit ZIP currently contains app/schema metadata, redacted conversation and coverage notes. It does not yet contain automated database integrity results, financial report parity checks, raw SMS, bank statements or the database.
+- No real API connection is active until the Worker is deployed and the owner configures credentials.
 
-The Worker uses `store: false` for Responses API requests and does not persist chat history. The client must maintain the recent transcript and periodically create a compact handover summary. Do not send raw SMS, bank identifiers or full ledger exports unless the user explicitly chooses to share them.
+The Worker uses store=false for Responses API requests. Do not send raw SMS, account identifiers or full ledger exports unless the user explicitly chooses to share the relevant content.
