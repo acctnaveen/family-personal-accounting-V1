@@ -29,8 +29,8 @@ The repository cannot create third-party accounts, accept terms, enable billing 
 ## Current limitations
 - Android app includes a Compose assistant screen, Keystore-backed encrypted configuration and local conversation state, bounded transcript compaction and a privacy-first audit ZIP.
 - The local handover compaction is extractive, not a model-generated structured summary.
-- The Worker currently has no durable per-device enrollment, distributed rate limiting, quota/spend budget or durable usage ledger.
+- The Worker now uses a Cloudflare Durable Object to enforce a pilot request ceiling of 20 requests per minute and 300 per day per authenticated-token/source-IP identity. This is not yet a unique per-install identity, monthly USD spend budget or owner-level usage ledger.
 - The audit ZIP currently contains app/schema metadata, redacted conversation and coverage notes. It does not yet contain automated database integrity results, financial report parity checks, raw SMS, bank statements or the database.
-- No real API connection is active until the Worker is deployed and the owner configures credentials.
+- No real API connection is active until the Worker is deployed and the owner configures credentials. The Durable Object binding and migration are declared in wrangler.toml and are created on deployment.
 
 The Worker uses store=false for Responses API requests. Do not send raw SMS, account identifiers or full ledger exports unless the user explicitly chooses to share the relevant content.
