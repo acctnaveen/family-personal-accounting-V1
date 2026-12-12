@@ -1714,7 +1714,8 @@ private fun SmsDraftCard(
     val assistantGuidance = SmsVoucherAssistantGuide.evaluate(
         eventKind = draft.eventKind,
         direction = direction,
-        purpose = selectedPurpose.ifBlank { draft.suggestedPurpose },
+        purpose = selectedPurpose,
+        suggestedPurpose = draft.suggestedPurpose,
         purposeConfirmationRequired = needsPurposeConfirmation,
         bankLedgerSelected = selectedBankLedgerId.isNotBlank(),
         categoryLedgerSelected = selectedCategoryLedgerId.isNotBlank(),
