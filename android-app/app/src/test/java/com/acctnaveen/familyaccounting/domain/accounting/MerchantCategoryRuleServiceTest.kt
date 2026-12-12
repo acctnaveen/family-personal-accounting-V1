@@ -216,7 +216,7 @@ class MerchantCategoryRuleServiceTest {
         service.saveRule(database, "Coffee Corner", "DEBIT", "food", "PERSONAL_EXPENSE")
         service.saveRule(database, "Coffee Corner Cafe", "DEBIT", "travel", "PERSONAL_EXPENSE")
         val candidate = service.findEnabledRule(
-            database, "Coffee Corner POS Terminal", "DEBIT", "PERSONAL_EXPENSE"
+            database, "Coffee Corner Cafe POS Terminal", "DEBIT", "PERSONAL_EXPENSE"
         )
         assertNull(candidate)
     }
