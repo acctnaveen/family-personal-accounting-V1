@@ -1716,6 +1716,7 @@ private fun SmsDraftCard(
         direction = direction,
         purpose = selectedPurpose,
         suggestedPurpose = draft.suggestedPurpose,
+        manualLedgersDistinct = manualDebitLedgerId != manualCreditLedgerId,
         purposeConfirmationRequired = needsPurposeConfirmation,
         bankLedgerSelected = selectedBankLedgerId.isNotBlank(),
         categoryLedgerSelected = selectedCategoryLedgerId.isNotBlank(),
@@ -1728,7 +1729,8 @@ private fun SmsDraftCard(
         isEmiWorkflow = isEmiWorkflow,
         emiSplitMatches = !isEmiWorkflow || (
             emiPrincipalPaise != null && emiPrincipalPaise > 0L &&
-                emiInterestPaise != null && emiChargesPaise != null &&
+                emiInterestPaise != null && emiInterestPaise >= 0L &&
+                emiChargesPaise != null && emiChargesPaise >= 0L &&
                 emiSplitTotal != null && emiSplitTotal == editedAmountPaise &&
                 selectedCategoryLedgerId.isNotBlank() && emiInterestLedgerId.isNotBlank() &&
                 (emiChargesPaise == 0L || emiChargesLedgerId.isNotBlank())
