@@ -25,8 +25,24 @@ class SmsVoucherAssistantGuideTest {
         cr: Boolean = false,
         error: String = ""
     ) = SmsVoucherAssistantGuide.evaluate(
-        eventKind, direction, purpose, purposeConfirmationRequired, bank, category,
-        amount, date, narration, emi, split, manual, dr, cr, error
+        eventKind = eventKind,
+        direction = direction,
+        purpose = purpose,
+        purposeConfirmationRequired = purposeConfirmationRequired,
+        bankLedgerSelected = bank,
+        categoryLedgerSelected = category,
+        amountValid = amount,
+        dateValid = date,
+        narrationValid = narration,
+        isEmiWorkflow = emi,
+        emiSplitMatches = split,
+        manualMapping = manual,
+        manualDebitSelected = dr,
+        manualCreditSelected = cr,
+        postingError = error,
+        cardExpenseLedgerSelected = cardExpense,
+        requiresBankLedger = requiresBank,
+        isCardPurchaseWorkflow = card
     )
 
     @Test fun readyVoucherStillRequiresFinalPreview() {
@@ -60,7 +76,7 @@ class SmsVoucherAssistantGuideTest {
         assertTrue(result.explanation.contains("add up exactly"))
     }
 
-    @Test fun manualMappingRequiresTwoDifferentLedgersAtUiBoundary() {
+    @Test fun manualMappingRequiresTwoLedgers() {
         val result = evaluate(manual = true, dr = true, cr = false)
         assertEquals(SmsAssistantTarget.CATEGORY, result.nextTarget)
     }
@@ -76,13 +92,16 @@ class SmsVoucherAssistantGuideTest {
         assertEquals(SmsAssistantTarget.DETAILS, SmsVoucherAssistantGuide.targetForError("Invalid transaction date"))
         assertEquals(SmsAssistantTarget.DETAILS, SmsVoucherAssistantGuide.targetForError("Amount must be positive"))
     }
-}
 
     @Test fun cardPurchaseDoesNotAskForBankLedgerButRequiresExpenseAndCardLedgers() {
-        val missingExpense = evaluate(card = true, bank = false, category = true, cardExpense = false, requiresBank = false)
+        val missingExpense = evaluate(
+            card = true, bank = false, category = true, cardExpense = false, requiresBank = false
+        )
         assertEquals(SmsAssistantTarget.CATEGORY, missingExpense.nextTarget)
         assertTrue(missingExpense.explanation.contains("expense category"))
-        val ready = evaluate(card = true, bank = false, category = true, cardExpense = true, requiresBank = false)
+        val ready = evaluate(
+            card = true, bank = false, category = true, cardExpense = true, requiresBank = false
+        )
         assertEquals(SmsAssistantSeverity.READY, ready.severity)
     }
 
@@ -91,3 +110,4 @@ class SmsVoucherAssistantGuideTest {
         assertEquals(SmsAssistantSeverity.ACTION_REQUIRED, result.severity)
         assertTrue(result.explanation.contains("one Contra voucher"))
     }
+}
