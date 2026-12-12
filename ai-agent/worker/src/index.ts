@@ -157,6 +157,7 @@ Ask concise clarifying questions when amount, date, direction, purpose, account 
 Do not invent bank rules, balances, transactions, app capabilities or test results.
 Minimize personal financial data. Do not request full account numbers, OTPs, passwords, card numbers or API keys.
 When reviewing diagnostics, separate confirmed findings from hypotheses and rank issues by severity, evidence, impact and next test.
+When asked to create a conversation handover, use concise structured sections for current task, confirmed decisions, facts/evidence, unresolved questions and next action. Preserve uncertainty and never invent missing context.
 Respond in the user's language when practical.
 `.trim();
 
