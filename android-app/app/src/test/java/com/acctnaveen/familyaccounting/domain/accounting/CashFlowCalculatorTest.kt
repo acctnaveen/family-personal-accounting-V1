@@ -72,6 +72,57 @@ class CashFlowCalculatorTest {
     }
 
     @Test
+    fun linkedCustomNamedBankLedgerIsIncludedAsCashEquivalent() {
+        val customBank = LedgerEntity(
+            ledgerId = "custom-hdfc",
+            ledgerCode = "9001",
+            ledgerName = "HDFC",
+            accountType = "ASSET",
+            accountSubType = "GENERAL"
+        )
+        val result = calculator.calculate(
+            ledgers = listOf(customBank, expense),
+            entries = listOf(entry("custom-bank-payment", 100L)),
+            lines = listOf(
+                line("custom-expense", "custom-bank-payment", "expense", debit = 750L),
+                line("custom-bank-credit", "custom-bank-payment", "custom-hdfc", credit = 750L)
+            ),
+            fromDateInclusive = 100L,
+            toDateInclusive = 200L,
+            linkedBankLedgerIds = setOf("custom-hdfc")
+        )
+
+        assertEquals(750L, result.totalOutflowPaise)
+        assertEquals(750L, result.operating.totalOutflowPaise)
+        assertEquals(0L, result.unclassified.totalOutflowPaise)
+        assertTrue(result.isReconciled)
+    }
+
+    @Test
+    fun ownersEquityAliasIsClassifiedAsFinancing() {
+        val ownersEquity = LedgerEntity(
+            ledgerId = "owners-equity",
+            ledgerCode = "3002",
+            ledgerName = "Owner Equity",
+            accountType = "OWNERS EQUITY"
+        )
+        val result = calculator.calculate(
+            ledgers = listOf(cash, ownersEquity),
+            entries = listOf(entry("capital-receipt", 100L)),
+            lines = listOf(
+                line("capital-cash", "capital-receipt", "cash", debit = 900L),
+                line("capital-equity", "capital-receipt", "owners-equity", credit = 900L)
+            ),
+            fromDateInclusive = 100L,
+            toDateInclusive = 200L
+        )
+
+        assertEquals(900L, result.financing.totalInflowPaise)
+        assertEquals(0L, result.unclassified.totalInflowPaise)
+        assertTrue(result.isReconciled)
+    }
+
+    @Test
     fun cashPaymentIsReportedAsOperatingOutflow() {
 
         val result = calculator.calculate(

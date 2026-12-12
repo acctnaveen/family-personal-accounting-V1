@@ -4,6 +4,7 @@ package com.acctnaveen.familyaccounting.data.repository
 import android.content.Context
 import com.acctnaveen.familyaccounting.data.local.database.DatabaseProvider
 import com.acctnaveen.familyaccounting.data.local.entity.JournalLineEntity
+import com.acctnaveen.familyaccounting.domain.accounting.BankLedgerSelector
 import com.acctnaveen.familyaccounting.domain.accounting.CashFlowCalculator
 import com.acctnaveen.familyaccounting.domain.accounting.CashFlowReport
 import com.acctnaveen.familyaccounting.domain.accounting.FinancialReportCalculator
@@ -122,6 +123,14 @@ class FinancialReportRepository(
         // Cash-flow inputs must come from the same committed database view.
         database.withTransaction {
             val ledgers = database.ledgerDao().getAll()
+            val linkedBankLedgerIds = database.bankAccountDao().getAllForLookup()
+                .filter { it.isActive }
+                .mapNotNull { it.ledgerId }
+                .toSet()
+            val verifiedLinkedBankLedgerIds = BankLedgerSelector.select(
+                ledgers,
+                linkedBankLedgerIds
+            ).map { it.ledgerId }.toSet()
             val projectedLines = database.generalLedgerDao().getPostedLines(
                 fromDateInclusive = null,
                 toDateInclusive = toDateInclusive
@@ -155,7 +164,8 @@ class FinancialReportRepository(
                 fromDateInclusive = fromDateInclusive,
                 toDateInclusive = toDateInclusive,
                 cashLedgerIds = cashLedgerIds,
-                voucherTypesById = vouchers.associate { it.voucherId to it.voucherType }
+                voucherTypesById = vouchers.associate { it.voucherId to it.voucherType },
+                linkedBankLedgerIds = verifiedLinkedBankLedgerIds
             )
             report.copy(
                 integrityIssues = integrity.issues.map { issue ->
