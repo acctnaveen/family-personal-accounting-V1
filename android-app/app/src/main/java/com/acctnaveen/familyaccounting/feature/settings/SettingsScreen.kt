@@ -73,12 +73,12 @@ fun SettingsScreen(
     }
 
     var isWorking by remember { mutableStateOf(false) }
-    var securityExpanded by rememberSaveable { mutableStateOf(true) }
-    var diagnosticsExpanded by rememberSaveable { mutableStateOf(true) }
-    var smsExpanded by rememberSaveable { mutableStateOf(true) }
-    var backupExpanded by rememberSaveable { mutableStateOf(true) }
-    var familyExpanded by rememberSaveable { mutableStateOf(true) }
-    var supportExpanded by rememberSaveable { mutableStateOf(true) }
+    var securityExpanded by rememberSaveable { mutableStateOf(false) }
+    var diagnosticsExpanded by rememberSaveable { mutableStateOf(false) }
+    var smsExpanded by rememberSaveable { mutableStateOf(false) }
+    var backupExpanded by rememberSaveable { mutableStateOf(false) }
+    var familyExpanded by rememberSaveable { mutableStateOf(false) }
+    var supportExpanded by rememberSaveable { mutableStateOf(false) }
     var hasRecoverySnapshot by remember { mutableStateOf(false) }
     var isAuditing by remember { mutableStateOf(false) }
     var integrityReport by remember { mutableStateOf<DatabaseIntegrityReport?>(null) }
@@ -86,6 +86,16 @@ fun SettingsScreen(
     var integrityError by remember { mutableStateOf<String?>(null) }
     var showDiagnostics by remember { mutableStateOf(false) }
     var diagnosticsText by remember { mutableStateOf<String?>(null) }
+
+    // Keep the Settings page compact: only one long section can be expanded at a time.
+    fun closeOtherSettingsSections(section: String) {
+        if (section != "security") securityExpanded = false
+        if (section != "diagnostics") diagnosticsExpanded = false
+        if (section != "sms") smsExpanded = false
+        if (section != "backup") backupExpanded = false
+        if (section != "family") familyExpanded = false
+        if (section != "support") supportExpanded = false
+    }
 
     LaunchedEffect(repository) {
         hasRecoverySnapshot = runCatching { repository.hasRecoverySnapshot() }.getOrDefault(false)
@@ -212,13 +222,13 @@ fun SettingsScreen(
             }
         }
 
-        SettingsGroupHeading("SECURITY & APP ACCESS", securityExpanded, { securityExpanded = !securityExpanded })
+        SettingsGroupHeading("SECURITY & APP ACCESS", securityExpanded) { val expand = !securityExpanded; closeOtherSettingsSections("security"); securityExpanded = expand }
         if (securityExpanded) {
         AppLockSettingsCard(onAppLockChanged = onAppLockChanged)
 
         }
 
-        SettingsGroupHeading("ACCOUNTING HEALTH & DIAGNOSTICS", diagnosticsExpanded, { diagnosticsExpanded = !diagnosticsExpanded })
+        SettingsGroupHeading("ACCOUNTING HEALTH & DIAGNOSTICS", diagnosticsExpanded) { val expand = !diagnosticsExpanded; closeOtherSettingsSections("diagnostics"); diagnosticsExpanded = expand }
         if (diagnosticsExpanded) {
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(
@@ -338,7 +348,7 @@ fun SettingsScreen(
 
         }
 
-        SettingsGroupHeading("SMS AUTOMATION", smsExpanded, { smsExpanded = !smsExpanded })
+        SettingsGroupHeading("SMS AUTOMATION", smsExpanded) { val expand = !smsExpanded; closeOtherSettingsSections("sms"); smsExpanded = expand }
         if (smsExpanded) {
         // Automatic bank and UPI SMS import configuration.
         SmsImportSettingsCard(onOpenReview = onOpenSmsReview)
@@ -346,7 +356,7 @@ fun SettingsScreen(
 
         }
 
-        SettingsGroupHeading("BACKUP & RESTORE", backupExpanded, { backupExpanded = !backupExpanded })
+        SettingsGroupHeading("BACKUP & RESTORE", backupExpanded) { val expand = !backupExpanded; closeOtherSettingsSections("backup"); backupExpanded = expand }
         if (backupExpanded) {
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(
@@ -449,7 +459,7 @@ fun SettingsScreen(
 
         }
 
-        SettingsGroupHeading("FAMILY & FINANCIAL YEAR", familyExpanded, { familyExpanded = !familyExpanded })
+        SettingsGroupHeading("FAMILY & FINANCIAL YEAR", familyExpanded) { val expand = !familyExpanded; closeOtherSettingsSections("family"); familyExpanded = expand }
         if (familyExpanded) {
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(
@@ -519,7 +529,7 @@ fun SettingsScreen(
 
         }
 
-        SettingsGroupHeading("PRIVACY & SUPPORT", supportExpanded, { supportExpanded = !supportExpanded })
+        SettingsGroupHeading("PRIVACY & SUPPORT", supportExpanded) { val expand = !supportExpanded; closeOtherSettingsSections("support"); supportExpanded = expand }
         if (supportExpanded) {
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(
