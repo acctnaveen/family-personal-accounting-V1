@@ -156,10 +156,6 @@ object SmsVoucherAssistantGuide {
                 isCardPurchaseWorkflow && !cardExpenseLedgerSelected -> "Select the expense category for this card purchase. The card liability is not a bank account."
                 !categoryComplete -> "Select or create the correct posting ledger. You can change the suggestion at any time."
                 !splitComplete -> "The EMI principal, interest and charges must add up exactly to the SMS amount. Use the lender statement; do not estimate the split."
-                    "OWN_ACCOUNT_TRANSFER" -> "Match both bank SMS messages and confirm the pair. The two movements must create one Contra voucher, not two expenses."
-                    "REFUND", "REVERSAL" -> "Find and match the original voucher before posting this refund or reversal."
-                    else -> "This purpose needs manual review. Do not create an ordinary payment or receipt voucher from an unclear event."
-                }
                 else -> "Complete the highlighted review step, then continue to the voucher preview."
             },
             next,
