@@ -35,7 +35,8 @@ object AiAuditPackExporter {
             .put("databaseVersion", databaseVersion)
             .put("containsRawSms", false)
             .put("containsDatabase", false)
-            .put("containsAccountIdentifiers", false)
+            .put("sensitiveIdentifiersRedacted", true)
+            .put("redactionMode", "best-effort-patterns")
         val output = ByteArrayOutputStream()
         ZipOutputStream(output, StandardCharsets.UTF_8).use { zip ->
             zip.writeEntry("manifest.json", manifest.toString(2))
