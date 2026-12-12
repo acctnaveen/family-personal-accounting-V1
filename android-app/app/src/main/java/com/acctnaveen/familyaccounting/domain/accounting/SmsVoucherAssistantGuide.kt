@@ -129,6 +129,7 @@ object SmsVoucherAssistantGuide {
         }
 
         val next = when {
+            !purposeComplete -> SmsAssistantTarget.PURPOSE
             requiresLinkedWorkflow -> SmsAssistantTarget.DETAILS
             needsManualMapping -> SmsAssistantTarget.CATEGORY
             else -> steps.firstOrNull { !it.complete }?.target ?: SmsAssistantTarget.PREVIEW
