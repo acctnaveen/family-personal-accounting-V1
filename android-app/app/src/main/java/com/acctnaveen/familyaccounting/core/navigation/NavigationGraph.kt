@@ -62,6 +62,7 @@ import com.acctnaveen.familyaccounting.feature.transactions.NewVoucherScreen
 import com.acctnaveen.familyaccounting.feature.transactions.VoucherHistoryScreen
 import com.acctnaveen.familyaccounting.feature.transactions.SmsReviewScreen
 import com.acctnaveen.familyaccounting.feature.search.GlobalSearchDialog
+import com.acctnaveen.familyaccounting.feature.ai.AiAccountingAssistantScreen
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -156,6 +157,7 @@ fun NavigationGraph(
         NavRoute.NewVoucher.route -> "New Voucher"
         NavRoute.VoucherHistory.route -> "Voucher History"
         NavRoute.SmsReview.route -> "SMS & UPI Review"
+        NavRoute.AiAssistant.route -> "AI Accounting Assistant"
         else -> "Overview"
     }
 
@@ -167,7 +169,8 @@ fun NavigationGraph(
                 NavRoute.VoucherHistory.route,
                 NavRoute.SmsReview.route,
                 NavRoute.Reports.route,
-                NavRoute.MoneyOutflow.route
+                NavRoute.MoneyOutflow.route,
+                NavRoute.AiAssistant.route
             )
             TopAppBar(
                 title = {
@@ -212,7 +215,8 @@ fun NavigationGraph(
                     NavRoute.VoucherHistory.route,
                     NavRoute.SmsReview.route,
                     NavRoute.Reports.route,
-                    NavRoute.MoneyOutflow.route
+                    NavRoute.MoneyOutflow.route,
+                    NavRoute.AiAssistant.route
                 )
             ) {
                 NavigationBar(
@@ -298,6 +302,7 @@ fun NavigationGraph(
             composable(NavRoute.NewVoucher.route) { NewVoucherScreen(externalRefreshKey = transactionsRefreshKey) }
             composable(NavRoute.VoucherHistory.route) { VoucherHistoryScreen(externalRefreshKey = transactionsRefreshKey) }
             composable(NavRoute.SmsReview.route) { SmsReviewScreen() }
+            composable(NavRoute.AiAssistant.route) { AiAccountingAssistantScreen() }
             composable(NavRoute.Accounts.route) { AccountsScreen(externalRefreshKey = accountsRefreshKey) }
             composable(NavRoute.Reports.route) { ReportsHubScreen(refreshKey = reportsRefreshKey) }
             composable(NavRoute.MoneyOutflow.route) {
