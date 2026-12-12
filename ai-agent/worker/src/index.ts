@@ -67,14 +67,24 @@ export default {
     if (auth !== `Bearer ${env.AI_AGENT_ACCESS_TOKEN}`) {
       return cors(json({ error: "Unauthorized" }, 401), origin, allowedOrigin);
     }
-    const length = Number(request.headers.get("content-length") ?? "0");
-    if (length > 48_000) return cors(json({ error: "Request too large" }, 413), origin, allowedOrigin);
+    let rawBody: string;
+    try { rawBody = await request.text(); }
+    catch { return cors(json({ error: "Unable to read request" }, 400), origin, allowedOrigin); }
+    if (new TextEncoder().encode(rawBody).byteLength > 48_000) {
+      return cors(json({ error: "Request too large" }, 413), origin, allowedOrigin);
+    }
 
     let body: AgentRequest;
-    try { body = await request.json() as AgentRequest; }
+    try { body = JSON.parse(rawBody) as AgentRequest; }
     catch { return cors(json({ error: "Invalid JSON request" }, 400), origin, allowedOrigin); }
-    if (!body || typeof body.message !== "string" || !body.message.trim() || body.message.length > 12_000) {
+    if (!body || typeof body !== "object" || typeof body.message !== "string" || !body.message.trim() || body.message.length > 12_000) {
       return cors(json({ error: "message is required and must be at most 12000 characters" }, 400), origin, allowedOrigin);
+    }
+    if (body.conversationSummary !== undefined && typeof body.conversationSummary !== "string") {
+      return cors(json({ error: "conversationSummary must be text" }, 400), origin, allowedOrigin);
+    }
+    if (body.recentMessages !== undefined && !Array.isArray(body.recentMessages)) {
+      return cors(json({ error: "recentMessages must be an array" }, 400), origin, allowedOrigin);
     }
     const recent = Array.isArray(body.recentMessages) ? body.recentMessages.slice(-12) : [];
     const safeRecent = recent.filter(m =>
