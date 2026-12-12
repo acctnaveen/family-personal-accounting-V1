@@ -1,9 +1,23 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import worker, { type Env } from "../src/index";
 
+const registry = {
+  idFromName: () => ({}) as never,
+  get: () => ({
+    fetch: async (input: RequestInfo | URL) => {
+      const path = new URL(input.toString()).pathname;
+      if (path === "/verify") return new Response(JSON.stringify({ active: true }), { status: 200 });
+      if (path === "/register") return new Response(JSON.stringify({ registered: true }), { status: 200 });
+      if (path === "/revoke") return new Response(JSON.stringify({ revoked: true }), { status: 200 });
+      return new Response("Not found", { status: 404 });
+    }
+  })
+};
+
 const env: Env = {
   OPENAI_API_KEY: "test-provider-key",
-  AI_AGENT_ACCESS_TOKEN: "test-device-token-with-enough-length",
+  AI_AGENT_ENROLLMENT_SECRET: "test-enrollment-secret-with-enough-entropy",
+  DEVICE_REGISTRY: registry,
   RATE_LIMITER: {
     idFromName: () => ({}) as never,
     get: () => ({
@@ -31,7 +45,7 @@ describe("AI gateway", () => {
     const response = await worker.fetch(
       new Request("https://agent.example/v1/assistant", {
         method: "POST",
-        headers: { authorization: `Bearer ${env.AI_AGENT_ACCESS_TOKEN}` },
+        headers: { authorization: "Bearer test-device-token-with-enough-length" },
         body: "{"
       }),
       env
