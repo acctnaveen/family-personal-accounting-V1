@@ -299,6 +299,9 @@ fun SmsReviewScreen() {
                 purpose = draft.confirmedPurpose
                     ?: draft.suggestedPurpose.takeIf { !draft.requiresPurposeConfirmation }
             )
+            val savedRuleSimilarity = savedRule?.let {
+                TransactionIntelligenceEngine.merchantSimilarity(draft.merchantOrParty, it.merchantKey)
+            } ?: 0.0
             val savedPurpose = savedRule?.purpose?.takeIf { it.isNotBlank() }
             val effectivePurpose = (
                 savedPurpose ?: draft.confirmedPurpose ?: draft.suggestedPurpose
@@ -366,9 +369,14 @@ fun SmsReviewScreen() {
                 ) {
                     selectedCategoryLedgers[draft.draftId] = savedLedger.ledgerId
                     if (savedRule != null) {
-                        actionMessages[draft.draftId] =
+                        actionMessages[draft.draftId] = if (savedRuleSimilarity >= 0.999) {
                             "Saved automation applied: " + effectivePurpose + " → " +
                                 savedLedger.ledgerName + ". Verify the original SMS before posting."
+                        } else {
+                            "Possible merchant narration match (" + (savedRuleSimilarity * 100).toInt() +
+                                "% similarity): " + savedLedger.ledgerName +
+                                ". Check the original SMS and ledger before posting."
+                        }
                     }
                 } else {
                     val suggestion = transactionSuggestionService.evaluate(
