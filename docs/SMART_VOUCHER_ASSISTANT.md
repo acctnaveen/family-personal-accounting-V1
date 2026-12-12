@@ -10,6 +10,9 @@ The Smart Voucher Assistant guides a person from an imported SMS draft to a user
 - Re-evaluates the next useful step when the draft details or ledger selections change.
 - Provides in-screen "Open" links that bring the relevant details, purpose, bank, category or posting-preview section into view.
 - Provides a primary "Next" action that opens the next incomplete section.
+- When a selected value is ready for review, asks "Is this correct?" with explicit "Yes — continue" and "No — change it" actions.
+- A Yes confirms only that review step; a No clears that step confirmation and opens its editable field. Changing any underlying value resets the guided confirmations so stale approvals cannot carry over.
+- Once the required steps are confirmed, offers "Yes — review voucher" or "No — edit details"; the existing final Post Voucher action still requires the user to confirm posting.
 - Explains why a step is needed and gives a suggested correction when a posting error is returned.
 - Keeps the original SMS available for comparison and preserves the existing editable draft fields.
 - Keeps final posting behind the existing confirmation action and canonical posting service.
@@ -24,6 +27,7 @@ The Smart Voucher Assistant guides a person from an imported SMS draft to a user
 6. Own-account transfers require a confirmed two-message Contra workflow. Refunds and reversals require the original voucher to be identified.
 7. Reminders, failed payments, balance information and mandate/non-financial messages remain non-postable.
 8. A ready state means "ready for final review", not "posted". The posting service still performs the authoritative accounting validations.
+9. Step confirmations are temporary UI acknowledgements, not accounting approvals or stored audit signatures. They reset whenever a reviewed field changes.
 
 ## Error assistance
 
