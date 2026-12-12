@@ -303,7 +303,7 @@ fun SmsReviewScreen() {
             val savedRuleSimilarity = savedRule?.let {
                 TransactionIntelligenceEngine.merchantSimilarity(draft.merchantOrParty, it.merchantKey)
             } ?: 0.0
-            val savedPurpose = savedRule?.purpose?.takeIf { it.isNotBlank() }
+            val savedPurpose = savedRule?.purpose?.takeIf { it.isNotBlank() && savedRuleSimilarity >= 0.999 }
             val effectivePurpose = (
                 savedPurpose ?: draft.confirmedPurpose ?: draft.suggestedPurpose
             ).trim().uppercase(Locale.ROOT)
@@ -337,7 +337,12 @@ fun SmsReviewScreen() {
             }
             val learned = if (merchantKey.isBlank() || categoryType.isBlank()) null
                 else learnedCategories["$categoryType|$merchantKey"]?.singleOrNull()
-            val candidateLedgerId = savedRule?.categoryLedgerId ?: learned
+            val candidateLedgerId = when {
+                savedRule == null -> learned
+                savedRuleSimilarity >= 0.999 -> savedRule.categoryLedgerId
+                !draft.requiresPurposeConfirmation -> savedRule.categoryLedgerId
+                else -> learned
+            }
             val matchingPostedHistory = postedDrafts.filter { posted ->
                 merchantRuleService.normalizeMerchant(posted.merchantOrParty.orEmpty()) == merchantKey &&
                     posted.direction.equals(draft.direction, ignoreCase = true)
