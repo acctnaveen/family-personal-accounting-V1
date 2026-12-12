@@ -318,6 +318,9 @@ fun NavigationGraph(
                     onOpenContactUs = {
                         navController.navigate(NavRoute.ContactUs.route)
                     },
+                    onOpenAiAssistant = {
+                        navController.navigate(NavRoute.AiAssistant.route) { launchSingleTop = true }
+                    },
                     onAppLockChanged = { enabled ->
                         appLockEnabled = enabled
                         if (!enabled) appUnlocked = true
