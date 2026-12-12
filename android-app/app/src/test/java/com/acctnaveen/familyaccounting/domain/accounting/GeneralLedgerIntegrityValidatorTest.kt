@@ -17,14 +17,15 @@ class GeneralLedgerIntegrityValidatorTest {
         credit: Long = 0L,
         type: String = "ASSET",
         active: Boolean? = true,
-        financialYearId: String? = "FY-2026"
+        financialYearId: String? = "FY-2026",
+        date: Long = 1_800_000_000_000L
     ) = PostedGlLine(
         lineId = id,
         entryId = entry,
         ledgerId = ledger,
         debitAmountPaise = debit,
         creditAmountPaise = credit,
-        postingDate = 1_800_000_000_000L,
+        postingDate = date,
         postingSequence = 1L,
         voucherId = "v-$entry",
         financialYearId = financialYearId,
@@ -134,6 +135,20 @@ class GeneralLedgerIntegrityValidatorTest {
         assertEquals(setOf("e1"), result.quarantinedEntryIds)
         assertTrue(result.validLines.isEmpty())
         assertTrue(result.issues.any { it.code == "BLANK_JOURNAL_LINE_ID" })
+    }
+
+    @Test
+    fun invalidPostingDateQuarantinesEntryInsteadOfThrowing() {
+        val result = validator.validate(
+            listOf(
+                line("l1", "e1", "cash", debit = 500L, date = -1L),
+                line("l2", "e1", "capital", credit = 500L, type = "EQUITY", date = -1L)
+            )
+        )
+
+        assertEquals(setOf("e1"), result.quarantinedEntryIds)
+        assertTrue(result.validLines.isEmpty())
+        assertTrue(result.issues.any { it.code == "INVALID_POSTING_DATE" })
     }
 
     @Test
